@@ -250,8 +250,12 @@ def describe_server_behavior(inputs: BehaviorInputs, account_value: bool | None)
         has_individuals=bool(inputs.tools),
         is_mcp_app=is_app,
     )
-    choices = ServerToolConfirmations(confirmation.always, inputs.tool_choices)
-    by_default = ServerToolConfirmations(confirmation.always, {})
+    choices = ServerToolConfirmations(
+        confirmation.always, inputs.tool_choices, confirmation.authorizes_declared_non_destructive
+    )
+    by_default = ServerToolConfirmations(
+        confirmation.always, {}, confirmation.authorizes_declared_non_destructive
+    )
     individuals: list[ToolManifest] = []
     tools: list[ToolBehavior] = []
     for tool in inputs.tools:

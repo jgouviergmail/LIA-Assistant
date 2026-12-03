@@ -6,7 +6,62 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.core.context import request_tool_manifests_ctx
+from src.domains.agents.analysis.query_intelligence import QueryIntelligence, UserGoal
+from src.domains.agents.registry.catalogue import (
+    CostProfile,
+    PermissionProfile,
+    ToolCategory,
+    ToolManifest,
+    is_read_only_tool,
+)
 from src.domains.agents.services.smart_catalogue_service import SmartCatalogueService
+
+
+def make_catalogue_manifest(
+    name: str, agent: str = "", *, category: ToolCategory = "search"
+) -> ToolManifest:
+    """Use a complete synthetic contract at the real catalogue boundary."""
+    manifest = ToolManifest(
+        name=name,
+        tool_category=category,
+        agent=agent,
+        description="Catalogue oracle",
+        parameters=[],
+        outputs=[],
+        cost=CostProfile(),
+        permissions=PermissionProfile(),
+    )
+    manifest.mutation_policy = "read" if is_read_only_tool(manifest) else "confirm"
+    return manifest
+
+
+def make_catalogue_intelligence(
+    domains: list[str] | None = None,
+    immediate_intent: str = "search",
+    is_mutation_intent: bool = False,
+    for_each_detected: bool = False,
+) -> QueryIntelligence:
+    """A real analysis record with only the requested fixture fields varied."""
+    return QueryIntelligence(
+        original_query="Synthetic catalogue request",
+        english_query="Synthetic catalogue request",
+        immediate_intent=immediate_intent,
+        immediate_confidence=1.0,
+        user_goal=UserGoal.FIND_INFORMATION,
+        goal_reasoning="Catalogue oracle",
+        domains=domains or ["contact"],
+        is_mutation_intent=is_mutation_intent,
+        for_each_detected=for_each_detected,
+    )
+
+
+@pytest.fixture(autouse=True)
+def _closure_must_run(caplog: pytest.LogCaptureFixture) -> Generator[None]:
+    """A swallowed malformed fixture must not turn a catalogue test green."""
+    yield
+    assert not any(
+        "catalogue_closure_failed" in record.getMessage() for record in caplog.get_records("call")
+    )
 
 
 @pytest.fixture(autouse=True)

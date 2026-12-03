@@ -97,8 +97,9 @@ _MESSAGE_FIELDS = (
 )
 _MESSAGE_SELECT_FIELDS = f"{_MESSAGE_FIELDS},attachments"
 
+#: A listing's row: ``internetMessageId`` finds a message again once a move renamed it.
 _MESSAGE_LIST_SELECT_FIELDS = (
-    "id,conversationId,subject,from,toRecipients,ccRecipients,bodyPreview,"
+    "id,conversationId,internetMessageId,subject,from,toRecipients,ccRecipients,bodyPreview,"
     "receivedDateTime,isRead,hasAttachments,flag,importance"
 )
 #: What a listing of ids reads: the id, and the scalars a page check may read — no word.

@@ -245,10 +245,10 @@
       "src": "aabad59a9764"
     },
     "t.media": {
-      "name": "Medien: TV-Programm und Kino",
-      "role": "Das TV-Programm jedes Landes stammt aus einer deklarierten, geprüften XMLTV-Quelle: Ihre Uhrzeiten werden an Nachrichtensendungen mit fester Sendezeit überprüft. Es wird nach Generationen gespeichert: Eine Aktualisierung baut das neue Raster getrennt auf und schaltet es auf einmal frei, bis dahin dient das vorherige. Das Kino kommt von TMDB, einem Connector ohne persönlichen Schlüssel, der den Schlüssel der Instanz nutzt; seine regionalen Listen werden vollständig gelesen und für die ganze Instanz zwischengespeichert, und eine Filmseite behält nur, was sie zeigt. Ein Film des Programms wird durch eine exakte Entscheidung (Titel, Jahr, Länge des Sendeplatzes) mit einem TMDB-Film verknüpft oder mit gar keinem. Bilder laufen über ein Relais, das nur holt, was der Server selbst benannt hat.",
+      "name": "Media: TV, Kino und Stream",
+      "role": "Das TV-Programm jedes Landes stammt aus einer deklarierten, geprüften XMLTV-Quelle: Ihre Uhrzeiten werden an Nachrichtensendungen mit fester Sendezeit überprüft. Es wird nach Generationen gespeichert: Eine Aktualisierung baut das neue Raster getrennt auf und schaltet es auf einmal frei, bis dahin dient das vorherige. Das Kino kommt von TMDB, einem Connector ohne persönlichen Schlüssel, der den Schlüssel der Instanz nutzt; seine regionalen Listen werden vollständig gelesen und für die ganze Instanz zwischengespeichert, und eine Filmseite behält nur, was sie zeigt. Ein Film des Programms wird durch eine exakte Entscheidung (Titel, Jahr, Länge des Sendeplatzes) mit einem TMDB-Film verknüpft oder mit gar keinem. Bilder laufen über ein Relais, das nur holt, was der Server selbst benannt hat. Stream unterscheidet Film- und Serienidentitäten und prüft Anbieter, Zugangsart und Land exakt. Unveränderliche Generationen behalten das Ablaufdatum ihrer Quellen; eine gemeinsame Redis-Instanz steuert die Zulassung und begrenzt Vorbereitung und HTTP-Aufrufe über alle Worker. PostgreSQL bewahrt jede kostenpflichtige KI-Anfrage auf: Ein ungewisses Ergebnis wird nie automatisch wiederholt. Die Startseite liest nur bereits vorbereitete Stream-Daten.",
       "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
-      "src": "26972c0f2602"
+      "src": "7f8e9d1cac02"
     },
     "t.mcp": {
       "name": "MCP-Client",
@@ -344,6 +344,18 @@
       "role": "Eine Instanzredaktion filtert öffentliche Feeds; ein Sender pro Hörer schreibt und prüft begrenzte Abschnitte während des Hörens. Rohes PCM/u-law erhält vor lokalem Mix die deklarierten Audiometadaten in WAV; kodiertes Audio bleibt unverändert. Ein deterministischer Plan wählt das Programm.",
       "stack": ["feedparser", "readability", "ffmpeg", "Redis", "HTMLAudioElement"],
       "src": "6dfaa30a9b4b"
+    },
+    "t.public-content": {
+      "name": "Gemeinsames Lesen öffentlicher Inhalte",
+      "role": "Feeds und Seiten werden mit ausdrücklichen Grenzen über geprüfte Netzwerkadressen gelesen; Ablehnungen der Herausgeber werden beachtet. Sichtbare Wörter werden zu sicheren Blöcken; unvollständiges Lesen wird abgelehnt.",
+      "stack": ["HTTPX", "lxml", "feedparser"],
+      "src": "b8fc34fd14a7"
+    },
+    "t.news": {
+      "name": "News",
+      "role": "Unveränderliche Revisionen und kontobezogene Übersetzungen versorgen Leser, Dashboard und passive Werkzeuge. PostgreSQL beansprucht jeden bezahlten Aufruf; native Belege tragen die Rechnung, unbekannte Ergebnisse behalten ihre Reservierung. Texte verfallen unabhängig von finanziellen Verpflichtungen.",
+      "stack": ["SQLAlchemy", "PostgreSQL", "Fernet", "Redis"],
+      "src": "8bc5d6460b5a"
     },
     "t.postgres": {
       "name": "PostgreSQL und pgvector",

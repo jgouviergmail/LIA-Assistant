@@ -26,12 +26,30 @@ from src.core.constants import (
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_DEFAULT,
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MAX,
     MEDIA_AIRING_ALERTS_SWEEP_INTERVAL_MINUTES_MIN,
+    MEDIA_STREAM_BUILD_MAX_SECONDS_DEFAULT,
+    MEDIA_STREAM_BUILDERS_DEFAULT,
+    MEDIA_STREAM_CANDIDATES_DEFAULT,
+    MEDIA_STREAM_CANDIDATES_MAX,
+    MEDIA_STREAM_CLOSE_GRACE_SECONDS_DEFAULT,
+    MEDIA_STREAM_HTTP_ADMISSIONS_DEFAULT,
+    MEDIA_STREAM_HTTP_INFLIGHT_DEFAULT,
+    MEDIA_STREAM_MIN_VOTES_DEFAULT,
+    MEDIA_STREAM_OWNER_LEASE_SECONDS_DEFAULT,
+    MEDIA_STREAM_POLL_MAX_SECONDS_DEFAULT,
+    MEDIA_STREAM_QUEUE_MAX_DEFAULT,
+    MEDIA_STREAM_QUEUE_TTL_SECONDS_DEFAULT,
+    MEDIA_STREAM_RECENT_MONTHS_DEFAULT,
+    MEDIA_STREAM_RECENT_MONTHS_MAX,
+    MEDIA_STREAM_REFRESH_MIN_SECONDS_DEFAULT,
+    MEDIA_STREAM_RETENTION_SECONDS_DEFAULT,
+    MEDIA_TMDB_LIST_TTL_SECONDS,
     MEDIA_TV_REFRESH_INTERVAL_MINUTES_DEFAULT,
     MEDIA_TV_REFRESH_INTERVAL_MINUTES_MAX,
     MEDIA_TV_REFRESH_INTERVAL_MINUTES_MIN,
     MEDIA_TV_SWEEP_INTERVAL_MINUTES_DEFAULT,
     MEDIA_TV_SWEEP_INTERVAL_MINUTES_MAX,
     MEDIA_TV_SWEEP_INTERVAL_MINUTES_MIN,
+    TMDB_TIMEOUT_SECONDS,
 )
 
 
@@ -65,6 +83,95 @@ def parse_tv_source_overrides(raw: str) -> dict[str, str]:
 
 class MediaSettings(BaseSettings):
     """Env-overridable settings of the Media section."""
+
+    media_stream_candidates: int = Field(
+        default=MEDIA_STREAM_CANDIDATES_DEFAULT,
+        ge=1,
+        le=MEDIA_STREAM_CANDIDATES_MAX,
+        description="Candidates read per Stream cohort before regional offer verification.",
+    )
+    media_stream_recent_months: int = Field(
+        default=MEDIA_STREAM_RECENT_MONTHS_DEFAULT,
+        ge=1,
+        le=MEDIA_STREAM_RECENT_MONTHS_MAX,
+        description="Calendar months of first release/first air date admitted as recent.",
+    )
+    media_stream_min_votes: int = Field(
+        default=MEDIA_STREAM_MIN_VOTES_DEFAULT,
+        ge=1,
+        description="Minimum votes for Stream's best-rated cohort and view.",
+    )
+    media_stream_builders_max: int = Field(
+        default=MEDIA_STREAM_BUILDERS_DEFAULT,
+        ge=1,
+        description="Instance-wide active Stream jobs, across all API workers.",
+    )
+    media_stream_http_inflight_max: int = Field(
+        default=MEDIA_STREAM_HTTP_INFLIGHT_DEFAULT,
+        ge=1,
+        description="Instance-wide HTTP permits for every Stream background job.",
+    )
+    media_stream_http_admissions_per_second: int = Field(
+        default=MEDIA_STREAM_HTTP_ADMISSIONS_DEFAULT,
+        ge=1,
+        description="Paced Stream background admissions per second, with no accumulated burst.",
+    )
+    media_stream_queue_max: int = Field(
+        default=MEDIA_STREAM_QUEUE_MAX_DEFAULT,
+        ge=1,
+        description="Maximum distinct background work keys waiting for Stream admission.",
+    )
+    media_stream_queue_ttl_seconds: int = Field(
+        default=MEDIA_STREAM_QUEUE_TTL_SECONDS_DEFAULT,
+        gt=0,
+        description="Maximum queue age; joining an existing job does not renew it.",
+    )
+    media_stream_build_max_seconds: int = Field(
+        default=MEDIA_STREAM_BUILD_MAX_SECONDS_DEFAULT,
+        gt=0,
+        description="Maximum active lifetime of one Stream job, excluding queue wait.",
+    )
+    media_stream_owner_lease_seconds: int = Field(
+        default=MEDIA_STREAM_OWNER_LEASE_SECONDS_DEFAULT,
+        gt=0,
+        description="Renewable owner lease, bounded by the job's active deadline.",
+    )
+    media_stream_close_grace_seconds: float = Field(
+        default=MEDIA_STREAM_CLOSE_GRACE_SECONDS_DEFAULT,
+        gt=0,
+        allow_inf_nan=False,
+        description="Closing grace added to the TMDB attempt bound for permits and recovery quarantine.",
+    )
+    media_stream_poll_max_seconds: int = Field(
+        default=MEDIA_STREAM_POLL_MAX_SECONDS_DEFAULT,
+        gt=0,
+        description="Visible polling budget per explicit gesture, published to the browser.",
+    )
+    media_stream_refresh_min_seconds: int = Field(
+        default=MEDIA_STREAM_REFRESH_MIN_SECONDS_DEFAULT,
+        gt=0,
+        description="Minimum interval between explicit refreshes of one Stream catalogue.",
+    )
+    media_stream_retention_seconds: int = Field(
+        default=MEDIA_STREAM_RETENTION_SECONDS_DEFAULT,
+        ge=MEDIA_TMDB_LIST_TTL_SECONDS,
+        le=MEDIA_STREAM_RETENTION_SECONDS_DEFAULT,
+        description="Retention of Stream facts and private searches, at most one day; never freshness.",
+    )
+
+    @model_validator(mode="after")
+    def _stream_admission_bounds(self) -> MediaSettings:
+        """Validate the authority's capacity and lifetime matrix at configuration load."""
+        if self.media_stream_builders_max > self.media_stream_http_inflight_max:
+            raise ValueError("Stream builders cannot exceed its global HTTP places")
+        if self.media_stream_owner_lease_seconds >= self.media_stream_build_max_seconds:
+            raise ValueError("Stream owner lease must be shorter than its active lifetime")
+        if (
+            self.media_stream_owner_lease_seconds
+            <= TMDB_TIMEOUT_SECONDS + self.media_stream_close_grace_seconds
+        ):
+            raise ValueError("Stream owner lease must exceed the bounded attempt and closing grace")
+        return self
 
     media_enabled: bool = Field(
         default=False,

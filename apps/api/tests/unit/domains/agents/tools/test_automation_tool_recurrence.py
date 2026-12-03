@@ -141,11 +141,15 @@ class TestTheToolProducesAReadableRecurrence:
         with (
             patch(
                 "src.domains.agents.tools.automation_tools.now_utc",
-                return_value=datetime(2026, 3, 9, 23, 30, tzinfo=UTC),
+                return_value=datetime(2026, 3, 9, 22, 30, tzinfo=UTC),
+            ),
+            patch(
+                "src.domains.agents.tools.runtime_helpers.get_user_preferences",
+                AsyncMock(return_value=("Asia/Tokyo", "fr", "fr")),
             ),
             _capture_draft() as draft,
         ):
-            await _create(_runtime, user_timezone="Asia/Tokyo")
+            await _create(_runtime)
 
         spec = RecurrenceSpec.model_validate(draft["recurrence"])
         assert spec.anchor_date.isoformat() == "2026-03-10"

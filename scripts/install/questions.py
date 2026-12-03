@@ -92,6 +92,7 @@ def build_reconfiguration_questions(current: PublicAnswers) -> tuple[Question, .
         "writing": _yes_no(current.writing),
         "personal_growth": _yes_no(current.personal_growth),
         "media": _yes_no(current.media),
+        "news": _yes_no(current.news),
         "web_search": _yes_no(current.web_search),
         "ntfy_server": _yes_no(current.ntfy_server),
         "ntfy_domain": current.ntfy_domain,
@@ -280,6 +281,13 @@ def build_questions() -> tuple[Question, ...]:
             key="media",
             kind=QuestionKind.BOOL,
             message_id="question.media",
+            default="no",
+        ),
+        # News (ADR-402): an instance ceiling, off unless the operator offers it.
+        Question(
+            key="news",
+            kind=QuestionKind.BOOL,
+            message_id="question.news",
             default="no",
         ),
         # Offered ON (ADR-382): without it, a person with no search key of their

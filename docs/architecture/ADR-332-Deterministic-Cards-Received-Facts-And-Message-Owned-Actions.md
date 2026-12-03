@@ -592,3 +592,25 @@ same hosts — HTTPS, no other port, no credentials, no control character — he
 of accepted and refused links both test suites read (`lib/__tests__/google-maps-links.json`;
 `test_google_maps_links_contract.py` also holds the two host lists equal), and a hermetic journey
 proves the map drawn for Google's own links (`e2e/smoke/chat-position-classification.spec.ts`).
+
+## Amendment — a mail's files by their names, its images as the Tools offer them (2026-12-02, owner)
+
+- **Each file by its name, on the card itself.** A mail card showed what it holds as one
+  paperclip chip and a count (« 📎 2 »), its files named only behind « See more », under a
+  « See N attachments » heading. The names now stand on the card, under the sender, where the
+  chip stood (`EmailCard._render_files`): each file its type's glyph, its name whole (wrapped,
+  never cut, as `.lia-email .lia-attachment__name` held) and its size, opening where the mailbox
+  lets LIA fetch it; the disclosure no longer repeats them, and the heading's words are gone
+  (`_DISPLAY_SEE_ATTACHMENT(S)`). A mail its mailbox says holds files without listing them keeps
+  the one chip that says so (`attachments_unlisted`).
+- **Its remote images, as in the Tools.** The owner reported « Show images » missing from a mail
+  card. The card's content IS the Tools' view once it shows the original layout (the 2026-11-14
+  amendment): the same `OriginalLayout`, the same offer of the remote images, now held by a test
+  of its own (`MarkdownContent.email-original.test.tsx`: none loaded before the click, every
+  HTTPS image after) and seen in a browser (`e2e/smoke/chat-email-original.spec.ts`). Where the
+  card keeps its text — no source proof, the Tools switched off, a layout that could not be read,
+  or « Show the text » pressed — there is no layout to load images into; the case the owner saw
+  could not be established from here (production logs out of reach) and stays to be named.
+- Guards: `test_card_head_layout.py` (the names under the sender, no chip row; one chip for files
+  unlisted), `test_people_card_presentation.py` (on the card, never in the disclosure), the
+  regenerated reference and composition corpora differing by the mails' files alone.

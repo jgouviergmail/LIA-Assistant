@@ -348,6 +348,9 @@ async def _notify(
                 target_id=str(firing_id),
                 metadata={"kind": kind, "place": trigger.place.value},
                 run_id=run_id,
+                # They set the rules: their instruction, deferred, like the sweep's
+                # reading of their places and its decision.
+                source="scheduled",
                 title=title,
                 occurrence=trigger.dedup_key,
             )

@@ -35,8 +35,8 @@ from src.infrastructure.mcp.admin_registration import (
 from src.infrastructure.mcp.confirmation import (
     declared_tool_category,
     derive_mcp_mutation_policy,
-    derive_mcp_mutation_policy_reason,
     effective_react_expand,
+    resolve_tool_confirmation,
 )
 from src.infrastructure.mcp.json_schema import (
     DEFAULT_TYPE,
@@ -265,7 +265,6 @@ def register_mcp_tools(
     adapters: dict[str, MCPToolAdapter],
     server_configs: dict[str, MCPServerConfig],
     global_hitl_required: bool,
-    reference_content: dict[str, str] | None = None,
 ) -> int:
     """
     Register all MCP tools in AgentRegistry and tool_registry.
@@ -279,7 +278,6 @@ def register_mcp_tools(
         adapters: Dict of adapter_name → MCPToolAdapter instances
         server_configs: Dict of server_name → MCPServerConfig (for HITL resolution)
         global_hitl_required: Global MCP_HITL_REQUIRED setting
-        reference_content: Dict of server_name → read_me content (for filtering)
 
     Returns:
         Total number of tools registered
@@ -289,7 +287,6 @@ def register_mcp_tools(
     _admin_mcp_domains.clear()
     _admin_mcp_server_domains.clear()
     reset_reactive_manifests()
-    reference_content = reference_content or {}
     if not adapters:
         logger.info("mcp_registration_no_tools")
         return 0
@@ -321,7 +318,6 @@ def register_mcp_tools(
             tools,
             adapters,
             aliases,
-            skip_reference=server_name not in tasks and bool(reference_content.get(server_name)),
         )
         description = _server_description(server_name, usable, config)
         server = AdminServer(
@@ -338,7 +334,6 @@ def register_mcp_tools(
             server,
             adapters,
             ports,
-            reference_content,
             global_hitl_required,
             settings.mcp_react_enabled,
         )
@@ -410,8 +405,8 @@ def build_mcp_tool_manifest(
         mcp_origin: Owning configuration scope, when explicitly known.
         mcp_server_key: Exact configured admin key or user-server UUID.
         execution_modes: The modes that may run the tool (ADR-249).
-        standing_approval: The person's « never ask » for this tool (spec 2026-10-30
-            D6): a confirmation its declaration owes is approved in advance.
+        standing_approval: Authority resolved from a valid per-tool choice or
+            the selected follow-declarations strategy; the policy stays confirm.
 
     Returns:
         ToolManifest instance
@@ -461,11 +456,10 @@ def build_mcp_tool_manifest(
             i18n_key="mcp_tool",
             category="tool",
         ),
-        # A server-declared MUTATION is believed; everything else stays None so
-        # the name heuristic keeps deciding, exactly as before.
+        # A declared mutation is known; all other effects remain unknown.
+        # Names may rank a tool, but cannot grant read trust or authority.
         tool_category=declared_tool_category(annotations),
         mutation_policy=_derived_policy,
-        mutation_policy_reason=derive_mcp_mutation_policy_reason(_derived_policy),
         approved_in_advance=standing_approval and _derived_policy == "confirm",
         mcp_origin=mcp_origin,
         mcp_server_key=mcp_server_key,
@@ -672,6 +666,7 @@ def _mcp_tool_to_manifest(
     agent_name: str = AGENT_MCP,
     *,
     server_key: str | None = None,
+    follow_declarations: bool = False,
 ) -> ToolManifest:
     """Convert an MCPDiscoveredTool to a ToolManifest (admin MCP).
 
@@ -687,6 +682,12 @@ def _mcp_tool_to_manifest(
     Returns:
         The ToolManifest the planner catalogue exposes for this tool.
     """
+    authority = resolve_tool_confirmation(
+        hitl_required,
+        None,
+        {"annotations": discovered.annotations, "input_schema": discovered.input_schema},
+        follow_declarations=follow_declarations,
+    )
     description = discovered.description
     input_schema = discovered.input_schema
 
@@ -705,6 +706,7 @@ def _mcp_tool_to_manifest(
         semantic_keywords=semantic_keywords,
         hitl_required=hitl_required,
         annotations=discovered.annotations,
+        standing_approval=authority.standing_approval,
         output_schema=discovered.output_schema,
         mcp_origin="admin",
         mcp_server_key=server_key if server_key is not None else discovered.server_name,

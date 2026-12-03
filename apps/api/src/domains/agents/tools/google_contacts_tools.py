@@ -34,7 +34,7 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.core.config import get_settings
 from src.core.field_names import (
@@ -48,6 +48,7 @@ from src.domains.agents.constants import AGENT_CONTACT, CONTEXT_DOMAIN_CONTACTS
 from src.domains.agents.context import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
+from src.domains.agents.data_registry.cache_provenance import any_cached, cache_flag
 from src.domains.agents.google_contacts.value_descriptions import (
     CONTACT_ADD_TO_GROUPS_DESCRIPTION,
     CONTACT_ADDRESS_DESCRIPTION,
@@ -61,9 +62,16 @@ from src.domains.agents.google_contacts.value_descriptions import (
     CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
     CONTACT_WEBSITE_DESCRIPTION,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.contact_extras import read_extras, refusal_of
+from src.domains.agents.tools.contact_preview import contact_preview_values
+from src.domains.agents.tools.contact_source import prepare_contact_destination
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_source,
+    require_preview_record,
+)
 from src.domains.agents.tools.exceptions import ToolValidationError
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -81,6 +89,15 @@ from src.infrastructure.observability.metrics_agents import (
 )
 
 logger = structlog.get_logger(__name__)
+
+#: Contacts named by their resource names, in the shapes an earlier read hands them back.
+_CONTACT_ID = Field(json_schema_extra={"x-semantic-type": "contact_id"})
+_EARLIER_CONTACT = SemanticDisposition(
+    "dynamic", "A contact an earlier read handed back; the tool reads its resource name"
+)
+_CONTACT_SELECTION = SemanticDisposition(
+    "control", "The contacts to read by resource name, in any shape an earlier read gives"
+)
 
 
 # ============================================================================
@@ -348,10 +365,10 @@ def _is_address_query(query: str) -> bool:
 
 
 def _filter_contacts_by_address(
-    contacts: list[dict],
+    contacts: list[dict[str, object]],
     query: str,
     case_insensitive: bool = True,
-) -> list[dict]:
+) -> list[dict[str, object]]:
     """
     Filter contacts by address using client-side matching.
 
@@ -382,7 +399,7 @@ def _filter_contacts_by_address(
 
     for contact in contacts:
         addresses = contact.get("addresses", [])
-        if not addresses:
+        if not isinstance(addresses, list):
             continue
 
         for address in addresses:
@@ -427,7 +444,7 @@ class ContactItem(BaseModel):
     name: str
     emails: list[str] = []
     phones: list[str] = []
-    addresses: list[dict] = []  # List of address objects with 'formatted' and 'type'
+    addresses: list[dict[str, object]] = []  # Address objects with 'formatted' and 'type'
     birthdays: list[str] = []  # List of formatted birthday strings
 
 
@@ -731,58 +748,6 @@ _search_contacts_tool_instance = SearchContactsTool()
 # ============================================================================
 
 
-@connector_tool(
-    name="search_contacts",
-    agent_name=AGENT_CONTACT,
-    context_domain=CONTEXT_DOMAIN_CONTACTS,
-    category="read",
-)
-async def search_contacts_tool(
-    query: str,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    max_results: int | None = None,
-    fields: list[str] | None = None,
-    force_refresh: bool = False,
-) -> UnifiedToolOutput:
-    """
-    Search Google contacts by name, e-mail or phone number.
-
-    Queries the Google People API for the contacts matching the query, and
-    supports field projection to keep responses small.
-
-    **Phase 3.2 Migration:** This tool now uses the new architecture (ConnectorTool base class).
-    All boilerplate (DI, OAuth, error handling, formatting) is eliminated.
-
-    **Data Registry Mode (LOT 5):** Returns UnifiedToolOutput with registry items.
-    LIAToolNode handles extraction and SSE streaming.
-
-    Args:
-        query: Search term (name, email, or phone number).
-        runtime: Runtime dependencies (config, store) injected automatically by LangGraph.
-        max_results: Maximum number of results (default 10, max 50).
-        fields: List of fields to retrieve (optional). If omitted, retrieves
-                name, email and phone by default.
-        force_refresh: Force cache bypass and retrieve fresh data from the API
-                      (default False).
-
-    Returns:
-        UnifiedToolOutput with registry items containing contact data
-
-    Examples:
-        >>> result = await search_contacts_tool("John Doe", runtime)
-        >>> result = await search_contacts_tool("John", runtime, fields=["names", "phoneNumbers"])
-        >>> result = await search_contacts_tool("John", runtime, force_refresh=True)
-    """
-    # Delegate to tool instance (new architecture)
-    return await _search_contacts_tool_instance.execute(
-        runtime=runtime,
-        query=query,
-        max_results=max_results,
-        fields=fields,
-        force_refresh=force_refresh,
-    )
-
-
 # ============================================================================
 # TOOL 2: LIST CONTACTS (PHASE 3.2 - MIGRATED)
 # ============================================================================
@@ -1018,76 +983,6 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
 
 # Create tool instance (singleton pattern)
 _list_contacts_tool_instance = ListContactsTool()
-
-
-@connector_tool(
-    name="list_contacts",
-    agent_name=AGENT_CONTACT,
-    context_domain=CONTEXT_DOMAIN_CONTACTS,
-    category="read",
-)
-async def list_contacts_tool(
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    query: str | None = None,
-    limit: int | None = None,
-    fields: list[str] | None = None,
-    force_refresh: bool = False,
-) -> UnifiedToolOutput:
-    """
-    List all Google contacts for the user (with automatic pagination).
-
-    Retrieves up to 10 contacts by default. If more than 10 contacts exist,
-    only the first 10 are returned to avoid overload.
-
-    If a query is provided, filters results to return only contacts
-    whose name contains the search term (case-insensitive).
-
-    LangChain v1.0 migration with RunnableConfig pattern:
-    - user_id extracted from config.configurable["user_id"]
-    - store automatically injected via InjectedStore() (graph.compile(store=store))
-
-    **Data Registry Mode (LOT 5):** Returns UnifiedToolOutput with registry items.
-    LIAToolNode handles extraction and SSE streaming.
-
-    Args:
-        runtime: Runtime dependencies (config, store) injected automatically by LangGraph.
-        query: Optional search term to filter by name (default None = all contacts).
-        limit: Maximum number of contacts to list (default 10, max 100).
-        fields: List of fields to retrieve (optional). If omitted, retrieves
-                name, email and phone by default.
-        force_refresh: Force cache bypass and retrieve fresh data from the API
-                      (default False).
-
-    Returns:
-        UnifiedToolOutput with registry items containing contact data
-
-    Example:
-        >>> # Basic list (all contacts)
-        >>> result = await list_contacts_tool(limit=50)
-
-        >>> # Filtered list by name
-        >>> result = await list_contacts_tool(query="dupond", limit=100)
-
-        >>> # Optimized list (emails only)
-        >>> result = await list_contacts_tool(fields=["names", "emailAddresses"])
-
-        >>> # Force refresh (bypass cache)
-        >>> result = await list_contacts_tool(force_refresh=True)
-
-    Note:
-        Redis cache is used by default (5 min TTL), unless force_refresh=True.
-
-        **Phase 3.2 Migration:** This tool now uses the new architecture.
-        All boilerplate (DI, OAuth, error handling, formatting) is eliminated.
-    """
-    # Delegate to tool instance (new architecture)
-    return await _list_contacts_tool_instance.execute(
-        runtime=runtime,
-        query=query,
-        limit=limit,
-        fields=fields,
-        force_refresh=force_refresh,
-    )
 
 
 # ============================================================================
@@ -1345,6 +1240,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
 
         # Process results: successes go directly, failures retry as search by name
         contacts_list = []
+        cache_flags: dict[str, bool | None] = {}
         errors = []
         fallback_tasks = []
 
@@ -1357,6 +1253,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
                 fallback_tasks.append((i, name_query))
             else:
                 contacts_list.append(result)
+                cache_flags[result.get("resourceName", "")] = cache_flag(result)
 
         if fallback_tasks:
             logger.info(
@@ -1368,6 +1265,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
                     client.search_contacts(
                         query=name_query,
                         max_results=1,
+                        use_cache=not force_refresh,
                     )
                     for _, name_query in fallback_tasks
                 ],
@@ -1393,6 +1291,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
                         # Extract person data from search result wrapper
                         person = results_list[0].get("person", results_list[0])
                         contacts_list.append(person)
+                        cache_flags[person.get("resourceName", "")] = cache_flag(fb_result)
                     else:
                         errors.append(
                             {
@@ -1426,7 +1325,8 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             "user_provided_fields": requested_fields if user_provided_fields else None,
             "mode": "batch",
             "errors": errors if errors else None,
-            "from_cache": False,  # Batch mode doesn't use cache metadata (multiple API calls)
+            "from_cache": any_cached(cache_flags.values()),
+            "cache_flags": cache_flags,
             FIELD_CACHED_AT: None,
         }
 
@@ -1450,6 +1350,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             contacts=contacts,
             query=None,  # Details operation doesn't use query
             from_cache=from_cache,
+            cache_flags=result.get("cache_flags"),
         )
 
         # Add mode-specific metadata
@@ -1466,89 +1367,6 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
 
 # Create tool instance (singleton pattern)
 _get_contact_details_tool_instance = GetContactDetailsTool()
-
-
-@connector_tool(
-    name="get_contact_details",
-    agent_name=AGENT_CONTACT,
-    context_domain=CONTEXT_DOMAIN_CONTACTS,
-    category="read",
-)
-async def get_contact_details_tool(
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    resource_name: str | None = None,
-    resource_names: (
-        str | list[str] | list[dict[str, Any]] | None
-    ) = None,  # str accepted for Jinja2 coercion (Issue #54)
-    fields: list[str] | None = None,
-    force_refresh: bool = False,
-) -> UnifiedToolOutput:
-    """
-    Retrieve details for one or more contacts from their Google Contacts identifiers.
-
-    Uses the resource_name (Google identifier) to retrieve all available information:
-    name, emails, phones, addresses, organization, birthday, etc.
-
-    LangChain v1.0 migration with RunnableConfig pattern:
-    - user_id extracted from config.configurable["user_id"]
-    - store automatically injected via InjectedStore() (graph.compile(store=store))
-
-    **Data Registry Mode (LOT 5):** Returns UnifiedToolOutput with registry items.
-    LIAToolNode handles extraction and SSE streaming.
-
-    Args:
-        runtime: Runtime dependencies (config, store) injected automatically by LangGraph.
-        resource_name: Google contact identifier (e.g., "people/c1234567890").
-        resource_names: List of identifiers for batch retrieval (alternative to resource_name).
-        fields: List of fields to retrieve (optional). If omitted, retrieves
-                ALL fields (default behavior for detailed view).
-        force_refresh: Force cache bypass and retrieve fresh data from the API
-                      (default False).
-
-    Returns:
-        UnifiedToolOutput with registry items containing contact details
-
-    Example:
-        >>> # Full details (all fields)
-        >>> result = await get_contact_details_tool("people/c123")
-
-        >>> # Minimal details (name + email only)
-        >>> result = await get_contact_details_tool("people/c123", fields=["names", "emailAddresses"])
-
-        >>> # Force refresh (bypass cache)
-        >>> result = await get_contact_details_tool("people/c123", force_refresh=True)
-
-    Note:
-        The resource_name is obtained via get_contacts_tool (unified tool).
-
-        IMPORTANT - User references:
-        If the user references a contact by position ("the 4th", "the 2nd", "last"),
-        you MUST call resolve_reference() FIRST to get the resource_name:
-
-        REQUIRED flow for references:
-          User: "show the details of the 4th"
-          1. resolve_reference(reference="4", domain="contacts")
-             → Returns: {"success": true, "item": {"resource_name": "people/c123...", ...}}
-          2. Take item.resource_name from the result
-          3. get_contact_details_tool(resource_name="people/c123...")
-
-        ❌ NEVER guess the resource_name from a reference:
-           "4" → "people/c4" ← WRONG (invalid format)
-           ALWAYS use resolve_reference() for the user's references.
-
-        Results are served from the cache unless force_refresh=True.
-
-        **Phase 3.2 Migration:** This tool now uses the new architecture.
-        All boilerplate (DI, OAuth, error handling, formatting) is eliminated.
-    """
-    # Delegate to tool instance (new architecture)
-    return await _get_contact_details_tool_instance.execute(
-        runtime=runtime,
-        resource_name=resource_name,
-        resource_names=resource_names,
-        fields=fields,
-        force_refresh=force_refresh,
-    )
 
 
 # ============================================================================
@@ -1607,13 +1425,13 @@ class CreateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Prepare contact draft data (no API call yet).
+        Prepare contact data and resolve its destination without creating it.
 
         The actual creation happens after user confirms via HITL.
-        This method only validates and prepares the data.
+        This method validates the data and pins the selected account and address book.
 
         Args:
-            client: GooglePeopleClient (not used here, but required by base class)
+            client: The provider adapter selected for this preparation.
             user_id: User UUID
             **kwargs: Contact parameters (name, email, phone, organization, notes)
 
@@ -1629,6 +1447,8 @@ class CreateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         if refused := await refusal_of(extras, self.get_user_preferences_safe):
             return refused
 
+        source_target = await prepare_contact_destination(client)
+
         logger.info(
             "create_contact_draft_prepared",
             user_id=str(user_id),
@@ -1637,8 +1457,8 @@ class CreateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         )
 
         # Return draft data for Data Registry formatting
-        # Note: No API call here - contact will be created after user confirms
         return {
+            "source_target": source_target.model_dump(mode="json"),
             "name": name,
             "email": email,
             "phone": phone,
@@ -1669,6 +1489,7 @@ class CreateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
             organization=result.get("organization"),
             notes=result.get("notes"),
             extras=read_extras(result),
+            source_target=result.get("source_target"),
             source_tool="create_contact_tool",
             user_language=self.get_user_language(),
         )
@@ -1778,7 +1599,7 @@ class UpdateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Prepare contact update draft data (no API call yet).
+        Read the current contact and prepare its update without mutating it.
 
         The actual update happens after user confirms via HITL.
         """
@@ -1795,6 +1616,8 @@ class UpdateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
 
         # Fetch current contact to show in draft comparison
         current_contact = await client.get_person(resource_name, use_cache=False)
+        require_preview_record(current_contact, "resourceName", resource_name)
+        source_target = capture_preview_source(client, item_id=resource_name)
 
         logger.info(
             "update_contact_draft_prepared",
@@ -1808,31 +1631,17 @@ class UpdateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
 
         # Fill unchanged fields from current_contact so the HITL draft shows
         # actual values instead of "Non défini" for fields the user didn't change.
-        names = current_contact.get("names", [])
-        current_name = names[0].get("displayName") if names and isinstance(names[0], dict) else None
-        emails = current_contact.get("emailAddresses", [])
-        current_email = emails[0].get("value") if emails and isinstance(emails[0], dict) else None
-        phones = current_contact.get("phoneNumbers", [])
-        current_phone = phones[0].get("value") if phones and isinstance(phones[0], dict) else None
-        orgs = current_contact.get("organizations", [])
-        current_org = orgs[0].get("name") if orgs and isinstance(orgs[0], dict) else None
-        bios = current_contact.get("biographies", [])
-        current_notes = bios[0].get("value") if bios and isinstance(bios[0], dict) else None
-        addresses = current_contact.get("addresses", [])
-        current_address = (
-            addresses[0].get("formattedValue")
-            if addresses and isinstance(addresses[0], dict)
-            else None
-        )
+        current = contact_preview_values(current_contact)
 
         return {
+            "source_target": source_target.model_dump(mode="json"),
             "resource_name": resource_name,
-            "name": name or current_name,
-            "email": email or current_email,
-            "phone": phone or current_phone,
-            "organization": organization or current_org,
-            "notes": notes if notes is not None else current_notes,
-            "address": address if address is not None else current_address,
+            "name": name or current["name"],
+            "email": email or current["email"],
+            "phone": phone or current["phone"],
+            "organization": organization or current["organization"],
+            "notes": notes if notes is not None else current["notes"],
+            "address": address if address is not None else current["address"],
             "current_contact": current_contact,
             **extras.fields(),
         }
@@ -1856,6 +1665,7 @@ class UpdateContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
             address=result.get("address"),
             current_contact=result.get("current_contact"),
             extras=read_extras(result),
+            source_target=result.get("source_target"),
             source_tool="update_contact_tool",
             user_language=self.get_user_language(),
         )
@@ -1978,6 +1788,8 @@ class DeleteContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
 
         # Fetch contact details to show user what will be deleted
         contact = await client.get_person(resource_name, use_cache=False)
+        require_preview_record(contact, "resourceName", resource_name)
+        source_target = capture_preview_source(client, item_id=resource_name)
 
         logger.info(
             "delete_contact_draft_prepared",
@@ -1986,6 +1798,7 @@ class DeleteContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         )
 
         return {
+            "source_target": source_target.model_dump(mode="json"),
             "resource_name": resource_name,
             "contact": contact,
         }
@@ -1999,19 +1812,16 @@ class DeleteContactDraftTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient])
         from src.domains.agents.drafts import create_contact_delete_draft
 
         contact = result.get("contact", {})
-        names = contact.get("names", [])
-        display_name = names[0].get("displayName") if names else None
-        emails = contact.get("emailAddresses", [])
-        phones = contact.get("phoneNumbers", [])
-        orgs = contact.get("organizations", [])
+        current = contact_preview_values(contact)
 
         return create_contact_delete_draft(
             resource_name=result["resource_name"],
             current_contact=contact,
-            name=display_name,
-            email=emails[0].get("value") if emails and isinstance(emails[0], dict) else None,
-            phone=phones[0].get("value") if phones and isinstance(phones[0], dict) else None,
-            organization=orgs[0].get("name") if orgs and isinstance(orgs[0], dict) else None,
+            name=current["name"],
+            email=current["email"],
+            phone=current["phone"],
+            organization=current["organization"],
+            source_target=result.get("source_target"),
             source_tool="delete_contact_tool",
             user_language=self.get_user_language(),
         )
@@ -2066,7 +1876,13 @@ async def get_contacts_tool(
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
     query: str | None = None,
     resource_name: str | None = None,
-    resource_names: str | list[str] | list[dict[str, Any]] | None = None,
+    resource_names: Annotated[
+        str
+        | list[Annotated[str, _CONTACT_ID]]
+        | list[Annotated[dict[str, Annotated[Any, _EARLIER_CONTACT]], _EARLIER_CONTACT]]
+        | None,
+        _CONTACT_SELECTION,
+    ] = None,
     max_results: int | None = None,
     fields: list[str] | None = None,
     force_refresh: bool = False,

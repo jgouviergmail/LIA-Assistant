@@ -42,9 +42,10 @@ async def test_native_claim_label_is_encrypted_and_replay_keeps_one_action(
     await async_session.refresh(claim.effect)
     assert "Create a workboard ticket" not in claim.effect.label
     key, values = readable_label(claim.effect)
-    assert key == "effects.labels.draft.application_action_named"
-    assert values == {"target": "create ticket", "operation": draft["operation_id"]}
-    assert "create ticket" in render_effect_label({"i18n_key": key, "values": values}, "fr")
+    # The operation names itself in the reader's language, never by its tool (2026-12-03).
+    assert key == "effects.labels.app.create_ticket"
+    assert values == {"operation": draft["operation_id"]}
+    assert render_effect_label({"i18n_key": key, "values": values}, "fr") == "Ticket créé"
     assert "UNRECORDED_SECRET" not in str(request.label) and "UNRECORDED_SECRET" not in str(values)
     replay = await repository.claim(request)
     assert not replay.claimed and replay.effect.id == claim.effect.id

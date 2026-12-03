@@ -40,6 +40,7 @@ import { ShareImageButton } from '@/components/peers/ShareImageButton';
 import { FileEmailShareButton } from '@/components/email-share/FileEmailShareButton';
 import { WorkboardNotificationActions } from '@/components/chat/WorkboardNotificationActions';
 import { ReminderFiringActions } from '@/components/chat/ReminderFiringActions';
+import { REMINDER_NOTIFICATION_TYPE } from '@/lib/reminder-firing';
 import { isInterestNotificationMetadata } from './interest-notification';
 import { MeetingMinutesCard } from '@/components/meetings/MeetingMinutesCard';
 import { isMeetingNotificationMetadata } from '@/types/meetings';
@@ -463,16 +464,22 @@ function AssistantActionRow({
   );
 }
 
+/** An interest LIA found for the person, as its archived bubble is typed. */
+const INTEREST_TYPE = 'proactive_interest';
+
 /**
  * Assistant bubble surface classes (module-level — CC discipline).
  *
  * Peers program (Lot 7): peer notifications (`proactive_peer_*` metadata)
  * carry a subtle primary tint so relayed messages and connection events read
- * at a glance among answers. Every OTHER proactive notification (interest,
- * heartbeat, phone-call debrief…) carries a light red tint (owner request
- * 2026-08-05): LIA speaking first is a different event from LIA answering,
- * and the history must show it without reading. Ordinary answers — error
- * bubbles included, whose `metadata.type` is `error` — keep the card glass.
+ * at a glance among answers. An interest LIA found for the person carries a
+ * light green tint (owner request 2026-12-03): news they asked to follow is no
+ * alarm. Every OTHER proactive notification (an incident, the heartbeat, a
+ * phone-call debrief…) and a reminder that rang carry a light red tint (owner
+ * requests 2026-08-05 and, for the reminders, 2026-12-03): LIA speaking first
+ * is a different event from LIA answering, and the history must show it
+ * without reading. Ordinary answers — error bubbles included, whose
+ * `metadata.type` is `error` — keep the card glass.
  */
 function assistantBubbleSurface(metadata: Record<string, unknown> | undefined): string {
   const rawType = metadata?.type;
@@ -486,7 +493,10 @@ function assistantBubbleSurface(metadata: Record<string, unknown> | undefined): 
   ) {
     return 'bg-primary/10 border-primary/25 hover:bg-primary/15';
   }
-  if (type.startsWith('proactive_')) {
+  if (type === INTEREST_TYPE) {
+    return 'bg-success/10 border-success/20 hover:bg-success/15';
+  }
+  if (type.startsWith('proactive_') || type === REMINDER_NOTIFICATION_TYPE) {
     return 'bg-destructive/10 border-destructive/25 hover:bg-destructive/15';
   }
   return 'bg-card/70 border-border/20 hover:bg-card/80';

@@ -127,8 +127,18 @@ Le chapitre `tools` (`c8`, `#chapter-tools`) ouvre la série : une clé `cN` est
 stable, jamais une place, et le numéro affiché vit dans `num`. Il montre l’écran Outils
 sur une capture prise à la main, sur données fictives
 (`public/screenshots/proof/tools-manifest.json`), puis la carte d’ensemble `workbench`,
-venue du chapitre `control`, et sept cartes : une par outil, une pour la recherche. Il
-est teinté pour garder l’alternance avec la section qui le précède.
+venue du chapitre `control`, les menus de texte, une carte par outil dans l’ordre de la
+rangée des Outils (courrier, SMS, agenda, tâches, rappels, contacts, fichiers, lumières),
+puis la recherche. Il est teinté pour garder l’alternance avec la section qui le précède.
+
+Les chapitres `inform` (`c9`, `#chapter-inform`) et `document` (`c11`,
+`#chapter-document`) reprennent les deux rubriques de l’en-tête de l’application :
+S’informer (Météo, Média, News) et Documenter (Réunions, Workboard, Connaissances,
+Rédaction). Ils viennent en 08 et 09, juste avant `practice` et `world` (décision du
+propriétaire, 2026-12-03), et s’ouvrent sur la page Média puis sur une proposition dans la
+Rédaction. L’ancien chapitre `studio`, qui mêlait la Rédaction, News et Média, est retiré :
+sa clé `c9` porte désormais S’informer, et les cartes des réunions, du Workboard et des
+espaces de connaissances ont rejoint Documenter.
 
 Le chapitre `connect` (`c6`, `#chapter-connect`) conserve sa scène de relais entre
 assistantes et présente les connexions, les lectures autorisées, les images et les
@@ -170,7 +180,7 @@ AuthRedirect | LandingHeader (fixed) | ChapterRail (fixed, xl+)
    6. GallerySection         — gallery, captures réelles et présentation
    7. PromiseSection         — trois promesses
    8. PersonalContextSection — personal-context
-   9. EditorialChapters      — features ; chapter-{tools,act,know,anticipate,control,grow,connect,world}
+   9. EditorialChapters      — features ; chapter-{tools,act,know,anticipate,control,grow,connect,inform,document,practice,world}
   10. BasicsBand             — basics
   11. TransparencySection    — transparency, CTA intermédiaire
   12. CosmosDay              — day, journées par profil
@@ -319,7 +329,7 @@ Rythme visuel : chapitres alternes (fond transparent / `bg-card` borde), visuel 
 - 6 langues (fr, en, es, de, it, zh), fallback fr ; parite stricte (hook pre-commit, reference `en`).
 - La landing **tutoie** ; les titres a la voix du produit sont **transcrees** par langue, pas traduits.
 - Namespaces principaux : `landing.hero.*`, `landing.product_demo.*` (scènes, sources, phases, commandes et
-  limites), `landing.editorial.*` (parcours et dépliants), `landing.chapters.*` (c1..c8, bénéfices et mécanismes),
+  limites), `landing.editorial.*` (parcours et dépliants), `landing.chapters.*` (c1..c11, bénéfices et mécanismes),
   `landing.catalog_explorer.*` (navigation et légendes), `landing.engineering.*` (principes et bénéfices),
   `landing.tech.*` (choix techniques détaillés), `landing.features.<k>.*` (textes intégraux conservés).
 - L'argumentaire vit sous `landing.positioning.*` (marché et thèse), `landing.arguments.*` (cinq tuiles) et

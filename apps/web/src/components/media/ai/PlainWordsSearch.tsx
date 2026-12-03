@@ -10,24 +10,45 @@
  * nothing. Its cost is said under it, for the last search alone.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { MEDIA_AI_PATHS, useMediaSearch } from '@/hooks/useMediaAi';
 import { Sparkles } from '@/lib/icons';
-import { MEDIA_AI_SEARCH_MAX_CHARS, type MediaSearchTab, type SearchAnswer } from '@/types/media';
+import {
+  MEDIA_AI_SEARCH_MAX_CHARS,
+  type MediaSearchTab,
+  type SearchAnswer,
+  type StreamSearchFilters,
+} from '@/types/media';
 import { MediaAiCost } from './MediaAiCost';
 import { MediaAiFailure } from './MediaAiFailure';
 
 interface PlainWordsSearchProps {
   tab: MediaSearchTab;
+  country?: string;
+  visible?: boolean;
+  enabled?: boolean;
   /** The filters the words named, for the panel to apply. */
-  onAnswer: (answer: SearchAnswer) => void;
+  onAnswer: (answer: SearchAnswer, requestId: string) => void;
 }
 
 /** Whether an answer named any filter of its tab at all. */
+function namesStreamFilter(stream: StreamSearchFilters | null | undefined): boolean {
+  return Boolean(
+    stream &&
+    (stream.view ||
+      stream.kind ||
+      stream.platform ||
+      stream.origin ||
+      stream.title_words ||
+      stream.genres.length)
+  );
+}
+
 export function namesAFilter(answer: SearchAnswer): boolean {
+  if (answer.tab === 'stream') return namesStreamFilter(answer.stream);
   if (answer.tab === 'cinema') {
     const cinema = answer.cinema;
     return Boolean(
@@ -46,19 +67,34 @@ export function namesAFilter(answer: SearchAnswer): boolean {
   );
 }
 
-export function PlainWordsSearch({ tab, onAnswer }: PlainWordsSearchProps) {
+export function PlainWordsSearch({
+  tab,
+  country,
+  onAnswer,
+  visible = true,
+  enabled = true,
+}: PlainWordsSearchProps) {
   const { t } = useTranslation();
-  const search = useMediaSearch();
+  const search = useMediaSearch(tab, country, visible);
   const [text, setText] = useState('');
   const words = text.trim();
+  const applied = useRef<string | null>(null);
+  useEffect(() => {
+    const id = search.receipt?.request_id;
+    if (!id || applied.current === id || !search.data) return;
+    applied.current = id;
+    if (namesAFilter(search.data.answer)) onAnswer(search.data.answer, id);
+  }, [search.receipt, search.data, onAnswer]);
   const ask = async () => {
-    if (!words || search.loading) return;
+    if (!enabled || !words || search.loading) return;
     // What is said below the field is the LAST search's: the previous one's words go first.
     search.reset();
     try {
-      const response = await search.mutate(MEDIA_AI_PATHS.search, { text: words, tab });
-      // Words that named nothing change nothing: the person's filters stay as they were.
-      if (response && namesAFilter(response.answer)) onAnswer(response.answer);
+      await search.mutate(MEDIA_AI_PATHS.search, {
+        text: words,
+        tab,
+        ...(country ? { country } : {}),
+      });
     } catch {
       // Said below the field (`search.error`).
     }
@@ -68,28 +104,31 @@ export function PlainWordsSearch({ tab, onAnswer }: PlainWordsSearchProps) {
     void ask();
   };
   const said = search.data;
+  if (!enabled && !search.receipt && !search.error) return null;
   return (
     <div className="space-y-2">
-      <form
-        role="search"
-        aria-label={t('media.ai.search.label')}
-        onSubmit={submit}
-        className="flex flex-col gap-2 sm:flex-row sm:items-end"
-      >
-        <div className="min-w-0 flex-1">
-          <Input
-            label={t('media.ai.search.label')}
-            value={text}
-            maxLength={MEDIA_AI_SEARCH_MAX_CHARS}
-            placeholder={t(`media.ai.search.placeholder_${tab}`)}
-            onChange={event => setText(event.target.value)}
-          />
-        </div>
-        <Button type="submit" isLoading={search.loading} aria-disabled={!words || undefined}>
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {t('media.ai.search.submit')}
-        </Button>
-      </form>
+      {enabled ? (
+        <form
+          role="search"
+          aria-label={t('media.ai.search.label')}
+          onSubmit={submit}
+          className="flex flex-col gap-2 sm:flex-row sm:items-end"
+        >
+          <div className="min-w-0 flex-1">
+            <Input
+              label={t('media.ai.search.label')}
+              value={text}
+              maxLength={MEDIA_AI_SEARCH_MAX_CHARS}
+              placeholder={t(`media.ai.search.placeholder_${tab}`)}
+              onChange={event => setText(event.target.value)}
+            />
+          </div>
+          <Button type="submit" isLoading={search.loading} aria-disabled={!words || undefined}>
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            {t('media.ai.search.submit')}
+          </Button>
+        </form>
+      ) : null}
       {said ? (
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span>
@@ -106,8 +145,42 @@ export function PlainWordsSearch({ tab, onAnswer }: PlainWordsSearchProps) {
         </div>
       ) : null}
       {search.error ? (
-        <MediaAiFailure error={search.error} onRetry={() => void ask()} retrying={search.loading} />
+        <MediaAiFailure
+          error={search.error}
+          onRetry={() => void ask()}
+          retrying={search.loading}
+          canRetry={enabled}
+        />
       ) : null}
+    </div>
+  );
+}
+
+/** A producer can be hidden while its original search receipt remains readable. */
+export function MediaSearchArea({
+  enabled,
+  open,
+  visible,
+  id,
+  assist,
+  ...search
+}: PlainWordsSearchProps & { enabled: boolean; open: boolean; id: string; assist?: ReactNode }) {
+  return (
+    <div
+      id={id}
+      hidden={enabled && !open}
+      className={
+        enabled
+          ? 'space-y-3 rounded-surface border bg-card p-3 shadow-[var(--lia-shadow-sm)]'
+          : 'empty:hidden'
+      }
+    >
+      {enabled ? assist : null}
+      <PlainWordsSearch
+        {...search}
+        enabled={enabled}
+        visible={Boolean(visible && (!enabled || open))}
+      />
     </div>
   );
 }

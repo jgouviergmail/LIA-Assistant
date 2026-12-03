@@ -25,6 +25,8 @@ from src.domains.agents.tools.tasks_draft_executors import (
 )
 from src.domains.connectors.clients.task_details import TaskDetails, TaskLeftBehindError
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = pytest.mark.unit
 
@@ -37,7 +39,11 @@ _LISTS = {"items": [{"id": "l1", "title": "Bills"}, {"id": "l2", "title": "Home"
 
 
 def _client(kind: ConnectorType = TODO, **methods: Any) -> MagicMock:
-    client = MagicMock(connector_type=kind)
+    client = MagicMock(
+        connector_type=kind,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="tasks-account"),
+        close=AsyncMock(),
+    )
     for name, value in {"list_task_lists": _LISTS, **methods}.items():
         setattr(client, name, AsyncMock(return_value=value))
     return client
@@ -214,6 +220,8 @@ class TestExecution:
         with self._resolving(client):
             await execute_task_draft(
                 {
+                    **source_fields(client, client.connector_type, container_id="l1"),
+                    "task_list_id": "l1",
                     "title": "Pay",
                     "due": "2027-01-11T00:00:00Z",
                     "importance": "high",
@@ -238,7 +246,15 @@ class TestExecution:
         client = _client(create_task={"id": "t1"})
 
         with self._resolving(client):
-            await execute_task_draft({"title": "Pay"}, USER, MagicMock())
+            await execute_task_draft(
+                {
+                    **source_fields(client, client.connector_type, container_id="l1"),
+                    "task_list_id": "l1",
+                    "title": "Pay",
+                },
+                USER,
+                MagicMock(),
+            )
 
         assert client.create_task.await_args.kwargs["details"] is None
 
@@ -247,7 +263,13 @@ class TestExecution:
 
         with self._resolving(client):
             await execute_task_update_draft(
-                {"task_id": "t1", "clear_reminder": True, "clear_repeat": True},
+                {
+                    **source_fields(client, client.connector_type, item_id="t1", container_id="l1"),
+                    "task_list_id": "l1",
+                    "task_id": "t1",
+                    "clear_reminder": True,
+                    "clear_repeat": True,
+                },
                 USER,
                 MagicMock(),
             )

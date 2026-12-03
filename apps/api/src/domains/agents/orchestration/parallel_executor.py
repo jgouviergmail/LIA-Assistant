@@ -72,6 +72,7 @@ References:
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import threading
 import time
@@ -80,7 +81,8 @@ from typing import TYPE_CHECKING, Any
 
 import structlog
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, ConfigDict
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.config import settings
 from src.core.field_names import (
@@ -128,17 +130,38 @@ from src.domains.agents.orchestration.step_timeouts import compute_step_timeout
 
 # 2026-01: Text compaction for token optimization (post-Jinja evaluation)
 from src.domains.agents.orchestration.text_compaction import compact_text_params
+from src.domains.agents.orchestration.type_coercion import (
+    coerce_args_to_schema as _coerce_args_to_schema,
+)
+from src.domains.agents.registry.input_requirements import (
+    get_jinja_required_params as _get_jinja_required_params,
+)
+from src.domains.agents.registry.input_requirements import (
+    validate_required_params as _validate_required_params,
+)
+from src.domains.agents.registry.value_contracts import SemanticContractError
 from src.domains.agents.semantic.argument_guard import guard_tool_arguments
 from src.domains.agents.semantic.param_guard import (
     person_names_from_config,
     request_from_config,
     strip_placeholder_arguments,
 )
+from src.domains.agents.semantic.plan_proof_scope import (
+    effective_registry_proofs,
+    effective_source_cutoff,
+    effective_source_revision,
+    plan_proof_config,
+    plan_proof_scope,
+    record_registry_proofs,
+)
+from src.domains.agents.semantic.reference_bindings import parameters_before_interpolation
 from src.domains.agents.services.connector_error_notice import (
     emit_connector_notice_for_exception,
 )
 from src.domains.agents.services.hitl.scope_detector import detect_for_each_scope
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.input_validation import validated_tool_input
+from src.domains.agents.tools.output import UnifiedToolOutput
 
 if TYPE_CHECKING:
     from src.domains.agents.registry.catalogue import ToolManifest
@@ -206,6 +229,15 @@ class ParallelExecutionResult(BaseModel):
     pending_drafts: list[PendingDraftInfo] = []  # Batch support for FOR_EACH
     # Spec D7: each step that reads a draft's result waits, with the drafts it waits for.
     held_steps: dict[str, list[str]] = {}
+    semantic_source_valid_after: str | None = Field(
+        default=None, description="Latest admitted-effect boundary for checkpointed evidence"
+    )
+    semantic_source_revision: str | None = Field(
+        default=None, description="Opaque effect revision for checkpointed read provenance"
+    )
+    semantic_registry_proofs: dict[str, dict[str, object]] = Field(
+        default_factory=dict, description="Execution-owned proof sidecar; never card data"
+    )
 
 
 # Issue #41: Module-level Jinja2 evaluator instance (thread-safe, reusable)
@@ -214,167 +246,6 @@ from src.core.config import get_settings  # noqa: E402
 
 _settings = get_settings()
 _jinja_evaluator = JinjaTemplateEvaluator(max_recursion_depth=_settings.jinja_max_recursion_depth)
-
-# Issue #41: Required parameters per tool (for empty result detection)
-# Architecture: Supports two validation modes:
-#   - list[str]: AND logic - ALL parameters must be present (e.g., ["to", "subject", "body"])
-#   - {"one_of": [...]}: OR logic - AT LEAST ONE parameter must be present
-#
-# v2.0 Unified Architecture (2026-01): Unified tools replace search/list/details
-REQUIRED_PARAMS_BY_TOOL: dict[str, list[str] | dict[str, list[str]]] = {
-    # Gmail tools (v2.0 unified)
-    "get_emails_tool": [],  # Unified: query or message_id(s) - all optional
-    "send_email_tool": ["to"],  # subject/body optional when content_instruction provided
-    # Contacts tools (v2.0 unified)
-    "get_contacts_tool": [],  # Unified: query or resource_name(s) - all optional
-    # Calendar tools (v2.0 unified)
-    "get_events_tool": [],  # Unified: query or event_id(s) - all optional
-    "list_calendars_tool": [],  # Container metadata - all optional
-    "create_event_tool": ["summary", "start_datetime", "end_datetime"],
-    "update_event_tool": ["event_id"],
-    "delete_event_tool": ["event_id"],
-    # Drive tools (v2.0 unified)
-    "get_files_tool": [],  # Unified: query or file_id(s) - all optional
-    # Tasks tools (v2.0 unified)
-    "get_tasks_tool": [],  # Unified: task_id(s) or filter - all optional
-    "list_task_lists_tool": [],  # Container metadata - all optional
-    "create_task_tool": ["title"],
-    "complete_task_tool": ["task_id"],
-    "rename_task_list_tool": ["task_list_id", "title"],
-    "move_task_tool": ["task_id", "task_list_id", "destination_list_id"],
-    # Weather tools - location is optional (auto-detection via geolocation/home)
-    "get_current_weather_tool": [],
-    "get_weather_forecast_tool": [],
-    "get_hourly_forecast_tool": [],
-    # Wikipedia tools
-    "search_wikipedia_tool": ["query"],
-    "get_wikipedia_summary_tool": ["title"],
-    "get_wikipedia_article_tool": ["title"],
-    "get_wikipedia_related_tool": ["title"],
-    # Context tools
-    "resolve_reference_tool": [],
-    "get_context_list_tool": [],
-    "set_current_item_tool": [],
-    "get_context_state_tool": [],
-    "list_active_domains_tool": [],
-    # INTELLIA LocalQueryEngine
-    "local_query_engine_tool": ["query"],
-    # Perplexity tools
-    "perplexity_search_tool": ["query"],
-    "perplexity_ask_tool": ["question"],
-    # Places tools (v2.0 unified)
-    "get_places_tool": [],  # Unified: query or place_id(s) - all optional
-}
-
-
-def _is_param_empty(value: Any) -> bool:
-    """Check if a parameter value is empty (None, empty string, or empty list)."""
-    if value is None:
-        return True
-    if isinstance(value, str) and value.strip() == "":
-        return True
-    if isinstance(value, list) and len(value) == 0:
-        return True
-    return False
-
-
-def _validate_required_params(
-    tool_name: str,
-    resolved_args: dict[str, Any],
-) -> tuple[bool, str | None]:
-    """
-    Validate required parameters with AND/OR support.
-
-    Architecture:
-    - list[str]: AND logic - ALL listed parameters must be present and non-empty
-    - {"one_of": [...]}: OR logic - AT LEAST ONE of the listed parameters must be present
-
-    Args:
-        tool_name: Name of the tool being executed
-        resolved_args: Dictionary of resolved parameter values
-
-    Returns:
-        Tuple of (is_valid, error_message). error_message is None if valid.
-    """
-    required_config = REQUIRED_PARAMS_BY_TOOL.get(tool_name, [])
-
-    # Empty list = no required params
-    if not required_config:
-        return True, None
-
-    # List = AND logic (all required) - backward-compatible
-    if isinstance(required_config, list):
-        for param_name in required_config:
-            if _is_param_empty(resolved_args.get(param_name)):
-                error_msg = (
-                    f"Required parameter '{param_name}' is empty after template evaluation. "
-                    f"This usually means the Jinja template condition was not met "
-                    f"(e.g., no groups with count > 1, or no matching items)."
-                )
-                return False, error_msg
-        return True, None
-
-    # Dict with "one_of" = OR logic (at least one required)
-    if isinstance(required_config, dict) and "one_of" in required_config:
-        alternatives = required_config["one_of"]
-        for param_name in alternatives:
-            if not _is_param_empty(resolved_args.get(param_name)):
-                return True, None  # Found at least one valid parameter
-
-        # None of the alternatives provided
-        error_msg = (
-            f"At least one of {alternatives} must be provided for '{tool_name}'. "
-            f"All alternatives are empty after template evaluation. "
-            f"Received args: {list(resolved_args.keys())}"
-        )
-        return False, error_msg
-
-    # Unknown config format - treat as valid (fail-safe)
-    logger.warning(
-        "unknown_required_params_config",
-        tool_name=tool_name,
-        config_type=type(required_config).__name__,
-    )
-    return True, None
-
-
-def _get_jinja_required_params(tool_name: str) -> list[str]:
-    """
-    Get the list of required params for Jinja template evaluation.
-
-    Architecture (2026-01-02):
-    The jinja_evaluator validates that templates don't evaluate to empty for required params.
-    However, it evaluates ONE template at a time, so it cannot validate OR logic (one_of).
-
-    For AND logic (list): Return the list - Jinja should fail if ANY required param is empty.
-    For OR logic (one_of): Return [] - Jinja cannot validate, real validation is done later
-                           by _validate_required_params after all templates are evaluated.
-
-    This ensures:
-    1. AND logic: Early failure in Jinja evaluation (same as before)
-    2. OR logic: No Jinja failure, validation happens in _validate_required_params
-
-    Args:
-        tool_name: Name of the tool
-
-    Returns:
-        List of param names that should be treated as required by Jinja evaluator.
-        Empty list for one_of configs or unknown tools.
-    """
-    required_config = REQUIRED_PARAMS_BY_TOOL.get(tool_name, [])
-
-    # List = AND logic - return as-is for Jinja validation
-    if isinstance(required_config, list):
-        return required_config
-
-    # Dict with one_of = OR logic - return empty, Jinja cannot validate OR
-    # Real validation done by _validate_required_params after all templates evaluated
-    if isinstance(required_config, dict) and "one_of" in required_config:
-        return []
-
-    # Unknown format - return empty (safe default)
-    return []
-
 
 # ============================================================================
 # StreamWriter for Non-Graph Tool Execution (Session 22)
@@ -1317,8 +1188,6 @@ async def execute_plan_parallel(
     # ``settings.task_orchestrator_execution_timeout_seconds``.
     plan_start_time = time.time()
 
-    from src.domains.agents.semantic.plan_proof_scope import plan_proof_config
-
     config = plan_proof_config(config)
 
     # Build dependency graph and calculate waves
@@ -1636,6 +1505,9 @@ async def execute_plan_parallel(
         pending_draft=pending_draft,
         pending_drafts=pending_drafts,
         held_steps=held_now(execution_plan, accumulated_drafts, completed_steps),
+        semantic_source_valid_after=effective_source_cutoff(config),
+        semantic_source_revision=effective_source_revision(config),
+        semantic_registry_proofs=effective_registry_proofs(config),
     )
 
 
@@ -2036,9 +1908,9 @@ def _resolve_step_references(
                 "reference_resolution_failed",
                 step_id=step.step_id,
                 tool=step.tool_name,
-                args=step.parameters,
-                error=str(e),
-                exc_info=True,
+                argument_count=len(step.parameters or {}),
+                error_type=type(e).__name__,
+                error_code=ToolErrorCode.INVALID_INPUT.value,
             )
         execution_time_ms = int((time.time() - start_time) * 1000)
         error_result = StepResult(
@@ -2050,7 +1922,7 @@ def _resolve_step_references(
             error=(
                 str(e)
                 if isinstance(e, StepDependencyError)
-                else f"Failed to resolve references: {e!s}"
+                else "Failed to resolve the selected input reference. Read the source before retrying."
             ),
             error_code=(
                 ToolErrorCode.DEPENDENCY_ERROR
@@ -2185,6 +2057,65 @@ def _flatten_dict_values(d: dict[str, object]) -> list[object]:
     return values
 
 
+def _prepare_step_parameters(
+    step: ExecutionStep,
+    completed_steps: dict[str, dict[str, object]],
+    *,
+    native: bool,
+    start_time: float,
+    wave_id: int,
+) -> ExecutionStep | StepResult:
+    """Preserve native source values before evaluating intentional text templates."""
+    try:
+        parameters = parameters_before_interpolation(step.parameters or {}, native=native)
+        prepared = step.model_copy(update={"parameters": parameters})
+        if not any(
+            _jinja_evaluator.contains_jinja_syntax(str(value))
+            for value in _flatten_dict_values(parameters)
+        ):
+            return prepared
+        evaluated = _jinja_evaluator.evaluate_parameters(
+            parameters=parameters,
+            completed_steps=completed_steps,
+            step_id=step.step_id,
+            required_params=_get_jinja_required_params(step.tool_name),
+        )
+        prepared.parameters = compact_text_params(parameters=evaluated, tool_name=step.tool_name)
+        return prepared
+    except SemanticContractError:
+        code = ToolErrorCode.INVALID_INPUT
+        message = (
+            "The selected source reference has no supported path or exceeds structural limits."
+        )
+    except EmptyResultError:
+        code = ToolErrorCode.TEMPLATE_EMPTY_RESULT
+        message = "A required template input resolved to an empty value."
+    except RecursionError:
+        code = ToolErrorCode.TEMPLATE_RECURSION_LIMIT
+        message = "Template evaluation exceeded the supported recursion limit."
+    except ValueError, KeyError, TypeError, RuntimeError, AttributeError:
+        code = ToolErrorCode.TEMPLATE_EVALUATION_FAILED
+        message = "The input template could not be evaluated."
+    logger.error(
+        "step_parameter_preparation_failed",
+        step_id=step.step_id,
+        tool_name=step.tool_name,
+        error_code=code.value,
+        argument_count=len(step.parameters or {}),
+    )
+    return StepResult(
+        step_id=step.step_id,
+        step_type=StepType.TOOL,
+        tool_name=step.tool_name,
+        args=step.parameters,
+        success=False,
+        error=message,
+        error_code=code,
+        execution_time_ms=int((time.time() - start_time) * 1000),
+        wave_id=wave_id,
+    )
+
+
 async def _execute_tool_step(
     step: ExecutionStep,
     completed_steps: dict[str, dict[str, Any]],
@@ -2229,121 +2160,31 @@ async def _execute_tool_step(
     # Keep the selected identity before interpolation replaces reference expressions.
     original_parameters = dict(step.parameters or {})
 
-    # Phase 2.5 - Issue #41: Evaluate Jinja2 templates in parameters
-    # This MUST happen BEFORE $steps.X resolution (templates may contain conditions)
-    # Order: Jinja2 evaluation (#41) → $steps resolution → API call
-    #
-    # MULTI-ORDINAL FIX (2026-01-02): Use _get_jinja_required_params for Jinja validation.
-    # For one_of tools (batch mode), returns [] because Jinja evaluates one template at a time
-    # and cannot validate OR logic. Real validation is done by _validate_required_params.
-    required_params = _get_jinja_required_params(step.tool_name)
-
-    # Check if parameters contain Jinja2 syntax
-    has_jinja_templates = any(
-        _jinja_evaluator.contains_jinja_syntax(str(v))
-        for v in _flatten_dict_values(step.parameters or {})
+    # 2. Get tool manifest from registry (Session 22 - Helper #7)
+    manifest, error_result = _get_tool_manifest_for_step(
+        step=step,
+        resolved_args=original_parameters,
+        start_time=start_time,
+        wave_id=wave_id,
     )
-
-    if has_jinja_templates:
-        logger.info(
-            "jinja_templates_detected_in_step",
-            step_id=step.step_id,
-            tool_name=step.tool_name,
-            param_count=len(step.parameters or {}),
-            required_params=required_params,
+    if error_result:
+        # A failed producer remains the cause even if its consumer is no longer offered.
+        _, dependency_error = _resolve_step_references(
+            step, completed_steps, context, start_time, wave_id, registry=accumulated_registry
         )
+        return dependency_error or error_result
 
-        try:
-            # Evaluate all Jinja2 templates in parameters
-            evaluated_params = _jinja_evaluator.evaluate_parameters(
-                parameters=step.parameters or {},
-                completed_steps=completed_steps,
-                step_id=step.step_id,
-                required_params=required_params,
-            )
-
-            # 2026-01: Compact embedded data structures in text parameters
-            # When Jinja evaluates $steps.X.places, it produces full API payloads (~2000 tokens/item)
-            # Text compaction detects these and compacts to ~60 tokens/item using payload_to_text()
-            evaluated_params = compact_text_params(
-                parameters=evaluated_params,
-                tool_name=step.tool_name,
-            )
-
-            # Replace step parameters with evaluated values
-            step.parameters = evaluated_params
-
-            logger.info(
-                "jinja_templates_evaluated_successfully",
-                step_id=step.step_id,
-                evaluated_param_count=len(evaluated_params),
-            )
-
-        except EmptyResultError as e:
-            # Required parameter evaluated to empty string - fail-fast
-            logger.error(
-                "step_execution_failed_empty_jinja_result",
-                step_id=step.step_id,
-                tool_name=step.tool_name,
-                error=str(e),
-            )
-            execution_time_ms = int((time.time() - start_time) * 1000)
-            return StepResult(
-                step_id=step.step_id,
-                step_type=StepType.TOOL,
-                tool_name=step.tool_name,
-                args=step.parameters,
-                success=False,
-                error=f"Template evaluation failed: {e!s}",
-                error_code=ToolErrorCode.TEMPLATE_EMPTY_RESULT,
-                execution_time_ms=execution_time_ms,
-                wave_id=wave_id,
-            )
-
-        except RecursionError as e:
-            # Recursion depth limit exceeded - security protection
-            logger.error(
-                "step_execution_failed_recursion_limit",
-                step_id=step.step_id,
-                tool_name=step.tool_name,
-                error=str(e),
-            )
-            execution_time_ms = int((time.time() - start_time) * 1000)
-            return StepResult(
-                step_id=step.step_id,
-                step_type=StepType.TOOL,
-                tool_name=step.tool_name,
-                args=step.parameters,
-                success=False,
-                error=f"Template evaluation exceeded recursion limit: {e!s}",
-                error_code=ToolErrorCode.TEMPLATE_RECURSION_LIMIT,
-                execution_time_ms=execution_time_ms,
-                wave_id=wave_id,
-            )
-
-        except (ValueError, KeyError, TypeError, RuntimeError, AttributeError) as e:
-            # FAIL-FAST: Do NOT continue with original parameters (raw Jinja templates)
-            # Passing unevaluated templates to tools causes confusing downstream errors
-            execution_time_ms = int((time.time() - start_time) * 1000)
-            logger.error(
-                "jinja_evaluation_critical_error",
-                step_id=step.step_id,
-                tool_name=step.tool_name,
-                error=str(e),
-                error_type=type(e).__name__,
-                exc_info=True,
-            )
-            return StepResult(
-                step_id=step.step_id,
-                step_type=StepType.TOOL,
-                tool_name=step.tool_name,
-                args=step.parameters,
-                success=False,
-                error=f"Jinja template evaluation failed: {type(e).__name__}: {e!s}",
-                error_code=ToolErrorCode.TEMPLATE_EVALUATION_FAILED,
-                execution_time_ms=execution_time_ms,
-                wave_id=wave_id,
-            )
+    assert manifest is not None  # The lookup returns either a manifest or a typed refusal.
+    prepared = _prepare_step_parameters(
+        step,
+        completed_steps,
+        native=manifest.mcp_origin is None,
+        start_time=start_time,
+        wave_id=wave_id,
+    )
+    if isinstance(prepared, StepResult):
+        return prepared
+    step = prepared
 
     # 1. Resolve references in parameters (Session 22 - Helper #6)
     # BugFix 2025-11-30: Pass accumulated_registry for items[N].field resolution
@@ -2359,16 +2200,6 @@ async def _execute_tool_step(
         return error_result
     # The sub-agent's instruction cap (ADR-083) is the TOOL's own check since
     # point 38: it holds in both modes, and here the references are resolved.
-
-    # 2. Get tool manifest from registry (Session 22 - Helper #7)
-    manifest, error_result = _get_tool_manifest_for_step(
-        step=step,
-        resolved_args=resolved_args,
-        start_time=start_time,
-        wave_id=wave_id,
-    )
-    if error_result:
-        return error_result
 
     # 3. Type coercion (match tool schema)
     try:
@@ -2390,14 +2221,15 @@ async def _execute_tool_step(
             if canonical != step.tool_name:
                 step.tool_name = canonical
         tool_schema = tool.get_input_schema()
-        resolved_args = _coerce_args_to_schema(resolved_args, tool_schema)
+        resolved_args = _coerce_args_to_schema(
+            resolved_args, tool_schema, native=manifest.mcp_origin is None
+        )
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         logger.warning(
             "type_coercion_failed",
             step_id=step.step_id,
             tool=step.tool_name,
-            args=resolved_args,
-            error=str(e),
+            argument_count=len(resolved_args),
             error_type=type(e).__name__,
         )
         # Continue without coercion - let Pydantic validate
@@ -2423,8 +2255,9 @@ async def _execute_tool_step(
             "semantic_validation_failed",
             step_id=step.step_id,
             tool_name=step.tool_name,
-            all_args=resolved_args,
-            error=error_msg,
+            # Facts only (ADR-317): the arguments hold the person's data.
+            argument_count=len(resolved_args),
+            error_code=ToolErrorCode.INVALID_INPUT.value,
         )
         execution_time_ms = int((time.time() - start_time) * 1000)
         return StepResult(
@@ -2514,6 +2347,26 @@ async def _execute_tool_step(
         # Data Registry LOT 4.3: every draft it asks to confirm, each naming this step
         draft_infos=tool_execution_result.draft_infos,
     )
+
+
+def _direct_arguments(tool: BaseTool, args: dict[str, object]) -> dict[str, object]:
+    """Keep direct Python-call compatibility; MCP validates inside its adapter."""
+    coroutine: object = getattr(tool, "coroutine", None)
+    if not callable(coroutine):
+        return args
+    signature = inspect.signature(coroutine)
+    if any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in signature.parameters.values()
+    ):
+        return args
+    unknown = set(args) - signature.parameters.keys()
+    if not unknown:
+        return args
+    logger.warning(
+        "tool_hallucinated_params_stripped", tool_name=tool.name, stripped_params=sorted(unknown)
+    )
+    return {key: value for key, value in args.items() if key not in unknown}
 
 
 async def _execute_tool(
@@ -2614,6 +2467,19 @@ async def _execute_tool(
             correlation_parent_id=correlation_parent_id,
         )
 
+    if manifest is not None and manifest.mcp_origin is None:
+        # A plan cannot re-plan an option its tool never declared (ADR-346): drop it, say it.
+        validated = validated_tool_input(tool, args, drop_invented=True)
+        if isinstance(validated, UnifiedToolOutput):
+            return ToolExecutionResult(
+                result={
+                    "success": False,
+                    "error": validated.message,
+                    FIELD_ERROR_CODE: validated.error_code,
+                }
+            )
+        args = validated
+
     # INTELLIA LocalQueryEngine: Inject accumulated_registry for local_query_engine_tool
     # This allows the tool to query data from previous steps without external API calls
     if tool_name == TOOL_LOCAL_QUERY_ENGINE and accumulated_registry is not None:
@@ -2649,32 +2515,11 @@ async def _execute_tool(
         # UnifiedToolOutput has compatibility properties (summary_for_llm, tool_metadata)
         # so existing code continues to work.
         # ============================================================================
-        from src.domains.agents.semantic.plan_proof_scope import plan_mutation_scope
-        from src.domains.agents.tools.output import StandardToolOutput, UnifiedToolOutput
+        from src.domains.agents.tools.output import StandardToolOutput
 
         # Check if tool has async coroutine (StructuredTool from @tool decorator)
         direct = hasattr(tool, "coroutine") and tool.coroutine is not None
-        if direct:
-            # Strip hallucinated parameters the LLM invented (e.g., "order", "order_by").
-            # Without this, tool.coroutine(**args) raises TypeError and the entire
-            # plan fails silently. Defense in depth — the planner should not hallucinate
-            # params, but when it does, we strip them instead of crashing.
-            import inspect
-
-            sig = inspect.signature(tool.coroutine)
-            valid_params = set(sig.parameters.keys())
-            has_var_keyword = any(
-                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-            )
-            if not has_var_keyword:
-                unknown_args = set(args.keys()) - valid_params
-                if unknown_args:
-                    logger.warning(
-                        "tool_hallucinated_params_stripped",
-                        tool_name=tool_name,
-                        stripped_params=sorted(unknown_args),
-                    )
-                    args = {k: v for k, v in args.items() if k in valid_params}
+        args = _direct_arguments(tool, args)
 
         # The direct coroutine call preserves StandardToolOutput; ``ainvoke`` is
         # the fallback for sync tools or non-StructuredTool. ADR-263: publish the
@@ -2689,7 +2534,7 @@ async def _execute_tool(
                     config, idempotency_key=step_effect_key(config, step_id or tool_name)
                 )
             ),
-            plan_mutation_scope(config, tool_name),
+            plan_proof_scope(config) as proof_window,
             publishing_label_items(accumulated_registry),
         ):
             if direct:
@@ -2708,7 +2553,7 @@ async def _execute_tool(
         # Both have registry_updates that need to be propagated
         # UnifiedToolOutput has compatibility properties (summary_for_llm, tool_metadata)
         if isinstance(result, StandardToolOutput | UnifiedToolOutput):
-            return project_tool_result(
+            projected = project_tool_result(
                 result,
                 tool_name=tool_name,
                 step_id=step_id,
@@ -2717,6 +2562,13 @@ async def _execute_tool(
                 manifest=manifest,
                 data_share=data_share,
             )
+            record_registry_proofs(
+                proof_window,
+                projected.registry_updates or {},
+                result=result,
+                source_ids=projected.registry_source_ids,
+            )
+            return projected
 
         # Legacy tool: Parse tool result (Session 22 - Helper #5)
         return ToolExecutionResult(result=_parse_tool_result(result))
@@ -2738,81 +2590,19 @@ async def _execute_tool(
         logger.error(
             "tool_execution_failed",
             tool=tool_name,
-            args=args,
-            error=str(e),
+            # An exception text may quote a provider answer or an argument (ADR-317):
+            # its type and the filtered traceback say what failed.
+            argument_count=len(args),
             error_type=type(e).__name__,
             exc_info=True,
         )
         return ToolExecutionResult(
             result={
                 "success": False,
-                "error": f"Tool execution failed: {e!s}",
+                "error": "INTERNAL_ERROR: The tool failed.",
                 FIELD_ERROR_CODE: ToolErrorCode.INTERNAL_ERROR.value,
             }
         )
-
-
-def _coerce_args_to_schema(args: dict[str, Any], tool_schema: type) -> dict[str, Any]:
-    """
-    Coerce argument types to match tool schema.
-
-    Issue #53 FIX: Added coercion for comma-separated strings to lists.
-    Issue #55 FIX: Robust handling of LLM-generated separator patterns.
-
-    Uses shared coercion utilities from type_coercion module (DRY principle).
-
-    Args:
-        args: Resolved arguments
-        tool_schema: Tool input schema (Pydantic BaseModel)
-
-    Returns:
-        Arguments with coerced types
-    """
-    from pydantic import BaseModel
-
-    from src.domains.agents.orchestration.type_coercion import (
-        coerce_string_to_list,
-        is_list_type,
-    )
-
-    if not issubclass(tool_schema, BaseModel):
-        return args
-
-    # Get field types from schema
-    field_types = {name: field.annotation for name, field in tool_schema.model_fields.items()}
-
-    coerced = {}
-    for key, value in args.items():
-        if key not in field_types:
-            coerced[key] = value
-            continue
-
-        expected_type = field_types[key]
-
-        # Coerce int → str
-        if expected_type is str and isinstance(value, int):
-            coerced[key] = str(value)
-        # Coerce float → int
-        elif expected_type is int and isinstance(value, float):
-            coerced[key] = int(value)
-        # Issue #53 + #55 FIX: Coerce string → list with robust separator handling
-        elif is_list_type(expected_type) and isinstance(value, str):
-            coerced[key] = coerce_string_to_list(value)
-        # MCP FIX: Coerce list/dict → JSON string when tool expects str.
-        # LLMs generating plans often produce JSON arrays/objects natively
-        # instead of escaped JSON strings (e.g., Excalidraw elements parameter).
-        elif expected_type is str and isinstance(value, list | dict):
-            coerced[key] = json.dumps(value)
-            logger.debug(
-                "type_coercion_json_to_str",
-                key=key,
-                original_type=type(value).__name__,
-                json_length=len(coerced[key]),
-            )
-        else:
-            coerced[key] = value
-
-    return coerced
 
 
 # ============================================================================

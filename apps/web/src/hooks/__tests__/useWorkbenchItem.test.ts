@@ -180,12 +180,14 @@ describe('useWorkbenchItem', () => {
 
     await act(async () => {
       older.answer(item('m1', 'older'));
-      await first;
+      await new Promise(resolve => setTimeout(resolve, 0));
     });
     expect(result.current.refreshing).toBe(true);
+    expect(result.current.item?.subject).toBe('m1');
     await act(async () => {
       newer.answer(item('m1', 'newer'));
       await second;
+      await first;
     });
     expect(result.current.refreshing).toBe(false);
     expect(result.current.item?.subject).toBe('newer');
@@ -205,6 +207,68 @@ describe('useWorkbenchItem', () => {
     });
     await waitFor(() => expect(result.current.item?.id).toBe('m2'));
     expect(result.current.refreshing).toBe(false);
+  });
+
+  it('ends a re-read another one replaced only once the screen shows the newer answer', async () => {
+    const { result } = renderHook(() =>
+      useWorkbenchItem<Item>('/workbench/mail/message', { id: 'm1' })
+    );
+    await waitFor(() => expect(result.current.item?.id).toBe('m1'));
+    const older = deferred();
+    const newer = deferred();
+    get.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    let replacedEnded = false;
+    let replaced!: Promise<void>;
+    let replacing!: Promise<void>;
+    act(() => {
+      replaced = result.current.refresh().then(() => {
+        replacedEnded = true;
+      });
+    });
+    act(() => {
+      replacing = result.current.refresh();
+    });
+
+    // Its own answer is dropped: the screen still shows what came before it.
+    await act(async () => {
+      older.answer(item('m1', 'older'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(result.current.item?.subject).toBe('m1');
+    expect(replacedEnded).toBe(false);
+
+    await act(async () => {
+      newer.answer(item('m1', 'newer'));
+      await replacing;
+      await replaced;
+    });
+    expect(replacedEnded).toBe(true);
+    expect(result.current.item?.subject).toBe('newer');
+  });
+
+  it('reads what is on screen when a re-read kept from an earlier item comes late', async () => {
+    const { result, rerender } = renderHook(
+      ({ id }) => useWorkbenchItem<Item>('/workbench/mail/message', { id }),
+      { initialProps: { id: 'm1' } }
+    );
+    await waitFor(() => expect(result.current.item?.id).toBe('m1'));
+    // An act still on its way keeps the re-read of the screen it started on.
+    const kept = result.current.refresh;
+    rerender({ id: 'm2' });
+    await waitFor(() => expect(result.current.item?.id).toBe('m2'));
+    get.mockClear();
+
+    await act(async () => {
+      await kept();
+    });
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(
+      '/workbench/mail/message',
+      expect.objectContaining({ params: { id: 'm2' } })
+    );
+    expect(result.current.loading).toBe(false);
+    expect(result.current.item?.id).toBe('m2');
   });
 
   describe('a re-read nobody asked for', () => {

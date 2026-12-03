@@ -1,3 +1,4 @@
+import { EVERY_DESTINATION } from '../fixtures/dashboard-features';
 /**
  * Dashboard header — every control stays REACHABLE at every width.
  *
@@ -32,10 +33,10 @@ import { probeControls, waitForStableControls } from './control-probe';
 import { prepareTheme } from './overflow-report';
 
 /** Widths that matter: the reflow floor, a common phone, the tablet/split band,
- *  both sides of the width where the row of destinations appears (1064 px,
- *  owner 2026-11-26), and `2xl` (1536), where the token counters appear (and
+ *  both sides of the width where the row of destinations appears (1184 px,
+ *  complete-row proof 2026-12-01), and `2xl` (1536), where the token counters appear (and
  *  the nav labels did, until the row became icons alone). */
-const WIDTHS = [320, 390, 768, 880, 1024, 1063, 1064, 1280, 1536] as const;
+const WIDTHS = [320, 390, 768, 880, 1024, 1183, 1184, 1280, 1536] as const;
 const LOCALES = ['en', 'fr', 'de', 'es', 'it', 'zh'] as const;
 
 const ROUTES: MockRoute[] = [
@@ -87,12 +88,15 @@ async function assertReachableAtEveryWidth(page: Page, locale: string): Promise<
  * 2026-10-31), the workboard's (owner, 2026-11-11, right after the meetings),
  * the knowledge spaces and the writing workspace all offered, beside the focus
  * page every account has since 2026-11-17 and the weather page every account
- * has since 2026-11-20. The focus page and the health data section stand in the
- * « Dévelop. personnel » group (owner, 2026-11-20): ONE icon of the row opening
- * both, so the row draws fourteen links and that group; in the phone menu, ONE
- * folded entry beside the same fourteen links, which unfolds to two more
- * (owner, 2026-11-21). The shell's own config offers none of the switched ones,
- * so the test above measures a narrower row than production shows.
+ * has since 2026-11-20. Since 2026-12-02 the row holds three rubrics (owner):
+ * « S’informer » (weather, Media, News), « Documenter » (meetings, workboard,
+ * knowledge spaces, writing) and « S’entraîner » (focus, theatre, languages,
+ * health data), each ONE icon opening its members, and the SMS page stands
+ * inside the Tools. The row therefore draws eight links and three rubrics; in
+ * the phone menu, three folded entries among the same eight links, each
+ * unfolding in place (owner, 2026-11-21). The shell's own config offers none of
+ * the switched ones, so the test above measures a narrower row than production
+ * shows.
  *
  * The spaces and the writing workspace were missing here until 2026-11-26: the
  * row this spec called the widest drew 13 icons, and nothing saw the widest one
@@ -105,6 +109,7 @@ const EVERY_CONTROL: MockRoute = {
     rate_limits: { enabled: false, per_minute: 60, burst: 10 },
     i18n: { supported_languages: [...LOCALES], default_language: 'en' },
     features: {
+      ...EVERY_DESTINATION,
       workboard_enabled: true,
       meetings_enabled: true,
       radio_enabled: true,
@@ -148,17 +153,21 @@ test.describe('dashboard header reachability', () => {
           const destinations = menu.locator('a[role="menuitem"]');
           // The group is ONE folded entry: it exists so that the menu stays
           // short (owner, 2026-11-21), and it unfolds in place, under itself.
-          const group = menu.getByRole('menuitem', { name: 'Dévelop. personnel', exact: true });
+          const group = menu.getByRole('menuitem', { name: 'S’entraîner', exact: true });
           await expect(group).toHaveAttribute('aria-expanded', 'false');
           expect((await group.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-          await expect(destinations).toHaveCount(14);
+          // Eight doors of their own, and the three rubrics folded among them.
+          await expect(destinations).toHaveCount(8);
+          await expect(
+            menu.getByRole('menuitem', { name: /^(S’informer|Documenter|S’entraîner)$/ })
+          ).toHaveCount(3);
           await menu.screenshot({ path: test.info().outputPath(`lia-menu-folded-${theme}.png`) });
           await group.click();
           await expect(group).toHaveAttribute('aria-expanded', 'true');
-          const members = menu.getByRole('group', { name: 'Dévelop. personnel', exact: true });
+          const members = menu.getByRole('group', { name: 'S’entraîner', exact: true });
           await expect(members).toBeVisible();
-          await expect(members.locator('a[role="menuitem"]')).toHaveCount(2);
-          await expect(destinations).toHaveCount(16);
+          await expect(members.locator('a[role="menuitem"]')).toHaveCount(4);
+          await expect(destinations).toHaveCount(12);
           for (const destination of await destinations.all()) {
             await expect(destination).toHaveAccessibleName(/\S+/);
             await expect(destination.locator('svg[aria-hidden="true"]')).toBeVisible();
@@ -253,7 +262,7 @@ test.describe('dashboard header reachability', () => {
     await page.goto('/fr/dashboard/chat');
     await page.locator('header').waitFor({ state: 'visible' });
 
-    for (const width of [1064, 1280, 1536]) {
+    for (const width of [1184, 1280, 1536]) {
       await page.setViewportSize({ width, height: 800 });
       await page.waitForFunction(w => document.documentElement.clientWidth === w, width);
       await waitForStableControls(page, 'dashboard-header');
@@ -291,7 +300,7 @@ test.describe('dashboard header reachability', () => {
         };
       });
 
-      expect(row.destinations, `${width}px — destinations drawn`).toBe(15);
+      expect(row.destinations, `${width}px — destinations drawn`).toBe(11);
       expect(row.labels, `${width}px — destinations showing a label`).toEqual([]);
       expect(row.untitled, `${width}px — controls without a tooltip`).toEqual([]);
       expect(row.unnamed, `${width}px — destinations without a name`).toBe(0);
@@ -304,13 +313,13 @@ test.describe('dashboard header reachability', () => {
   });
 
   /**
-   * Owner decision, 2026-11-26: the row of destinations shows from 1064 px, the
+   * Complete-row proof, 2026-12-01: the row of destinations shows from 1184 px, the
    * width where its widest form fits beside the controls with room for the dock
    * wave; below it, the logo's menu carries the destinations, as on a tablet.
    * Measured before: at 1024 px the last icons ran 24 px under the controls at
    * rest, 38 px under the wave.
    */
-  test('the row of destinations shows from 1064 px, the logo menu below', async ({
+  test('the row of destinations shows from 1184 px, the logo menu below', async ({
     page,
     authenticate,
     mockApi,
@@ -323,14 +332,15 @@ test.describe('dashboard header reachability', () => {
     const row = header.locator('nav');
     const menu = header.getByRole('button', { name: 'Menu', exact: true });
 
-    await page.setViewportSize({ width: 1063, height: 800 });
+    await page.setViewportSize({ width: 1183, height: 800 });
     await expect(row).toBeHidden();
     await expect(menu).toBeVisible();
 
-    await page.setViewportSize({ width: 1064, height: 800 });
+    await page.setViewportSize({ width: 1184, height: 800 });
     await expect(row).toBeVisible();
     await expect(menu).toBeHidden();
-    await expect(row.locator('[data-dock-item]')).toHaveCount(15);
+    // Eight destinations and the three rubrics (owner, 2026-12-02).
+    await expect(row.locator('[data-dock-item]')).toHaveCount(11);
   });
 
   /**

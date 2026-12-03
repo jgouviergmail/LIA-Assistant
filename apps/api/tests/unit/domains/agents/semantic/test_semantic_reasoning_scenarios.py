@@ -54,6 +54,7 @@ def _contract(
         cost=CostProfile(),
         permissions=PermissionProfile(),
         mutation_policy=mutation_policy,
+        tool_category="search" if mutation_policy == "read" else "send",
     )
 
 

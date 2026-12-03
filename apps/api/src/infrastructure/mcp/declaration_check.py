@@ -8,14 +8,14 @@ the SAME ephemeral session lists the tools and compares the called tool:
 - **incompatible** — the call's arguments do not validate against the current
   input schema (the argument model the adapter itself uses), or carry a
   parameter the server removed;
-- **tightened** — the current annotations make it a stronger mutation than
-  the frozen ones (newly destructive): the confirmation the person was asked
-  for, or not asked for, was decided on a weaker declaration.
+- **tightened** — the annotations or input schema changed: authority given
+  against the offered contract cannot silently cover another contract. Even a
+  newly reassuring hint or an optional parameter invalidates that authority.
 
-Any of the three refuses the call: it is never sent, nothing retries it, and
-the model reads a structured failure (ADR-303). A looser declaration is only a
-difference — a server's word that a tool became read-only is not believed
-(``declared_tool_category`` tightens only).
+The call is refused before it leaves and is never automatically retried. Cosmetic
+description changes remain compatible. The fingerprint is the same one that binds
+per-tool standing choices, so those choices remain effective when it is unchanged.
+
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from pydantic import ValidationError
 
 from src.infrastructure.mcp.catalogue_fingerprint import canonical_fingerprint
 from src.infrastructure.mcp.catalogue_snapshot import catalogue_fingerprint
-from src.infrastructure.mcp.confirmation import declared_tool_category
+from src.infrastructure.mcp.confirmation import declaration_fingerprint
 from src.infrastructure.mcp.json_schema import properties_of
 from src.infrastructure.mcp.pool_catalogue import (
     PoolEntry,
@@ -44,9 +44,6 @@ from src.infrastructure.observability.metrics_mcp import mcp_user_declaration_ch
 #: What the check found when the call may go: the same declaration, or another one
 #: the call still fits (a revalidation is then due).
 DeclarationVerdict = Literal["identical", "compatible"]
-
-#: How strong a mutation a declared category is: only a RISE refuses.
-_MUTATION_RANK: dict[str | None, int] = {None: 0, "update": 1, "delete": 2}
 
 
 @dataclass
@@ -83,10 +80,12 @@ class DeclarationCheck:
         current = next((tool for tool in declarations if tool["name"] == self.tool_name), None)
         if current is None:
             raise MCPDeclarationChangedError("missing")
-        if _rank(current) > _rank(self.frozen):
-            raise MCPDeclarationChangedError("tightened")
         if not _arguments_fit(current, self.frozen, self.arguments):
             raise MCPDeclarationChangedError("incompatible")
+        if self.frozen is not None and declaration_fingerprint(current) != declaration_fingerprint(
+            self.frozen
+        ):
+            raise MCPDeclarationChangedError("tightened")
         same = self.frozen is not None and canonical_fingerprint(
             dict(self.frozen)
         ) == canonical_fingerprint(current)
@@ -146,11 +145,6 @@ def settle_declaration(
         entry.catalogue_verified = True
     elif on_stale is not None:
         on_stale(entry.user_id, entry.server_id)
-
-
-def _rank(tool: Mapping[str, Any] | None) -> int:
-    category = declared_tool_category(tool.get("annotations") if tool else None)
-    return _MUTATION_RANK.get(category, 0)
 
 
 def _arguments_fit(

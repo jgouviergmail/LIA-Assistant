@@ -544,7 +544,15 @@ Un **Tool Manifest** déclare les **métadonnées** d'un tool : paramètres, per
   aucun test bâti sur le catalogue par défaut (constaté le 27/11/2026 : API de
   dev refusée, suite verte). `test_boot_step_every_gate_open.py` rejoue l'étape
   de démarrage toutes portes ouvertes ; il ne dispense pas de prouver le
-  démarrage réel, drapeau allumé
+  démarrage réel, drapeau allumé. Une **opération d'application** qui agit
+  (`ApplicationOperationSpec`, hors `read`) se nomme elle-même :
+  `effects.labels.app.<outil sans _tool>` dans les six tables de
+  `core/i18n_effects.py` et les six `translation.json`, une phrase fixe au
+  passé (« Jeton SMS créé »), jamais le nom de l'outil ; le démarrage refuse
+  une langue qui manque (ADR-263, amendement 2026-12-03 b). Et tout
+  `ClaimRequest(...)` passe son `label=` (garde
+  `test_every_claim_names_its_line.py`) : une ligne sans libellé se lit comme
+  un nom technique
 - **Le téléphone** ([ADR-290](../architecture/ADR-290-Phone-As-A-Channel-Owner-Calls.md)) :
   un outil de catégorie `search` ou à politique `read` explicite, d'un domaine
   offert par le téléphone (`shared/phone_domains.PHONE_DOMAINS`), dont les
@@ -666,10 +674,58 @@ SEARCH_CONTACTS_MANIFEST = ToolManifest(
 > annoter un path sans l'avoir vérifié contre le payload réel du tool — les
 > références Jinja s'exécutent dessus. Voir `docs/technical/AGENT_MANIFEST.md`.
 
+#### Maintenir le contrat lors de chaque évolution
+
+Chaque champ public ajouté ou modifié doit porter un type sémantique pertinent
+ou une disposition explicite et motivée : description, contrôle, donnée privée
+ou forme dynamique. Un type générique ne justifie pas un rapprochement. Une
+annotation sur un objet ne dispense pas de traiter ses feuilles, ses tableaux
+et les différentes branches de son schéma.
+
+Une disposition ne coûte aucun jeton : `schema_projection.model_schema` la retire
+de tout schéma publié. Les motifs récurrents (verdict, compte exact, conteneur,
+borne, requête libre, curseur, texte de contenu) se déclarent une fois dans
+`registry/value_dispositions.py`, et les sorties qui les portent par
+`registry/output_declarations.py` (`outcome_output`, `count_output`,
+`collection_output`). Un type, lui, publie la description du paramètre au
+planificateur et lui propose tous les producteurs de ce type : ne le poser que si
+la relation existe et se prouve. Un paramètre optionnel `T | None` du callable est
+lu à la position que le manifeste déclare pour `T` : le déclarer dans le manifeste
+suffit.
+
+Comparer le manifeste aux arguments réellement acceptés et à la projection
+publique réellement produite. Pour une opération applicative, distinguer le
+résultat d'une lecture, le brouillon en attente et le résultat confirmé : un
+témoin privé d'exécution ne devient pas une donnée offerte au modèle.
+Le modèle interne d'entrée d'une opération peut déjà contenir ce témoin ; le
+schéma public du callable reste l'autorité pour ses arguments. Une projection
+de lecture conserve sa phase propre tant que son enveloppe dans le résultat
+de l'outil n'a pas été vérifiée. Deux champs de même nom ne prouvent pas cette
+correspondance.
+
+`task semantic:check`, également appelé par `task lint`, contrôle les champs et
+leurs références. Les écarts hérités sont figés par chemin et empreinte du
+contrat ; une évolution ne peut pas rejoindre cette dette. Après correction,
+`task semantic:ratchet` retire les entrées résolues et refuse toute extension.
+Ne jamais ajouter une annotation arbitraire ou élargir une exception pour rendre
+le contrôle vert.
+
+Pour toute liaison nouvelle ou élargie, ajouter un exemple qui doit réussir et
+un voisin qui doit être refusé au point d'utilisation réel : autre compte,
+autre entité, mauvaise provenance, valeur périmée ou branche absente selon le
+risque. Les gardes ont elles-mêmes des témoins fautifs. Leur réussite ne remplace
+pas les tests de transport, de reprise et de confirmation du parcours concerné.
+
+L'inventaire structurel utilise les valeurs par défaut validées du code dans un
+processus isolé. Les tests d'appel vérifient séparément les limites configurées,
+pour qu'un réglage local ne crée ni fausse dérive ni exemption silencieuse.
+Voir [ADR-090](../architecture/ADR-090-Semantic-Layer-Governance.md) et le
+[suivi de qualification](../superpowers/plans/2026-11-29-native-semantic-implementation.md).
+
 #### Paramètre obligatoire : la valeur est-elle un *handle* ? (ADR-183)
 
-Avant d'annoter un paramètre `required=True`, pose-toi **deux** questions. Il
-faut répondre oui aux deux pour que ce soit un handle :
+Avant d'annoter un paramètre `required=True`, pose-toi **deux** questions pour
+distinguer un identifiant opaque d'une désignation humaine :
 
 1. l'utilisateur peut-il **prononcer** cette valeur dans sa demande ?
 2. l'outil la **résout-il lui-même** à partir d'un libellé humain ?
@@ -693,8 +749,8 @@ OutputFieldSchema(path="automations[].id", semantic_type="automation_id"),
 gonfle les catalogues sans rien corriger. Mesuré sur ce dépôt — `peer_name`
 (résolu par `fold_name`), les `*_name_or_id` Hue (résolus par
 `_find_resource_by_name`) et les titres Wikipédia (prononçables) sont
-**délibérément non annotés**. Sur 51 paramètres obligatoires sans
-`semantic_type`, 44 le sont à juste titre.
+**délibérément non annotés**. Leur absence d'annotation ne suffit donc pas à
+conclure à une lacune : vérifier le résolveur et le contrat du consommateur.
 
 Un nouveau type de handle se déclare dans
 `semantic/resource_handle_types.py` (jamais dans `core_types.py`, gelé par le
@@ -1816,9 +1872,26 @@ Tests:
 
 **Fin de GUIDE_TOOL_CREATION.md**
 
-**Version** : 1.4
-**Derniere mise a jour** : 2026-04-19
+**Version** : 1.5
+**Derniere mise a jour** : 2026-11-29
+*v1.5 : Contrats par champ, dette décroissante et preuves des liaisons sémantiques*
 *v1.4 : Ajout section `structured_data` contract (ADR-074)*
 *v1.3 : Ajout section Rich Skill Outputs (frames + images, SkillScriptOutput contract)*
 *v1.2 : Ajout section Outils MCP (UserMCPToolAdapter, MCPToolAdapter, MCP Apps, Excalidraw, read_me, coerce_args)*
 *v1.1 : Helpers centralises et retour d'experience Gmail*
+
+### Effect semantics and communication regression tests
+
+Declare the business operation in `tool_category`; a callable's spelling is not an oracle.
+Removing a label from messages updates the messages, while deleting the label deletes
+the label. Describe soft deletion, delivery handoffs, forecast intervals and location
+fallbacks exactly; never promise a provider-independent recovery period.
+
+For communication tools, test the requested `send` against canonical results through
+`services/outcome_evidence.py`, independently of the manifest's chosen category. Include
+failed/unknown results and a pending draft: none proves delivery. A saved mailbox draft
+is a creation, not a send. Demonstrate that changing a sender to `create` breaks the
+behavioral test. Do not add a second production registry to restate the same category.
+
+Third-party operation hints and execution authority are separate; see the
+[MCP confirmation contract](../architecture/ADR-368-The-Person-Decides-When-LIA-Asks-Before-An-MCP-Tool.md).

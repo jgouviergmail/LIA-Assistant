@@ -3,6 +3,7 @@
  */
 
 import type { ExecutionEngine } from '@/lib/execution-mode';
+import type { RegistryItemType } from '@/lib/registry-items';
 import type { SkillProposalCard } from '@/lib/skill-proposals/types';
 import type { PerformedEffect } from '@/types/performed-effects';
 import type { ExecutionTrace } from './execution-trace';
@@ -283,24 +284,10 @@ export interface ExecutionStepMetadata {
 // === LARS: Registry-First Architecture Types ===
 
 /**
- * RegistryItemType - Types of items stored in LARS registry
- * Maps to backend RegistryItemType enum
+ * RegistryItemType - Types of items stored in LARS registry. Declared once, in
+ * `lib/registry-items.ts`, held to the backend enum by a guard (native semantics lot 7).
  */
-export type RegistryItemType =
-  | 'CONTACT'
-  | 'EMAIL'
-  | 'SMS'
-  | 'EVENT'
-  | 'DRAFT'
-  | 'CHART'
-  | 'FILE'
-  | 'TASK'
-  | 'NOTE'
-  | 'CALENDAR_SLOT'
-  | 'ROUTE'
-  | 'MCP_APP'
-  | 'SKILL_APP'
-  | 'PAGE_APP';
+export type { RegistryItemType };
 
 /**
  * RegistryItemMeta - Metadata for registry items
@@ -322,7 +309,7 @@ export interface RegistryItem {
   id: string; // Unique ID (e.g., "contact_abc123")
   type: RegistryItemType; // Item type
   payload: Record<string, unknown>; // Actual data (contact details, email content, etc.)
-  meta: RegistryItemMeta; // Metadata
+  meta?: RegistryItemMeta; // Metadata — absent from some archived widgets (lib/registry-decode.ts)
   restored?: boolean; // Read back from history rather than received from the live stream
 }
 

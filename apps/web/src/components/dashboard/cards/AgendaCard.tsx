@@ -41,6 +41,7 @@ export function AgendaCard({ section, isRefreshing, onRefresh, staggerIndex }: A
   const { offered } = useHomeTools();
   return (
     <BriefingCard<AgendaData>
+      kind="agenda"
       titleKey="dashboard.briefing.cards.agenda.title"
       icon={<Calendar className="h-5 w-5" />}
       tone="violet"

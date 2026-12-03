@@ -29,6 +29,8 @@ from src.domains.workbench import record_sources
 from src.domains.workbench.errors import NOT_CONNECTED, refuse
 from src.domains.workbench.features import WorkbenchTool
 from src.domains.workbench.schemas.record_sources import (
+    MailMarksRequest,
+    MailRef,
     RecordRef,
     RecordSourceRequest,
     RecordSourcesQuery,
@@ -258,3 +260,125 @@ async def test_another_account_s_source_is_never_followed(
     assert refused.value.status_code == 404
     with pytest.raises(BaseAPIException):
         await record_sources.way_back(owner, uuid4())
+
+
+def _made(kind: RecordSourceKind, record_id: str, message_id: str = "m-1", **extra: Any) -> Any:
+    return RecordSourceRequest(
+        record=RecordRef(
+            kind=kind,
+            container="" if kind is RecordSourceKind.REMINDER else "list-or-calendar",
+            id=record_id,
+        ),
+        act=extra.get("act", RecordSourceAct.CREATED),
+        message_id=message_id,
+    )
+
+
+async def _reminder(engine: AsyncEngine, owner: UUID) -> UUID:
+    reminder_id = uuid4()
+    async with AsyncSession(engine) as db:
+        db.add(
+            Reminder(
+                id=reminder_id,
+                user_id=owner,
+                content="Relancer Claire",
+                original_message="relancer claire",
+                recurrence={
+                    "freq": "once",
+                    "interval": 1,
+                    "anchor_date": "2026-12-05",
+                    "times": {"mode": "at", "at": [{"hour": 9, "minute": 0}]},
+                },
+                trigger_at=RECEIVED + timedelta(days=10),
+                user_timezone="UTC",
+            )
+        )
+        await db.commit()
+    return reminder_id
+
+
+def _marks_request(*rows: tuple[str, str | None]) -> Any:
+    return MailMarksRequest(messages=[MailRef(id=row_id, rfc_id=rfc) for row_id, rfc in rows])
+
+
+@pytest.mark.asyncio
+async def test_a_page_of_mails_is_told_each_kind_created_from_each_once(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two tasks and an event made from one mail mark it ONE task and ONE event, the event
+    first; a record only CHANGED from a mail marks nothing; a mail nothing came from is absent."""
+    owner = await commit_owner(async_engine, committed_user_ids)
+    mailbox = _Mailbox()
+    mailbox.held["m-2"] = {**mailbox._mail("m-2"), "rfc_message_id": "<m-2@example.com>"}
+    _install(monkeypatch, mailbox)
+    for request in (
+        _made(RecordSourceKind.TASK, "task-1"),
+        _made(RecordSourceKind.TASK, "task-2"),
+        _made(RecordSourceKind.EVENT, "ev-1"),
+        _made(RecordSourceKind.EVENT, "ev-2", "m-2", act=RecordSourceAct.MODIFIED),
+    ):
+        await record_sources.record(owner, request)
+
+    marks = await record_sources.mail_marks(
+        owner, _marks_request(("m-1", "<m-1@example.com>"), ("m-2", None), ("m-3", None))
+    )
+
+    assert [(mark.id, mark.kinds) for mark in marks.items] == [
+        ("m-1", [RecordSourceKind.EVENT, RecordSourceKind.TASK])
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_mail_a_move_renamed_is_met_by_its_message_id(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Graph and IMAP rename a mail they move: its row names it anew, its header does not."""
+    owner = await commit_owner(async_engine, committed_user_ids)
+    _install(monkeypatch, _Mailbox())
+    await record_sources.record(owner, _made(RecordSourceKind.TASK, "task-1"))
+
+    marks = await record_sources.mail_marks(
+        owner, _marks_request(("m-moved", "<m-1@example.com>"), ("m-other", "<other@x>"))
+    )
+
+    assert [(mark.id, mark.kinds) for mark in marks.items] == [("m-moved", [RecordSourceKind.TASK])]
+
+
+@pytest.mark.asyncio
+async def test_another_mailbox_s_mail_with_the_same_id_is_never_marked(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await commit_owner(async_engine, committed_user_ids)
+    stranger = await commit_owner(async_engine, committed_user_ids)
+    _install(monkeypatch, _Mailbox())
+    await record_sources.record(owner, _made(RecordSourceKind.EVENT, "ev-1"))
+    asked = _marks_request(("m-1", "<m-1@example.com>"))
+
+    _install(monkeypatch, _Mailbox(binding="acct-2"))
+    assert (await record_sources.mail_marks(owner, asked)).items == []
+    _install(monkeypatch, _Mailbox(), provider=ConnectorType.MICROSOFT_OUTLOOK)
+    assert (await record_sources.mail_marks(owner, asked)).items == []
+    _install(monkeypatch, _Mailbox())
+    assert (await record_sources.mail_marks(stranger, asked)).items == []
+
+
+@pytest.mark.asyncio
+async def test_a_reminder_s_mark_leaves_with_the_reminder(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = await commit_owner(async_engine, committed_user_ids)
+    reminder_id = await _reminder(async_engine, owner)
+    _install(monkeypatch, _Mailbox())
+    await record_sources.record(owner, _made(RecordSourceKind.REMINDER, str(reminder_id)))
+    asked = _marks_request(("m-1", None))
+
+    assert [mark.kinds for mark in (await record_sources.mail_marks(owner, asked)).items] == [
+        [RecordSourceKind.REMINDER]
+    ]
+    async with AsyncSession(async_engine) as db:
+        reminder = await db.get(Reminder, reminder_id)
+        assert reminder is not None
+        await db.delete(reminder)
+        await db.commit()
+
+    assert (await record_sources.mail_marks(owner, asked)).items == []

@@ -24,6 +24,9 @@ from src.domains.connectors.clients.tmdb_client import (
     TmdbError,
 )
 from src.domains.media.cinema_service import CinemaUnavailable
+from src.domains.media.countries import MEDIA_COUNTRIES
+from src.domains.media.stream_offers import read_availability
+from src.domains.media.works import WorkRef
 
 #: A TMDB failure by its bounded reason; any other reason is « TMDB did not answer ».
 _TMDB_FAILURES: Final[dict[str, tuple[ToolErrorCode, str]]] = {
@@ -45,6 +48,14 @@ def rejected_input(
     return UnifiedToolOutput.failure(message=message, error_code=code.value)
 
 
+def asked_country(asked: str | None) -> str | None | UnifiedToolOutput:
+    """Normalize an explicit region once for all assistant Media doors, never guess one."""
+    code = asked.strip().upper() if asked else None
+    if code is not None and code not in MEDIA_COUNTRIES:
+        return rejected_input("country must be one of " + ", ".join(sorted(MEDIA_COUNTRIES)))
+    return code
+
+
 def cinema_failure(exc: Exception, tool_name: str) -> UnifiedToolOutput:
     """A TMDB read that could not be made, said by its kind (never an empty list)."""
     if isinstance(exc, CinemaUnavailable):
@@ -61,3 +72,22 @@ def cinema_failure(exc: Exception, tool_name: str) -> UnifiedToolOutput:
             message=message, error_code=code.value, metadata={"reason": exc.reason}
         )
     return handle_tool_exception(exc, tool_name, None)
+
+
+async def film_offers(tmdb_id: int, country: str) -> dict[str, object]:
+    """Offer failure never withdraws readable film metadata or masquerades as no offers."""
+    try:
+        offers = await read_availability(WorkRef(kind="movie", tmdb_id=tmdb_id), country=country)
+    except TmdbError, CinemaUnavailable:
+        return {
+            "availability": None,
+            "availability_unavailable": True,
+            "country": country,
+            "kind": "movie",
+        }
+    return {
+        "availability": offers.model_dump(mode="json"),
+        "availability_unavailable": False,
+        "country": country,
+        "kind": "movie",
+    }

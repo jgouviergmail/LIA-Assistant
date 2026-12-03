@@ -204,7 +204,8 @@ export type ChatAction =
   | { type: 'SSE_CONNECTING' }
   | { type: 'SSE_CONNECTED' }
   | { type: 'SSE_DISCONNECTED' }
-  | { type: 'SSE_ERROR'; payload: { error: string } }
+  // runCarriesOn: the socket stalled but the run goes on server-side and is being rejoined.
+  | { type: 'SSE_ERROR'; payload: { error: string; runCarriesOn?: boolean } }
 
   // Streaming events
   | {

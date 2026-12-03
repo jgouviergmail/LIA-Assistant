@@ -102,9 +102,11 @@ boot: an empty window or a lead shorter than the sweep's interval refuses it.
 
 ### 8. A link names what it opens
 
-The Media page's address names its tab, view and day, and may name a broadcast (`channel`, `at`):
-the page opens it in its dialog once, read whole, wherever the view's pages would put it, then the
-address names the view alone. The home card and the airing alert open what they show.
+The Media page's address names its tab, view and day, and may name a broadcast (`channel`, `at`)
+or a cinema film (`film`, a positive integer identity). The page opens it in its dialog once,
+read whole, wherever the view's pages would put it, then the address names the view alone. An
+identity-only film has no invented preview and cannot be kept before its title is read. The
+home card and the airing alert open what they show.
 
 ## Consequences
 
@@ -209,3 +211,253 @@ cells broke « En direct » at 320 px, a serif font broke two-word labels, the l
 mode at the screen's edge, the cinema's selection list cut its long labels on most phones). A
 cinema this instance has not set up is a coded refusal (`service_not_set_up`), so that no page
 offers a Retry the operator alone can answer.
+
+## Amendment 2026-12-01 — Stream names a work, dates an offer and retains every paid gesture
+
+Stream is Media's third tab beside TV and Cinema. It reuses the instance's TMDB client,
+image proxy, personal preferences, watchlist, assistant catalogue and accounting doors.
+It is a bounded selection, never an assertion that the whole streaming catalogue was read.
+
+### 13. Identity includes the work kind; availability includes the country and access mode
+
+`WorkRef(kind, tmdb_id)` separates films and series even when their numeric ids coincide.
+The initial shared-list decision is superseded by section 17 below. Existing movie rows
+retain their identity. Film-airing matching and notifications read Cinema movies only.
+`WORK_VOCABULARY` declares the assistant's `film` and `series` projections; the new series
+tools use the existing Pipeline/ReAct paths and context round trips, without a new graph node.
+
+The declared platform registry admits exact provider ids and modes per country. Subscription,
+free/ad-supported, rental and purchase offers remain distinct. A channel add-on cannot stand
+for its parent platform. Offers are observations, not proof of the person's entitlement.
+Typed genre filters and actual origin facts have one interpretation on the page and in tools.
+
+### 14. A published generation cannot make its sources younger
+
+The builder verifies bounded recent and best-rated cohorts. It uses a fallback only after
+both source cohorts succeeded empty, never after failure. Immutable observations are dated
+at the successful attempt's start. The minimum expiry across positive and negative dependencies
+decides freshness; publication and pagination never renew it. Refresh rereads expired facts.
+The last complete generation can keep serving while a replacement is prepared; a partial
+generation states its missing sources. Origin revisions and pages retain their generation.
+
+An instance-wide Redis authority owns admission, queue age, pacing and every HTTP attempt.
+Owner token, epoch and monotonic fence condition heartbeat, completion and publication. A lost
+owner stops effects; Redis failure refuses new admission, and restart requires quarantine before
+new attempts. Builder and HTTP budgets compose instead of multiplying across workers. The
+browser spends a bounded visible-time polling budget, with explicit gestures for new work.
+
+### 15. A paid gesture is a durable PostgreSQL receipt, never a cache key
+
+All Media AI POSTs require an account-scoped gesture UUID. The unique receipt is committed
+before model work; the owner freezes resolved inputs and configuration, and uses the receipt's
+run id through the existing quota/accounting door. Repeated inputs read the issue; conflicting
+inputs refuse it. Even an answer served from cache closes the receipt, so later eviction cannot
+make that gesture paid. Only the protected request digest and outcome metadata are retained.
+
+Unknown outcomes cannot acquire another owner or relaunch a generation. The original owner may
+settle its late result conditionally. Reloads and concurrent readers use the authenticated GET
+door, including after AI is switched off. Redis holds the bounded-lived personal result, while
+PostgreSQL retains the receipt through resets and cache loss until account deletion. Known
+original cost, free rereading and uncertain cost have distinct UI states.
+
+The typed-list and receipt migrations refuse a downgrade that would discard incompatible data
+or replay protection. A future rollout suspends new AI work, drains old calls, migrates and
+replaces all workers/clients before enabling AI again. Mixed old/new paid doors cannot claim
+idempotency. The deployment sequence is documented in [Media](../technical/MEDIA.md).
+
+### 16. Home and tonight read the same selection
+
+Stored Stream preferences feed one deterministic selection, with a kept work preferred and at
+most one film and one series. The home reads prepared cache only; a cold, stale, unavailable or
+partial source is named. Expiry is checked again on server cache reads and in the visible UI.
+The existing curator explains these picks in its one call. Favourite platforms are preferences,
+never inferred subscriptions. Exact typed links open the observed country independently of
+the background list's filters, and the same writer implementation serves each list separately.
+
+Alternatives rejected: untyped ids; subscription inference from favourites; an unbounded
+catalogue crawl; refreshing timestamps on publication; per-worker-only rate limits; Redis as
+the paid-gesture authority; automatic retry after an unknown model result; a separate series
+agent slot; warming the catalogue from the home card.
+
+Evidence and limits: the [implementation journal](../superpowers/plans/2026-12-01-media-stream-implementation.md)
+records behavioral TDD, disposable PostgreSQL/Redis failure and restart proofs, native tool
+rendering and three-engine browser qualification. Mocked provider responses do not prove live
+availability or entitlement; emulated browsers do not qualify physical devices or production.
+
+### 17. Cinema and Stream keep independent lists (owner correction, 2026-12-01)
+
+Membership includes `scope=cinema|stream` in addition to account, work kind and TMDB id.
+One repository and account advisory lock enforce a separate published ceiling per list.
+The same film can be kept and removed independently; a series belongs to Stream only.
+Legacy film routes target Cinema, typed write routes target Stream, and typed reads accept
+the scope explicitly. Film assistant tools publish this choice; series tools target Stream.
+The browser owns one generic writer per list, including its pending intentions and recovery.
+
+Cinema's saved list reads snapshots and displays no TV commentary. Film-detail airings and
+the separate opt-in alert retain their existing purpose and consume Cinema film membership.
+Media withdrawal keeps both lists readable without provider calls or mutations.
+
+The old schema did not record a movie's originating tab. Migration preserves all historical
+movies in Cinema and series in Stream, including saved dates and notification claims; it
+cannot reconstruct missing origin evidence. Downgrade refuses any independently retained
+Stream movie rather than merging or deleting its membership. Old workers must be drained
+before migration and replaced together: they have no scope predicate and cannot safely
+coexist with the new membership contract. No production rollout is included in this work.
+
+### 18. A platform is named with its mark, a kept work says where it can be watched (owner review, 2026-12-01)
+
+A platform is drawn with its logo wherever it is named: the filters' list, an applied filter,
+a work's card, its offers, the settings' favourites. The logos are TMDB's provider pictures,
+read through the signed image proxy (section 9) and published per region by the platforms
+reference and per work beside its offers; a missing one is a lettered disc, never a hole.
+
+« My list » says where each kept work can be watched. One bounded read lays the observed
+platforms over the list (`worklist_offers.py`): the availability cache first, then at most
+`MEDIA_WATCHLIST_OFFER_READS_MAX` missing observations per call, a few at a time, no session
+held across a provider read. A long list therefore fills over a few calls (`pending`), and a
+work whose offers could not be read is said « not verified », never « on no platform »
+(section 14's distinction between an empty answer and a failed one).
+
+The catalogue and the list are drawn mixed, or grouped by platform: platforms in ascending
+alphanumeric order of their names, a work several offer standing under each, then the works
+no followed platform offers, then the unverified ones. The choice is the device's, shared by
+both lists; it changes no request.
+
+TMDB's notice and logo, and JustWatch's credit, close **Settings › Media** instead of every
+panel of the page. TMDB's terms ask for the attribution in an « About » or « Credits »
+section of the application, which this is: the attribution is moved, not removed, and a
+work's offers still name JustWatch where they are shown. Removing it altogether would breach
+the terms the instance's key was issued under.
+
+## Amendment 2026-12-02 — the catalogue is one list that says what it holds
+
+Owner report: under « All », grouped by platform, Apple TV+ showed two works, and other works
+of the same platform under the other selections. Read in the code, not guessed: a published
+generation holds, per platform, four readings of ONE source page (recent and best rated,
+films and series), `MEDIA_STREAM_CANDIDATES` works each; the four selections filter that one
+generation; and the layout by platform grouped the PAGE on screen, so a platform showed the
+few works that page happened to hold, the rest standing on the pages after it.
+
+### 19. The catalogue has no layout by platform; « My list » keeps it
+
+Section 18's third paragraph is withdrawn for the catalogue: its works are one list in the
+selection's own order, and who wants one platform chooses it in the filters. « My list »
+keeps the layout, because there it is read whole before it is grouped (`useWholeWorklist`):
+each platform shows every kept work it offers.
+
+### 20. A selection says what it holds, in the figures the server applies
+
+`StreamPage.rules` publishes the thresholds the selections apply (the months « recent »
+covers, the votes « best rated » needs, a gem's rating and votes); the note under the bar
+states them, then that this is a selection and how fresh it is. A screen never restates a
+threshold of its own (ADR-184).
+
+### 21. A page is as long as its reader wants, and a work says when it was released
+
+The page's length is the device's choice (twenty to a hundred works; the request already
+accepted it), drawn beside the pager by the control the News feed uses
+(`components/ui/page-size-choice.tsx`). A card and a sheet show the work's release date.
+The date a work ARRIVED on a platform is not shown: the source's offers carry a provider, an
+access mode and a logo, no date. Recording when LIA first observed an offer would be a fact
+of its own (« seen on … since »), not this one, and is not built.
+
+### 22. The page says what its AI cost today
+
+Section 6's one door bills every call and section 15 keeps a receipt of every paid gesture:
+the day is read back from them by function (`usage_today.py`, `GET /media/usage/today`) and
+drawn at the foot of the page by the block News uses (ADR-402 amendment (h)). Media calls a
+model only on a gesture, so the block holds no switch and says so.
+
+### 23. A platform chosen under « All » is that platform's own catalogue
+
+Owner rule (2026-12-02): « All should show the whole catalogue ». A generation cannot: it is
+a bounded reading of every platform, and widening it would multiply every build by the size
+of every catalogue for the few readers who page one of them. So the two questions are told
+apart by what the reader chose (`stream_catalogue.window_of`): with ONE platform under
+« All », and no origin filter, the page is a WINDOW of the source's own listing of that
+platform for the region, most popular first, films and series alternated; anything else is
+still a selection of the generation.
+
+- **Read by a job, never in the request** (section 12 holds): the request keeps the window it
+  wants and queues a `platform` job named by the window's digest; the job reads the source
+  pages the window stands on, then each listed work's regional offers, and keeps the result
+  as an observation with the source's own deadline. The page polls, as for a generation.
+- **Exact pagination over two lists**: the first page of each type says its total; where a
+  window falls in the films and in the series follows the alternation
+  (`split_window`, proven against the merged order for every offset). The total is the
+  source's, capped at what it serves (`MEDIA_STREAM_CATALOGUE_PAGES_MAX` pages of
+  `MEDIA_STREAM_CATALOGUE_PAGE_SIZE` a type).
+- **A listed work is shown only when its offers confirm the platform**, by the same
+  admission as everywhere (`admitted_platforms`). What a page set aside is counted and said
+  (`StreamPage.set_aside`); offers that could not be read are named, never read as absent.
+- **A listing's pages are not frozen together** (`CATALOGUE_GENERATION`): each page is an
+  observation with its own deadline, so nothing expires a reader's place in the listing. A
+  day pin was written then withdrawn the same day: the source's order moves within a day
+  anyway, and the pin only forced a restart at midnight. Only a place kept in a SELECTION is
+  refused there (`generation_expired`).
+- **« Check again » reads THIS window again**: a read names its window
+  (`StreamRead.platform_window`), the gesture sends it back, and only a window still kept for
+  that region and language is admitted.
+- **The page after the one being read is prepared** (`_read_ahead`): one window ahead of a
+  reader, never a chain, and a refusal of it never fails the page on screen. Measured on the
+  development instance (France, forty works a page, 2026-12-02): a first reading waits 4 to
+  8 s (the source's pages, then each work's offers at the instance's eight requests a
+  second); with the read-ahead and twelve seconds spent on a page, the three following pages
+  answered at once, as does any page already read within its three hours.
+- **A cut is stated** (`catalogue_cut`): the source serves no further than its page bound
+  and a page reaches no further than `MEDIA_CINEMA_OFFSET_MAX`, so the total is what can be
+  paged and the page says when the source lists more (measured: one platform does).
+
+- **A tool keeps the selection** (`read_stream(…, bounded=True)`): an assistant tool answers
+  within its turn and cannot poll a page's job, so it reads the published selection, as
+  before, and its answer says so (`catalogue_exhaustive: false`). Giving the assistant the
+  listing would mean a tool that waits for a job: a decision of its own, not taken here.
+
+Measured the same day: the platform whose two works under « All » started this amendment
+lists 335; another 3 729.
+
+What is given up, and said on the page or here: the source orders by a popularity that moves,
+so two pages read hours apart may repeat or skip a work at their seam; an origin filter keeps
+the selection, because the source cannot filter a listing by origin; and a page viewed costs
+the reading of the next one, whether or not the reader turns to it.
+
+### 24. « My genres » stands on the page
+
+Owner request (2026-12-02): « My genres » leaves the folded filters. In the three tabs it is
+the first chip of the line under the search bar (`MediaFilters.QuickFilters`), ahead of what
+is applied; the panel keeps the genres one by one. It is drawn where the list on screen takes
+a genre (not on Stream's « My list », nor during a title search), and a person who chose none
+is shown where to choose them. On a phone the first card still begins in the first screen
+(`dashboard-media.spec.ts`).
+
+## Amendment 2026-12-03 — the section's AI files what it read, and an airing alert's notification is the person's
+
+Owner request (2026-12-03): every News and Media act traced in the registers, in the right
+category. Two defects of this section, measured on the development instance (seven AI clicks,
+forty-four alert ticks, read only):
+
+- **The section's AI read without a trace.** A click filed its decision (`media_ai`, `user`)
+  and no consultation: the surface was declared a non-reader on the argument that the guide
+  and TMDB are public, the very argument ADR-263 already refused for the interest sweeps (the
+  register answers « which capability », not « whose data »), and the News AI files the
+  article its model reads. A click now names what it reads through its own door
+  (`MediaAIClick.read`, the bounded source phase as before): tonight's evening (`tonight`,
+  read as the home card files `briefing:media`), a broadcast or the guide's channels
+  (`guide`), a film (`film`), a series (`series`) — a search reads its tab's catalogue (both
+  of Stream's). It is filed (surface `media_ai`, the person's authorship) once a model was
+  paid, answer usable or not, under the run its decision is filed under; a kept answer asked
+  no model and files nothing.
+- **An airing alert's notification read as LIA's initiative.** The tick's reading of the guide
+  and its decision are `scheduled` (decision 7); its notification was claimed `proactive` by
+  the shared seam, which now takes the caller's authorship (ADR-263 amendment 2026-12-03): the
+  alert says `scheduled`, and its line names the notification by its title (« À la télé » in
+  French) instead of the task type.
+
+Unchanged: the person's own clicks on the page (keeping a film, a filter, a setting) write
+nothing in the registers (owner decision 2026-10-30), and the catalogue's own reads (Stream's
+jobs, the guide's ingestion, the title matching) call no model and file nothing.
+
+Evidence: `test_door.py` (what a paid click read is filed under its decision's run, a failed
+paid call too, a kept answer and a call that spent nothing file nothing), `test_why.py`,
+`test_tonight.py`, `test_search.py` (each feature names its catalogue), `test_airing_alerts.py`
+(the alert's authorship).

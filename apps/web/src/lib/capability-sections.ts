@@ -103,6 +103,7 @@ export const CAPABILITY_SECTION_TAB: Readonly<
  * sibling test holds.
  */
 export const CAPABILITY_PAGE: Readonly<Record<string, string>> = {
+  news: '/dashboard/news',
   relations: '/dashboard/relations',
   workboard: '/dashboard/workboard',
   mail_analysis: '/dashboard/tools',

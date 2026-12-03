@@ -6,7 +6,8 @@
  * What can be seen of it, its facts (changed, created, size, owners, where it lives),
  * its downloads —
  * a Google document once per format it exports to, any other file as itself,
- * none the provider says is past the published ceiling (said instead) —
+ * none the provider says is past the published ceiling (said instead), and left of
+ * them a copy opened in Rédaction where it opens the format (owner request 2026-12-03) —
  * « Open » (the drive's own page, in a new tab that cannot reach back: where an Office file or
  * a Google document is changed), its link to copy, what sends it elsewhere (moved, shared, mailed),
  * the trash and the question to LIA stand in its bar; behind « … », its words changed here when it
@@ -79,6 +80,11 @@ export interface FileDetailProps {
   assistPanel?: ReactNode;
   /** Its words were changed here. */
   onEdited: () => void;
+  /**
+   * Opens a copy of the file in Rédaction, left of its download (owner request 2026-12-03);
+   * absent where Rédaction does not open its format. `busy` while a copy is being opened.
+   */
+  writing?: { onOpen: () => void; busy: boolean };
   closeRef?: Ref<HTMLButtonElement>;
 }
 
@@ -228,6 +234,7 @@ function DetailBody({
   zone,
   maxBytes,
   assistPanel,
+  writing,
 }: FileDetailProps & { file: WorkbenchFileDetail }) {
   const { t } = useTranslation(lng);
   return (
@@ -241,7 +248,7 @@ function DetailBody({
           <LinkedText text={file.description} />
         </p>
       )}
-      <Downloads lng={lng} provider={provider} file={file} maxBytes={maxBytes} />
+      <Downloads lng={lng} provider={provider} file={file} maxBytes={maxBytes} writing={writing} />
     </div>
   );
 }
@@ -299,11 +306,13 @@ function Downloads({
   provider,
   file,
   maxBytes,
+  writing,
 }: {
   lng: Language;
   provider?: string | null;
   file: WorkbenchFileDetail;
   maxBytes: number;
+  writing?: { onOpen: () => void; busy: boolean };
 }) {
   const { t } = useTranslation(lng);
   if (!file.downloadable) {
@@ -319,6 +328,21 @@ function Downloads({
   const offered = file.formats.length ? file.formats : [null];
   return (
     <ul className="flex flex-wrap gap-2">
+      {/* Read whole as a download is: offered where the file can leave, left of its download. */}
+      {writing && (
+        <li>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            isLoading={writing.busy}
+            onClick={writing.onOpen}
+          >
+            <FilePenLine className="h-4 w-4" aria-hidden="true" />
+            {t('writing.openInWriting')}
+          </Button>
+        </li>
+      )}
       {offered.map(format => (
         <li key={format ?? 'file'}>
           <Button asChild variant="outline" size="sm" className="gap-1.5">

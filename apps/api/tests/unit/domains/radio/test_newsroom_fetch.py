@@ -10,7 +10,6 @@ import pytest
 
 from src.domains.agents.web_fetch.url_validator import UrlValidationResult
 from src.domains.radio.constants import ETAG_MAX_CHARS, LAST_MODIFIED_MAX_CHARS
-from src.domains.radio.newsroom import fetch as fetch_module
 from src.domains.radio.newsroom.fetch import (
     NEWSROOM_USER_AGENT,
     FetchOutcome,
@@ -19,6 +18,7 @@ from src.domains.radio.newsroom.fetch import (
 )
 from src.domains.radio.newsroom.robots import RobotsCache
 from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
+from src.infrastructure.web_content import fetch as fetch_module
 
 pytestmark = pytest.mark.unit
 

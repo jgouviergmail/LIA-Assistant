@@ -16,7 +16,7 @@
  * (the normalizer returns null for anything else).
  */
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -33,6 +33,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { useArrivalFocus } from '@/hooks/useArrivalFocus';
+import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import { usePressedButton } from '@/hooks/usePressedButton';
 import { cn } from '@/lib/utils';
 import type {
@@ -427,6 +428,40 @@ function DraftEditForm({
   );
 }
 
+/**
+ * The card's region. Its own component so that it leaves the page when the card does: the
+ * turn a decision opened ends, the card is cleared with the pressed option, and the keyboard
+ * goes on to what follows its place (`useHandOnLeave`, native semantics lot 7), never back to
+ * the page.
+ */
+function CardSection({
+  label,
+  actionPriority,
+  toneClassName,
+  children,
+}: {
+  label: string;
+  actionPriority: boolean;
+  toneClassName: string;
+  children: ReactNode;
+}) {
+  const region = useRef<HTMLElement>(null);
+  useHandOnLeave(region);
+  return (
+    <section
+      ref={region}
+      aria-label={label}
+      data-application-action-priority={actionPriority}
+      className={cn(
+        'mx-auto mb-3 w-full max-w-4xl lg:max-w-chat-composer rounded-surface border px-4 py-3 shadow-sm backdrop-blur-sm',
+        toneClassName
+      )}
+    >
+      {children}
+    </section>
+  );
+}
+
 export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
   const { t } = useTranslation();
   // Edit mode keyed by the card's message id: a re-presented draft (new
@@ -450,13 +485,10 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
   const setEditing = (on: boolean) => setEditingForMessageId(on ? payload.messageId : null);
 
   return (
-    <section
-      aria-label={t(`chat.hitl.title.${payload.kind}`)}
-      data-application-action-priority={showButtons}
-      className={cn(
-        'mx-auto mb-3 w-full max-w-4xl lg:max-w-chat-composer rounded-surface border px-4 py-3 shadow-sm backdrop-blur-sm',
-        tone.section
-      )}
+    <CardSection
+      label={t(`chat.hitl.title.${payload.kind}`)}
+      actionPriority={showButtons}
+      toneClassName={tone.section}
     >
       <div className="flex items-start gap-3">
         <div
@@ -509,6 +541,6 @@ export function HitlActionCard({ hitl, onAction }: HitlActionCardProps) {
           </div>
         </div>
       </div>
-    </section>
+    </CardSection>
   );
 }

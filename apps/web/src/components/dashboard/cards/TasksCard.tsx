@@ -1,6 +1,6 @@
 'use client';
 
-import { BellPlus, CalendarClock, Check, ListTodo, Sparkles } from '@/lib/icons';
+import { ArrowRight, BellPlus, CalendarClock, Check, ListTodo, Sparkles } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 import { TaskListBadge } from '@/components/workbench/tasks/TaskListBadge';
 import { BriefingCard } from '../BriefingCard';
@@ -10,7 +10,8 @@ import { homeActs, useHomeAct, useHomeReminder } from './useHomeActs';
 import { useHomeTools } from '../HomeTools';
 import { chatDraftHref, chatIntentHref } from '@/lib/chat-href';
 import { homeLanguage, postponedDay, taskHref } from '@/lib/briefing-tools';
-import { useDashboardChat } from '../DashboardNavigation';
+import { toolHref } from '@/lib/workbench/search';
+import { DashboardLink, useDashboardChat } from '../DashboardNavigation';
 import type { Language } from '@/i18n/settings';
 import type { CardSection, TaskItem, TasksData } from '@/types/briefing';
 
@@ -48,6 +49,7 @@ export function TasksCard({
   const { offered, zone } = useHomeTools();
   return (
     <BriefingCard<TasksData>
+      kind="tasks"
       titleKey="dashboard.briefing.cards.tasks.title"
       icon={<ListTodo className="h-5 w-5" />}
       tone="teal"
@@ -192,60 +194,114 @@ function TasksContent({
     ];
   };
 
+  const rowOf = (task: TaskItem, index: number) => {
+    const intent = t(
+      task.overdue
+        ? 'dashboard.briefing.intents.task_reschedule'
+        : 'dashboard.briefing.intents.task_progress',
+      { subject: task.title }
+    );
+    const href = opensTools ? taskHref(task, lng) : null;
+    const target = href
+      ? { href, ariaLabel: t('dashboard.briefing.open_in.task', { subject: task.title }) }
+      : { onSelect: () => onOpenChat(intent), ariaLabel: intent };
+    return (
+      <CardItemRow
+        key={task.id ?? index}
+        {...target}
+        tooltip={task.title}
+        contentClassName="flex flex-col gap-1.5 leading-snug"
+        actions={actsOf(task)}
+      >
+        {(task.days_until_due !== null || task.list_name) && (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {task.days_until_due !== null && (
+              <span className="flex items-center gap-1.5 text-teal-700 dark:text-teal-300">
+                <ListTodo className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <DueBadge task={task} />
+              </span>
+            )}
+            {task.list_name && (
+              <TaskListBadge name={task.list_name} label={t('workbench.tasks.list_label')} />
+            )}
+          </span>
+        )}
+        <span
+          className={
+            task.overdue
+              ? 'line-clamp-2 break-words text-sm font-semibold text-rose-600 dark:text-rose-300'
+              : 'line-clamp-2 break-words text-sm font-semibold text-foreground/90'
+          }
+        >
+          {task.title}
+        </span>
+      </CardItemRow>
+    );
+  };
+  // The late ones lead; the card says how many it leaves out, right under them, and the
+  // coming days follow, never cut for them (owner, 2026-12-02).
+  const late = data.items.filter(task => task.overdue);
+  const coming = data.items.filter(task => !task.overdue);
+  const moreLate = Math.max(0, data.overdue_count - late.length);
+
   return (
     <>
       {dialog}
       <ul ref={list} className="space-y-0.5" role="list">
-        {data.items.map((task, index) => {
-          const intent = t(
-            task.overdue
-              ? 'dashboard.briefing.intents.task_reschedule'
-              : 'dashboard.briefing.intents.task_progress',
-            { subject: task.title }
-          );
-          const href = opensTools ? taskHref(task, lng) : null;
-          const target = href
-            ? { href, ariaLabel: t('dashboard.briefing.open_in.task', { subject: task.title }) }
-            : { onSelect: () => onOpenChat(intent), ariaLabel: intent };
-          return (
-            <CardItemRow
-              key={task.id ?? index}
-              {...target}
-              tooltip={task.title}
-              contentClassName="flex flex-col gap-1.5 leading-snug"
-              actions={actsOf(task)}
-            >
-              {(task.days_until_due !== null || task.list_name) && (
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  {task.days_until_due !== null && (
-                    <span className="flex items-center gap-1.5 text-teal-700 dark:text-teal-300">
-                      <ListTodo className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <DueBadge task={task} />
-                    </span>
-                  )}
-                  {task.list_name && (
-                    <TaskListBadge name={task.list_name} label={t('workbench.tasks.list_label')} />
-                  )}
-                </span>
-              )}
-              <span
-                className={
-                  task.overdue
-                    ? 'line-clamp-2 break-words text-sm font-semibold text-rose-600 dark:text-rose-300'
-                    : 'line-clamp-2 break-words text-sm font-semibold text-foreground/90'
-                }
-              >
-                {task.title}
-              </span>
-            </CardItemRow>
-          );
-        })}
+        {late.map(rowOf)}
+        {moreLate > 0 && (
+          <li>
+            <MoreLate count={moreLate} lng={lng} opensTools={opensTools} />
+          </li>
+        )}
+        {coming.map((task, index) => rowOf(task, late.length + index))}
       </ul>
-      {data.partial && (
-        <p role="status" className="pt-2 text-xs text-muted-foreground">
-          {t('dashboard.briefing.cards.tasks.partial')}
-        </p>
-      )}
+      <TasksScope horizonDays={data.horizon_days ?? null} partial={data.partial === true} />
     </>
+  );
+}
+
+/** What the card reads: its window in days, and whether a list could not be read whole. */
+function TasksScope({ horizonDays, partial }: { horizonDays: number | null; partial: boolean }) {
+  const { t } = useTranslation();
+  if (horizonDays === null && !partial) return null;
+  return (
+    <div className="space-y-1 pt-2 text-xs text-muted-foreground">
+      {horizonDays !== null && (
+        <p>{t('dashboard.briefing.cards.tasks.window', { count: horizonDays })}</p>
+      )}
+      {partial && <p role="status">{t('dashboard.briefing.cards.tasks.partial')}</p>}
+    </div>
+  );
+}
+
+/**
+ * The late tasks the card leaves out: their view of « Tools », where the Tools are offered, else
+ * their count alone.
+ */
+function MoreLate({
+  count,
+  lng,
+  opensTools,
+}: {
+  count: number;
+  lng: Language;
+  opensTools: boolean;
+}) {
+  const { t } = useTranslation();
+  const said = t('dashboard.briefing.cards.tasks.more_overdue', { count });
+  if (!opensTools) {
+    return (
+      <p className="px-2 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-300">{said}</p>
+    );
+  }
+  return (
+    <DashboardLink
+      href={`${toolHref('tasks', lng)}?view=overdue`}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-rose-300"
+    >
+      {said}
+      <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+    </DashboardLink>
   );
 }

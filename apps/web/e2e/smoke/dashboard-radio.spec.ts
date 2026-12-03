@@ -16,7 +16,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import type { Route } from '@playwright/test';
+
 import { test, expect, briefingCardsMock, type MockRoute } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
+import { expectNoOverflow, prepareTheme } from './overflow-report';
 
 const SESSION_ID = 'a1b2c3d4-0000-4000-8000-00000000ra01';
 
@@ -331,6 +335,154 @@ test.describe('the radio from the dashboard', () => {
     expect(reports[resumed]).toMatchObject({ seq: 1, playing: true, paused: false });
     expect(reports[resumed].position_s).toBeGreaterThanOrEqual(cutAt - 0.5);
   });
+
+  for (const sample of [
+    { width: 1280, theme: 'light' },
+    { width: 390, theme: 'dark' },
+    { width: 320, theme: 'oled' },
+  ] as const) {
+    test(`the next programme airs at once when the listener skips (${sample.width}px, ${sample.theme})`, async ({
+      page,
+      authenticate,
+      mockApi,
+      browserName,
+    }) => {
+      // Owner request 2026-12-03. A programme must PLAY for « Next » to be offered: headless
+      // Firefox here has no audio output (see the flash's journey).
+      test.skip(browserName === 'firefox', 'headless Firefox here has no audio output');
+      const line = (text: string) => ({ role: 'host', text, offset_s: 0, sources: [] });
+      const opening = {
+        seq: 1,
+        format: 'opening',
+        mood: 'calm',
+        title: 'Good morning',
+        duration_s: 118,
+        transcript: [line('Good morning, this is your radio.')],
+      };
+      const news = {
+        seq: 2,
+        format: 'bulletin',
+        mood: 'news',
+        title: 'The nine o’clock news',
+        duration_s: 118,
+        transcript: [line('Here is the news.')],
+      };
+      const onAir = { ...SESSION, status: 'on_air', segments: [opening, news], segment_gap_s: 5 };
+      const reports: Playhead[] = [];
+      await page.setViewportSize({ width: sample.width, height: 900 });
+      await prepareTheme(page, sample.theme);
+      await authenticate();
+      await mockApi([
+        { url: '**/api/v1/config', json: config(true) },
+        { url: '**/api/v1/radio/sessions', method: 'POST', status: 201, json: onAir },
+        {
+          url: `**/api/v1/radio/sessions/${SESSION_ID}/playhead`,
+          method: 'POST',
+          handler: async route => {
+            reports.push(route.request().postDataJSON() as Playhead);
+            await route.fulfill({ json: onAir });
+          },
+        },
+        ...[opening, news].map(programme => ({
+          url: `**/api/v1/radio/sessions/${SESSION_ID}/segments/${programme.seq}/audio`,
+          handler: (route: Route) =>
+            route.fulfill({ status: 200, contentType: 'audio/mpeg', body: MUSIC }),
+        })),
+      ]);
+      await page.goto('/en/dashboard/radio');
+      await page.getByRole('main').getByRole('button', { name: 'Start the radio' }).click();
+      await expect(page.getByRole('heading', { name: 'Good morning' })).toBeVisible({
+        timeout: 20_000,
+      });
+
+      const next = page.getByRole('button', { name: 'Skip to the next programme' });
+      await expect(next).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
+      await keepShot(page, `radio-next-${sample.width}-${sample.theme}.png`);
+      await expectNoOverflow(page, `the radio's bar at ${sample.width}px`);
+      const pressed = Date.now();
+      await next.click();
+
+      // The next programme airs at once — no rest of five seconds, no wait for the first to end.
+      await expect(page.getByRole('heading', { name: 'The nine o’clock news' })).toBeVisible({
+        timeout: 4_000,
+      });
+      expect(Date.now() - pressed).toBeLessThan(4_000);
+      // The server is told the listener moved past the programme left.
+      await expect.poll(() => reports.some(report => report.seq === 2)).toBe(true);
+      // Nothing left to skip to: the last programme still plays, and « Next » still offers to
+      // leave it for the music.
+      await expect(next).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  }
+
+  // Owner trap of 2026-11-28: equal cells break the longer words of some language. The bar's three
+  // controls keep their words whole in every language — a phone's row yields, a desktop's three
+  // stand inline at one size.
+  for (const language of ['en', 'fr', 'de', 'es', 'it', 'zh'] as const) {
+    test(`the bar's three controls keep their words whole (${language})`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      const words = JSON.parse(
+        readFileSync(
+          path.join(__dirname, '..', '..', 'locales', language, 'translation.json'),
+          'utf8'
+        )
+      ) as { radio: { page: { start: string } } };
+      await page.setViewportSize({ width: 320, height: 800 });
+      await authenticate({ language: language === 'zh' ? 'zh-CN' : language });
+      await mockApi([
+        { url: '**/api/v1/config', json: config(true) },
+        { url: '**/api/v1/radio/sessions', method: 'POST', status: 201, json: SESSION },
+        { url: `**/api/v1/radio/sessions/${SESSION_ID}/playhead`, method: 'POST', json: SESSION },
+      ]);
+      await page.goto(`/${language}/dashboard/radio`);
+      await page.getByRole('main').getByRole('button', { name: words.radio.page.start }).click();
+      const bar = page
+        .getByRole('region')
+        .filter({ has: page.getByRole('status') })
+        .first();
+      await expect(bar).toBeVisible();
+      const controls = bar.locator('xpath=.//div[contains(@class, "md:grid-cols-3")]/button');
+      await expect(controls).toHaveCount(3);
+      for (const width of [320, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const measures = await controls.evaluateAll(buttons =>
+          buttons.map(button => ({
+            words: button.textContent,
+            clipped: button.scrollWidth > button.clientWidth + 1,
+            right: button.getBoundingClientRect().right,
+            width: button.getBoundingClientRect().width,
+          }))
+        );
+        await keepShot(page, `radio-bar-${width}-${language}.png`);
+        for (const measure of measures) {
+          expect(measure.clipped, `${language} ${width}: « ${measure.words} » is cut`).toBe(false);
+        }
+        expect(Math.max(...measures.map(measure => measure.right))).toBeLessThanOrEqual(width);
+        if (width >= 768) {
+          // Inline, one size: stop at its neighbours' size (ADR-207).
+          const widths = measures.map(measure => Math.round(measure.width));
+          expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+          // And never at the station's expense: its name stays whole beside them.
+          const nameWhole = await bar
+            .getByRole('status')
+            .locator('span.font-semibold')
+            .first()
+            .evaluate(name => {
+              const line = name.closest('p');
+              return (
+                line !== null &&
+                name.getBoundingClientRect().right <= line.getBoundingClientRect().right + 1
+              );
+            });
+          expect(nameWhole, `${language} ${width}: the station's name is cut`).toBe(true);
+        }
+        await expectNoOverflow(page, `the radio's bar at ${width}px in ${language}`);
+      }
+    });
+  }
 
   test('on a phone, the logo menu carries the radio', async ({ page, authenticate, mockApi }) => {
     await authenticate();

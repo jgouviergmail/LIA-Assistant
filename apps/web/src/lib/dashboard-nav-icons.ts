@@ -1,12 +1,14 @@
 /** Shared destination illustrations for the desktop rail and the phone's LIA menu. */
 import {
   Bell,
-  Brain,
   Clapperboard,
+  Newspaper,
   CloudSun,
   Languages,
   Drama,
+  Dumbbell,
   FilePenLine,
+  Globe,
   ClipboardList,
   HelpCircle,
   HeartPulse,
@@ -15,6 +17,7 @@ import {
   Map,
   MessageSquare,
   MessageSquareText,
+  NotebookPen,
   Settings,
   SquareKanban,
   Timer,
@@ -35,6 +38,7 @@ export const DESTINATION_ICONS: Readonly<Record<DashboardDestination['segment'],
   world: Map,
   // The cinema's clapperboard: the guides and the films behind one door.
   media: Clapperboard,
+  news: Newspaper,
   relations: Users,
   sms: MessageSquareText,
   meetings: ClipboardList,
@@ -51,7 +55,14 @@ export const DESTINATION_ICONS: Readonly<Record<DashboardDestination['segment'],
   faq: HelpCircle,
 };
 
-/** A group of the row wears its own illustration: the trigger's, and its menu heading's. */
+/**
+ * A group of the row wears its own illustration: the trigger's, and its menu heading's.
+ * None repeats a member's: the globe for what is read of the world (weather, Media,
+ * News), the notebook being written for what is put on record, the dumbbell for what is
+ * practised.
+ */
 export const NAV_GROUP_ICONS: Readonly<Record<DashboardNavGroupId, LucideIcon>> = {
-  personal_growth: Brain,
+  inform: Globe,
+  document: NotebookPen,
+  training: Dumbbell,
 };

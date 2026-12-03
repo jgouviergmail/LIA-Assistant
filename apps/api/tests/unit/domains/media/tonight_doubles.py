@@ -29,8 +29,11 @@ from src.domains.media.schemas import (
     TvFilmMatchResponse,
     TvGuideResponse,
 )
+from src.domains.media.stream_preferences import StreamPreferenceValues
+from src.domains.media.stream_tonight import StreamTonight
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkRef
 
 PARIS = ZoneInfo("Europe/Paris")
 DAY = date(2026, 11, 27)
@@ -161,6 +164,8 @@ def install_tonight_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "genres": (Genre(id=18, name="Drame"),),
         "queries": [],
         "on_read": None,
+        "stream": StreamTonight(),
+        "stream_asked": [],
     }
 
     def reading() -> None:
@@ -193,4 +198,20 @@ def install_tonight_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(tonight, "read_guide", read_guide)
     monkeypatch.setattr(tonight, "read_cinema_view", read_cinema_view)
     monkeypatch.setattr(tonight, "read_genres", read_genres)
+
+    async def read_stream_tonight(
+        *,
+        code: str,
+        language: str,
+        now: datetime,
+        today: date,
+        kept_refs: Sequence[WorkRef],
+        preferences: StreamPreferenceValues,
+    ) -> StreamTonight:
+        reading()
+        held["stream_asked"].append((code, language, tuple(kept_refs), preferences))
+        answer: StreamTonight = held["stream"]
+        return answer
+
+    monkeypatch.setattr(tonight, "read_stream_tonight", read_stream_tonight)
     return held

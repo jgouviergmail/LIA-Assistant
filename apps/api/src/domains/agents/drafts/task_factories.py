@@ -8,6 +8,7 @@ never by a raised cap. Re-exported by the package, where every caller reads them
 from typing import Any
 
 from src.core.i18n import resolve_language
+from src.domains.agents.draft_source import SourceDestination, SourceTarget
 from src.domains.agents.drafts.models import (
     TaskDeleteDraftInput,
     TaskDraftInput,
@@ -28,6 +29,7 @@ def create_task_draft(
     source_tool: str = "create_task_tool",
     user_language: str | None = None,
     task_list_name: str | None = None,
+    source_target: SourceDestination | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a task draft.
@@ -42,6 +44,7 @@ def create_task_draft(
         source_tool: Source tool name
         user_language: Language for HITL
         task_list_name: The name of that list, which the card shows
+        source_target: Server-captured account and concrete destination list.
 
     Returns:
         UnifiedToolOutput with draft
@@ -49,6 +52,7 @@ def create_task_draft(
     service = DraftService()
     kept = extras or TaskExtras()
     draft_input = TaskDraftInput(
+        source_target=source_target,
         title=title,
         notes=notes,
         due=due,
@@ -77,6 +81,7 @@ def create_task_update_draft(
     user_language: str | None = None,
     clear_due: bool = False,
     extras: TaskExtras | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a task update draft.
@@ -94,6 +99,7 @@ def create_task_update_draft(
         user_language: Language for HITL
         clear_due: Remove the due date (never with ``due``)
         extras: What To Do keeps beyond these
+        source_target: Server-captured account, concrete list and record.
 
     Returns:
         UnifiedToolOutput with draft
@@ -101,6 +107,7 @@ def create_task_update_draft(
     service = DraftService()
     kept = extras or TaskExtras()
     draft_input = TaskUpdateDraftInput(
+        source_target=source_target,
         task_id=task_id,
         title=title,
         notes=notes,
@@ -131,6 +138,7 @@ def create_task_delete_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "delete_task_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a task delete draft.
@@ -148,12 +156,14 @@ def create_task_delete_draft(
         related_registry_ids: Related registry items.
         source_tool: Source tool name.
         user_language: Language for HITL.
+        source_target: Server-captured account, concrete list and record.
 
     Returns:
         UnifiedToolOutput with draft.
     """
     service = DraftService()
     draft_input = TaskDeleteDraftInput(
+        source_target=source_target,
         task_id=task_id,
         title=title,
         notes=notes,

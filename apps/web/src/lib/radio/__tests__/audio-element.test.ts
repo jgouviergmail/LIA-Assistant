@@ -148,6 +148,21 @@ describe('radioAudio', () => {
     expect(music.calls.at(-1)).toBe('stop');
   });
 
+  it('cuts the segment on air for the next programme: silent at once, the music raised, no end reported', async () => {
+    const { media, music, audio, ended } = setUp();
+    await audio.playSegment('blob:skipped');
+    audio.cutSegment();
+    expect(media.paused).toBe(1);
+    expect(media.src).toBe('');
+    expect(music.calls).toEqual(['duck', 'unduck']);
+    media.fire('ended');
+    expect(ended).toEqual([]); // the controller airs the next programme itself
+
+    audio.cutSegment(); // nothing on air: nothing to cut
+    expect(media.paused).toBe(1);
+    expect(music.calls).toEqual(['duck', 'unduck']);
+  });
+
   it('resumes a programme a news flash cut where it stopped, a new one from its start', async () => {
     const { audio, media } = setUp();
     media.currentTime = 3;

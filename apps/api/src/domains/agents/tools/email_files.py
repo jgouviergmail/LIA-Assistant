@@ -18,12 +18,20 @@ from fastapi import status
 
 from src.core.constants import WORKBENCH_MAIL_ATTACHMENTS_MAX
 from src.core.exceptions import ConnectorAPIError
+from src.domains.agents.draft_source import (
+    SOURCE_TARGET_FIELD,
+    SourceTarget,
+    confirmed_source_dependency,
+)
+from src.domains.agents.tools.draft_source_preview import capture_preview_source
+from src.domains.agents.tools.drive_draft_source import preview_file_id
 from src.domains.agents.tools.exceptions import EmailValidationError
 from src.domains.attachments.attachable_queries import build_attachable_statement
 from src.domains.connectors.active_client import ActiveClient, open_active_client
 from src.domains.connectors.clients.email_attachments import attachment_mime
 from src.domains.connectors.clients.gmail_attachments_mixin import GmailAttachmentsMixin
 from src.domains.connectors.clients.protocols import EmailClientProtocol
+from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.preferences.mail_signature import read_signature, signature_block
 from src.domains.workbench.mail_files import carried_files
 from src.infrastructure.database.session import get_db_context
@@ -109,11 +117,16 @@ async def files_to_send(
     files = content.get("files") or []
     if not files:
         return ()
+
+    def check_source(opened: object, provider: ConnectorType, file_id: str) -> None:
+        confirmed_source_dependency(content, opened, provider, item_id=file_id)
+
     return await carried_files(
         user_id,
         [UUID(str(item["id"])) for item in files if item.get("origin") == HELD],
         [str(item["id"]) for item in files if item.get("origin") == DRIVE],
         max_bytes=client.OUTGOING_FILE_MAX_BYTES,
+        source_check=check_source,
     )
 
 
@@ -137,8 +150,29 @@ async def draft_files(
     Raises:
         EmailValidationError: A file nothing answers to, or more than a message carries.
     """
-    files = await card_files(client, user_id, names, drive_ids)
-    return await files_to_send({"files": files}, user_id, client)
+    files, sources = separate_file_sources(await card_files(client, user_id, names, drive_ids))
+    return await files_to_send(
+        {
+            "files": files,
+            "source_dependencies": [source.model_dump(mode="json") for source in sources],
+        },
+        user_id,
+        client,
+    )
+
+
+def separate_file_sources(
+    files: Sequence[Mapping[str, object]],
+) -> tuple[list[dict[str, object]], list[SourceTarget]]:
+    """Keep authoritative attachment proofs outside the editable, rendered descriptors."""
+    sources = [
+        SourceTarget.model_validate(item[SOURCE_TARGET_FIELD])
+        for item in files
+        if item.get("origin") == DRIVE
+    ]
+    return [
+        {key: value for key, value in item.items() if key != SOURCE_TARGET_FIELD} for item in files
+    ], sources
 
 
 async def _held(user_id: UUID, names: Sequence[str]) -> list[dict[str, Any]]:
@@ -186,8 +220,12 @@ async def _drive_file(client: Any, file_id: str) -> dict[str, Any]:
                 f"The drive holds no file {file_id!r}.", field=_DRIVE_FIELD
             ) from error
         raise
+    file_id = preview_file_id(item, file_id)
     return {
         "id": file_id,
+        SOURCE_TARGET_FIELD: capture_preview_source(client, item_id=file_id).model_dump(
+            mode="json"
+        ),
         "filename": str(item.get("name") or _NO_NAME),
         "mime_type": str(item.get("mimeType") or _ANY_TYPE),
         # A Google document states no size of its own: its export is measured when it leaves.

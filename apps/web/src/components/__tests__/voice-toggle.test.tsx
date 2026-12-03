@@ -216,6 +216,25 @@ describe('VoiceToggle with the live mode offered', () => {
     expect(useLiveStore.getState().pendingStart).toBe('delegated');
   });
 
+  it.each([
+    ['on', true],
+    ['off', false],
+  ])(
+    'wears one glyph for every voice — a face that speaks — marked while the replies are %s',
+    (_state, enabled) => {
+      useAuth.mockReturnValue(authed({ voice_enabled: enabled }));
+      renderWithProviders(<VoiceToggle />);
+      const trigger = screen.getByRole('button', { name: 'voice.toggle.menu' });
+      const face = trigger.querySelector('svg.lucide-speech');
+      expect(face).not.toBeNull();
+      // The speaker names the spoken replies alone: it stays their entry's, in the menu.
+      expect(trigger.querySelector('svg.lucide-volume-2, svg.lucide-volume-x')).toBeNull();
+      // A voice that is on is said by the control itself, whatever the icons' own colours.
+      expect(trigger.classList.contains('border-primary')).toBe(enabled);
+      expect(face?.classList.contains('text-primary')).toBe(enabled);
+    }
+  );
+
   it('shows the live voice on the icon and refuses the spoken replies while a session is open', async () => {
     useAuth.mockReturnValue(authed({ voice_enabled: false }));
     useLiveStore.getState().begin('s');

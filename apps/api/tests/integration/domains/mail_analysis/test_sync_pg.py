@@ -219,6 +219,38 @@ async def test_a_mail_gone_is_marked_left_and_given_back_as_it_was(
 
 
 @pytest.mark.asyncio
+async def test_a_mail_moved_out_while_the_inbox_was_listed_is_not_given_back_by_that_read(
+    async_engine: AsyncEngine, committed_user_ids: list[UUID]
+) -> None:
+    # 2026-12-03: an act tells the analysis at once (`shared/inbox_moves`); a read that listed
+    # the inbox just before still holds the mail, and must not undo the act.
+    owner = await _owner(async_engine, committed_user_ids)
+    inbox = _Inbox([_raw("m2", 10), _raw("m1", 15)])
+    await _read(owner, inbox)
+    moved_out = _NOW + timedelta(seconds=30)
+    async with AsyncSession(async_engine) as db:
+        await db.execute(
+            update(MailAnalysisItem)
+            .where(MailAnalysisItem.user_id == owner, MailAnalysisItem.message_id == "m2")
+            .values(left_at=moved_out)
+        )
+        await db.commit()
+
+    stale = await _read(owner, inbox)  # started at _NOW: its listing predates the act
+    kept_out = (await _rows(async_engine, owner))["m2"]
+    later = _NOW + timedelta(minutes=5)
+    token = await _claim(owner)
+    found = await sync.reconcile(
+        owner, inbox, _GMAIL, token=token, since_on=None, zone=_UTC, now=later
+    )
+    back = (await _rows(async_engine, owner))["m2"]
+
+    assert stale.returned == 0 and kept_out.left_at == moved_out
+    # A read started after the act that still finds the mail in the inbox gives it back.
+    assert found.returned == 1 and back.left_at is None
+
+
+@pytest.mark.asyncio
 async def test_the_rows_of_another_mailbox_are_marked_left(
     async_engine: AsyncEngine, committed_user_ids: list[UUID]
 ) -> None:

@@ -35,6 +35,7 @@ export function BirthdaysCard({
   const tools = useHomeTools();
   return (
     <BriefingCard<BirthdaysData>
+      kind="birthdays"
       titleKey="dashboard.briefing.cards.birthdays.title"
       icon={<Cake className="h-5 w-5" />}
       tone="rose"

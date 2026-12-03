@@ -310,6 +310,9 @@ FIELD_DISCUSSION_PAUSE_HOURS = "discussion_pause_hours"
 FIELD_TASK_LIST_ID = "tasklist_id"
 FIELD_TASK_LIST_NAME = "taskListName"
 
+# A calendar's structured physical destination, distinct from its free location label.
+FIELD_EVENT_LOCATION_ADDRESS = "location_address"
+
 # A message's place in its conversation (ADR-379): what a mailbox itself says of a
 # message, beside the e-mail vocabulary's own fields (ADR-287). The mark a provider
 # keeps on a message it answered (Graph's last verb, IMAP's \Answered; Gmail keeps
@@ -515,6 +518,7 @@ __all__ = [
     # Tasks read across lists
     "FIELD_TASK_LIST_ID",
     "FIELD_TASK_LIST_NAME",
+    "FIELD_EVENT_LOCATION_ADDRESS",
     # A message's place in its conversation
     "FIELD_MAIL_ANSWERED",
     "FIELD_MAIL_ANSWERED_AT",

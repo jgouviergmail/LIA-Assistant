@@ -19,6 +19,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    CHANGED_ITEMS,
+    CUT_FLAG,
+    PARTIAL_FAILURES,
+)
 
 #: What a message can be asked to do. Deleting for good is no action here (A2): it stays
 #: by the person's own hand, behind a confirmation; ``delete_email_tool`` trashes.
@@ -82,9 +89,11 @@ organize_emails_catalogue_manifest = ToolManifest(
             required=True,
             description=ORGANIZE_ACTION_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(ORGANIZE_ACTIONS))],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="message_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "message_id"}},
             type="array",
             required=True,
             description=ORGANIZE_IDS_DESCRIPTION,
@@ -95,14 +104,37 @@ organize_emails_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=ORGANIZE_FOLDER_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control", "A mail folder by its name or path, resolved by the tool"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="updated", type="array", description="The ids done"),
-        OutputFieldSchema(path="failed", type="array", description="Ids not done, and why"),
-        OutputFieldSchema(path="moved", type="object", description="Each id, and its id now"),
         OutputFieldSchema(
-            path="more_remaining", type="boolean", description="Whether ids were left"
+            path="updated",
+            type="array",
+            description="The ids done",
+            semantic_disposition=CHANGED_ITEMS,
+        ),
+        OutputFieldSchema(
+            path="failed",
+            type="array",
+            description="Ids not done, and why",
+            semantic_disposition=PARTIAL_FAILURES,
+        ),
+        OutputFieldSchema(
+            path="moved",
+            type="object",
+            description="Each id, and its id now",
+            semantic_disposition=SemanticDisposition(
+                "description", "Where each mail the act moved now is"
+            ),
+        ),
+        OutputFieldSchema(
+            path="more_remaining",
+            type="boolean",
+            description="Whether ids were left",
+            semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=CostProfile(est_tokens_in=90, est_tokens_out=90, est_cost_usd=0.0, est_latency_ms=1000),
@@ -142,22 +174,36 @@ manage_mail_folder_catalogue_manifest = ToolManifest(
             required=True,
             description=MAIL_FOLDER_ACTION_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(MAIL_FOLDER_ACTIONS))],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="folder",
             type="string",
             required=False,
             description=MAIL_FOLDER_FOLDER_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control", "A mail folder by its name or path, resolved by the tool"
+            ),
         ),
         ParameterSchema(
             name="name",
             type="string",
             required=False,
             description=MAIL_FOLDER_NAME_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "description", "The folder's new name, as the person words it"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="folder", type="string", description="The folder, as it is now"),
+        OutputFieldSchema(
+            path="folder",
+            type="string",
+            description="The folder, as it is now",
+            semantic_disposition=SemanticDisposition(
+                "description", "The folder the act left, by its name"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=70, est_tokens_out=40, est_cost_usd=0.0, est_latency_ms=900),
     permissions=PermissionProfile(

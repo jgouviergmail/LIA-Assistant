@@ -108,6 +108,7 @@ def _run_registration(
     tools: list[dict[str, Any]],
     hitl: bool,
     choices: dict[str, StoredToolChoice],
+    follow_declarations: bool,
 ) -> UserMCPToolsContext:
     """What a run builds for this server, through the run's own functions."""
     entry = PoolEntry(
@@ -126,7 +127,16 @@ def _run_registration(
         else _register_user_standard_server
     )
     register(
-        server, entry, USER_ID, ctx, hitl, {}, "mcp_notes", PREFIX, tool_choices=choices  # type: ignore[arg-type]
+        server,
+        entry,
+        USER_ID,
+        ctx,
+        hitl,
+        {},
+        "mcp_notes",
+        PREFIX,
+        tool_choices=choices,
+        follow_declarations=follow_declarations,  # type: ignore[arg-type]
     )
     return ctx
 
@@ -155,8 +165,10 @@ def test_the_synthesis_decides_what_the_run_decides(
         tools = _tools(app=app)
         choices = _choices(variant, tools)
         server = _server(hitl=server_hitl, iterative=iterative, shape=shape)
-        hitl = resolve_server_confirmation(server_hitl, account).always
-        ctx = _run_registration(server, tools, hitl, choices)
+        authority = resolve_server_confirmation(server_hitl, account)
+        ctx = _run_registration(
+            server, tools, authority.always, choices, authority.authorizes_declared_non_destructive
+        )
         synthesis = describe_server_behavior(
             BehaviorInputs(
                 server_id=server.id,

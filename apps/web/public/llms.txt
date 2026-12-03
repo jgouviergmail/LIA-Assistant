@@ -1,14 +1,14 @@
 # LIA — Multi-Agent Conversational AI Assistant
 
 > LIA (Learning Intelligent Assistant) is an open-source, multi-agent conversational AI platform
-> that orchestrates 39 specialized AI agents to manage daily productivity — emails, calendar,
+> that orchestrates 42 specialized AI agents to manage daily productivity — emails, calendar,
 > contacts, files, tasks, smart home and more — with systematic human validation (HITL) of every
 > sensitive action. Nearly 100% of its code was written by an AI under human direction; the method
 > and a measured 7.9/10 technical audit (open findings published) are documented at /story.
 
 ## Key Features
 
-- **39 specialized AI agents**: emails, calendar, contacts, files, tasks, weather, web search, Wikipedia, places, routes, reminders, health metrics, browser automation, smart home (Philips Hue), and more — 356 native tools
+- **42 specialized AI agents**: emails, calendar, contacts, files, tasks, weather, web search, Wikipedia, places, routes, reminders, health metrics, browser automation, smart home (Philips Hue), and more — 356 native tools
 - **Several discussions**: a permanent Main discussion plus the side discussions you create for a subject, each with its own history, draft and cost, searched together and exported as Markdown; a message written while LIA answers waits its turn, or joins the answer in progress
 - **7 LLM providers**: OpenAI, Anthropic, Google Gemini, DeepSeek, Qwen, Perplexity, Ollama (local models) — per-node model selection, cost comparison, no vendor lock-in
 - **Two execution modes**: a deterministic Pipeline (plan → validate → approve → parallel execution, 4–8× fewer tokens) and an autonomous ReAct loop — user-switchable per conversation
@@ -48,9 +48,9 @@
 - **Frontend**: Next.js 16 / React 19 / TypeScript strict / TailwindCSS
 - **Orchestration**: LangGraph 1.x state machine — conditional routing, parallel execution waves, PostgreSQL checkpointing
 - **Database**: PostgreSQL 16 + pgvector (state, vectors) + Redis (cache, rate limiting, sessions)
-- **Observability**: 706 Prometheus metrics, 33 Grafana dashboards, Loki logs, Tempo traces, Langfuse LLM tracing
+- **Observability**: 714 Prometheus metrics, 34 Grafana dashboards, Loki logs, Tempo traces, Langfuse LLM tracing
 - **Security**: OAuth 2.1 with PKCE, BFF pattern (HTTP-only cookies), Fernet encryption, PII filtering, GDPR compliant
-- **Engineering**: 99,000+ automated tests, 399 Architecture Decision Records, 299 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
+- **Engineering**: 99,000+ automated tests, 400 Architecture Decision Records, 300 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
 - **Self-hosting**: multi-arch Docker images (amd64/arm64) — runs in production on a Raspberry Pi 5
 
 ## How It Works

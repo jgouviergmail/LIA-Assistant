@@ -29,8 +29,13 @@ from src.domains.agents.context.schemas import ContextSaveMode
 from src.domains.agents.drafts import EventAnswerDraftInput, create_event_answer_draft
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.calendar_context import resolve_calendar_id_from_context
+from src.domains.agents.tools.calendar_series import prepare_calendar_preview
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_source,
+    require_preview_record,
+)
 from src.domains.agents.tools.mailbox_draft_base import refusal
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -38,7 +43,6 @@ from src.domains.agents.tools.runtime_helpers import validate_runtime_config
 from src.domains.connectors.clients.calendar_answers import own_answer
 from src.domains.connectors.clients.google_calendar_client import GoogleCalendarClient
 from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.preferences.resolver import resolve_calendar_name
 
 logger = structlog.get_logger(__name__)
 
@@ -69,7 +73,11 @@ class RespondToEventTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         if response not in EVENT_ANSWERS:
             return refusal(ToolErrorCode.INVALID_INPUT, f"response is one of {EVENT_ANSWERS}.")
         calendar_id = await self._calendar_of(client, event_id, kwargs.get("calendar_id"))
+        calendar_id = await prepare_calendar_preview(
+            client, user_id, client.connector_type, calendar_id
+        )
         event = await client.get_event(event_id, calendar_id)
+        require_preview_record(event, "id", event_id)
         if own_answer(event) is None:
             return refusal(
                 ToolErrorCode.CONSTRAINT_VIOLATION,
@@ -78,6 +86,9 @@ class RespondToEventTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         logger.info("calendar_invitation_answer_drafted", user_id=str(user_id))
         start = event.get("start") or {}
         return {
+            "source_target": capture_preview_source(
+                client, item_id=event_id, container_id=calendar_id
+            ),
             "event_id": event_id,
             "response": response,
             "calendar_id": calendar_id,
@@ -94,7 +105,7 @@ class RespondToEventTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         The card keeps this id: the answer leaves from the calendar the event was read in.
         """
         if named:
-            return await resolve_calendar_name(client, named)
+            return named
         if self.runtime:
             config = validate_runtime_config(self.runtime, "respond_to_event_tool")
             if not isinstance(config, UnifiedToolOutput):

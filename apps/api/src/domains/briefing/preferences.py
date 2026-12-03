@@ -1,6 +1,6 @@
 """Briefing grid preferences (UXR Lot 5, B4).
 
-Per-user visibility + ordering of the 9 dashboard cards, persisted in the
+Per-user visibility + ordering of the dashboard cards, persisted in the
 ``users.briefing_preferences`` JSONB column (arbitration: one nullable JSONB
 column per feature; writes are plain NEW-dict replacements — the JSONB
 new-dict rule). Two layers:

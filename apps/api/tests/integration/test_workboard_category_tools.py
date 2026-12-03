@@ -32,6 +32,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.tool_outcome import error_code_of, explicit_success
 from src.domains.agents.application.draft_execution import execute_application_action_draft
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
 from src.domains.agents.services import draft_executor
@@ -521,5 +522,7 @@ class TestReadingFromTheChat:
             runtime=_runtime(test_user.id)
         )
 
-        assert result.success is False and result.error_code == "CAPABILITY_DISABLED"
-        assert not result.structured_data and not result.registry_updates
+        assert not explicit_success(result) and error_code_of(result) == "CAPABILITY_DISABLED"
+        payload = result if isinstance(result, dict) else result.model_dump()
+        assert not payload.get("data")
+        assert not payload.get("structured_data") and not payload.get("registry_updates")

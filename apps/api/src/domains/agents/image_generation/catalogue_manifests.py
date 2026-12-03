@@ -18,6 +18,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 # ============================================================================
 # AGENT MANIFEST
@@ -149,6 +150,9 @@ edit_image_catalogue_manifest = ToolManifest(
             description=(
                 "Optional UUID of a specific image to edit. "
                 "If omitted, the most recent image (generated or uploaded) is used."
+            ),
+            semantic_disposition=SemanticDisposition(
+                "control", "One of the person's images by its gallery UUID; else the latest one"
             ),
         ),
     ],

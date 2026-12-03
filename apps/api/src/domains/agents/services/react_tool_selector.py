@@ -248,7 +248,11 @@ class ReactToolSelector:
                 skipped.append(manifest.name)
                 continue
             for item in resolved:
-                wrapper = ReactToolWrapper(original_tool=item.instance, hitl_required=item.hitl)
+                wrapper = ReactToolWrapper(
+                    original_tool=item.instance,
+                    hitl_required=item.hitl,
+                    manifest=manifest if item.name == manifest.name else None,
+                )
                 rows.append(
                     _Row(wrapper, family in priority_agents, item.name, family, item.door, unit)
                 )

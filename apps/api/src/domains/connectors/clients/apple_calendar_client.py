@@ -142,10 +142,16 @@ class AppleCalendarClient(AppleCalendarActsMixin, BaseAppleClient):
         if calendar_id == "primary":
             return calendars[0]  # First calendar is default
 
-        # Match by URL or display name
-        for cal, cal_name in zip(calendars, names, strict=True):
-            if calendar_id in (str(cal.url), cal_name):
+        # A durable address wins over a display name resembling another calendar's URL.
+        for cal in calendars:
+            if calendar_id == str(cal.url):
                 return cal
+
+        # A URL is an address, never a name whose reassignment could retarget a write.
+        if not calendar_id.startswith("https://"):
+            for cal, cal_name in zip(calendars, names, strict=True):
+                if calendar_id == cal_name:
+                    return cal
 
         raise ValueError(f"Calendar '{calendar_id}' not found")
 

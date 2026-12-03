@@ -41,7 +41,7 @@ ASSET_RETENTION_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_generated_assets",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["keep my generated files", "release kept files", "generated file retention"],

@@ -210,6 +210,9 @@ LLMType = Literal[
     # The Media section's AI: tonight's reasons, a search's filters, why watch it; a translation
     "media_curator",
     "media_translation",
+    "news_translation",
+    "news_article",
+    "news_curator",
     # The contract check of a ticket: one short structured call after a run (lot 29b)
     "workboard_contract_judge",
     # Image prompt enhancement: an optional rewrite before the image model (ADR-315)
@@ -231,6 +234,7 @@ LLMType = Literal[
     "jev_email_classification",
     "jev_event_classification",
     "jev_execution_mode",
+    "jev_news_categories",
     # Relationship debrief — daily synthesis of one contact's file (personal CRM)
     "relation_debrief",
     "vision_analysis",

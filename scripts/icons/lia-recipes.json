@@ -13833,5 +13833,110 @@
         "layer": "surface"
       }
     ]
+  },
+  "BoomBox": {
+    "family": "communication",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 4,
+        "stroke": "primary",
+        "fill": "surface",
+        "layer": "surface"
+      },
+      {
+        "index": 5,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 6,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "CassetteTape": {
+    "family": "communication",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "surface",
+        "layer": "surface"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 3,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 4,
+        "stroke": "primary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
+  },
+  "Speech": {
+    "family": "communication",
+    "parts": [
+      {
+        "index": 0,
+        "stroke": "primary",
+        "fill": "surface",
+        "layer": "surface"
+      },
+      {
+        "index": 1,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      },
+      {
+        "index": 2,
+        "stroke": "secondary",
+        "fill": "none",
+        "layer": "detail"
+      }
+    ]
   }
 }

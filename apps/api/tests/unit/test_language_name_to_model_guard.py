@@ -69,6 +69,21 @@ _TEMPLATE_KEYWORDS = frozenset({"prompt_vars", "variables", "template_vars", "in
 
 #: (path under src/, keyword or placeholder, value source) -> (sites, reason).
 ALLOWED: dict[tuple[str, str, str], tuple[int, str]] = {
+    ("domains/news/translation/planning.py", "language", "language"): (
+        1,
+        "the exact machine-readable output language field, validated against the request; "
+        "the instruction itself uses language_name from get_language_name",
+    ),
+    ("domains/news/ai/planning.py", "language", "snapshot.evidence.language"): (
+        1,
+        "the exact output schema field, not the writing instruction: the latter uses "
+        "get_language_name; the result validator refuses any other code",
+    ),
+    ("domains/news/factcheck/prompts.py", "language", "snapshot.evidence.language"): (
+        2,
+        "the exact output schema field of a fact-check's two prompts, not the writing "
+        "instruction: the latter uses get_language_name; the settlement refuses any other code",
+    ),
     ("domains/agents/tools/wikipedia_tools.py", "language", "language"): (
         5,
         "the Wikipedia EDITION a tool message names (``fr`` for fr.wikipedia.org) — "

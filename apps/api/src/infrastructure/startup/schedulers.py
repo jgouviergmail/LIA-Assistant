@@ -80,6 +80,7 @@ from src.infrastructure.startup.scheduler_ledger import register_ledger_jobs
 from src.infrastructure.startup.scheduler_mail_analysis import register_mail_analysis_jobs
 from src.infrastructure.startup.scheduler_media import register_media_jobs
 from src.infrastructure.startup.scheduler_meetings import register_meetings_jobs
+from src.infrastructure.startup.scheduler_news import register_news_jobs
 from src.infrastructure.startup.scheduler_peers import register_peer_maintenance
 from src.infrastructure.startup.scheduler_push import register_push_jobs
 from src.infrastructure.startup.scheduler_radio import register_radio_jobs
@@ -688,6 +689,7 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
         register_focus_cleanup(scheduler)
         register_training_cleanup(scheduler)
         register_usage_batch_recovery(scheduler)
+        register_news_jobs(scheduler)
 
         # Schedule nightly habit-profile recompute (ADR-214). One aggregate
         # query + one upsert per enabled user; per-user sessions and error

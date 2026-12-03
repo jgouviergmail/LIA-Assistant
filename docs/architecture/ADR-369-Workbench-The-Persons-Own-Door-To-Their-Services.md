@@ -873,3 +873,120 @@ routine's check and the calendar alike.
   which keeps them below `lg`; only the pressed control spins.
 - **The inbox analysis** is headed « LIA »; its phone's cards are described in
   `docs/technical/MAIL_ANALYSIS.md`.
+
+## Amendment 2026-12-02 — the task views: no horizon, and « Completed » everywhere
+
+- **A view is a rule on the account's days, with no horizon (owner).** « Coming up » is every day
+  after today, however far, and « All » (`timeline`) every task still to do, in time order and
+  cut into stretches — late, today, coming up, then « No due date » —: the same tasks as « All
+  tasks », drawn by time rather than as one list. Measured on the development account before the
+  change: « Coming up » showed 0 of 2 open tasks due after today, both past the seven days
+  `WORKBENCH_TASK_UPCOMING_DAYS` bounded it to, and « All » 1 of 3 open tasks; the constant is
+  gone.
+- **The « Completed » switch is the screen's one switch, in a list as in every view.** On, a view
+  is read with `show_completed` and draws what is done in a stretch of its own, last: a done task
+  is never late, today's or coming up. The server reads what is still to do alone, then every
+  task in a second walk (`show_completed` and `show_hidden`); each walk keeps what it asked for,
+  whatever a provider answers, and a task both read is the second's, done or reopened between
+  them: a list holding more done tasks than the pages read never hides a task still to do, and
+  each walk's cut and failures are said (ADR-185). The calendar's dated tasks never read the done
+  ones.
+- **A tick in a view shows at once, in its place**, and takes no second one while on its way,
+  whether ticked in the view, in the list or in the detail (one in-flight guard); the view's next
+  read moves the task among what is done, back, or out of a view that hides them, and the keyboard
+  follows it (`useFocusKeeper`). Refused, it is taken back and said in the refusal's words.
+- **The views list the lists through the one door** every other reader uses
+  (`list_every_task_list`, within `TASK_LISTS_READ_MAX`, ADR-185 amendment 2026-11-15), page
+  after page, instead of one request.
+- **Defects fixed in the same change:** a re-read kept from an earlier key — an act still on its
+  way when the screen moved on (a save in the detail, then another view) — read that key, took the
+  generation from the screen's own read and left it loading. `useWorkbenchItem` and
+  `useWorkbenchPage` now read what is on screen: the key committed last, and its re-read. And a
+  re-read of an item that a newer one replaced ended while the screen still showed what came
+  before both (its own answer dropped): two quick ticks drew the first one back undone for a
+  read's length. A re-read of `useWorkbenchItem` now ends once the screen shows an answer read no
+  earlier than it.
+
+## Amendment 2026-12-02 — a mail says what was made from it
+
+- **The other way round (owner).** An event, a task or a reminder created from a mail — through
+  « Ask LIA » in the reader, or a gesture of the inbox analysis — marks that mail's row of the
+  list, before its sender as its files and its star are: the tool's own glyph (the calendar, the
+  checklist, the bell), ONE per kind whatever the number made, events then tasks then reminders,
+  named for a screen reader and as the mouse's title. A row standing for a conversation shows
+  what any of its messages gave.
+- **Read from `record_sources`, never from a provider.** `POST /workbench/record-sources/mail-marks`
+  takes the rows of a page (their ids, and their `Message-ID` when the listing read one) and
+  answers the kinds CREATED from each — a record only changed from a mail was not made from it.
+  The mailbox read now names the rows: another account's or provider's mail with the same id is
+  never marked. A mail a move renamed (Graph, IMAP) is met by its `Message-ID`: a listing's rows
+  now carry it (`MailSummary.rfc_id`, plain `<…>` only; Graph's listing selects
+  `internetMessageId`). The page reads its marks apart from its listing, as its reply marks
+  (ADR-379): a listing never waits, a read that fails marks nothing, and a source kept for a mail
+  on screen asks that row again at once (`noteSourceKept`).
+- **What a mark says.** That something was made from the mail: a reminder deleted, or rung and
+  gone, takes its source and its mark with it (the foreign key); an event or a task deleted at its
+  provider is not known here, and its mark stays, as the record's badge does.
+- **The marks never take the sender's place.** The sender and the time keep a width together —
+  beside two marks at most, the 40 px of a name a phone's row was measured to keep (2026-11-27),
+  the gap and a stacked time; beside more, eight characters of a name — and marks that leave them
+  less stand on a line of their own, before them (`MessageRow`, `marksBefore`). Such a row's
+  delete and « ⋮ » then stand on the marks' line, its time on the line under. Measured before: a
+  row holding the three marks, its files and its star drew no sender at all at 320 px, « Ca… » at
+  390 px, and 19 px of it in the list folded beside the open message at 1280 px.
+- **Defect fixed in the same change:** « Remind me » from the reader's « Ask LIA » created the
+  reminder without its source, so neither its badge nor the mail's mark could ever show it. The
+  Tools' assist host now keeps the mail it was set from (`useAssistHost`, handed the reminder by
+  the dialog's `onCreated`), after the save and never in its way. The dialog keeps nothing of the
+  Tools itself: the home opens it too, where the Tools may be switched off, and a record-sources
+  request from there could only be refused (`capability-callers.guard.test.ts`, ADR-280).
+
+Technical reference: [WORKBENCH.md](../technical/WORKBENCH.md).
+
+## Amendment 2026-12-02 — the person's own records stand in the row as sections
+
+Owner requests of 2026-12-01 (« move SMS into the Tools ») and 2026-12-02 (« the reminders in the
+Tools, after the tasks »). The row held connector tools only; it now also holds **sections**.
+
+- **A section is the person's own records in LIA, never a connector.** It is declared once in
+  `apps/web/src/lib/workbench/sections.ts` with the tool whose place it follows — the SMS after the
+  mailbox, the reminders after the tasks — and keeps that place whether or not the tool it follows
+  is connected. `GET /workbench` knows nothing of it: its door is its own capability (the SMS
+  switch; the reminders carry none of their own), read by the rail and the shell from the
+  configuration the page already holds.
+- **Its page is the record's own screen in the Tools' frame**: `components/workbench/sms/SmsTool.tsx`
+  and `components/workbench/reminders/RemindersTool.tsx`, the latter mounting the same
+  `components/reminders/RemindersBoard.tsx` as the settings, its leading act in the row's actions.
+  What is done there by hand files no register row, like every gesture of the section.
+- **One address per record, wherever the instance puts it.** `/dashboard/sms` leads to
+  `/dashboard/tools/sms` with its query, and stays a page of its own only where the Tools are not
+  offered; a handover proposing a reminder opens the Tools' page where the instance offers the
+  Tools, the settings otherwise (`remindersHref`).
+
+What changes for a person: the header loses its SMS door when the Tools are offered, and finds its
+SMS and its reminders in the row it already uses for mail and tasks. Technical reference:
+[WORKBENCH.md](../technical/WORKBENCH.md).
+
+## Amendment 2026-12-03 — a file of the drive leaves for the chat and for Rédaction
+
+- **`POST /workbench/files/to-chat` (owner request).** The chat's « + » attaches a COPY of a file
+  of the person's drive (`workbench/files_to_chat.py`): the file is read whole by the Tools' own
+  download (`download_file`: one transfer at a time, `download_max_bytes`, a Google document in
+  its first export format, the drive's refusals in its words), and only then a session opens to
+  file it as the person's upload in the discussion they write in (`AttachmentService.upload`,
+  `resolve_conversation_source`): no transaction across the drive's answer (ADR-304). The upload
+  door decides on the bytes (type, size: `415`, `413`), and the route answers the upload's own
+  `AttachmentUploadResponse`. It carries the attachments' switch beside the Tools' own: what it
+  makes is an upload (`capability_route_table.json`, ADR-280).
+- **« Open in Writing » on a file of the drive.** The open file's downloads start with it where
+  Writing opens the name (`writingOpens`: text, Markdown, Word where the instance offers it),
+  never in the trash; it imports a copy through `POST /writing/from-drive` (the Tools' download
+  again, Writing's switch AND the Tools') and opens the draft
+  ([ADR-398](ADR-398-Writing-Proposals-Need-Revision-Authority.md) amendment 2026-12-03).
+- **The acts of the mailbox tell the inbox analysis** what left the inbox and what came back
+  ([ADR-399](ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md) amendment 2026-12-03): a mail
+  deleted from the list leaves the analysed mails at once.
+
+Guards: `tests/unit/domains/workbench/test_files_to_chat.py`, `test_mail_acts.py`
+(`TestTheInboxIsTold`), on the web `FilesTool.test.tsx` (the Writing action, its place, its
+absence) and `DriveFilePickerDialog.test.tsx`.

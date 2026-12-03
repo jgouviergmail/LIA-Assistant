@@ -24,6 +24,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 from src.domains.attachments.models import AttachmentOrigin
 
 #: A family of generated files, in the model's words.
@@ -105,6 +112,7 @@ find_generated_files_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description=GENERATED_FILES_QUERY_DESCRIPTION,
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="family",
@@ -112,6 +120,7 @@ find_generated_files_catalogue_manifest = ToolManifest(
             required=False,
             description=GENERATED_FILES_FAMILY_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(GENERATED_FILE_FAMILIES))],
+            semantic_disposition=SemanticDisposition("control", "Keeps the files of one family"),
         ),
         ParameterSchema(
             name="start_date",
@@ -138,10 +147,16 @@ find_generated_files_catalogue_manifest = ToolManifest(
                     kind="maximum", value=settings.generated_files_search_max_results
                 ),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="files", type="array", description="The files, newest first"),
+        OutputFieldSchema(
+            path="files",
+            type="array",
+            description="The files, newest first",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="files[].title",
             type="string",
@@ -160,7 +175,12 @@ find_generated_files_catalogue_manifest = ToolManifest(
             description="File size in bytes",
             semantic_type="file_size",
         ),
-        OutputFieldSchema(path="files[].family", type="string", description="Its family"),
+        OutputFieldSchema(
+            path="files[].family",
+            type="string",
+            description="Its family",
+            semantic_disposition=SemanticDisposition("description", "The family of the file"),
+        ),
         OutputFieldSchema(
             path="files[].created",
             type="string",
@@ -181,7 +201,12 @@ find_generated_files_catalogue_manifest = ToolManifest(
             description="Who shared it, for an image a connection sent",
             semantic_type="person_name",
         ),
-        OutputFieldSchema(path="total", type="integer", description="EXACT count of matches"),
+        OutputFieldSchema(
+            path="total",
+            type="integer",
+            description="EXACT count of matches",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=300, est_cost_usd=0.0, est_latency_ms=100),
     permissions=PermissionProfile(

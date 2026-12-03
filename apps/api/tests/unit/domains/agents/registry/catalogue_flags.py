@@ -3,7 +3,10 @@
 A manifest gated OFF in the measuring environment escapes any guard run over
 the default catalogue, and the same guard would then refuse the boot in
 production. Measured 2026-09-03: ``place_phone_call_tool`` was invisible to the
-first mutation-policy inventory because ``telephony_enabled`` was off.
+first mutation-policy inventory because ``telephony_enabled`` was off. Measured
+2026-11-30: six flags the registry reads were missing here (the seven media
+tools never met a full-catalogue guard); ``test_tool_category_completeness``
+now holds this list to every flag the registry package reads.
 """
 
 from __future__ import annotations
@@ -25,6 +28,13 @@ CATALOGUE_FEATURE_FLAGS: tuple[str, ...] = (
     "peers_enabled",
     "skills_enabled",
     "mcp_enabled",
+    "interactive_page_enabled",
+    "journals_enabled",
+    "mail_analysis_enabled",
+    "media_enabled",
+    "news_enabled",
+    "sms_enabled",
+    "workboard_enabled",
 )
 
 

@@ -17,12 +17,22 @@ from typing import TypeAliasType, get_args
 
 import pytest
 
-from src.core.constants import MEDIA_IMAGE_VARIANTS, SERVICE_NOT_SET_UP_ERROR_CODE
+from src.core.constants import (
+    MEDIA_FILM_SEARCH_MAX_CHARS,
+    MEDIA_IMAGE_VARIANTS,
+    MEDIA_TMDB_ID_MAX,
+    SERVICE_NOT_SET_UP_ERROR_CODE,
+)
 from src.domains.media.cinema_origins import ORIGIN_AREAS, ORIGIN_COUNTRIES, CinemaOrigin
+from src.domains.media.countries import MEDIA_COUNTRIES
 from src.domains.media.schemas import CinemaPickState, KeptState, TonightPool
+from src.domains.media.stream_models import StreamView
+from src.domains.media.stream_platforms import PlatformKey
+from src.domains.media.stream_tonight import StreamTonightState
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_windows import TimeSlice
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkKind
 from src.domains.media.xmltv_parser import CREDIT_ROLES
 from tests._repo_paths import repo_root_or_skip
 
@@ -40,7 +50,7 @@ def _tuple_values(source: str, name: str) -> list[str]:
     """Read one ``export const NAME = [...] as const`` tuple, in its order."""
     match = re.search(rf"export const {name} = \[(.*?)\] as const", source, re.S)
     assert match, f"{name} is not declared as an `as const` tuple"
-    return re.findall(r"'([a-z_]+)'", match.group(1))
+    return re.findall(r"'([A-Za-z_]+)'", match.group(1))
 
 
 @pytest.mark.parametrize(
@@ -102,3 +112,22 @@ def test_the_page_names_every_credit_role_the_parser_keeps() -> None:
 def test_the_page_speaks_tonight_s_vocabulary(name: str, alias: TypeAliasType) -> None:
     """Tonight's states (lot I): the card and « tonight for me » say why a source is empty."""
     assert _tuple_values(_frontend_source(), name) == list(get_args(alias.__value__))
+
+
+def test_stream_links_and_filters_offer_only_values_the_api_accepts() -> None:
+    """Both typed identities and region travel without an implicit country fallback."""
+    path = Path(repo_root_or_skip()) / "apps/web/src/types/media-stream.ts"
+    source = path.read_text(encoding="utf-8")
+    assert _tuple_values(source, "WORK_KINDS") == list(get_args(WorkKind.__value__))
+    assert _tuple_values(source, "STREAM_VIEWS") == list(get_args(StreamView.__value__))
+    assert _tuple_values(source, "STREAM_TONIGHT_STATES") == list(
+        get_args(StreamTonightState.__value__)
+    )
+    assert _tuple_values(source, "STREAM_PLATFORMS") == [member.value for member in PlatformKey]
+    assert _tuple_values(source, "MEDIA_COUNTRY_CODES") == list(MEDIA_COUNTRIES)
+    bound = re.search(r"export const MEDIA_TMDB_ID_MAX = (\d+);", source)
+    assert bound is not None
+    assert int(bound.group(1)) == MEDIA_TMDB_ID_MAX
+    title_bound = re.search(r"export const MEDIA_FILM_SEARCH_MAX_CHARS = (\d+);", source)
+    assert title_bound is not None
+    assert int(title_bound.group(1)) == MEDIA_FILM_SEARCH_MAX_CHARS

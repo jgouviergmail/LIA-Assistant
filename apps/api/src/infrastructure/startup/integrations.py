@@ -94,7 +94,6 @@ async def init_mcp(registry: AgentRegistry | None) -> MCPClientManager | None:
                     # The administrator's servers follow the instance default
                     # (spec 2026-10-30 D9), read by its one reader.
                     global_hitl_required=instance_confirmation(),
-                    reference_content=mcp_manager.reference_content,
                 )
 
                 # Rebuild domain index to include the "mcp" domain

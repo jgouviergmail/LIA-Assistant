@@ -1356,6 +1356,23 @@ aired`), and only those are remembered — an analysis that aired counts as its 
     chuckle every time — on the free voice, the reaction the writer picks most is mostly
     a beat.
 
+46. **The next programme, now** (2026-12-03, owner request: « if fairly easy, a button to skip
+    to the next programme »). The bar's **Next** — between pause and stop, at their size, an
+    icon alone on a phone — and the system's « next » key (the Media Session's `nexttrack`) cut
+    the programme on air (`RadioAudio.cutSegment`: the voice silenced and its source let go, the
+    music raised; no end is reported, the controller airs what follows itself) and air the next
+    ready programme at once — the music's rest (decision 36) follows a programme played out, not
+    one the listener left — or let the station's music fill until it is ready, as after any
+    programme. Offered only while a programme of the session plays (`RadioView.skippable`):
+    never paused, between two programmes, over a news flash (it airs to its end), nor while the
+    next one is being aired; inert there, never removed nor `disabled` under a finger. The view
+    is published again when that answer changes with no state moving — an advance settling
+    after the programme it aired started —: without it the button stayed inert until the next
+    report, up to its five seconds (`publishSkippable`, proven failing without it). The server
+    needs nothing new: the next report places the player past the programme, and decision 35
+    files it whole as heard — a programme the listener chose to leave is not offered again in a
+    later session. A listener skipping faster than the station writes hears its music meanwhile.
+
 ## Consequences
 
 - A listener starts the radio — under the name they gave it — from the header, the logo

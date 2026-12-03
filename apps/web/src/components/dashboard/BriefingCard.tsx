@@ -1,6 +1,8 @@
 'use client';
 
-import { ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
+import { AppConfigSeedContext } from '@/hooks/useAppConfig';
+import { homeLanguage } from '@/lib/briefing-tools';
 import { RefreshCw } from '@/lib/icons';
 import {
   ACTIVE_ICON_BUTTON_CLASS,
@@ -10,8 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { DOMAIN_CHIP_TONE, DOMAIN_ICON_TONE, type DomainTone } from '@/lib/domain-tone';
 import { cn } from '@/lib/utils';
 import { resolveErrorCtaKey, timeAgoLabel } from '@/lib/briefing-utils';
-import type { CardSection, SectionData } from '@/types/briefing';
+import type { BriefingSection, CardSection, SectionData } from '@/types/briefing';
 import { useFlashOnChange } from '@/hooks/useFlashOnChange';
+import { cardPage } from './card-pages';
+import { DashboardLink } from './DashboardNavigation';
 import { DASHBOARD_TILE_FRAME, TILE_ICON_BADGE, TileAmbience } from './DashboardTile';
 import { UpdatedAtBadge } from './UpdatedAtBadge';
 
@@ -76,6 +80,54 @@ function CardFreshnessBadge<T extends SectionData>({
 }
 
 /**
+ * The card's icon (owner, 2026-12-02): the door to its section's page where the section has one
+ * on this instance, a mark alone otherwise. The page is read from the dashboard layout's
+ * configuration (`cardPage`): a card asks nothing of its own. The link is named for where it
+ * leads, in words a screen reader hears and a mouse sees as its title; its glyph stays
+ * decorative. Leaving the World, it says so at its corner, as every dashboard link says it after
+ * its words.
+ */
+function CardIcon({
+  icon,
+  tone,
+  kind,
+}: {
+  icon: ReactNode;
+  tone: CardTone;
+  kind: BriefingSection | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const config = useContext(AppConfigSeedContext);
+  const page = kind ? cardPage(kind, homeLanguage(i18n?.language), config) : null;
+  const badge = cn(TILE_ICON_BADGE, DOMAIN_CHIP_TONE[tone], 'border ring-0');
+  if (!page) {
+    return (
+      <div className={badge} aria-hidden="true">
+        {icon}
+      </div>
+    );
+  }
+  const label = t('dashboard.briefing.open_card_page', { page: t(page.nameKey) });
+  return (
+    <DashboardLink
+      href={page.href}
+      title={label}
+      className={cn(
+        badge,
+        'relative transition-colors hover:border-current/60 hover:bg-current/15 active:scale-[0.98]',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card'
+      )}
+      departureClassName="absolute -right-1 -top-1 size-3 rounded-full bg-card"
+    >
+      <span className="contents" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="sr-only">{label}</span>
+    </DashboardLink>
+  );
+}
+
+/**
  * Error body (D-04, extracted — CC discipline): the message, the honest
  * freshness line (age of the shown stale data + last attempt), and the CTA.
  * Layout compacts to a banner when stale data rides below it.
@@ -132,6 +184,11 @@ function CardErrorBody<T extends SectionData>({
 export interface BriefingCardProps<T extends SectionData> {
   titleKey: string;
   icon: ReactNode;
+  /**
+   * Which card it is: its icon opens its section's page (`cardPage`, owner 2026-12-02). Left
+   * out, or a card whose section has no page on this instance, the icon stays a mark.
+   */
+  kind?: BriefingSection;
   /** Domain accent for the icon badge and decorative rule. */
   tone: CardTone;
   section: CardSection<T>;
@@ -146,6 +203,8 @@ export interface BriefingCardProps<T extends SectionData> {
   className?: string;
   /** Optional layout constraints owned by the card's scroll viewport. */
   bodyClassName?: string;
+  /** Editorial previews stay in the page flow on phones; desktop keeps the native tile height. */
+  contentSizedOnMobile?: boolean;
   /** When true, the OK content is vertically + horizontally centered inside the body. */
   centerContent?: boolean;
 }
@@ -155,8 +214,8 @@ export interface BriefingCardProps<T extends SectionData> {
  *
  * Visual contract:
  *  - Solid theme-aware material, restrained domain accents, no hover movement
- *  - Equal card height (except an EMPTY card on a phone, which shrinks to its sentence);
- *    the full received payload lives in a keyboard-accessible scroll area
+ *  - Equal desktop height; empty cards and opted-in editorial previews use the mobile page flow.
+ *    Other received payloads live in a keyboard-accessible scroll area.
  *  - NOT_CONFIGURED → returns null (card hidden, layout reflows)
  *  - ERROR → red status accent (semantic) + message + CTA
  *  - Refresh keeps the content readable and the focused button mounted
@@ -166,6 +225,7 @@ export interface BriefingCardProps<T extends SectionData> {
 export function BriefingCard<T extends SectionData>({
   titleKey,
   icon,
+  kind,
   tone,
   section,
   isRefreshing,
@@ -177,6 +237,7 @@ export function BriefingCard<T extends SectionData>({
   staggerIndex,
   className,
   bodyClassName,
+  contentSizedOnMobile = false,
   centerContent = false,
 }: BriefingCardProps<T>) {
   const { t } = useTranslation();
@@ -256,18 +317,13 @@ export function BriefingCard<T extends SectionData>({
       <div
         className={cn(
           'relative flex flex-col gap-4 p-5 sm:h-[470px] sm:p-6',
-          section.status !== 'empty' && 'h-[420px]'
+          section.status !== 'empty' && !contentSizedOnMobile && 'h-[420px]'
         )}
       >
         {/* Header stays outside the scroll area; long labels wrap instead of clipping. */}
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-4">
-          <div className="flex min-w-0 flex-1 basis-28 items-center gap-3">
-            <div
-              className={cn(TILE_ICON_BADGE, DOMAIN_CHIP_TONE[tone], 'border ring-0')}
-              aria-hidden="true"
-            >
-              {icon}
-            </div>
+          <div className="flex min-w-0 flex-1 basis-28 flex-wrap items-center gap-3">
+            <CardIcon icon={icon} tone={tone} kind={kind} />
             <h3
               id={titleId}
               className="min-w-0 break-words text-base font-semibold leading-snug text-foreground tracking-tight"

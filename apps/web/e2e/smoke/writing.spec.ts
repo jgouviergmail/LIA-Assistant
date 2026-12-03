@@ -776,10 +776,14 @@ test('opens the writing library from the named mobile destination after Knowledg
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/fr/dashboard/chat');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  const labels = await page.getByRole('menuitem').allTextContents();
-  const knowledgeIndex = labels.findIndex(label => label.trim() === 'Connaissances');
+  // The writing workspace stands under « Documenter », right after the knowledge spaces
+  // (owner, 2026-12-02): the rubric is one folded entry, which unfolds in place.
+  await page.getByRole('menuitem', { name: 'Documenter', exact: true }).click();
+  const members = page.getByRole('group', { name: 'Documenter', exact: true });
+  const labels = (await members.getByRole('menuitem').allTextContents()).map(label => label.trim());
+  const knowledgeIndex = labels.indexOf('Connaissances');
   expect(knowledgeIndex).toBeGreaterThanOrEqual(0);
-  expect(labels[knowledgeIndex + 1]?.trim()).toBe('Rédaction');
+  expect(labels[knowledgeIndex + 1]).toBe('Rédaction');
   await page.getByRole('menuitem', { name: 'Rédaction', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/writing$/);
   await expect(page.getByRole('link', { name: /Journal de bord/ })).toBeVisible();
@@ -827,9 +831,12 @@ test('does not offer authoring in the header after the operator closes it', asyn
   await authenticate({ language: 'fr' });
   await mockApi([writingConfig(false)]);
   await page.goto('/fr/dashboard/chat');
+  // « Documenter » opens what the instance still offers of it: the knowledge spaces are
+  // there, the writing workspace is not.
   const navigation = page.getByRole('navigation');
-  await expect(navigation.getByRole('link', { name: 'Connaissances' })).toBeVisible();
-  await expect(navigation.getByRole('link', { name: 'Rédaction' })).toHaveCount(0);
+  await navigation.getByRole('button', { name: 'Documenter', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Connaissances', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Rédaction', exact: true })).toHaveCount(0);
 });
 
 test('a rejected autosave can be corrected and retried from the current document', async ({

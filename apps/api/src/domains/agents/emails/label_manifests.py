@@ -14,6 +14,12 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    OUTCOME_FLAG,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # 6. LIST LABELS
@@ -30,6 +36,7 @@ _list_labels_desc = (
 
 list_labels_catalogue_manifest = ToolManifest(
     name="list_labels_tool",
+    tool_category="search",
     agent="email_agent",
     description=_list_labels_desc,
     semantic_keywords=[
@@ -57,10 +64,16 @@ list_labels_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Include system labels (INBOX, SENT, etc.). Default: false",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="labels", type="array", description="List of user labels"),
+        OutputFieldSchema(
+            path="labels",
+            type="array",
+            description="List of user labels",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="labels[].id",
             type="string",
@@ -73,7 +86,12 @@ list_labels_catalogue_manifest = ToolManifest(
             description="Label name (path)",
             semantic_type="email_label",
         ),
-        OutputFieldSchema(path="total_user_labels", type="integer", description="Total count"),
+        OutputFieldSchema(
+            path="total_user_labels",
+            type="integer",
+            description="Total count",
+            semantic_disposition=EXACT_COUNT,
+        ),
         # `name_filter` is echoed back by the client ONLY when the call carried
         # one (the tool passes the client result through as structured_data).
         # A conditional field cannot be advertised as a reference path: the
@@ -106,6 +124,7 @@ _create_label_desc = (
 
 create_label_catalogue_manifest = ToolManifest(
     name="create_label_tool",
+    tool_category="create",
     mutation_policy="draft",
     agent="email_agent",
     description=_create_label_desc,
@@ -127,8 +146,15 @@ create_label_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="label", type="object", description="Created label"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="label",
+            type="object",
+            description="Created label",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="label.id", type="string", description="Label ID", semantic_type="email_label_id"
         ),
@@ -160,6 +186,7 @@ _update_label_desc = (
 
 update_label_catalogue_manifest = ToolManifest(
     name="update_label_tool",
+    tool_category="update",
     mutation_policy="draft",
     agent="email_agent",
     description=_update_label_desc,
@@ -186,7 +213,9 @@ update_label_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
         OutputFieldSchema(
             path="old_name", type="string", description="Previous name", semantic_type="email_label"
         ),
@@ -219,6 +248,7 @@ _delete_label_desc = (
 
 delete_label_catalogue_manifest = ToolManifest(
     name="delete_label_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="email_agent",
     description=_delete_label_desc,
@@ -242,11 +272,19 @@ delete_label_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="If true, only delete sublabels, keep parent. Default: false",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="deleted_count", type="integer", description="Labels deleted"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="deleted_count",
+            type="integer",
+            description="Labels deleted",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=50, est_tokens_out=100, est_cost_usd=0.001, est_latency_ms=400),
     permissions=PermissionProfile(
@@ -308,6 +346,7 @@ apply_labels_catalogue_manifest = ToolManifest(
     parameters=[
         ParameterSchema(
             name="label_names",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "email_label"}},
             type="array",
             required=True,
             description="Label names to apply",
@@ -322,6 +361,7 @@ apply_labels_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="message_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "message_id"}},
             type="array",
             required=False,
             description="Multiple message IDs for bulk operation",
@@ -332,11 +372,19 @@ apply_labels_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Create labels if they don't exist. Default: true",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="message_count", type="integer", description="Emails modified"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="message_count",
+            type="integer",
+            description="Emails modified",
+            semantic_disposition=EXACT_COUNT,
+        ),
         OutputFieldSchema(
             path="labels_applied",
             type="array",
@@ -373,6 +421,7 @@ _remove_labels_desc = (
 
 remove_labels_catalogue_manifest = ToolManifest(
     name="remove_labels_tool",
+    tool_category="update",
     mutation_policy="reversible",
     mutation_policy_reason=REASON_ADDITIVE_METADATA,
     agent="email_agent",
@@ -386,6 +435,7 @@ remove_labels_catalogue_manifest = ToolManifest(
     parameters=[
         ParameterSchema(
             name="label_names",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "email_label"}},
             type="array",
             required=True,
             description="Label names to remove",
@@ -400,6 +450,7 @@ remove_labels_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="message_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "message_id"}},
             type="array",
             required=False,
             description="Multiple message IDs for bulk operation",
@@ -407,8 +458,15 @@ remove_labels_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="message_count", type="integer", description="Emails modified"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="message_count",
+            type="integer",
+            description="Emails modified",
+            semantic_disposition=EXACT_COUNT,
+        ),
         OutputFieldSchema(
             path="labels_removed",
             type="array",

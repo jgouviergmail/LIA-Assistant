@@ -71,6 +71,8 @@ ephemeral frontend lifecycle and animation priorities are documented in
 | `BRIEFING_MAX_BIRTHDAYS_ITEMS` | 5 | 1–50 | Max upcoming birthdays |
 | `BRIEFING_MAX_BIRTHDAYS_HORIZON_DAYS` | 14 | 1–365 | Forward window (days) for upcoming birthdays |
 | `BRIEFING_MAX_REMINDERS_ITEMS` | 5 | 1–50 | Max pending reminders |
+| `BRIEFING_MAX_TASKS_ITEMS` | [source default](../../apps/api/src/core/constants.py) | 1–20 | Max OVERDUE tasks on the tasks card; what is due today or within the horizon is never cut, the late ones left out are counted |
+| `BRIEFING_TASKS_HORIZON_DAYS` | [source default](../../apps/api/src/core/constants.py) | 1–30 | Tasks card window: overdue, today and the next N days, on the person's days |
 | `BRIEFING_HEALTH_WINDOW_DAYS` | 14 | 1–90 | Rolling window (days) for the health card averages |
 | `BRIEFING_WEATHER_DAILY_FORECAST_DAYS` | 5 | 1–5 | Forecast days on the weather card (its daily strip has five columns) |
 | `BRIEFING_MAX_WORKBOARD_ITEMS` | 3 | 1–10 | Tickets waiting on the person listed on the workboard card, beside its exact counts |
@@ -494,6 +496,20 @@ alone, no label listed, no folder walked), and absent when the mailbox could not
 card's label, the synthesis (`unread_in_inbox`) and the radio's journal alike (ADR-185 amendment
 2026-11-15).
 
+## A card's icon opens its section's page (owner, 2026-12-02)
+
+The icon at the head of a card is the door to its section: the weather, News, Media, the
+workboard and the health data to their pages, the mails, the agenda, the tasks (their « All »
+view) and the documents (the drive's files) to their tool of « Tools », the reminders to theirs
+(their settings section where the Tools are off), the SMS to their stable address, which forwards
+to « Tools ». The birthdays and « For you » have no page of their own and keep a mark. One table
+says it, exhaustive by type (`components/dashboard/card-pages.ts`, read by `BriefingCard` through
+its `kind`): a page this instance does not offer now (the header's own verdicts,
+`offered-destinations`) is no door, and the card asks nothing of its own — it reads the dashboard
+layout's configuration. The link is named for where it leads (« Open the Weather page », as the
+mouse's title too) and goes through `DashboardLink`, so the World's embedded dashboard opens it its
+own way and says, at the icon's corner, a link that leaves it.
+
 ## From the home to the Tools (owner, 2026-11-07)
 
 Where the instance offers the « Tools » (ADR-369), a click on an item opens it in its tool, on
@@ -514,11 +530,21 @@ reads every list, so the ids are the provider's own listing, never an alias such
 `GET /workbench/tasks/task`, kept at the head of its list (`useKeptTask`, `keepItem`).
 
 The tasks card gathers EVERY list of the tasks provider (owner, 2026-11-10), not the settings'
-default one: `fetch_tasks` lists the lists (up to `TASK_LISTS_READ_MAX`) and reads one page of
-each through the walk the Tools' views share (`connectors/clients/task_lists.py`), a few lists at
-a time, then orders the whole (overdue first, oldest first) and keeps the card's first
-`briefing_max_tasks_items`. Its scope is unchanged: open tasks, overdue or due within
-`briefing_tasks_horizon_days`, the undated outside. Each row names its list in a badge. A list
+default one: `fetch_tasks` lists the lists (up to `TASK_LISTS_READ_MAX`) and reads each, page
+after page up to `BRIEFING_TASKS_PAGES_MAX` (a reader of a window drains its pages, ADR-185
+amendment 2026-11-15), through the walk the Tools' views share (`connectors/clients/task_lists.py`),
+a few lists at a time, then orders the whole (overdue first, oldest first). Its scope: open tasks,
+late, due today or due within the next `briefing_tasks_horizon_days` days, the undated outside —
+decided on the person's DAYS (owner, 2026-12-02, « to anticipate »): each list is asked up to the
+start of the day after the window in UTC (`tasks_card.provider_due_max`, more permissive than the
+decider whatever the zone) and `tasks_card.in_window` keeps what is due at most that many days
+after today; « now + 7 × 24 h » let the seventh day in or out by the hour, and an eighth in west
+of Greenwich. The card shows every task of today and of the coming days, and the late ones up to
+`briefing_max_tasks_items` (`tasks_card.card_rows`): before, the late ones filled the card's ten
+rows first and the week never showed. `TasksData.overdue_count` counts every late task read (it
+was counted after the cut), the card says the rest under the late rows (« And N more overdue
+tasks », opening the Tools' « Overdue » view where the Tools are offered) and states its window
+(`TasksData.horizon_days`). Each row names its list in a badge. A list
 that fails leaves the others on the card and `TasksData.partial` says so under the tasks, as it
 does for a list cut at its page or an account holding more lists than were read; with nothing
 left to show, the failure is the card's — « nothing to do » is never told on a list nobody read
@@ -547,10 +573,26 @@ be read keeps « done » and « postpone » as LIA's acts.
 
 ## Frontend layout
 
+The Media card uses the section's deterministic selection and personal list, with no model
+call on the home. Kept films airing in the dated evening are shown first and duplicate
+broadcasts are removed from the general picks. Source pictures, synopses, duration and hours
+make the choices readable; the shared media clock marks running and finished broadcasts while
+keeping rows stable. A programme or cinema film opens its exact record on the Media page, whose
+dialog offers the existing actions. Source failures, partial counts and timezone differences
+remain explicit. See [Media](MEDIA.md) for the source and navigation contracts.
+
+The News card reads the account's existing localized feed through its native projection.
+It publishes exact unread and preparation counts, source health, and links to immutable
+article revisions. A hidden card is not queried. Opening or refreshing the card never
+collects a publisher or starts a model call, and its content does not enter the briefing
+synthesis. News writes invalidate the card after commit; its cache identity includes the
+account, language and generation. See [News](NEWS.md) for source, retention and billing
+authority.
+
 ```
 apps/web/src/
 ├── components/dashboard/
-│   ├── TodayBriefing.tsx      Orchestrator — Hero (greeting overlay) + synthesis + 9-card grid
+│   ├── TodayBriefing.tsx      Orchestrator — Hero (greeting overlay) + synthesis + card grid
 │   ├── HeroLiaCard.tsx        Marketing hero — accepts `greeting` prop and renders the LLM
 │   │                          greeting on top of the LIA avatar (replaces the rotating
 │   │                          random taglines as of v1.18.1). Falls back to a static localized
@@ -562,7 +604,10 @@ apps/web/src/
 │   ├── BriefingCard.tsx       Generic 4-state card. Per-card refresh icon visible by
 │   │                          default on mobile, hover-revealed on `sm+` (touch devices
 │   │                          have no hover, so the previous opacity-0 default was
-│   │                          invisible there — fixed in v1.18.1).
+│   │                          invisible there — fixed in v1.18.1). Its `kind` makes the
+│   │                          head's icon the door to the section's page (2026-12-02).
+│   ├── card-pages.ts          Where each card's icon leads: one entry per section,
+│   │                          the header's verdicts on what this instance offers.
 │   ├── BriefingSkeleton.tsx   Initial load skeleton (CardsGridSkeleton, SynthesisSkeleton)
 │   ├── BriefingError.tsx      Page-level fallback (full payload error)
 │   ├── QuickAccessCompact.tsx Help + Settings as ONE compact bar above the dashboard
@@ -691,7 +736,7 @@ Adding a new card (e.g. "tasks") follows a 5-step recipe:
    derive from it (a card the prompts do not summarise is declared in
    `SECTIONS_NOT_SUMMARISED`, so it never counts toward that threshold). `test_page_load_single_flight.py` fails if `_build_plan`,
    `SECTION_NAMES` and `CardsBundle` stop agreeing.
-5. **Add a frontend card** under `components/dashboard/cards/TasksCard.tsx` and include it in `<TodayBriefing>` with a `staggerIndex`.
+5. **Add a frontend card** under `components/dashboard/cards/TasksCard.tsx` and include it in `<TodayBriefing>` with a `staggerIndex`; give its `BriefingCard` its `kind` and say where its icon leads in `components/dashboard/card-pages.ts` (the type refuses a section with no entry; `NO_PAGE` for a card with no page of its own).
 
 i18n: add new keys to `dashboard.briefing.cards.tasks.*` in the 6 locale files.
 

@@ -1,9 +1,13 @@
 """Runnable source-path oracles, independent of model-generated plans."""
 
+from dataclasses import replace
 from typing import Literal
+
+import pytest
 
 from src.domains.agents.registry.catalogue import (
     CostProfile,
+    MutationPolicy,
     OutputFieldSchema,
     ParameterSchema,
     PermissionProfile,
@@ -14,6 +18,7 @@ from src.domains.agents.services.catalogue.closure import (
     catalogue_source_gaps,
     resolve_closure_additions,
 )
+from src.domains.agents.services.catalogue.source_paths import construct_source_paths
 
 
 def contract(
@@ -167,3 +172,129 @@ def test_generic_roots_and_related_id_types_never_close_an_incompatible_requirem
     result = resolve_closure_additions([consumer], [consumer, *sources])
     assert result.additions == []
     assert result.unresolved == {"consumer": {"event_id"}}
+
+
+@pytest.mark.parametrize("availability", ["missing", "served", "unserved"])
+def test_only_served_mailbox_can_supply_a_message_handle(availability: str) -> None:
+    consumer = contract("consumer", "message_id", None, mutation="confirm")
+    mailbox = replace(
+        contract("get_mail", None, "message_id"),
+        unserved_category="email" if availability == "unserved" else None,
+    )
+    candidates = [consumer] if availability == "missing" else [consumer, mailbox]
+    result = resolve_closure_additions([consumer], candidates)
+    assert result.additions == (["get_mail"] if availability == "served" else [])
+    assert result.unresolved == ({} if availability == "served" else {"consumer": {"message_id"}})
+
+
+@pytest.mark.parametrize(
+    "policy", ["draft", "confirm", "direct", "reversible", "artefact", "sandboxed"]
+)
+def test_read_category_never_allows_an_act_to_discover_existing_handles(
+    policy: MutationPolicy,
+) -> None:
+    consumer = contract("consumer", "contact_id", None, mutation="confirm")
+    source = contract("source", None, "contact_id")
+    # from_dict-like malformed or contradictory metadata must not acquire read trust.
+    source.mutation_policy = policy
+    result = resolve_closure_additions([consumer], [consumer, source])
+    assert result.additions == []
+    assert result.unresolved == {"consumer": {"contact_id"}}
+
+
+def test_declared_read_delegation_cannot_discover_a_handle() -> None:
+    consumer = contract("consumer", "contact_id", None, mutation="confirm")
+    delegated = replace(contract("delegated", None, "contact_id"), delegates_execution=True)
+    assert resolve_closure_additions([consumer], [consumer, delegated]).additions == []
+
+
+def test_only_the_boot_exempt_search_category_may_omit_its_read_policy() -> None:
+    consumer = contract("consumer", "contact_id", None, mutation="confirm")
+    unknown = replace(contract("source", None, "contact_id"), mutation_policy=None)
+    assert resolve_closure_additions([consumer], [consumer, unknown]).additions == []
+    search = replace(unknown, name="get_source", tool_category="search")
+    assert resolve_closure_additions([consumer], [consumer, search]).additions == ["get_source"]
+
+
+def test_places_lookup_stays_available_without_fabricating_its_query() -> None:
+    from src.domains.agents.places.catalogue_manifests import get_places_catalogue_manifest
+
+    source = get_places_catalogue_manifest
+    consumer = contract("consumer", "place_id", None, mutation="confirm")
+    index = construct_source_paths([source], {}, {})
+    assert source.name not in index.paths
+    result = resolve_closure_additions([consumer], [consumer, source])
+    assert result.additions == [source.name]
+    assert result.unresolved == {"consumer": {"place_id"}}
+    assert catalogue_source_gaps([consumer, source], [source]) == {"consumer": {"place_id"}}
+    seeded = resolve_closure_additions(
+        [consumer], [consumer, source], seeded_parameters={source.name: {"query"}}
+    )
+    assert seeded.additions == [source.name]
+    assert seeded.unresolved == {}
+
+
+def test_a_required_free_text_criterion_is_not_an_automatic_seed() -> None:
+    source = replace(
+        contract("lookup", None, "contact_id"),
+        parameters=[ParameterSchema("query", "string", True, "Person to find")],
+    )
+    consumer = contract("consumer", "contact_id", None, mutation="confirm")
+    result = resolve_closure_additions([consumer], [consumer, source])
+    assert result.additions == [source.name]
+    assert result.unresolved == {"consumer": {"contact_id"}}
+    assert construct_source_paths([source], {}, {}).paths == {}
+    assert construct_source_paths([source], {}, {source.name: {"query"}}).paths == {
+        source.name: (source.name,)
+    }
+
+
+def test_planner_sees_places_alternatives_and_context_requirement() -> None:
+    from src.domains.agents.places.catalogue_manifests import get_places_catalogue_manifest
+    from src.domains.agents.registry.agent_registry import AgentRegistry
+    from src.domains.agents.services.smart_catalogue_service import SmartCatalogueService
+
+    published = SmartCatalogueService(AgentRegistry())._manifest_to_dict(
+        get_places_catalogue_manifest
+    )
+    assert published["input_alternatives"] == [
+        {"parameters": ["place_ids"]},
+        {"parameters": ["place_id"]},
+        {"parameters": ["query"]},
+        {"parameters": ["location"]},
+        {"parameters": ["place_type"], "context": ["position"]},
+    ]
+
+
+@pytest.mark.parametrize("seed", ["open_now", "unrelated", "place_type"])
+def test_a_places_filter_or_unresolved_position_does_not_prove_a_source(seed: str) -> None:
+    from src.domains.agents.places.catalogue_manifests import get_places_catalogue_manifest
+
+    source = get_places_catalogue_manifest
+    assert source.name not in construct_source_paths([source], {}, {source.name: {seed}}).paths
+
+
+def test_a_seed_never_revives_an_unserved_lookup() -> None:
+    from src.domains.agents.places.catalogue_manifests import get_places_catalogue_manifest
+
+    source = replace(get_places_catalogue_manifest, unserved_category="place")
+    consumer = contract("consumer", "place_id", None, mutation="confirm")
+    result = resolve_closure_additions(
+        [consumer], [consumer, source], seeded_parameters={source.name: {"query"}}
+    )
+    assert result.additions == []
+    assert result.unresolved == {"consumer": {"place_id"}}
+
+
+def test_a_proved_source_beats_a_higher_ranked_conditional_lookup() -> None:
+    conditional = replace(
+        contract("lookup", None, "contact_id"),
+        parameters=[ParameterSchema("query", "string", True, "Person to find")],
+    )
+    ready = contract("list", None, "contact_id")
+    consumer = contract("consumer", "contact_id", None, mutation="confirm")
+    result = resolve_closure_additions(
+        [consumer], [consumer, conditional, ready], {"lookup": 1.0, "list": 0.0}
+    )
+    assert result.additions == ["list"]
+    assert result.unresolved == {}

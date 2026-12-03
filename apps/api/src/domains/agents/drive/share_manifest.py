@@ -17,6 +17,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 #: What a person may be given on a file; nobody is made its owner.
 FILE_SHARE_ROLES: Final = ("reader", "writer")
@@ -67,9 +68,20 @@ share_file_catalogue_manifest = ToolManifest(
             required=False,
             description=SHARE_ROLE_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(FILE_SHARE_ROLES))],
+            semantic_disposition=SemanticDisposition("control", "The access the share grants"),
         ),
     ],
-    outputs=[OutputFieldSchema(path="file_id", type="string", description="The item shared")],
+    outputs=[
+        OutputFieldSchema(
+            path="file_id",
+            type="string",
+            description="The item shared",
+            semantic_disposition=SemanticDisposition(
+                "description",
+                "Echo of the file just shared; the file is read through get_files_tool",
+            ),
+        )
+    ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=50, est_cost_usd=0.0, est_latency_ms=800),
     permissions=PermissionProfile(
         required_scopes=GOOGLE_DRIVE_SCOPES,

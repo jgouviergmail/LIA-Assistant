@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from src.core.i18n_draft_refusals import GENERIC_REFUSAL_CODES, WORDED_REFUSAL_CODES
+from src.domains.agents.tools.common import ToolErrorCode
 
 pytestmark = pytest.mark.unit
 
@@ -105,6 +106,15 @@ def _codes_in(node: ast.expr | None, strings: dict[str, str]) -> set[str]:
         return {node.value}
     if isinstance(node, ast.Name) and node.id in strings:
         return {strings[node.id]}
+    if (
+        isinstance(node, ast.Attribute)
+        and node.attr == "value"
+        and isinstance(node.value, ast.Attribute)
+        and isinstance(node.value.value, ast.Name)
+        and node.value.value.id == "ToolErrorCode"
+    ):
+        # ``ToolErrorCode.X.value``: every member's value is its own name.
+        return {ToolErrorCode[node.value.attr].value}
     if isinstance(node, ast.IfExp):
         return _codes_in(node.body, strings) | _codes_in(node.orelse, strings)
     if isinstance(node, ast.BoolOp):
@@ -194,6 +204,7 @@ class TestTheCensusReadsTheProducers:
             "EXTERNAL_API_ERROR",  # the live preference gateway
             "CANCELLATION_UNAVAILABLE",  # the dispatcher's cancel refusal
             "FORBIDDEN",  # the authorization projection
+            "INVALID_PARAM_VALUE",  # only ever written as ``ToolErrorCode.X.value``
         ],
     )
     def test_a_known_producer_is_seen(self, code: str) -> None:

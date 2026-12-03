@@ -1,5 +1,7 @@
 # Architecture des Agents - Guide d'Intégration
 
+Le domaine natif `news_article` expose `search_news_tool` et `get_news_article_tool` dans les deux moteurs. Ces lectures n'acquièrent aucun contenu et ne déclenchent aucun modèle ; elles revalident les références propriétaires et utilisent les fenêtres de texte existantes. Voir [News](technical/NEWS.md) et [ADR-402](architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md).
+
 > **Version**: 1.3.2 (v1.3.1 + revue de cohérence 2026-07-11 : chemins/prompts réalignés, sections few-shot marquées historiques)
 > **Dernière mise à jour**: 2026-07-11 (base 2026-03-21)
 > **Auteur**: Documentation générée à partir de l'implémentation réelle
@@ -24,6 +26,14 @@ sur une question précise :
 
 En cas de désaccord entre eux, c'est le **code** qui tranche — et le désaccord
 est un bug à corriger dans la même livraison, pas une nuance à conserver.
+
+Media expose `broadcast`, `film` et `series` par les manifestes existants des deux moteurs.
+Le domaine sémantique `series` conserve ce même `result_key` ; `WORK_VOCABULARY` relie le
+type TMDB (`movie` ou `tv`), l'identité du registre, le contexte et le rendu. Un identifiant
+numérique seul ne désigne jamais une œuvre. Les lectures Stream passent par les portes
+Media communes à la page ; la liste personnelle partage son quota entre films et séries.
+Il n'y a pas de nouveau nœud ni de slot d'agent pour les séries. Voir [Media](technical/MEDIA.md)
+et l'amendement du 01/12 à [ADR-401](architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md).
 
 ---
 

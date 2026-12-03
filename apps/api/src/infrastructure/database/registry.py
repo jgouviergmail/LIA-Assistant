@@ -58,10 +58,15 @@ def import_all_models() -> None:
     import src.domains.llm_config.jev_statistics_models  # noqa: F401
     import src.domains.llm_config.models  # noqa: F401
     import src.domains.mail_analysis.models  # noqa: F401
+    import src.domains.media.ai.request_models  # noqa: F401
     import src.domains.media.models  # noqa: F401
     import src.domains.meetings.models  # noqa: F401
     import src.domains.memories.models  # noqa: F401
     import src.domains.moments.models  # noqa: F401
+    import src.domains.news.job_models  # noqa: F401
+    import src.domains.news.labels.models  # noqa: F401
+    import src.domains.news.models  # noqa: F401
+    import src.domains.news.translation.models  # noqa: F401
     import src.domains.notifications.models  # noqa: F401
     import src.domains.open_loops.models  # noqa: F401
     import src.domains.peers.capability_models  # noqa: F401

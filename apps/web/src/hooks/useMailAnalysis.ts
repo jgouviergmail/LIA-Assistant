@@ -13,8 +13,9 @@
  * An act answers how it went and never rejects: removing mails — a row's, or a section's —
  * or asking a failed one again changes the page at once with the counts it moves
  * (`withoutRow`, `retried`, exact), then reads the panel again; a refusal puts the page back
- * as it was. Removing and saying mails left are acts on a SELECTION (one request, charged once
- * by its size). The page grows by
+ * as it was. Removing is an act on a SELECTION (one request, charged once by its size). A mail
+ * put in the trash goes through the Tools' own act, which tells the analysis itself
+ * (2026-12-03): its row leaves the page at once. The page grows by
  * `MAIL_ANALYSIS_PAGE` up to the API's bound. The person's settings — the analysis on or off,
  * a mail's first document read or not — and the whole inbox, analysed or analysed again, are
  * asked, then the panel read again.
@@ -255,13 +256,15 @@ export function useMailAnalysis(mounted: boolean): MailAnalysisState {
       } finally {
         release(free);
       }
-      // A mail the Tools' act refused (it told why) is still in the inbox: its row stays.
+      // The Tools' act told the analysis itself (`shared/inbox_moves`, 2026-12-03): the rows of
+      // the mails that went leave the page at once, the counts they move with them. A mail the
+      // act refused (it told why) is still in the inbox: its row stays.
       const left = rows.filter(row => went.includes(row.message_id)).map(row => row.id);
-      if (left.length > 0) {
-        await rowsAct(left, ids => select(`${PANEL}/items/left`, { row_ids: ids }), withoutRow);
-      }
+      if (left.length === 0) return;
+      acceptUpdate(current => (current ? left.reduce(withoutRow, current) : current));
+      await reread();
     },
-    [panel, hold, release, rowsAct, select]
+    [panel, hold, release, acceptUpdate, reread]
   );
 
   const saveSettings = useCallback(

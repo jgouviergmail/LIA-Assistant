@@ -8,12 +8,13 @@ its tools and ran them: the exclusion now lives where the snapshot is built.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from collections.abc import Sequence
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 
+from src.domains.agents.registry import AgentRegistry
 from src.domains.agents.registry.catalogue import CostProfile, PermissionProfile, ToolManifest
 from src.domains.agents.services.turn_catalogue import build_turn_catalogue
 from src.domains.feature_switches.registry import PlatformCapability
@@ -21,42 +22,38 @@ from src.domains.feature_switches.registry import PlatformCapability
 pytestmark = pytest.mark.unit
 
 
-def _registry(tools_by_agent: dict[str, list[str]]) -> MagicMock:
-    registry = MagicMock()
-
-    def _list(agent: str | None = None) -> list[SimpleNamespace]:
-        return [
-            SimpleNamespace(name=name, agent=agent or "test_agent")
-            for name in tools_by_agent.get(agent or "", [])
-        ]
-
-    registry.list_tool_manifests.side_effect = _list
+def _registry(manifests: Sequence[ToolManifest]) -> AgentRegistry:
+    """Keep the real all-tools and per-agent inventory contracts."""
+    registry = AgentRegistry()
+    for manifest in manifests:
+        registry.register_tool_manifest(manifest)
     return registry
 
 
-def _catalogue(*names: str) -> list[ToolManifest]:
-    """Real manifests: the turn's catalogue copies one it annotates (``dataclasses.replace``)."""
-    return [
-        ToolManifest(
-            name=name,
-            agent="test_agent",
-            description=f"{name} under test",
-            parameters=[],
-            outputs=[],
-            cost=CostProfile(),
-            permissions=PermissionProfile(),
-        )
-        for name in names
-    ]
+def _manifest(name: str, agent: str = "test_agent") -> ToolManifest:
+    """Real manifests survive the request's copy and all policy readers."""
+    return ToolManifest(
+        name=name,
+        agent=agent,
+        description=f"{name} under test",
+        parameters=[],
+        outputs=[],
+        cost=CostProfile(),
+        permissions=PermissionProfile(),
+    )
 
 
 async def test_a_switched_off_capability_and_an_unconnected_provider_are_both_withheld() -> None:
-    registry = _registry({"image_generation_agent": ["generate_image", "edit_image"]})
-    built = _catalogue(
-        "get_emails_tool", "generate_image", "list_labels_tool", "edit_image", "get_events_tool"
+    registry = _registry(
+        [
+            _manifest("get_emails_tool"),
+            _manifest("generate_image", "image_generation_agent"),
+            _manifest("list_labels_tool"),
+            _manifest("edit_image", "image_generation_agent"),
+            _manifest("get_events_tool"),
+        ]
     )
     with (
-        patch("src.core.context.build_request_tool_manifests", return_value=built),
         patch(
             "src.domains.feature_switches.registry.disabled_capabilities",
             AsyncMock(return_value=frozenset({PlatformCapability.IMAGE_GENERATION})),
@@ -78,10 +75,6 @@ async def test_a_source_nobody_serves_is_said_on_the_turn_s_copy_only() -> None:
 
     with (
         patch(
-            "src.core.context.build_request_tool_manifests",
-            return_value=[get_tasks_catalogue_manifest],
-        ),
-        patch(
             "src.domains.feature_switches.registry.disabled_capabilities",
             AsyncMock(return_value=frozenset()),
         ),
@@ -90,7 +83,9 @@ async def test_a_source_nobody_serves_is_said_on_the_turn_s_copy_only() -> None:
             return_value={"get_tasks_tool": "tasks"},
         ),
     ):
-        offered = await build_turn_catalogue(_registry({}), uuid4(), frozenset())
+        offered = await build_turn_catalogue(
+            _registry([get_tasks_catalogue_manifest]), uuid4(), frozenset()
+        )
 
     assert [manifest.name for manifest in offered] == ["get_tasks_tool"]
     assert offered[0].unserved_category == "tasks"
@@ -98,14 +93,11 @@ async def test_a_source_nobody_serves_is_said_on_the_turn_s_copy_only() -> None:
 
 
 async def test_every_capability_on_offers_the_whole_catalogue() -> None:
-    built = _catalogue("get_emails_tool", "generate_image")
-    with (
-        patch("src.core.context.build_request_tool_manifests", return_value=built),
-        patch(
-            "src.domains.feature_switches.registry.disabled_capabilities",
-            AsyncMock(return_value=frozenset()),
-        ),
+    registry = _registry([_manifest("get_emails_tool"), _manifest("generate_image")])
+    with patch(
+        "src.domains.feature_switches.registry.disabled_capabilities",
+        AsyncMock(return_value=frozenset()),
     ):
-        offered = await build_turn_catalogue(_registry({}), uuid4(), None)
+        offered = await build_turn_catalogue(registry, uuid4(), None)
 
     assert [manifest.name for manifest in offered] == ["get_emails_tool", "generate_image"]

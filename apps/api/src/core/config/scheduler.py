@@ -158,8 +158,9 @@ class SchedulerSettings(BaseSettings):
         ge=15,
         le=1440,
         description=(
-            "How often a page-change routine reads its public page (ADR-387): one "
-            "request per check, no model, phase-shifted per routine. Symptom if too "
+            "How often a page-change routine reads its public page (ADR-387): two "
+            "requests per check, one after the other (the lines both show are "
+            "watched), no model, phase-shifted per routine. Symptom if too "
             "low: the watched sites see more requests, and a page that changes "
             "constantly reaches the daily cap of runs sooner. Symptom if too high: "
             "a change (a price, a stock) is announced later."

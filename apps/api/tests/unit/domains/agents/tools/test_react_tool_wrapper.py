@@ -9,6 +9,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from langchain_core.tools import ToolException
 
 from src.domains.agents.tools.react_tool_wrapper import ReactToolWrapper
 
@@ -75,13 +76,13 @@ class TestReactToolWrapper:
 
     @pytest.mark.asyncio
     async def test_handles_error_gracefully(self) -> None:
-        """Exception → returns error string (no crash)."""
+        """The SDK receives a typed refusal containing no provider exception text."""
         original = _make_mock_tool()
         original.ainvoke = AsyncMock(side_effect=RuntimeError("API timeout"))
         wrapper = ReactToolWrapper(original_tool=original)
-        result = await wrapper._arun()
-        assert "ERROR:" in result
-        assert "API timeout" in result
+        with pytest.raises(ToolException, match="INTERNAL_ERROR") as caught:
+            await wrapper._arun()
+        assert "API timeout" not in str(caught.value)
 
     @pytest.mark.asyncio
     async def test_collects_registry_from_unified_output(self) -> None:

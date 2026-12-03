@@ -1376,3 +1376,92 @@ that does not say the way, the six languages), `test_effect_label_targets.py`
 backend's), and the boot-step test: red on the missing label with the
 boot's own words, red again with `media_enabled` left shut (seven manifests
 named). The development container then started to `application_ready`.
+
+## Amendment 2026-12-03 — a notification is filed under its run's authorship, and its line names its kind in words
+
+**What was measured.** Auditing News and Media against the three registers (owner
+request, 2026-12-03): the proactive seam claimed every notification as
+`proactive`, a rule written when only sweeps notified. Four surfaces now tell a
+person what THEY asked to be told through the same seam: the airing alert of a
+kept film, the weather alerts, a followed ticket's run, and the sweeps. On the
+development instance, fourteen ticket runs filed their decision and readings
+`scheduled` and their notifications `proactive`: one run in « mine » and in
+« Initiatives » at once. An airing alert's notification would have done the same
+(none had been sent there yet). And each notification line read « Notification
+envoyée (media_airing) »: a task type in a register, which shows no technical
+name.
+
+**The call site says who set the notification in motion.** The seam
+(`send_proactive_notification`, its adapter, `proactive_notification_effect`)
+takes `source` (`NotificationAuthorship`: `proactive` | `scheduled`), required,
+as `track_proactive_tokens` does: a sweep is `proactive`; an airing alert, a
+weather sweep and a followed ticket's run (following is off by default) are
+`scheduled`, beside their run's decision and readings; an assignment notice, which
+no flag gates, is told unasked and stays `proactive`. The seam imports nothing, so
+a test holds its vocabulary to `EffectSource`.
+
+**A notification is named by its title.** `core/i18n_effects.readable_label_key`,
+read by `readable_label` (the journal, a turn's summary, the activity tool, the
+radio) and by `render_effect_label` (every export), reads the stored neutral key
+as `…proactive_notification_<kind>`, worded in six languages on both sides by the
+title the person received (the French lines name « À la télé », « Alerte météo »).
+It applies at READING, so the rows written before read the same; a
+kind nobody worded keeps the neutral line. A guard reads every task type a
+notification can be claimed under (literals, module constants, each
+`ProactiveTask.task_type`) and refuses one without its wording.
+
+**Given up.** The rows already written keep the authorship they were filed under:
+a register is not rewritten.
+
+Evidence: `test_out_of_turn_effects.py` (the declared authorship reaches the
+claim, none is refused, every kind worded on both sides, a kind nobody worded),
+`test_proactive_sink.py` (the seam and its adapter carry it; its vocabulary is
+the register's), and one test per caller (`test_airing_alerts.py`,
+`test_weather_alerts_runs.py`, `test_workboard_runner.py`, `test_service.py`,
+`test_runner.py`), each red before the change.
+
+## Amendment 2026-12-03 (b) — every act names itself in the reader's words, and every claim names its line
+
+**What was reported.** The owner read, in the actions register of the production
+instance: « Action « draft:application_action » exécutée », and asked which act it
+was. It was an SMS settings change. `sms_ui_commands.py` claimed its row with no
+label, so the reader fell back to the generic wording and put the row's raw tool
+name in it. The audit that followed found the same class one level up: every
+confirmed application operation (145 acting operations, 34 settings sections) read
+« Action dans l'application : {target} », the target being the tool's name with its
+underscores turned into spaces, so a French reader saw « create lia sms ingestion
+token ».
+
+**Each acting application operation has its own wording.** `_application_label`
+names the operation by `effects.labels.app.<tool>` (`application_label_key`), a
+static sentence in six languages on both sides (« Jeton SMS créé », « Created the
+SMS token »), with the operation id as its only value: nothing from the title,
+intent or before/after enters it. `assert_effect_label_completeness` now refuses
+an acting operation whose wording a language lacks, so the boot stops on one.
+
+**Every claim names its line.** An AST guard reads every `ClaimRequest(...)` under
+`src` and refuses one that passes no `label` (or `None`), proven red on the SMS
+settings before they passed one.
+
+**The reader never shows a registered name.** `readable_label` reads a row written
+under the former named wording through the operation it recorded; a row with no
+label reads « Action sur tes SMS depuis les réglages » when its approval reference
+says the SMS settings wrote it (`ui:sms:`), « Confirmation d'une action dans
+l'application » for any other application row, and the generic wording with the
+humanised tool name otherwise, never `draft:…` or a snake_case name.
+
+**Checked beside it.** The consultations register names a consultation by its
+domain: the 370 tools of the full catalogue fall into 42 domains, all translated
+in the six locales, none unknown. The 251 action wordings exist in the six API
+tables and the six web locales, and the 72 native builders render no technical
+token. The notification kinds were already held by their guard (above).
+
+**Given up.** A row the SMS settings wrote before this keeps the area, not the
+operation: the operation was never recorded on it, and a register is not
+rewritten.
+
+Evidence: `test_application_effect_labels.py` (every acting operation reads as a
+sentence in every language, the boot assert names a missing wording, legacy and
+unlabelled rows), `test_every_claim_names_its_line.py` (red on
+`sms_ui_commands.py:136` before the fix), `test_sms_ui_commands.py` (a settings
+action reads « Jeton SMS créé », the secret absent), `test_application_named_effect.py`.

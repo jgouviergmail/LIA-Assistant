@@ -27,6 +27,7 @@ from src.core.recurrence import (
     RecurrenceLimits,
 )
 from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 #: Every description, in one place, so a tool's `Annotated` metadata and its
 #: manifest entry cannot disagree about what a parameter means.
@@ -89,6 +90,13 @@ RECURRENCE_DOCS: dict[str, str] = {
 }
 
 
+#: Every rule field but its two civil days: a part of the rule the recurrence engine
+#: (``src/core/recurrence``) reads, naming no object.
+RECURRENCE_RULE_PART = SemanticDisposition(
+    "control", "Part of a recurrence rule interpreted by the recurrence engine"
+)
+
+
 def recurrence_parameters(
     limits: RecurrenceLimits, *, repeat_required: bool
 ) -> list[ParameterSchema]:
@@ -111,13 +119,25 @@ def recurrence_parameters(
             type="string",
             required=repeat_required,
             description=RECURRENCE_DOCS["repeat"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="enum", value=list(REPEAT_VALUES))],
         ),
         ParameterSchema(
             name="times",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Wall-clock selector interpreted by the recurrence engine",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=RECURRENCE_DOCS["times"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="max_length", value=limits.max_times_per_day)],
         ),
         ParameterSchema(
@@ -125,6 +145,7 @@ def recurrence_parameters(
             type="integer",
             required=False,
             description=RECURRENCE_DOCS["repeat_every"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=999),
@@ -132,23 +153,56 @@ def recurrence_parameters(
         ),
         ParameterSchema(
             name="weekdays",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Weekday selector interpreted by the recurrence engine",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=RECURRENCE_DOCS["weekdays"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="max_length", value=7)],
         ),
         ParameterSchema(
             name="month_days",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Day-of-month selector interpreted by the recurrence engine",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=RECURRENCE_DOCS["month_days"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="max_length", value=31)],
         ),
         ParameterSchema(
             name="months",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Month selector interpreted by the recurrence engine",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=RECURRENCE_DOCS["months"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="max_length", value=12)],
         ),
         ParameterSchema(
@@ -156,6 +210,7 @@ def recurrence_parameters(
             type="string",
             required=False,
             description=RECURRENCE_DOCS["nth_weekday"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="pattern", value=NTH_WEEKDAY_PATTERN)],
         ),
         ParameterSchema(
@@ -163,6 +218,7 @@ def recurrence_parameters(
             type="integer",
             required=False,
             description=RECURRENCE_DOCS["every_minutes"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[
                 ParameterConstraint(kind="minimum", value=limits.min_step_minutes),
                 ParameterConstraint(kind="maximum", value=1440),
@@ -173,6 +229,7 @@ def recurrence_parameters(
             type="string",
             required=False,
             description=RECURRENCE_DOCS["window_start"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="pattern", value=CLOCK_PATTERN)],
         ),
         ParameterSchema(
@@ -180,6 +237,7 @@ def recurrence_parameters(
             type="string",
             required=False,
             description=RECURRENCE_DOCS["window_end"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[ParameterConstraint(kind="pattern", value=CLOCK_PATTERN)],
         ),
         ParameterSchema(
@@ -195,6 +253,7 @@ def recurrence_parameters(
             type="integer",
             required=False,
             description=RECURRENCE_DOCS["max_occurrences"],
+            semantic_disposition=RECURRENCE_RULE_PART,
             constraints=[
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=limits.max_series_count),

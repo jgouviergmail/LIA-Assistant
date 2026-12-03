@@ -23,6 +23,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 #: Shortest subject a lookup accepts (a published ``min_length``).
 JOURNAL_SEARCH_QUERY_MIN_CHARS = 2
@@ -82,6 +89,7 @@ search_journal_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="min_length", value=JOURNAL_SEARCH_QUERY_MIN_CHARS)
             ],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="max_results",
@@ -92,11 +100,15 @@ search_journal_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.journal_search_max_results),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
         OutputFieldSchema(
-            path="entries", type="array", description="Matching entries, most relevant first"
+            path="entries",
+            type="array",
+            description="Matching entries, most relevant first",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="entries[].title", type="string", description="Entry title", semantic_type="Text"
@@ -118,6 +130,7 @@ search_journal_catalogue_manifest = ToolManifest(
             type="string",
             nullable=True,
             description="low (a hypothesis), medium, high (confirmed by the user's reactions)",
+            semantic_disposition=SemanticDisposition("description", "How sure LIA is of the entry"),
         ),
         OutputFieldSchema(
             path="entries[].written_on",
@@ -130,6 +143,7 @@ search_journal_catalogue_manifest = ToolManifest(
             path="count",
             type="integer",
             description="Number of entries returned — the most relevant, at most max_results",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(

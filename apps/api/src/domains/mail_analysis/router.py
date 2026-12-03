@@ -4,12 +4,16 @@ The ACTS of the analysis are guarded by the operator's switch
 (``PlatformCapability.MAIL_ANALYSIS``): asking a read of the mailbox, asking for the whole
 inbox and its estimate, retrying a failed mail — and turning it on, refused by the service with
 the same refusal. The RECORD and the person's own switch stay readable and manageable whatever
-the operator's says (ADR-280): the panel, turning it off, removing a mail, saying one went to
-the trash, giving one a category, the rules. The two reads that call the mailbox (the panel's
-« answered » marks, the whole inbox's listing) hold no session while the provider answers
-(ADR-304) and are counted in the Tools' read window; every act is a click in the Tools,
-counted in their write window — an act on a selection once its size is read, the bulk window
-above one row (``workbench.rate_limits.charge_selection``).
+the operator's says (ADR-280): the panel, turning it off, removing a mail, giving one a
+category, the rules. The two reads that call the mailbox (the panel's « answered » marks, the
+whole inbox's listing) hold no session while the provider answers (ADR-304) and are counted in
+the Tools' read window; every act is a click in the Tools, counted in their write window — an
+act on a selection once its size is read, the bulk window above one row
+(``workbench.rate_limits.charge_selection``).
+
+A mail the person moves out of the inbox, or back into it, through LIA — the panel's own trash
+included, which is the Tools' act — is said by that act on the shared seam
+(``domains/shared/inbox_moves``): the analysis installs its listener here, with its routes.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from src.core.session_dependencies import (
 from src.core.time_utils import resolve_user_timezone
 from src.domains.feature_switches.guard import capability_dependencies
 from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.mail_analysis.inbox_moves import apply_inbox_moves
 from src.domains.mail_analysis.panel import read_marks, read_panel
 from src.domains.mail_analysis.schemas import (
     MailAnalysisActed,
@@ -45,6 +50,7 @@ from src.domains.mail_analysis.schemas import (
 from src.domains.mail_analysis.service import MailAnalysisService
 from src.domains.mail_analysis.vocabulary import MailCategory
 from src.domains.mail_analysis.whole_inbox import estimate_whole_inbox
+from src.domains.shared.inbox_moves import install_inbox_listener
 from src.domains.users.models import User
 from src.domains.workbench.ids import ProviderId
 from src.domains.workbench.rate_limits import (
@@ -54,6 +60,9 @@ from src.domains.workbench.rate_limits import (
 )
 
 router = APIRouter(prefix="/mail-analysis", tags=["Mail Analysis"])
+
+# A mail moved out of the inbox, or back, through LIA reaches the panel at once (2026-12-03).
+install_inbox_listener(apply_inbox_moves)
 
 #: The operator's switch, on the routes that ARE the ability.
 _ACT = capability_dependencies(PlatformCapability.MAIL_ANALYSIS)
@@ -222,17 +231,6 @@ async def resume(user: _Person, db: _Session) -> None:
 async def dismiss(row_ids: _Selection, user: _Person, db: _Session) -> MailAnalysisActed:
     """The mails leave the panel and keep no words; they are never analysed again."""
     return MailAnalysisActed(row_ids=await MailAnalysisService(db).dismiss(user.id, row_ids))
-
-
-@router.post(
-    "/items/left",
-    response_model=MailAnalysisActed,
-    summary="Say mails the person put in the trash left the inbox",
-)
-async def left(row_ids: _Selection, user: _Person, db: _Session) -> MailAnalysisActed:
-    """The mails leave the panel at once; their analyses are kept for a read that may find
-    them."""
-    return MailAnalysisActed(row_ids=await MailAnalysisService(db).left(user.id, row_ids))
 
 
 @router.post(

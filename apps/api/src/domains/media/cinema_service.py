@@ -31,7 +31,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Final, Literal
@@ -44,18 +45,21 @@ from redis.exceptions import RedisError
 from src.core.constants import (
     MEDIA_TMDB_CACHE_PREFIX,
     MEDIA_TMDB_DETAIL_TTL_SECONDS,
-    MEDIA_TMDB_FAILURE_TTL_SECONDS,
     MEDIA_TMDB_LIST_TTL_SECONDS,
     MEDIA_TMDB_NOT_FOUND_TTL_SECONDS,
     MEDIA_TMDB_ORIGIN_CONCURRENCY,
     MEDIA_TMDB_ORIGIN_TTL_SECONDS,
     MEDIA_TMDB_REFERENCE_TTL_SECONDS,
-    MEDIA_TMDB_SHARED_WAIT_SECONDS,
     TMDB_NOW_PLAYING_PAGES_MAX,
 )
 from src.core.i18n import get_locale_for_language
 from src.core.i18n_types import Language, iso_639_1_code
-from src.domains.connectors.clients.tmdb_client import REASON_NOT_FOUND, TmdbClient, TmdbError
+from src.domains.connectors.clients.tmdb_client import (
+    REASON_NOT_FOUND,
+    REASON_UNREADABLE,
+    TmdbClient,
+    TmdbError,
+)
 from src.domains.connectors.keyless import keyless_unavailable_reason
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.repository import ConnectorRepository
@@ -79,12 +83,15 @@ from src.domains.media.cinema_origins import (
     comes_from,
     origin_countries_from,
 )
-from src.domains.media.countries import MediaCountry, country
+from src.domains.media.countries import require_country as _declared
+from src.domains.media.tmdb_cache import cached as _cached
+from src.domains.media.tmdb_cache import write_cached as _write
+from src.domains.media.tmdb_values import whole
 from src.domains.media.views import CinemaView
+from src.domains.media.works import WorkKind
 from src.domains.shared.text_normalization import normalize_search_text
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.database.session import get_db_context
-from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, run_shared_flight
 
 logger = structlog.get_logger(__name__)
 
@@ -132,6 +139,9 @@ class _CachedGenres(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     genres: tuple[Genre, ...] = Field(description="The genres, in TMDB's order.")
+    complete: bool = Field(
+        description="Every provider entry was readable; required for preference validation."
+    )
 
 
 class _CachedDetail(BaseModel):
@@ -140,15 +150,6 @@ class _CachedDetail(BaseModel):
     detail: FilmDetail | None = Field(
         description="The film's projection; none when TMDB knows no such film."
     )
-
-
-class _CachedFailure(BaseModel):
-    """What a build met, for the waiters of that build alone (never an answer)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    reason: str = Field(description="The TmdbError's bounded reason.")
-    status: int | None = Field(default=None, description="TMDB's HTTP status, if any.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,14 +172,6 @@ def tmdb_locale(language: Language) -> str:
     return get_locale_for_language(language)
 
 
-def _declared(country_code: str) -> MediaCountry:
-    """The declared country, or a refusal: the caller validated it, so this is a bug."""
-    place = country(country_code)
-    if place is None:
-        raise ValueError("media: undeclared country")
-    return place
-
-
 async def tmdb_unavailable_reason() -> str | None:
     """Why the instance's TMDB connector does not serve, or ``None`` when it does.
 
@@ -188,101 +181,11 @@ async def tmdb_unavailable_reason() -> str | None:
         return await keyless_unavailable_reason(ConnectorRepository(db), ConnectorType.TMDB)
 
 
-async def _ensure_available() -> None:
+async def ensure_tmdb_available() -> None:
+    """Check the instance's connector before any catalogue cache hit or source read."""
     reason = await tmdb_unavailable_reason()
     if reason is not None:
         raise CinemaUnavailable(reason)
-
-
-async def _read[M: BaseModel](key: str, model: type[M]) -> M | None:
-    try:
-        raw = await (await get_redis_cache()).get(key)
-    except RedisError as error:
-        logger.warning("media_tmdb_cache_unreadable", error_type=type(error).__name__)
-        return None
-    if raw is None:
-        return None
-    try:
-        return model.model_validate_json(raw)
-    except ValidationError:
-        # An entry written by another version of the model: rebuilt, then overwritten.
-        logger.debug("media_tmdb_cache_entry_stale", model=model.__name__)
-        return None
-
-
-async def _write(key: str, value: BaseModel, ttl_seconds: int) -> None:
-    try:
-        await (await get_redis_cache()).set(key, value.model_dump_json(), ex=ttl_seconds)
-    except RedisError as error:
-        logger.warning("media_tmdb_cache_unwritable", error_type=type(error).__name__)
-
-
-async def _forget(key: str) -> None:
-    try:
-        await (await get_redis_cache()).delete(key)
-    except RedisError as error:
-        logger.warning("media_tmdb_cache_unwritable", error_type=type(error).__name__)
-
-
-def _failure_key(key: str) -> str:
-    return f"{key}:failed"
-
-
-async def _cached[M: BaseModel](
-    key: str,
-    model: type[M],
-    ttl_for: Callable[[M], int],
-    build: Callable[[], Awaitable[M]],
-) -> M:
-    """The cached answer, else built once across workers and published.
-
-    Args:
-        key: The answer's key (family ``media:tmdb``), every dimension of it included.
-        model: The cached form.
-        ttl_for: How long a built answer is kept.
-        build: Asks TMDB.
-
-    Returns:
-        The answer.
-
-    Raises:
-        TmdbError: The build failed, here or in the worker this call waited for.
-    """
-
-    async def published() -> M | None:
-        return await _read(key, model)
-
-    async def settled() -> M | _CachedFailure | None:
-        value = await published()
-        return value if value is not None else await _read(_failure_key(key), _CachedFailure)
-
-    hit = await published()
-    if hit is not None:
-        return hit
-
-    async def build_and_publish() -> M | _CachedFailure:
-        # A fresh attempt withdraws an older verdict its waiters could otherwise read.
-        await _forget(_failure_key(key))
-        try:
-            value = await build()
-        except TmdbError as error:
-            failure = _CachedFailure(reason=error.reason, status=error.status)
-            await _write(_failure_key(key), failure, MEDIA_TMDB_FAILURE_TTL_SECONDS)
-            raise
-        await _write(key, value, ttl_for(value))
-        return value
-
-    flight = await run_shared_flight(
-        f"{CLAIM_PREFIX}:{key}",
-        build=build_and_publish,
-        read_shared=published,
-        read_settled=settled,
-        wait_budget_s=MEDIA_TMDB_SHARED_WAIT_SECONDS,
-        owner_liveness=True,
-    )
-    if isinstance(flight.value, _CachedFailure):
-        raise TmdbError(flight.value.reason, flight.value.status)
-    return flight.value
 
 
 async def _pages(
@@ -346,7 +249,26 @@ async def _kept_origins(tmdb_ids: Sequence[int]) -> dict[int, FilmOrigin]:
     return kept
 
 
-async def _asked_origins(tmdb_ids: Sequence[int]) -> dict[int, FilmOrigin]:
+def _origin_from(payload: Mapping[str, object], identifier: int) -> FilmOrigin | None:
+    """Distinguish source absence from an unreadable or mismatched origin response."""
+    if "id" in payload and whole(payload["id"]) != identifier:
+        return None
+    sources = [
+        payload[key]
+        for key in ("origin_country", "production_countries")
+        if isinstance(payload.get(key), list)
+    ]
+    if not sources:
+        return None
+    countries = origin_countries_from(payload)
+    if not countries and any(sources):
+        return None
+    return FilmOrigin(countries=countries)
+
+
+async def _asked_origins(
+    tmdb_ids: Sequence[int], *, client: TmdbClient | None = None
+) -> dict[int, FilmOrigin]:
     """The origins TMDB gives now, a few side by side; a film it does not answer for is absent.
 
     Each origin is kept as soon as it is read: a read cut short (a person leaving, a timeout)
@@ -363,31 +285,39 @@ async def _asked_origins(tmdb_ids: Sequence[int]) -> dict[int, FilmOrigin]:
                 payload = await tmdb.get(f"/movie/{tmdb_id}", {})
             except TmdbError:
                 return
-        origin = FilmOrigin(countries=origin_countries_from(payload))
+        origin = _origin_from(payload, tmdb_id)
+        if origin is None:
+            return
         asked[tmdb_id] = origin
         await _write(_origin_key(tmdb_id), origin, MEDIA_TMDB_ORIGIN_TTL_SECONDS)
 
-    async with TmdbClient() as tmdb, asyncio.TaskGroup() as group:
+    scope = nullcontext(client) if client is not None else TmdbClient()
+    async with scope as tmdb, asyncio.TaskGroup() as group:
         for tmdb_id in tmdb_ids:
             group.create_task(ask(tmdb, tmdb_id))
     return asked
 
 
-async def read_film_origins(tmdb_ids: Sequence[int]) -> dict[int, FilmOrigin]:
+async def read_film_origins(
+    tmdb_ids: Sequence[int], *, client: TmdbClient | None = None
+) -> dict[int, FilmOrigin]:
     """Each film's countries of origin: those kept, the others asked of TMDB and kept.
 
     Args:
         tmdb_ids: TMDB's ids of the films.
+        client: Optional authorized job client owned by the caller.
 
     Returns:
         The origin of every film that has one known; a film TMDB could not be asked about
         is absent, for the caller to count.
     """
+    if client is None:
+        await ensure_tmdb_available()
     known = await _kept_origins(tmdb_ids)
     missing = [tmdb_id for tmdb_id in dict.fromkeys(tmdb_ids) if tmdb_id not in known]
     if not missing:
         return known
-    return {**known, **await _asked_origins(missing)}
+    return {**known, **await _asked_origins(missing, client=client)}
 
 
 async def _from_origin(
@@ -440,7 +370,7 @@ async def read_cinema_view(
         ValueError: The country is not declared.
     """
     place = _declared(country_code)
-    await _ensure_available()
+    await ensure_tmdb_available()
     tmdb_language = tmdb_locale(language)
     now_playing = await _region_list("now_playing", region=place.code, tmdb_language=tmdb_language)
     upcoming = (
@@ -472,7 +402,12 @@ async def read_cinema_view(
 
 
 async def _read_detail(
-    tmdb_id: int, *, region: str, language: Language, tmdb_language: str
+    tmdb_id: int,
+    *,
+    region: str,
+    language: Language,
+    tmdb_language: str,
+    official_only: bool = False,
 ) -> _CachedDetail:
     spoken = iso_639_1_code(language)
     videos = ",".join(dict.fromkeys((spoken, TMDB_FALLBACK_LANGUAGE, "null")))
@@ -490,7 +425,10 @@ async def _read_detail(
         if error.reason == REASON_NOT_FOUND:
             return _CachedDetail(detail=None)
         raise
-    return _CachedDetail(detail=film_detail_from(payload, region=region, language=spoken))
+    detail = film_detail_from(payload, region=region, language=spoken, official_only=official_only)
+    if detail is None or detail.film.tmdb_id != tmdb_id:
+        raise TmdbError(REASON_UNREADABLE)
+    return _CachedDetail(detail=detail)
 
 
 def _detail_ttl(cached: _CachedDetail) -> int:
@@ -502,7 +440,7 @@ def _detail_ttl(cached: _CachedDetail) -> int:
 
 
 async def read_film_detail(
-    tmdb_id: int, *, country_code: str, language: Language
+    tmdb_id: int, *, country_code: str, language: Language, official_only: bool = False
 ) -> FilmDetail | None:
     """One film, as the page and the assistant show it.
 
@@ -510,6 +448,7 @@ async def read_film_detail(
         tmdb_id: TMDB's id of the film.
         country_code: A declared country (its release date and certification).
         language: The person's language.
+        official_only: Stream's stricter trailer policy, included in the cache identity.
 
     Returns:
         The detail, or ``None`` when TMDB knows no such film.
@@ -520,24 +459,34 @@ async def read_film_detail(
         ValueError: The country is not declared.
     """
     place = _declared(country_code)
-    await _ensure_available()
+    await ensure_tmdb_available()
     tmdb_language = tmdb_locale(language)
     cached = await _cached(
-        f"{MEDIA_TMDB_CACHE_PREFIX}:detail:{tmdb_id}:{tmdb_language}:{place.code}",
+        f"{MEDIA_TMDB_CACHE_PREFIX}:detail:{tmdb_id}:{tmdb_language}:{place.code}"
+        + (":official" if official_only else ""),
         _CachedDetail,
         _detail_ttl,
         lambda: _read_detail(
-            tmdb_id, region=place.code, language=language, tmdb_language=tmdb_language
+            tmdb_id,
+            region=place.code,
+            language=language,
+            tmdb_language=tmdb_language,
+            official_only=official_only,
         ),
+        accept=lambda item: item.detail is None or item.detail.film.tmdb_id == tmdb_id,
     )
     return cached.detail
 
 
-async def _read_genres(tmdb_language: str) -> _CachedGenres:
+async def _read_genres(tmdb_language: str, kind: WorkKind = "movie") -> _CachedGenres:
     async with TmdbClient() as tmdb:
-        payload = await tmdb.get("/genre/movie/list", {"language": tmdb_language})
-    pairs = genres_from(payload.get("genres"))
-    return _CachedGenres(genres=tuple(Genre(id=genre_id, name=name) for genre_id, name in pairs))
+        payload = await tmdb.get(f"/genre/{kind}/list", {"language": tmdb_language})
+    rows = payload.get("genres")
+    pairs = genres_from(rows)
+    return _CachedGenres(
+        genres=tuple(Genre(id=genre_id, name=name) for genre_id, name in pairs),
+        complete=isinstance(rows, list) and bool(rows) and len(pairs) == len(rows),
+    )
 
 
 async def read_genres(language: Language) -> tuple[Genre, ...]:
@@ -553,15 +502,42 @@ async def read_genres(language: Language) -> tuple[Genre, ...]:
         CinemaUnavailable: The instance's TMDB connector does not serve.
         TmdbError: TMDB did not answer.
     """
-    await _ensure_available()
+    return (await _genres_reference("movie", language, strict=False)).genres
+
+
+async def read_work_genres(kind: WorkKind, language: Language) -> tuple[Genre, ...]:
+    """Read the source's genre reference in its own namespace, reusing Cinema's cache.
+
+    Args:
+        kind: Movie or TV provider namespace.
+        language: Interface language, mapped only at the provider boundary.
+
+    Returns:
+        Localized official genres, retaining provider order.
+
+    Raises:
+        CinemaUnavailable: The instance connector is unavailable.
+        TmdbError: The provider reference cannot be read.
+    """
+    cached = await _genres_reference(kind, language, strict=True)
+    if not cached.complete:
+        raise TmdbError(REASON_UNREADABLE)
+    return cached.genres
+
+
+async def _genres_reference(kind: WorkKind, language: Language, *, strict: bool) -> _CachedGenres:
+    """Share source/cache identity while distinguishing displayable from complete references."""
+    await ensure_tmdb_available()
     tmdb_language = tmdb_locale(language)
+    namespace = "genres" if kind == "movie" else "genres:tv"
     cached = await _cached(
-        f"{MEDIA_TMDB_CACHE_PREFIX}:genres:{tmdb_language}",
+        f"{MEDIA_TMDB_CACHE_PREFIX}:{namespace}:{tmdb_language}",
         _CachedGenres,
         lambda _genres: MEDIA_TMDB_REFERENCE_TTL_SECONDS,
-        lambda: _read_genres(tmdb_language),
+        lambda: _read_genres(tmdb_language, kind),
+        accept=lambda item: not strict or item.complete,
     )
-    return cached.genres
+    return cached
 
 
 async def _read_search(query: str, *, region: str, tmdb_language: str) -> FilmSearch:
@@ -599,7 +575,7 @@ async def search_films(query: str, *, country_code: str, language: Language) -> 
         ValueError: The country is not declared.
     """
     place = _declared(country_code)
-    await _ensure_available()
+    await ensure_tmdb_available()
     tmdb_language = tmdb_locale(language)
     # Folded and its spaces collapsed: « ␣Dune␣␣» and « dune » are one title.
     folded = " ".join(normalize_search_text(query).split())

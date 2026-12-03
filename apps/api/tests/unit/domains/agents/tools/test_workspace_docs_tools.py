@@ -7,7 +7,7 @@ was truncated, never a derived "total rows of data".
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 
 from src.core.constants import WORKSPACE_DOC_APPEND_MAX_CHARS
+from src.domains.agents.draft_source import capture_source_target
 from src.domains.agents.tools.workspace_docs_tools import (
     AppendDocumentTextTool,
     ReadDocumentTool,
@@ -25,6 +26,8 @@ from src.domains.agents.tools.workspace_docs_tools import (
 )
 from src.domains.connectors.clients.drive_text import DriveText
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 from src.domains.document_ocr.transcription import OcrOutcome
 from src.domains.rag_spaces import document_reading
 
@@ -33,7 +36,16 @@ pytestmark = pytest.mark.unit
 _TOOLS = "src.domains.agents.tools.workspace_docs_tools"
 
 
-def _tool(tool_class: Any) -> Any:
+type WorkspaceTool = (
+    ReadDocumentTool
+    | ReadSpreadsheetTool
+    | WriteSpreadsheetTool
+    | AppendDocumentTextTool
+    | ReplaceDocumentTextTool
+)
+
+
+def _tool[T: WorkspaceTool](tool_class: Callable[[], T]) -> T:
     tool = tool_class()
     tool.runtime = MagicMock()
     return tool
@@ -42,6 +54,10 @@ def _tool(tool_class: Any) -> Any:
 def _drive(item: dict[str, Any] | None = None, data: bytes | None = None) -> Any:
     """A drive describing one file (a Google Doc unless told otherwise) and serving its bytes."""
     drive = MagicMock()
+    drive.connector_type = ConnectorType.GOOGLE_DRIVE
+    drive.credentials = ConnectorCredentials(
+        access_token="synthetic", account_binding="workspace-preview-fixture"
+    )
     drive.get_file_metadata = AsyncMock(
         return_value=item
         or {
@@ -94,6 +110,7 @@ def _sheets(rows: list[list[str]] | None = None, meta: dict[str, Any] | None = N
     sheets.get_spreadsheet = AsyncMock(return_value=meta or dict(_SPREADSHEET_META))
     sheets.read_rows = AsyncMock(return_value=rows or [])
     sheets.write_refusal = AsyncMock(return_value=None)
+    sheets.sheet_identity = AsyncMock(return_value="0")
     return sheets
 
 
@@ -279,6 +296,7 @@ class TestReadDocument:
         assert result["success"] is True
         assert result["title"] == "PV AG 2017.pdf"
         assert result["content"] == "Résolution 11-3\nRésolution 11-4"
+        assert transcribe.await_args is not None
         kwargs = transcribe.await_args.kwargs
         assert kwargs["language"] == "fr"
 
@@ -373,7 +391,7 @@ class TestPreparingAWrite:
 
         with _content(sheets):
             await _tool(WriteSpreadsheetTool).execute_api_call(
-                MagicMock(), uuid4(), file_id="f1", values=[["1"]], mode="update", a1_range="B2"
+                _drive(), uuid4(), file_id="f1", values=[["1"]], mode="update", a1_range="B2"
             )
 
         sheets.write_refusal.assert_awaited_once_with("B2", [["1"]])
@@ -383,7 +401,7 @@ class TestPreparingAWrite:
 
         with _content(sheets):
             await _tool(WriteSpreadsheetTool).execute_api_call(
-                MagicMock(), uuid4(), file_id="f1", values=[["1"]], mode="append", a1_range="B2"
+                _drive(), uuid4(), file_id="f1", values=[["1"]], mode="append", a1_range="B2"
             )
 
         sheets.write_refusal.assert_awaited_once_with("", [["1"]])
@@ -407,7 +425,7 @@ class TestPreparingAWrite:
 
         with _content(documents=documents):
             result = await _tool(AppendDocumentTextTool).execute_api_call(
-                MagicMock(), uuid4(), file_id="f1", text="Ajout"
+                _drive(), uuid4(), file_id="f1", text="Ajout"
             )
 
         assert result == {
@@ -415,6 +433,9 @@ class TestPreparingAWrite:
             "file_id": "f1",
             "document_title": "Notes.docx",
             "text": "Ajout",
+            "source_target": capture_source_target(
+                _drive(), ConnectorType.GOOGLE_DRIVE, item_id="f1"
+            ).model_dump(mode="json"),
         }
 
     async def test_a_document_of_another_format_is_refused_before_the_card(self) -> None:
@@ -447,7 +468,7 @@ class TestRewritingATextFile:
     async def test_the_draft_carries_the_words_and_the_version_read(self) -> None:
         with _content(documents=self._documents()):
             result = await _tool(ReplaceDocumentTextTool).execute_api_call(
-                MagicMock(), uuid4(), file_id="f1", text="New\n"
+                _drive(), uuid4(), file_id="f1", text="New\n"
             )
 
         assert result == {
@@ -456,6 +477,9 @@ class TestRewritingATextFile:
             "document_title": "notes.txt",
             "text": "New\n",
             "tag": "tag-1",
+            "source_target": capture_source_target(
+                _drive(), ConnectorType.GOOGLE_DRIVE, item_id="f1"
+            ).model_dump(mode="json"),
         }
 
     async def test_a_rewrite_of_nothing_is_refused_before_any_read(self) -> None:

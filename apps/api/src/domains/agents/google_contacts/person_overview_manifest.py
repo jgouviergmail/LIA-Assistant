@@ -20,6 +20,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    RESULT_COLLECTION,
+)
 
 get_person_overview_catalogue_manifest = ToolManifest(
     name="get_person_overview_tool",
@@ -46,6 +51,9 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="min_length", value=2),
                 ParameterConstraint(kind="max_length", value=120),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "A person by the name the request gives, resolved by the tool"
+            ),
         ),
     ],
     outputs=[
@@ -181,6 +189,9 @@ get_person_overview_catalogue_manifest = ToolManifest(
             path="is_peer",
             type="boolean",
             description="Whether this person is a CONNECTED user of this LIA instance.",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the person is a connected user of this LIA instance"
+            ),
         ),
         OutputFieldSchema(
             path="peer_connection",
@@ -191,6 +202,7 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "(`shared_by_me`, `shared_with_me`, as `domain:level`). Absent "
                 "when the two are not connected."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="contact",
@@ -202,6 +214,7 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "dates, messaging handles. A block the address book does not "
                 "hold is ABSENT from the object — never report it as empty."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="open_commitments",
@@ -213,11 +226,13 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "`open_commitments_total` holds the exact number that exist, "
                 "so never count the rows to answer 'how many'."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="open_commitments_total",
             type="integer",
             description="Exact number of open commitments (database aggregate).",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="recent_calls",
@@ -226,16 +241,19 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "Past calls: objective, outcome, summary and the instant "
                 "they happened. A page — see the total."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="recent_calls_total",
             type="integer",
             description="Exact number of calls with this person (database aggregate).",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="relayed_messages",
             type="array",
             description="Messages relayed through LIA: direction, text, instant",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="relayed_messages_total",
@@ -245,6 +263,7 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "directions were kept. Absent means the list was narrowed and "
                 "no exact count describes it: do not state one."
             ),
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="emails",
@@ -257,16 +276,19 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "`excerpt` key at all: say nothing about its content rather "
                 "than infer it from the subject."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="events",
             type="array",
             description="Shared meetings: summary, role, start and end instants",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="memories",
             type="array",
             description="Relevant long-term memories about the person",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="unavailable",
@@ -277,6 +299,9 @@ get_person_overview_catalogue_manifest = ToolManifest(
                 "Those sections carry NO key at all in the payload: a missing "
                 "block means 'not looked at', an empty list means 'looked and "
                 "found nothing'. Say which one it was."
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "The sources that could not be read, each named (ADR-292)"
             ),
         ),
     ],

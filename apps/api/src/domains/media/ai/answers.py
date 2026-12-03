@@ -41,6 +41,10 @@ class SearchFilters(OutputSchema):
     title_words: str | None = Field(
         default=None, description="Words to look for in titles and descriptions, or none."
     )
+    kind: str | None = Field(default=None, description="Stream: movie or tv as listed, or none.")
+    platform: str | None = Field(
+        default=None, description="Stream platform code as listed, or none."
+    )
 
 
 class WorkBrief(OutputSchema):

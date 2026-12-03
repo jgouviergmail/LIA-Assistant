@@ -14,6 +14,7 @@ use: the ReAct loop reads a call's drafts through it too (``react_drafts``).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -57,6 +58,19 @@ class ToolExecutionResult(BaseModel):
     result: dict[str, Any]
     registry_updates: dict[str, Any] | None = None
     draft_infos: list[dict[str, Any]] = Field(default_factory=list)
+    registry_source_ids: dict[str, str] = Field(
+        default_factory=dict,
+        exclude=True,
+        description="Internal projected-id to original-id correspondence for read provenance",
+    )
+
+
+@dataclass(frozen=True)
+class _RegistryProjection:
+    """Cards and the exact identities transformed by their one projection owner."""
+
+    items: dict[str, object]
+    source_ids: dict[str, str]
 
 
 def drafts_of(result: object, tool_name: str, step_id: str | None) -> list[dict[str, Any]]:
@@ -186,13 +200,14 @@ def project_tool_result(
     Returns:
         The step's result, its registry items and the drafts it asks to confirm.
     """
-    registry_updates = _projected_registry(
+    projection = _projected_registry(
         result,
         tool_name=tool_name,
         step_id=step_id,
         turn_id=turn_id,
         correlation_parent_id=correlation_parent_id,
     )
+    registry_updates = projection.items
 
     # Data Registry LOT 4.3: every draft the output asks the person to confirm —
     # one for a mutation tool, several for an iterative MCP task (spec D5).
@@ -226,6 +241,7 @@ def project_tool_result(
         result=_result_payload(result, structured_data),
         registry_updates=registry_updates,
         draft_infos=draft_infos,
+        registry_source_ids=projection.source_ids,
     )
 
 
@@ -236,13 +252,15 @@ def _projected_registry(
     step_id: str | None,
     turn_id: int | None,
     correlation_parent_id: str | None,
-) -> dict[str, Any]:
+) -> _RegistryProjection:
     """The output's registry items, serialized, stamped and re-identified per parent."""
     # Registry-enabled tool: Extract registry and use summary_for_llm
     # BugFix 2025-12-19: Inject turn_id into each item's meta for context resolution
     # Correlated Display: Inject step_id and correlated_to into each item's meta
     registry_updates = {}
+    source_ids: dict[str, str] = {}
     for item_id, item in result.registry_updates.items():
+        source_id = item_id
         item_dict = item.model_dump(mode="json")
         if isinstance(item_dict.get("meta"), dict):
             # Inject turn_id if not already set
@@ -274,7 +292,8 @@ def _projected_registry(
                 item_dict["id"] = correlated_id
                 item_id = correlated_id
         registry_updates[item_id] = item_dict
-    return registry_updates
+        source_ids[item_id] = source_id
+    return _RegistryProjection(registry_updates, source_ids)
 
 
 def _jinja_data(

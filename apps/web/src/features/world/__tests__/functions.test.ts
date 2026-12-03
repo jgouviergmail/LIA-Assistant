@@ -16,6 +16,7 @@ const ALL: SettingsSearchAvailability = {
   liveEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
   journalsEnabled: true,

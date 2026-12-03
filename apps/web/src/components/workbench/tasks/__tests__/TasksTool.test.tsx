@@ -448,7 +448,11 @@ describe('TasksTool — what another tool hands it', () => {
 
   it('keeps the mail a task was handed from as its source, once it is made', async () => {
     // Owner, 2026-11-25: the notes say what matters, the mail is the task's « Source ».
-    handOff('owner', { ...HANDED, notes: 'Ana asks for the budget.', source: { message_id: 'm1' } });
+    handOff('owner', {
+      ...HANDED,
+      notes: 'Ana asks for the budget.',
+      source: { message_id: 'm1' },
+    });
     api.post.mockResolvedValue(task('t9'));
     const { user } = screenOf();
 
@@ -481,7 +485,7 @@ describe('TasksTool', () => {
   it('opens on « all tasks » when the address names nothing', async () => {
     nav.search = '';
     viewAnswer = {
-      tasks: [{ id: 'd1', list_id: 'l2', title: 'Due d1', due: null }],
+      tasks: [{ id: 'd1', list_id: 'l2', title: 'Due d1', due: null, completed: false }],
       truncated: false,
       failed: [],
     };
@@ -490,7 +494,7 @@ describe('TasksTool', () => {
 
     expect(await screen.findByText('Due d1')).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/workbench/tasks/view', {
-      params: { view: 'all' },
+      params: { view: 'all', show_completed: false },
       signal: expect.any(AbortSignal),
     });
     const lists = screen.getByRole('navigation', { name: 'workbench.tasks.lists_title' });
@@ -650,7 +654,13 @@ describe('TasksTool', () => {
   });
 });
 
-const due = (id: string, day: string) => ({ id, list_id: 'l2', title: `Due ${id}`, due: day });
+const due = (id: string, day: string) => ({
+  id,
+  list_id: 'l2',
+  title: `Due ${id}`,
+  due: day,
+  completed: false,
+});
 const posted = (path: string) => api.post.mock.calls.filter(([called]) => called === path).at(-1);
 const patched = (path: string) =>
   api.patch.mock.calls.filter(([called]) => called === path).at(-1)?.[1];
@@ -744,22 +754,105 @@ describe('TasksTool — the views across the lists', () => {
     expect(await screen.findByText('workbench.tasks.failed')).toBeInTheDocument();
   });
 
-  it('ticks a task in its own list and reads the view again', async () => {
+  it('ticks a task in its own list at once, and the view read again takes it out', async () => {
     nav.search = 'view=today';
     viewAnswer = { tasks: [due('d1', '2026-11-05')], truncated: false, failed: [] };
-    api.patch.mockResolvedValue(task('d1', { completed: true }));
+    let answer!: (saved: WorkbenchTask) => void;
+    api.patch.mockReturnValue(
+      new Promise<WorkbenchTask>(resolve => {
+        answer = resolve;
+      })
+    );
     const { user } = screenOf();
+    const views = () => api.get.mock.calls.filter(([path]) => path === '/workbench/tasks/view');
 
     await user.click(await screen.findByRole('checkbox', { name: 'workbench.tasks.complete' }));
 
+    // The tick shows at once, in its place, and takes no second one while on its way.
+    const box = screen.getByRole('checkbox', { name: 'workbench.tasks.reopen' });
+    expect(box).toBeChecked();
+    expect(box).toHaveAttribute('aria-disabled', 'true');
     await waitFor(() =>
       expect(patched('/workbench/tasks')).toEqual({ list_id: 'l2', task_id: 'd1', completed: true })
     );
-    await waitFor(() =>
-      expect(
-        api.get.mock.calls.filter(([path]) => path === '/workbench/tasks/view').length
-      ).toBeGreaterThan(1)
+    const before = views().length;
+    // The provider took it; the view, hiding what is done, reads it again without it.
+    viewAnswer = { tasks: [], truncated: false, failed: [] };
+    await act(async () => {
+      answer(task('d1', { completed: true }));
+    });
+    await waitFor(() => expect(views().length).toBe(before + 1));
+    await waitFor(() => expect(screen.queryByText('Due d1')).toBeNull());
+  });
+
+  it('keeps two quick ticks shown until the view read after both lands', async () => {
+    nav.search = 'view=today';
+    viewAnswer = {
+      tasks: [due('d1', '2026-11-05'), due('d2', '2026-11-05')],
+      truncated: false,
+      failed: [],
+    };
+    api.patch.mockImplementation((_path: string, body: { task_id: string }) =>
+      Promise.resolve(task(body.task_id, { completed: true }))
     );
+    const { user } = screenOf();
+    const boxOf = async (title: string) =>
+      within((await screen.findByText(title)).closest('li') as HTMLElement).getByRole('checkbox');
+    const first = await boxOf('Due d1');
+    const second = await boxOf('Due d2');
+    // From here, each read of the view waits for the test to answer it.
+    const base = api.get.getMockImplementation();
+    const answers: ((answer: ViewTasks) => void)[] = [];
+    api.get.mockImplementation((path: string, options: unknown) =>
+      path === '/workbench/tasks/view'
+        ? new Promise<ViewTasks>(resolve => answers.push(resolve))
+        : base?.(path, options)
+    );
+
+    await user.click(first);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    await user.click(second);
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    // The first tick's read is replaced by the second's: its answer is never shown, and the
+    // screen still holds the one from before both ticks.
+    await act(async () => {
+      answers[0]({
+        tasks: [due('d1', '2026-11-05'), due('d2', '2026-11-05')],
+        truncated: false,
+        failed: [],
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(first).toBeChecked();
+    expect(second).toBeChecked();
+
+    await act(async () => {
+      answers[1]({ tasks: [], truncated: false, failed: [] });
+    });
+    await waitFor(() => expect(screen.queryByText('Due d1')).toBeNull());
+    expect(screen.queryByText('Due d2')).toBeNull();
+  });
+
+  it('gives a refused tick back, in the refusal’s own words', async () => {
+    nav.search = 'view=today';
+    viewAnswer = { tasks: [due('d1', '2026-11-05')], truncated: false, failed: [] };
+    api.patch.mockRejectedValue(
+      new ApiError('refused', 502, { detail: { code: 'provider_unavailable' } })
+    );
+    const { user } = screenOf();
+
+    const box = await screen.findByRole('checkbox', { name: 'workbench.tasks.complete' });
+    await user.click(box);
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('workbench.errors.provider_unavailable')
+    );
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(box).toHaveAccessibleName('workbench.tasks.complete');
+    expect(box).not.toHaveAttribute('aria-disabled');
+    expect(box).toHaveFocus();
+    expect(screen.getByText('Due d1')).toBeInTheDocument();
   });
 
   it('opens on « all tasks » for a view nobody named', async () => {
@@ -769,11 +862,73 @@ describe('TasksTool — the views across the lists', () => {
 
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('/workbench/tasks/view', {
-        params: { view: 'all' },
+        params: { view: 'all', show_completed: false },
         signal: expect.any(AbortSignal),
       })
     );
     expect(screen.queryByText('Task t1')).toBeNull();
+  });
+});
+
+describe('TasksTool — the « Completed » switch everywhere (owner, 2026-12-02)', () => {
+  const doneRow = (id: string) => ({
+    id,
+    list_id: 'l2',
+    title: `Done ${id}`,
+    due: null,
+    completed: true,
+  });
+  const viewReads = () => api.get.mock.calls.filter(([path]) => path === '/workbench/tasks/view');
+
+  it('reads a view again with its done tasks, and keeps them asked in a list', async () => {
+    nav.search = 'view=upcoming';
+    const { user, rerender } = screenOf();
+    await screen.findByRole('heading', { name: 'workbench.tasks.views.upcoming' });
+
+    await user.click(screen.getByRole('switch', { name: 'workbench.tasks.show_completed' }));
+
+    await waitFor(() =>
+      expect(viewReads().at(-1)?.[1]).toEqual(
+        expect.objectContaining({ params: { view: 'upcoming', show_completed: true } })
+      )
+    );
+    // One switch for the whole screen: the list opened next reads its done tasks too.
+    nav.search = 'list=l1';
+    rerender(tool());
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        '/workbench/tasks',
+        expect.objectContaining({ params: { list_id: 'l1', show_completed: true } })
+      )
+    );
+    expect(screen.getByRole('switch', { name: 'workbench.tasks.show_completed' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+  });
+
+  it('reopens a done task from the view, in its own list', async () => {
+    nav.search = 'view=all';
+    const { user } = screenOf();
+    await screen.findByRole('heading', { name: 'workbench.tasks.views.all' });
+    viewAnswer = { tasks: [doneRow('d1')], truncated: false, failed: [] };
+    api.patch.mockResolvedValue(task('d1', { completed: false }));
+    await user.click(screen.getByRole('switch', { name: 'workbench.tasks.show_completed' }));
+
+    await user.click(await screen.findByRole('checkbox', { name: 'workbench.tasks.reopen' }));
+
+    await waitFor(() =>
+      expect(patched('/workbench/tasks')).toEqual({
+        list_id: 'l2',
+        task_id: 'd1',
+        completed: false,
+      })
+    );
+    await waitFor(() =>
+      expect(viewReads().at(-1)?.[1]).toEqual(
+        expect.objectContaining({ params: { view: 'all', show_completed: true } })
+      )
+    );
   });
 });
 
@@ -788,6 +943,7 @@ describe('TasksTool — every list together (2026-11-10)', () => {
     list_id: list,
     title: `Due ${id}`,
     due: dueDay,
+    completed: false,
   });
   const whole = (...tasks: ReturnType<typeof row>[]): ViewTasks => ({
     tasks,
@@ -846,7 +1002,7 @@ describe('TasksTool — every list together (2026-11-10)', () => {
     );
     expect(api.get).toHaveBeenCalledWith(
       '/workbench/tasks/view',
-      expect.objectContaining({ params: { view: 'all' } })
+      expect.objectContaining({ params: { view: 'all', show_completed: false } })
     );
     expect(api.get).not.toHaveBeenCalledWith('/workbench/tasks', expect.anything());
   });
@@ -890,13 +1046,14 @@ describe('TasksTool — every list together (2026-11-10)', () => {
     expect(within(link).getByText('workbench.tasks.today')).toBeInTheDocument();
   });
 
-  it('cuts the timeline into what is late, today and the days ahead, each counted', async () => {
+  it('cuts the timeline into what is late, today, ahead and undated, each counted', async () => {
     nav.search = 'view=timeline';
     viewAnswer = whole(
       row('late', 'l1', day(-3)),
       row('now', 'l2', day(0)),
       row('soon', 'l1', day(2)),
-      row('next', 'l2', day(5))
+      row('far', 'l2', day(400)),
+      row('someday', 'l1', null)
     );
 
     screenOf();
@@ -908,17 +1065,19 @@ describe('TasksTool — every list together (2026-11-10)', () => {
       expect.stringContaining('workbench.tasks.views.overdue'),
       expect.stringContaining('workbench.tasks.views.today'),
       expect.stringContaining('workbench.tasks.views.upcoming'),
+      expect.stringContaining('workbench.tasks.stretch_undated'),
     ]);
-    const named = (part: string) =>
-      within(stretch(part))
+    const named = (part: RegExp) =>
+      within(screen.getByRole('region', { name: part }))
         .getAllByRole('link')
         .map(link => link.getAttribute('href'))
         .map(href => addressOf(href).task);
-    expect(named('overdue')).toEqual(['late']);
-    expect(named('today')).toEqual(['now']);
-    expect(named('upcoming')).toEqual(['soon', 'next']);
+    expect(named(/workbench\.tasks\.views\.overdue/)).toEqual(['late']);
+    expect(named(/workbench\.tasks\.views\.today/)).toEqual(['now']);
+    expect(named(/workbench\.tasks\.views\.upcoming/)).toEqual(['soon', 'far']);
+    expect(named(/workbench\.tasks\.stretch_undated/)).toEqual(['someday']);
     // The whole, then each stretch: every figure is of what is on screen, read whole.
-    expect(screen.getAllByText('workbench.tasks.to_do')).toHaveLength(4);
+    expect(screen.getAllByText('workbench.tasks.to_do')).toHaveLength(5);
     expect(within(stretch('today')).getByTitle('Trip')).toBeInTheDocument();
   });
 

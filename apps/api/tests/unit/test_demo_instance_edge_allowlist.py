@@ -98,6 +98,9 @@ EXPECTED_ALLOWED = {
     # came up empty on the demonstrator.
     "/api/v1/generated-assets*",
     "/api/v1/bookmarks*",
+    # Owned News archives remain readable with collection disabled; active acts
+    # retain authentication, SSRF policy, spending bounds and capability gates.
+    "/api/v1/news*",
     "/api/v1/mcp/*",
     "/api/v1/voice/*",
     "/api/v1/health-metrics*",

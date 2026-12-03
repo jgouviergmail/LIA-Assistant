@@ -59,6 +59,31 @@ describe('collectHistoryWidgets', () => {
     } as unknown as Message;
     expect(collectHistoryWidgets([broken])).toEqual({});
   });
+
+  it('reads an archive through the stream door: an unknown kind or a non-item stays out', () => {
+    const archived: Message = {
+      id: 'm',
+      content: '<p>Encore lisible</p>',
+      role: 'assistant',
+      timestamp: new Date('2026-07-21T09:13:00Z'),
+      metadata: {
+        widgets: {
+          skill_app_a: { type: 'SKILL_APP', payload: { skill_name: 'map' } },
+          future_b: { id: 'future_b', type: 'HOLOGRAM', payload: { title: 'x' } },
+          broken_c: { id: 'broken_c', type: 'MCP_APP' },
+        },
+      },
+    };
+
+    expect(collectHistoryWidgets([archived])).toEqual({
+      skill_app_a: {
+        id: 'skill_app_a',
+        type: 'SKILL_APP',
+        payload: { skill_name: 'map' },
+        restored: true,
+      },
+    });
+  });
 });
 
 describe('mergeRegistryWithHistory', () => {

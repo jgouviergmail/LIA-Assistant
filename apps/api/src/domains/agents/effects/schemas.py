@@ -64,7 +64,8 @@ class ClaimRequest(BaseModel):
         default=None,
         description=(
             "{i18n_key, values} for the human-readable register; stored encrypted. "
-            "Filled by the label builders of lot 3b — None until then."
+            "Every claim under src passes one (guard test_every_claim_names_its_line): "
+            "a row without it reads as the generic wording."
         ),
     )
 

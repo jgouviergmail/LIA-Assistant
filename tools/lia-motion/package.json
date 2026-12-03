@@ -37,6 +37,9 @@
     "zod": "$zod",
     "fast-uri": "^3.1.9",
     "postcss-selector-parser": "7.1.8",
-    "@babel/generator": "^7.29.15"
+    "@babel/generator": "^7.29.15",
+    "cross-spawn": "^7.1.1",
+    "ws": "^8.23.0",
+    "terser": "^5.51.3"
   }
 }

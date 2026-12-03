@@ -30,6 +30,10 @@ from typing import Final
 #: The guard asserts each named module actually calls the recording function —
 #: a pointer to a module that records nothing would certify a gap.
 CONSULTATION_RECORDERS: Final[dict[str, str]] = {
+    "news_manual": "infrastructure/scheduler/news_model.py",
+    # A labelling pass's read of the articles is filed on the same surface, beside its
+    # decision, by ``infrastructure/scheduler/news_decisions.py`` (2026-12-03).
+    "news_scheduled": "infrastructure/scheduler/news_model.py",
     "training": "domains/training/context.py",
     "focus_coach": "domains/focus/context.py",
     "writing_assist": "domains/writing/assist_runner.py",
@@ -71,6 +75,9 @@ CONSULTATION_RECORDERS: Final[dict[str, str]] = {
     # The airing alerts (Media, lot I): each tick reads the TV guide for the person's kept
     # films, in its own collector.
     "media_airing_alerts": "infrastructure/scheduler/media_airing_alerts_runs.py",
+    # The Media section's AI (lot H): what a click read of the catalogues, once a model was
+    # asked about it, under the click's run (2026-12-03; a non-reader before).
+    "media_ai": "domains/media/ai/door.py",
     # The inbox analysis (2026-11-24): each read of the mailbox that opened new mail, in
     # the collector of its own run.
     "mail_analysis": "infrastructure/scheduler/mail_analysis_runs.py",
@@ -114,12 +121,6 @@ NOT_A_READER: Final[dict[str, str]] = {
     "space_ocr": (
         "Transcribes the pictures of a document a knowledge space holds — the person's upload, "
         "or a file the space's own source read brought in; it opens no connector."
-    ),
-    # The Media section's AI (lot H): four clicks of a person, billed through its door.
-    "media_ai": (
-        "Writes about public catalogues (a TV guide, TMDB's films) and reads only the "
-        "person's own Media choices (their country, their favourite channels); it opens no "
-        "connector and no source of theirs."
     ),
     "attachment_ocr": (
         "Transcribes the pictures of a document the person just joined to a message; it opens "

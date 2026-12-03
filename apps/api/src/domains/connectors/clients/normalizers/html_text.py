@@ -18,6 +18,8 @@ Four doors:
   shows, its text part only when the layout holds none (amendment 2026-11-15);
 - :func:`links_for_people` — the technical label turned back into an address
   a person reads, for any text that leaves in a mail (a quoted original);
+- :func:`link_hosts` — each link reduced to where it leads, for a model that
+  JUDGES a message under a budget (the inbox analysis, the digest);
 - :func:`strip_html_to_line` — a snippet: one line, entities decoded, a
   preheader's invisible padding dropped, whitespace collapsed, capped. Gmail's
   own preview goes through it too: it arrives HTML-escaped.
@@ -28,6 +30,7 @@ from __future__ import annotations
 import re
 from html import unescape
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 import structlog
 
@@ -228,6 +231,41 @@ def links_for_people(text: str) -> str:
     return _WRITTEN_LINK.sub(r"<\1>", text)
 
 
+def _host_of(address: str) -> str:
+    """Where an address leads: its host, lowercased; empty for one that names none."""
+    try:
+        return urlsplit(address).hostname or ""
+    except ValueError:
+        # A malformed bracketed host (« http://[::1 »): it leads nowhere a reader can name.
+        return ""
+
+
+def _hosted_link(match: re.Match[str]) -> str:
+    """One link label, its address reduced to its host (its label alone when none)."""
+    host = _host_of(match.group(1))
+    return f"[{HTML_TEXT_LINK_LABEL}]({host})" if host else f"[{HTML_TEXT_LINK_LABEL}]"
+
+
+def link_hosts(text: str) -> str:
+    """The model's link labels reduced to where they lead: ``text [link](host)``.
+
+    A model that JUDGES a message — what it is, what it asks, the money and the dates it
+    states — needs where a link leads, never its address: a mailing's tracking addresses run
+    to hundreds of characters each and filled the budget a mail is read under. Measured on
+    2026-12-03 on a phone bill: 18 links, the longest 835 characters, and the line stating
+    the amount, 1 638 characters in, was left out of a 600-token read — the analysis then
+    wrote that the mail gave no amount. Text a person reads keeps its addresses
+    (:func:`links_for_people`); a link naming no host keeps its label alone.
+
+    Args:
+        text: A body as the reading door wrote it (``text [link](url)``).
+
+    Returns:
+        The text, each link's address reduced to its host.
+    """
+    return _WRITTEN_LINK.sub(_hosted_link, text)
+
+
 def strip_html_to_line(html: str, *, max_length: int) -> str:
     """Flatten HTML to one capped line (the snippet door).
 
@@ -253,6 +291,7 @@ def strip_html_to_line(html: str, *, max_length: int) -> str:
 __all__ = [
     "HTMLToTextConverter",
     "html_to_text",
+    "link_hosts",
     "links_for_people",
     "shown_words",
     "strip_html_to_line",

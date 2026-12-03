@@ -29,6 +29,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    RESULT_COLLECTION,
+)
 from src.domains.health_metrics.kinds import HEALTH_KINDS
 
 # Register the Health Signals context type at module import time.
@@ -91,6 +96,7 @@ _DAYS_PARAM = ParameterSchema(
         ParameterConstraint(kind="minimum", value=1),
         ParameterConstraint(kind="maximum", value=30),
     ],
+    semantic_disposition=SemanticDisposition("control", "How many days the window spans"),
 )
 
 _WINDOW_DAYS_PARAM = ParameterSchema(
@@ -104,7 +110,11 @@ _WINDOW_DAYS_PARAM = ParameterSchema(
         ParameterConstraint(kind="minimum", value=1),
         ParameterConstraint(kind="maximum", value=14),
     ],
+    semantic_disposition=SemanticDisposition("control", "How many days the window spans"),
 )
+
+#: A measure's unit travels beside its value; it names no object.
+_UNIT = SemanticDisposition("description", "The unit the values beside it are expressed in")
 
 _BASELINE_OUTPUTS = [
     OutputFieldSchema(
@@ -113,9 +123,17 @@ _BASELINE_OUTPUTS = [
         description="Kind discriminator",
         semantic_type="health_metric_kind",
     ),
-    OutputFieldSchema(path="unit", type="string", description="Unit label (bpm, steps...)"),
     OutputFieldSchema(
-        path="mode", type="string", description="Baseline mode: empty / bootstrap / rolling"
+        path="unit",
+        type="string",
+        description="Unit label (bpm, steps...)",
+        semantic_disposition=_UNIT,
+    ),
+    OutputFieldSchema(
+        path="mode",
+        type="string",
+        description="Baseline mode: empty / bootstrap / rolling",
+        semantic_disposition=SemanticDisposition("description", "How the comparison was computed"),
     ),
     OutputFieldSchema(
         path="baseline_value",
@@ -132,7 +150,13 @@ _BASELINE_OUTPUTS = [
         semantic_type="QuantitativeValue",
     ),
     OutputFieldSchema(
-        path="delta_pct", type="number", nullable=True, description="Signed delta in %"
+        path="delta_pct",
+        type="number",
+        nullable=True,
+        description="Signed delta in %",
+        semantic_disposition=SemanticDisposition(
+            "description", "Change against the baseline, in percent"
+        ),
     ),
 ]
 
@@ -153,7 +177,10 @@ def _summary_metadata(prefix: str = "") -> list[OutputFieldSchema]:
             semantic_type="datetime",
         ),
         OutputFieldSchema(
-            path=f"{prefix}unit", type="string", description="Declared measurement unit"
+            path=f"{prefix}unit",
+            type="string",
+            description="Declared measurement unit",
+            semantic_disposition=_UNIT,
         ),
     ]
 
@@ -164,6 +191,7 @@ def _summary_metadata(prefix: str = "") -> list[OutputFieldSchema]:
 
 get_steps_summary_catalogue_manifest = ToolManifest(
     name="get_steps_summary_tool",
+    tool_category="search",
     agent=AGENT_HEALTH,
     description=(
         "**Tool: get_steps_summary_tool** — Total step count for a time window.\n"
@@ -193,7 +221,10 @@ get_steps_summary_catalogue_manifest = ToolManifest(
             semantic_type="QuantitativeValue",
         ),
         OutputFieldSchema(
-            path="samples_count", type="integer", description="Number of raw samples"
+            path="samples_count",
+            type="integer",
+            description="Number of raw samples",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="last_sample_at",
@@ -217,6 +248,7 @@ get_steps_summary_catalogue_manifest = ToolManifest(
 
 get_steps_daily_breakdown_catalogue_manifest = ToolManifest(
     name="get_steps_daily_breakdown_tool",
+    tool_category="search",
     agent=AGENT_HEALTH,
     description=(
         "**Tool: get_steps_daily_breakdown_tool** — Per-day step totals over N days.\n"
@@ -232,7 +264,12 @@ get_steps_daily_breakdown_catalogue_manifest = ToolManifest(
     ],
     parameters=[_DAYS_PARAM],
     outputs=[
-        OutputFieldSchema(path="days", type="array", description="Per-day entries"),
+        OutputFieldSchema(
+            path="days",
+            type="array",
+            description="Per-day entries",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="days[].date",
             type="string",
@@ -245,7 +282,14 @@ get_steps_daily_breakdown_catalogue_manifest = ToolManifest(
             description="Daily total in steps",
             semantic_type="QuantitativeValue",
         ),
-        OutputFieldSchema(path="window", type="integer", description="Window length (days)"),
+        OutputFieldSchema(
+            path="window",
+            type="integer",
+            description="Window length (days)",
+            semantic_disposition=SemanticDisposition(
+                "description", "The period the breakdown covers"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=250, est_cost_usd=0.0007, est_latency_ms=250),
     permissions=PermissionProfile(
@@ -294,6 +338,7 @@ compare_steps_to_baseline_catalogue_manifest = ToolManifest(
 
 get_heart_rate_summary_catalogue_manifest = ToolManifest(
     name="get_heart_rate_summary_tool",
+    tool_category="search",
     agent=AGENT_HEALTH,
     description=(
         "**Tool: get_heart_rate_summary_tool** — Heart rate avg/min/max for a time window.\n"
@@ -391,6 +436,7 @@ compare_heart_rate_to_baseline_catalogue_manifest = ToolManifest(
 
 get_health_overview_catalogue_manifest = ToolManifest(
     name="get_health_overview_tool",
+    tool_category="search",
     agent=AGENT_HEALTH,
     description=(
         "**Tool: get_health_overview_tool** — Kind-by-kind summary for a time window.\n"
@@ -407,9 +453,19 @@ get_health_overview_catalogue_manifest = ToolManifest(
     ],
     parameters=[_TIME_MIN_PARAM, _TIME_MAX_PARAM],
     outputs=[
-        OutputFieldSchema(path="overview", type="object", description="Per-kind summary dict"),
+        OutputFieldSchema(
+            path="overview",
+            type="object",
+            description="Per-kind summary dict",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         *[
-            OutputFieldSchema(path=f"overview.{kind}", type="object", description=f"{kind} summary")
+            OutputFieldSchema(
+                path=f"overview.{kind}",
+                type="object",
+                description=f"{kind} summary",
+                semantic_disposition=RESULT_COLLECTION,
+            )
             for kind in HEALTH_KINDS
         ],
         *[field for kind in HEALTH_KINDS for field in _summary_metadata(f"overview.{kind}.")],
@@ -447,8 +503,20 @@ detect_health_changes_catalogue_manifest = ToolManifest(
     ],
     parameters=[_WINDOW_DAYS_PARAM],
     outputs=[
-        OutputFieldSchema(path="variations", type="array", description="Variation/event entries"),
-        OutputFieldSchema(path="window_days", type="integer", description="Window length"),
+        OutputFieldSchema(
+            path="variations",
+            type="array",
+            description="Variation/event entries",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="window_days",
+            type="integer",
+            description="Window length",
+            semantic_disposition=SemanticDisposition(
+                "description", "How many days the analysis covered"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=350, est_cost_usd=0.0008, est_latency_ms=500),
     permissions=PermissionProfile(

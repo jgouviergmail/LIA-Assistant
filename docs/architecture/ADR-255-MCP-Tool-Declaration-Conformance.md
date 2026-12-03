@@ -188,3 +188,24 @@ aujourd'hui. Les `icons` demanderaient de charger une image depuis une URL
 arbitraire, ce qui toucherait la CSP épinglée par test. Et `execution.task_support`
 n'a pas besoin de garde : sans support des tâches, un serveur qui l'exige échoue
 visiblement — il ne se tait pas.
+
+## Amendement 2026-11-30 — décision 2b
+
+Le retour `None` de `declared_tool_category` signifie désormais **effet inconnu**,
+jamais permission de lecture déduite du nom. `tool_effect` est la lecture commune des
+faits; le filet d'admission reste prudent, tandis que le contrôle d'intention ne prétend
+pas qu'une écriture est prouvée. Les annotations peuvent déclarer une mutation, pas une
+lecture fiable. Les autorisations existantes sont conservées selon l'amendement du
+[contrat de confirmation](ADR-368-The-Person-Decides-When-LIA-Asks-Before-An-MCP-Tool.md),
+indépendamment de cette qualification. Les noms ne servent plus qu'au classement du menu.
+Les règles historiques ci-dessus sur le maintien du verdict par nom sont remplacées.
+
+
+### Amendment 2026-11-30 — reference names grant no execution authority
+
+The automatic `read_me` RPC paths are removed from administrator discovery and personal
+planner preparation. Handshake instructions and stored guidance for the same catalogue
+remain available. The tool stays callable in both engines through the ordinary authority
+and effect gate, including existing standing choices. No automatic refresh is scheduled;
+its dead helper, counter and dashboard panel are removed. A convention naming documentation
+cannot prove that a third-party operation is read-only.

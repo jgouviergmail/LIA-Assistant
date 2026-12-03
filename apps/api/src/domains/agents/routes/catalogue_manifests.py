@@ -13,14 +13,19 @@ Features:
 - HITL conditional triggering for significant routes (>20km)
 """
 
+from src.core.config import settings
 from src.domains.agents.registry.catalogue import (
     CostProfile,
     DisplayMetadata,
     OutputFieldSchema,
-    ParameterConstraint,
     ParameterSchema,
     PermissionProfile,
     ToolManifest,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    RESULT_COLLECTION,
 )
 
 # ============================================================================
@@ -57,6 +62,7 @@ _get_route_desc = (
 
 get_route_catalogue_manifest = ToolManifest(
     name="get_route_tool",
+    tool_category="search",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     agent="route_agent",
@@ -117,18 +123,21 @@ get_route_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Avoid toll roads. Default: False.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="avoid_highways",
             type="boolean",
             required=False,
             description="Avoid highways. Default: False.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="avoid_ferries",
             type="boolean",
             required=False,
             description="Avoid ferries. Default: False.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="departure_time",
@@ -155,9 +164,12 @@ get_route_catalogue_manifest = ToolManifest(
         ParameterSchema(
             name="waypoints",
             type="array",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "physical_address"},
+            },
             required=False,
-            description="Intermediate stops (max 25). Example: ['Dijon', 'Mâcon'].",
-            constraints=[ParameterConstraint(kind="maximum", value=25)],
+            description=f"Intermediate stops (max {settings.routes_max_waypoints} nonempty stops after trimming). Example: ['Dijon', 'Mâcon'].",
             semantic_type="physical_address",  # Guarded + parity with get_route_matrix
         ),
         ParameterSchema(
@@ -165,10 +177,16 @@ get_route_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Reorder waypoints for optimal route. Default: False.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="route", type="object", description="Route information"),
+        OutputFieldSchema(
+            path="route",
+            type="object",
+            description="Route information",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="route.origin",
             type="string",
@@ -236,6 +254,9 @@ get_route_catalogue_manifest = ToolManifest(
             path="route.is_arrival_based",
             type="boolean",
             description="True if route was calculated based on arrival_time",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the route was computed to arrive by a time"
+            ),
         ),
         OutputFieldSchema(
             path="route.target_arrival_time",
@@ -304,7 +325,7 @@ _get_route_matrix_desc = (
     "- Plan multi-stop trips\n"
     "\n"
     "**LIMITS**:\n"
-    "- Max 25 origins x 25 destinations = 625 elements\n"
+    f"- Nonempty origins and destinations; their count product is at most {settings.routes_max_matrix_elements} elements.\n"
     "\n"
     "**COMMON USE CASES**:\n"
     "- 'Which warehouse is closest?' → get_route_matrix_tool(origins=['Warehouse A', 'Warehouse B'], destinations=['Client'])\n"
@@ -316,6 +337,7 @@ _get_route_matrix_desc = (
 
 get_route_matrix_catalogue_manifest = ToolManifest(
     name="get_route_matrix_tool",
+    tool_category="search",
     agent="route_agent",
     description=_get_route_matrix_desc,
     # Discriminant phrases - Matrix and optimization queries
@@ -339,17 +361,23 @@ get_route_matrix_catalogue_manifest = ToolManifest(
         ParameterSchema(
             name="origins",
             type="array",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "physical_address"},
+            },
             required=True,
-            description="List of starting points as physical addresses (max 25). Example: ['Paris', 'Lyon'].",
-            constraints=[ParameterConstraint(kind="maximum", value=25)],
+            description=f"Nonempty starting addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Paris', 'Lyon'].",
             semantic_type="physical_address",  # Array of addresses
         ),
         ParameterSchema(
             name="destinations",
             type="array",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "physical_address"},
+            },
             required=True,
-            description="List of destinations as physical addresses (max 25). Example: ['Marseille', 'Nice'].",
-            constraints=[ParameterConstraint(kind="maximum", value=25)],
+            description=f"Nonempty destination addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Marseille', 'Nice'].",
             semantic_type="physical_address",  # Array of addresses
         ),
         ParameterSchema(

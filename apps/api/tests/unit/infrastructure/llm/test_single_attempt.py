@@ -11,9 +11,20 @@ from langchain_openai import ChatOpenAI
 from openai import APIStatusError, AsyncOpenAI
 from pydantic import SecretStr
 
+from src.infrastructure.llm.client_retries import may_send_in_another_form
 from src.infrastructure.llm.single_attempt import single_async_attempt
 
 pytestmark = pytest.mark.unit
+
+
+async def test_single_attempt_also_forbids_a_second_structured_request_form() -> None:
+    original = ChatOpenAI(model="fictional", api_key=SecretStr("inert"))
+    response = httpx.Response(400, request=httpx.Request("POST", "https://example.test/"))
+    refusal = APIStatusError("fixture", response=response, body=None)
+    assert may_send_in_another_form(original, refusal)
+    async with single_async_attempt(original) as bounded:
+        assert not may_send_in_another_form(bounded, refusal)
+    assert may_send_in_another_form(original, refusal)
 
 
 async def test_openai_503_is_one_http_request_without_mutating_the_cached_client() -> None:

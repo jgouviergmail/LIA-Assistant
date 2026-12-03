@@ -12,6 +12,15 @@
 LIA's configuration uses **composition through multiple inheritance** with Pydantic v2: a
 modular organisation behind one unified interface.
 
+Media's `core/config/media.py` also owns Stream admission, candidate, freshness and polling
+bounds; their defaults live in `core/constants.py` and the environment templates. Builder and
+HTTP limits are instance-wide, not per worker. The person chooses Stream view, work kind,
+platform preferences and typed genres through `media_preferences`; these are not deployment
+settings or evidence of subscriptions. `MEDIA_ENABLED` and `MEDIA_AI_ENABLED` remain the two
+capabilities. Turning AI off retains authenticated receipt reads. See [Media](../technical/MEDIA.md)
+for the receipt-aware rollout and rollback sequence; an environment switch alone cannot make
+a mixed old/new paid endpoint fleet safe to replay.
+
 ### Before (monolith)
 
 The state ADR-009 split, in December 2025:

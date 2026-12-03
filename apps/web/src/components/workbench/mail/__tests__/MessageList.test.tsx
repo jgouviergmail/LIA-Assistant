@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderWithProviders, screen } from '@/__tests__/test-utils';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import { mailLines, selectedMembers } from '@/lib/workbench/mail';
+import type { RecordSourceKind } from '@/lib/workbench/record-sources';
 import type { MailSummary } from '@/lib/workbench/types';
 
 import { MessageList, type MessageListProps } from '../MessageList';
@@ -100,5 +101,40 @@ describe('MessageList — a reply arriving in a conversation', () => {
       'm2',
       'm1',
     ]);
+  });
+});
+
+describe('MessageList — what was created from a conversation', () => {
+  it('marks its row with what any of its messages gave, each kind once, in one order', () => {
+    // Owner, 2026-12-02: one icon per kind, whatever the number made.
+    const rows = [summary('m2', 't1', 'Dinner'), summary('m1', 't1', 'Dinner')];
+    const made: Record<string, RecordSourceKind[]> = {
+      m2: ['task', 'reminder'],
+      m1: ['event', 'task'],
+    };
+    renderWithProviders(
+      <MessageList {...propsOf(rows, new Set())} madeOf={message => made[message.id]} />
+    );
+
+    const marks = screen
+      .getAllByRole('img')
+      .map(mark => mark.getAttribute('aria-label'))
+      .filter(name => name?.startsWith('workbench.mail.made_'));
+    expect(marks).toEqual([
+      'workbench.mail.made_event',
+      'workbench.mail.made_task',
+      'workbench.mail.made_reminder',
+    ]);
+  });
+
+  it('draws no mark where nothing was made', () => {
+    renderWithProviders(
+      <MessageList
+        {...propsOf([summary('m1', 't1', 'Dinner')], new Set())}
+        madeOf={() => undefined}
+      />
+    );
+
+    expect(screen.queryByRole('img', { name: /workbench\.mail\.made_/ })).not.toBeInTheDocument();
   });
 });

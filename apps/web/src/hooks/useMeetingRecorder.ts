@@ -43,10 +43,16 @@ export interface UseMeetingRecorderReturn extends MeetingRecorderState {
  *
  * @param onProcessed - Called when a meeting this page stopped reaches its
  *   terminal state (the provider toasts and links to the minutes).
+ * @param ownerId - The account the recorder serves.
+ * @param active - Whether the instance offers the meetings now: off, the
+ *   recorder reads nothing and starts nothing, and turning it off releases what
+ *   it held. Its host stays mounted either way, so the answer that switches the
+ *   feature never remounts the pages under it.
  */
 export function useMeetingRecorder(
   onProcessed?: (detail: MeetingDetail) => void,
-  ownerId?: string
+  ownerId?: string,
+  active = true
 ): UseMeetingRecorderReturn {
   const state = useMeetingRecorderStore();
   const controller = useMemo(() => new MeetingRecorderController(createRecorderDeps()), []);
@@ -58,12 +64,13 @@ export function useMeetingRecorder(
   }, [controller, onProcessed]);
 
   useEffect(() => {
+    if (!active) return;
     if (ownerId) useMeetingRecorderStore.getState().setOwner(ownerId);
     void controller.reconcile();
     return () => {
       void controller.dispose();
     };
-  }, [controller, ownerId]);
+  }, [active, controller, ownerId]);
 
   const start = useCallback(() => controller.start(), [controller]);
   const stop = useCallback(() => controller.stop({ reason: 'user' }), [controller]);

@@ -250,6 +250,15 @@ _MESSAGES: dict[str, dict[Language, str]] = {
         "it": "L’autorizzazione presso il servizio non è riuscita: la connessione non è stata stabilita. Riavviala se vuoi.",
         "zh-CN": "向该服务授权失败，未建立连接。如有需要，请重新发起。",
     },
+    # The service refused LIA’s access (a mailbox asking to be reconnected): nothing ran.
+    "UNAUTHORIZED": {
+        "fr": "Le service a refusé l’accès de LIA à ton compte : rien n’a été fait. Reconnecte-le dans Réglages › Connecteurs, puis redemande l’action.",
+        "en": "The service refused LIA’s access to your account: nothing was done. Reconnect it in Settings › Connectors, then ask for the action again.",
+        "de": "Der Dienst hat LIA den Zugriff auf dein Konto verweigert: Es wurde nichts ausgeführt. Verbinde es unter Einstellungen › Konnektoren neu und fordere die Aktion dann erneut an.",
+        "es": "El servicio rechazó el acceso de LIA a tu cuenta: no se hizo nada. Vuelve a conectarla en Ajustes › Conectores y luego pide de nuevo la acción.",
+        "it": "Il servizio ha rifiutato l’accesso di LIA al tuo account: non è stato fatto nulla. Ricollegalo in Impostazioni › Connettori, poi richiedi di nuovo l’azione.",
+        "zh-CN": "该服务拒绝了 LIA 访问你的账户，未执行任何操作。请在“设置 › 连接器”中重新连接，然后再次请求此操作。",
+    },
     # A command that was no longer pending could not be withdrawn: it may be
     # running or done, so the card never says « cancelled ».
     "CANCELLATION_UNAVAILABLE": {
@@ -303,6 +312,7 @@ _SAME_AS: Mapping[str, str] = MappingProxyType(
         "INTERACTION_EXPIRED": "EXPIRED",
         "NOT_FOUND": "NOT_FOUND_OR_UNAUTHORIZED",
         "EXTERNAL_API_ERROR": "DEPENDENCY_ERROR",
+        "INVALID_PARAM_VALUE": "INVALID_INPUT",
     }
 )
 
@@ -315,6 +325,13 @@ WORDED_REFUSAL_CODES: frozenset[str] = (
 GENERIC_REFUSAL_CODES: Mapping[str, str] = MappingProxyType(
     {
         "EXECUTION_FAILED": "An unexpected failure with no finite cause; its type is in the log.",
+        "INTERNAL_ERROR": (
+            "A tool body raised an unexpected failure; its type is in the log, never its text."
+        ),
+        "EMPTY_RESULT": (
+            "The writing-style model answered with no profile: nothing was kept and no finite "
+            "cause the person can act on is known."
+        ),
         "ADVISORY_CLEANUP_FAILED": (
             "Raised once the forgetting committed, so the committed receipt already reads "
             "POST_COMMIT_FAILURE."

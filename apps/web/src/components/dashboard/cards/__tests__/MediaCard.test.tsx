@@ -10,12 +10,13 @@
  * shown. The section's one verdict hides the card when the operator switched it off.
  */
 
-import { describe, expect, it, vi } from 'vitest';
-import { within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, within } from '@testing-library/react';
 
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
 import { airing, broadcast, channel, film } from '@/components/media/__tests__/fixtures';
 import type { CardSection, MediaData } from '@/types/briefing';
+import { MEDIA_CLOCK_STEP_MS } from '@/components/media/media-chrome';
 
 const { account, app } = vi.hoisted(() => ({
   account: { timezone: 'Europe/Paris' },
@@ -29,7 +30,10 @@ vi.mock('react-i18next', () => {
   return { useTranslation: () => ({ t, i18n }) };
 });
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: account }) }));
-vi.mock('@/hooks/useAppConfig', () => ({ useAppConfig: () => ({ config: app.config }) }));
+vi.mock('@/hooks/useAppConfig', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),
+  useAppConfig: () => ({ config: app.config }),
+}));
 
 import { MediaCard } from '../MediaCard';
 
@@ -92,6 +96,11 @@ function opened(link: HTMLElement) {
 }
 
 describe('MediaCard', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-26T19:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
   it('draws nothing for a bundle cached before the card existed', () => {
     const { container } = renderWithProviders(<MediaCard {...props} />);
 
@@ -152,7 +161,7 @@ describe('MediaCard', () => {
     expect(screen.queryByText(/^media\.tv\.zone/)).toBeNull();
   });
 
-  it('opens the cinema s best rated from its film, its rating said in its name', () => {
+  it('opens the exact cinema film, its rating said in its name', () => {
     renderCard(data());
 
     const pick = screen.getByRole('link', {
@@ -160,9 +169,9 @@ describe('MediaCard', () => {
     });
     expect(opened(pick)).toEqual({
       path: '/fr/dashboard/media',
-      query: { tab: 'cinema', view: 'best_rated' },
+      query: { tab: 'cinema', view: 'best_rated', film: '7' },
     });
-    expect(within(pick).getByText('7,4')).toBeInTheDocument();
+    expect(within(pick).getByText('media.cinema.film.rating{"rating":"7,4"}')).toBeInTheDocument();
   });
 
   it('names a film with no rating by its title alone', () => {
@@ -252,5 +261,88 @@ describe('MediaCard', () => {
     renderCard(null, 'empty');
 
     expect(screen.getByText(`${KEY}.empty`)).toBeInTheDocument();
+  });
+
+  it('puts a kept airing first and shows it only once when it is also a pick', () => {
+    renderCard(
+      data({
+        kept_state: 'used',
+        kept: [tonightAiring],
+        kept_found: 1,
+        broadcasts: [tonightAiring, { broadcast: broadcast(), channel: channel() }],
+      })
+    );
+    const links = screen.getAllByRole('link', { name: new RegExp(`^${KEY}\\.open_broadcast`) });
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAccessibleName(/"channel":"Arte"/);
+    expect(opened(links[0]).query.view).toBe('day');
+  });
+
+  it('explains the selection and exposes the synopsis, genre, duration and end time', () => {
+    renderCard(data({ pool: 'favorites' }));
+    const pick = screen.getByRole('link', { name: new RegExp(`^${KEY}\\.open_broadcast`) });
+    expect(screen.getByRole('heading', { name: 'media.ai.tonight.from_favorites' })).toBeVisible();
+    expect(pick).toHaveAccessibleDescription(/Un homme revient/);
+    expect(within(pick).getByText('media.tv.genres.movie')).toBeVisible();
+    expect(within(pick).getByText('23:00')).toBeVisible();
+    expect(
+      within(pick).getByText('media.duration.hours_minutes{"hours":1,"minutes":"50"}')
+    ).toBeVisible();
+  });
+
+  it('uses the image proxy and preserves the programme when its picture fails', () => {
+    renderCard(
+      data({
+        broadcasts: [
+          {
+            broadcast: broadcast({ image_url: '/api/v1/media/images/test' }),
+            channel: channel(),
+          },
+        ],
+      })
+    );
+    const pick = screen.getByRole('link', { name: new RegExp(`^${KEY}\\.open_broadcast`) });
+    const img = pick.querySelector('img');
+    expect(img).toHaveAttribute('src', '/api/v1/media/images/test?variant=row');
+    expect(img).toHaveAttribute('alt', '');
+    if (!img) throw new Error('Expected the programme image');
+    fireEvent.error(img);
+    expect(pick.querySelector('img')).toBeNull();
+    expect(pick).toHaveAccessibleName(/Le Grand Film/);
+  });
+
+  it('advances a cached programme from upcoming to on air to ended without losing focus', () => {
+    renderCard(data());
+    const pick = screen.getByRole('link', { name: new RegExp(`^${KEY}\\.open_broadcast`) });
+    pick.focus();
+    expect(screen.queryByText(`${KEY}.on_air`)).toBeNull();
+    act(() => {
+      vi.setSystemTime(new Date('2026-11-26T20:30:00Z'));
+      vi.advanceTimersByTime(MEDIA_CLOCK_STEP_MS);
+    });
+    expect(within(pick).getByText(`${KEY}.on_air`)).toBeVisible();
+    act(() => {
+      vi.setSystemTime(new Date('2026-11-26T22:00:00Z'));
+      vi.advanceTimersByTime(MEDIA_CLOCK_STEP_MS);
+    });
+    expect(within(pick).getByText(`${KEY}.ended`)).toBeVisible();
+    expect(screen.queryByText(`${KEY}.on_air`)).toBeNull();
+    expect(pick).toHaveFocus();
+  });
+
+  it('offers the current guide, personal list and media preferences even with unavailable sources', () => {
+    renderCard(
+      data({ guide_state: 'unavailable', broadcasts: [], film: null, cinema_state: 'unavailable' })
+    );
+    expect(opened(screen.getByRole('link', { name: `${KEY}.open_guide` })).query).toEqual({
+      view: 'prime',
+    });
+    expect(
+      opened(screen.getByRole('link', { name: 'media.cinema.views.watchlist' })).query
+    ).toEqual({ tab: 'cinema', view: 'watchlist' });
+    expect(screen.getByRole('link', { name: `${KEY}.preferences` })).toHaveAttribute(
+      'href',
+      '/fr/dashboard/settings?section=media'
+    );
   });
 });

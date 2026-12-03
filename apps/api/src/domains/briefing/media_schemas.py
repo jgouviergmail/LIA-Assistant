@@ -21,6 +21,7 @@ from src.domains.media.schemas import (
     TvBroadcastResponse,
     TvChannelResponse,
 )
+from src.domains.media.stream_tonight import StreamTonight
 
 
 class MediaTonightPick(BaseModel):
@@ -41,6 +42,9 @@ class MediaData(BaseModel):
     """
 
     model_config = ConfigDict(frozen=True)
+    stream: StreamTonight = Field(
+        default_factory=StreamTonight, description="Cached Stream picks; never starts preparation."
+    )
 
     country: str = Field(
         ..., description="The guide's country: the person's choice, else their language's."

@@ -7,8 +7,9 @@
  * session (an `/api/v1/` image is asked with its credentials under COEP); a wide card lays
  * the still and the poster beside the facts, a phone's card lays the still above and the
  * film's reading under its poster, on the card's whole width; nothing overflows at a
- * doubled text size; each card names its publisher; a film says where it airs on TV, on
- * the guide's clock (lot G); the cards pass a scoped axe audit. Every layout is
+ * doubled text size; each card names its publisher; a film detail says where it airs on TV,
+ * on the guide's clock, while a saved Cinema film carries no TV commentary; the cards pass
+ * a scoped axe audit. Every layout is
  * photographed for the owner's review.
  */
 import { readFileSync } from 'node:fs';
@@ -160,7 +161,9 @@ for (const sample of [
       return edge('.lia-film__airings li') - edge('.lia-film__on-tv-label');
     });
     expect(Math.abs(indent)).toBeLessThanOrEqual(1);
-    await expect(films.nth(3).locator('.lia-film__airings li')).toHaveCount(1);
+    // The fourth reference is a Cinema watchlist snapshot: its producer deliberately
+    // omits TV schedules, including when a legacy row still carries airing fields.
+    await expect(films.nth(3).locator('.lia-film__on-tv')).toHaveCount(0);
 
     // A French synopsis for a reader of another language is said so, BEFORE its words, which
     // carry their own language; the French reader is told nothing.
@@ -241,20 +244,21 @@ for (const sample of [
       .analyze();
     expect(scan.violations).toEqual([]);
 
-    for (const [name, card] of [
+    const photographs = [
       ['broadcast', rich],
       ['broadcast-bare', broadcasts.nth(1)],
       ['film-listed', films.first()],
       ['film', films.nth(1)],
       ['film-unrated', films.nth(2)],
       ['film-kept', films.nth(3)],
-    ] as const) {
-      await photograph(
-        page,
+    ] as const;
+    await photograph(
+      page,
+      photographs.map(([name, card]) => [
+        `media-${name}-${sample.language}-${sample.width}-${sample.theme}.png`,
         card,
-        `media-${name}-${sample.language}-${sample.width}-${sample.theme}.png`
-      );
-    }
+      ])
+    );
   });
 }
 
@@ -300,28 +304,37 @@ async function spillsOf(page: Page): Promise<string[]> {
 }
 
 /**
- * Photograph one card whole, the chat's chrome hidden: the window grows to the card's
- * height (capture only), and a reader's gesture releases the chat's bottom pin first,
- * or its next frame moves the card between the clip and the shot.
+ * Photograph every card whole with one viewport growth, then restore it once. Repeating
+ * the resize per card consumed WebKit's remaining budget in capture-only layout work.
+ * A reader's gesture releases the chat's bottom pin before each shot, so its next frame
+ * cannot move the card between the clip and the shot. All behavioral checks precede this.
  */
-async function photograph(page: Page, card: Locator, file: string): Promise<void> {
+async function photograph(
+  page: Page,
+  cards: readonly (readonly [file: string, card: Locator])[]
+): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error('Missing the review viewport');
-  const height = await card.evaluate(element => Math.ceil(element.getBoundingClientRect().height));
+  const heights = await Promise.all(
+    cards.map(([, card]) =>
+      card.evaluate(element => Math.ceil(element.getBoundingClientRect().height))
+    )
+  );
+  const height = Math.max(viewport.height, ...heights.map(value => value + 600));
+  const resize = height !== viewport.height;
   try {
-    await page.setViewportSize({
-      width: viewport.width,
-      height: Math.max(viewport.height, height + 600),
-    });
-    await card.hover();
-    await page.mouse.wheel(0, -1);
-    await card.scrollIntoViewIfNeeded();
-    await card.screenshot({
-      path: test.info().outputPath(file),
-      style:
-        'body * { visibility: hidden !important; } .lia-card, .lia-card * { visibility: visible !important; }',
-    });
+    if (resize) await page.setViewportSize({ width: viewport.width, height });
+    for (const [file, card] of cards) {
+      await card.hover();
+      await page.mouse.wheel(0, -1);
+      await card.scrollIntoViewIfNeeded();
+      await card.screenshot({
+        path: test.info().outputPath(file),
+        style:
+          'body * { visibility: hidden !important; } .lia-card, .lia-card * { visibility: visible !important; }',
+      });
+    }
   } finally {
-    await page.setViewportSize(viewport);
+    if (resize) await page.setViewportSize(viewport);
   }
 }

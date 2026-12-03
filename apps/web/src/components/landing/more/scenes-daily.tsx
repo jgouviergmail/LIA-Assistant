@@ -1586,7 +1586,75 @@ function TicketLanesScene({ active, labels }: SceneProps) {
   );
 }
 
+type TickPhase = 'list' | 'press' | 'ticked' | 'settled';
+const TICK_STEPS: readonly TimelineStep<TickPhase>[] = [
+  { at: 0, state: 'list' },
+  { at: 800, state: 'press' },
+  { at: 1300, state: 'ticked' },
+  { at: 2700, state: 'settled' },
+];
+
+/** A task row of the scene, its words a skeleton line. */
+function TickSkeletonRow() {
+  return (
+    <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1">
+      <Circle className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <SkeletonLine w="w-20" />
+    </div>
+  );
+}
+
+/** A ticked task is marked where it stands, the keyboard on it; the re-read moves it. */
+function TickInPlaceScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(TICK_STEPS, { active });
+  const ticked = phase === 'ticked' || phase === 'settled';
+  const settled = phase === 'settled';
+  const row = (
+    <div
+      className={cn(
+        'flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 transition-all duration-300 motion-reduce:transition-none',
+        ticked && !settled ? 'border-primary ring-2 ring-primary/40' : 'border-border'
+      )}
+    >
+      {ticked ? (
+        <CheckCircle2 className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+      ) : (
+        <Circle className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
+      <span
+        className={cn(
+          'truncate text-px-10',
+          ticked ? 'text-muted-foreground line-through' : 'text-foreground/80'
+        )}
+      >
+        {labels.task}
+      </span>
+    </div>
+  );
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="flex w-full max-w-[14rem] flex-col gap-1">
+        <TickSkeletonRow />
+        {!settled && row}
+        <TickSkeletonRow />
+        {settled && (
+          <>
+            <span className="mt-1 text-px-9 font-semibold text-muted-foreground">{labels.done}</span>
+            {row}
+          </>
+        )}
+      </div>
+      <Cursor
+        className={cn(
+          phase === 'press' ? 'left-[30%] top-[44%] opacity-100' : 'left-[46%] top-[78%] opacity-0'
+        )}
+      />
+    </div>
+  );
+}
+
 export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
+  tick_in_place: TickInPlaceScene,
   ticket_lanes: TicketLanesScene,
   sender_notice: SenderNoticeScene,
   alerts_hub: AlertsHubScene,

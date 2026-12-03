@@ -17,6 +17,7 @@ from src.domains.connectors.models import (
     ConnectorType,
     OAuthGrant,
 )
+from src.domains.connectors.oauth_bulk import scopes_cover_connector
 from src.domains.connectors.provider_authority import resolve_active_connector_fresh
 from src.domains.connectors.schemas import AppleCredentials, ConnectorCredentials
 from src.domains.connectors.service import ConnectorService
@@ -37,7 +38,13 @@ def _binding(row: Connector) -> str:
     return bind_legacy_oauth_account(row, credentials).account_binding or ""
 
 
-async def read_connector_scope(owner: UUID, kind: ConnectorType) -> str:
+async def read_connector_scope(
+    owner: UUID,
+    kind: ConnectorType,
+    *,
+    category: str | None = None,
+    require_entitlements: bool = False,
+) -> str:
     """Return the scope a connector reads under: kind, account identity and permissions.
 
     The connector must be active and globally enabled, its grant must still belong
@@ -47,6 +54,8 @@ async def read_connector_scope(owner: UUID, kind: ConnectorType) -> str:
     Args:
         owner: The account.
         kind: The connector type.
+        category: When supplied, require that this provider still serves it, without cache.
+        require_entitlements: Require the connector's current OAuth access contract.
 
     Returns:
         ``<kind>:<account hash>:<permission hash>``.
@@ -57,6 +66,11 @@ async def read_connector_scope(owner: UUID, kind: ConnectorType) -> str:
     """
     async with get_db_context() as db:
         await require_active_owner_read(db, owner)
+        if (
+            category is not None
+            and await resolve_active_connector_fresh(owner, category, ConnectorService(db)) != kind
+        ):
+            raise AuthorizationError(detail={"error_code": "SOURCE_ACCOUNT_CHANGED"})
         enabled = await db.scalar(
             select(ConnectorGlobalConfig.is_enabled).where(
                 ConnectorGlobalConfig.connector_type == kind
@@ -70,6 +84,12 @@ async def read_connector_scope(owner: UUID, kind: ConnectorType) -> str:
             )
         )
         if enabled is False or row is None:
+            raise AuthorizationError(detail={"error_code": "FORBIDDEN"})
+        if (
+            require_entitlements
+            and not kind.is_apple
+            and not scopes_cover_connector(kind, set(row.scopes))
+        ):
             raise AuthorizationError(detail={"error_code": "FORBIDDEN"})
         if (
             row.oauth_grant_id is not None

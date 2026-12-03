@@ -9,11 +9,11 @@
  * A listing TMDB cut (`complete: false`) says so, and so does an origin's cut that left
  * films out because their origin could not be read (`origin_unread`): never a silent
  * absence. The list grows by pages, each its own read, and states how many it holds. A
- * cinema the instance does not offer says so. TMDB's attribution closes the panel, as its
- * terms ask.
+ * cinema the instance does not offer says so. TMDB's credit stands in the section's
+ * settings (`settings/MediaCredits`), not on the page.
  */
 
-import { useId, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,13 +24,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   useCinemaGenres,
   useCinemaPage,
+  useCinemaTitleSearch,
   useMediaPreferences,
-  useWatchlistIds,
 } from '@/hooks/useMedia';
+import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { Info, RefreshCw, Search, Ticket } from '@/lib/icons';
 import { languageOf } from '@/i18n/settings';
 import { shortDate } from '@/lib/media/format';
-import { TMDB_HOME, TMDB_LOGO } from '@/lib/media/links';
 import { cn } from '@/lib/utils';
 import {
   type CinemaCut,
@@ -43,19 +43,25 @@ import {
 import { CinemaFilmCard } from './CinemaFilmCard';
 import { useLatest } from '@/hooks/useAssistCall';
 import { searchedCinemaChoices } from './ai/apply-search';
-import { AskToggle } from './ai/AskToggle';
-import { PlainWordsSearch } from './ai/PlainWordsSearch';
+import { MediaQueryControls } from './ai/MediaQueryControls';
 import { CinemaChoices, WHOLE_CINEMA } from './CinemaChoices';
 import { CinemaFilmDialog, type FilmPreview } from './CinemaFilmDialog';
-import { useWatchlistWriter, type WatchlistWriter } from './use-watchlist-writer';
+import { movieWriter, type WatchlistWriter } from './use-watchlist-writer';
+import { useMediaWatchlist } from './MediaWatchlistProvider';
 import { useArrivingPageFocus } from './use-arriving-page-focus';
 import type { MediaOpenRequest } from './open-request';
 import { WatchlistView } from './WatchlistView';
+import { WatchlistUnread } from './WatchlistUnread';
+import { POSTER_GRID } from './poster-layout';
+import { MediaTitleField } from './MediaQueryBar';
+import { CinemaTitleResults } from './CinemaTitleResults';
+import { SAVED_WORK_GRID } from './SavedWorkRow';
 
 /** How many posters of the first page load at once (the first two rows on a wide screen). */
 const EAGER_POSTERS = 12;
 
 interface CinemaPanelProps {
+  visible?: boolean;
   initialView: CinemaTabView | null;
   onLinkChange: (view: CinemaTabView | null) => void;
   /** Whether the section's AI is offered: its controls are drawn only then. */
@@ -78,13 +84,6 @@ function useFilmTarget(request: MediaOpenRequest | null | undefined) {
   const close = () => (asked ? setClosed(asked.id) : setOpened(null));
   return { film: asked ? asked.film : opened, setOpened, close };
 }
-
-/** A shelf of posters: three hold a phone's width, eight a wide screen's. */
-const POSTER_GRID =
-  'grid grid-cols-3 gap-x-2.5 gap-y-4 sm:grid-cols-4 sm:gap-x-3 md:grid-cols-5 lg:grid-cols-6 2xl:grid-cols-8';
-
-/** The person's list: rows, one a film, two side by side from `sm`. */
-const KEPT_GRID = 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3';
 
 function RowsSkeleton({ count }: { count: number }) {
   return (
@@ -150,30 +149,6 @@ function WeekLine({ page }: { page: CinemaPage }) {
         end: shortDate(page.week_end, lang),
       })}
     </p>
-  );
-}
-
-/**
- * TMDB's attribution, as its API terms ask (section 3): its logo, smaller than LIA's own
- * marks and pointing to TMDB, beside the notice that TMDB endorses nothing here. The logo
- * is TMDB's own file, vendored unchanged (`public/media/tmdb-logo.svg`, see NOTICE.md).
- */
-function Attribution() {
-  const { t } = useTranslation();
-  return (
-    <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-xs text-muted-foreground">
-      <a
-        href={TMDB_HOME}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element -- a vendored static mark, served as TMDB publishes it */}
-        <img src={TMDB_LOGO} alt={t('media.cinema.attribution_link')} className="h-3 w-auto" />
-        <span className="sr-only">{t('media.opens_new_tab')}</span>
-      </a>
-      <span>{t('media.cinema.attribution')}</span>
-    </footer>
   );
 }
 
@@ -383,28 +358,6 @@ function CinemaListing(props: CinemaListingProps) {
 }
 
 /**
- * The films kept could not be read: no « To watch » can be trusted, so none is drawn —
- * and that is said, with the way to read them again, never a silent absence.
- */
-function WatchlistUnread({ ids }: { ids: ReturnType<typeof useWatchlistIds> }) {
-  const { t } = useTranslation();
-  if (!ids.error || ids.data) return null;
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-surface border bg-card p-3 text-sm">
-      <span>{t('media.watchlist.error_title')}</span>
-      <RetryButton
-        size="sm"
-        busy={ids.loading || ids.refreshing}
-        onRetry={() => void ids.refetch()}
-      >
-        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        {t('media.cinema.states.retry')}
-      </RetryButton>
-    </div>
-  );
-}
-
-/**
  * The panel's choices: the view (the address follows it), what narrows it, and how a search
  * in plain words lands on them — on the view as it is when the answer lands, never as it was
  * when the words were sent.
@@ -434,67 +387,94 @@ export function CinemaPanel({
   initialView,
   onLinkChange,
   ai = false,
+  visible = true,
   assist = null,
   request = null,
 }: CinemaPanelProps) {
+  const { t } = useTranslation();
+  const region = useRef<HTMLDivElement>(null);
+  useFocusKeeper(region, {
+    fallbacks: () => [region.current?.querySelector<HTMLButtonElement>('button[type="submit"]')],
+  });
+  const [title, setTitle] = useState('');
+  const [query, setQuery] = useState('');
   const { view, cut, setCut, chooseView, applySearch } = useCinemaChoices(
     initialView,
     onLinkChange
   );
   const dialog = useFilmTarget(request);
   const onList = view === 'watchlist';
+  const searching = Boolean(query) && !onList;
+  const titleRead = useCinemaTitleSearch(query, visible && !onList);
   // The person's list is not the cinema: no listing nor genres are read for it.
   const cinemaView: CinemaView | null = onList ? null : view;
-  const first = useCinemaPage(cinemaView, cut, 0, !onList);
+  const first = useCinemaPage(cinemaView, cut, 0, !onList && !searching);
   const genreList = useCinemaGenres(!onList);
   // The genres the person prefers, for « My genres »: unread, the chip shows where to choose.
   const preferences = useMediaPreferences(!onList);
-  const ids = useWatchlistIds();
-  const writer = useWatchlistWriter(ids);
-  // The search in plain words waits behind its button: kept mounted, so what it last said stays.
-  const askId = useId();
-  const [asking, setAsking] = useState(false);
-  // The person's own list has nothing to ask the AI for: its corner opens on the cinema.
-  const offersAi = ai && !onList;
+  const { writer: sharedWriter } = useMediaWatchlist();
+  const writer = movieWriter(sharedWriter);
 
   return (
-    <div className="space-y-3">
-      <CinemaChoices
-        shownView={view ?? first.data?.view ?? null}
-        filterable={!onList}
-        genreList={genreList.data}
-        preferredGenres={preferences.data?.favorite_cinema_genres}
-        cut={cut}
-        onView={chooseView}
-        onCut={setCut}
-        beside={
-          offersAi ? (
-            <AskToggle
-              open={asking}
-              controls={askId}
-              onToggle={() => setAsking(current => !current)}
-            />
-          ) : null
-        }
-      />
-      {offersAi ? (
-        <div
-          id={askId}
-          hidden={!asking}
-          className="space-y-3 rounded-surface border bg-card p-3 shadow-[var(--lia-shadow-sm)]"
-        >
-          {assist}
-          <PlainWordsSearch tab="cinema" onAnswer={applySearch} />
-        </div>
-      ) : null}
-      <WatchlistUnread ids={ids} />
+    <div ref={region} className="space-y-3">
+      <MediaQueryControls
+        ai={ai}
+        offered={!onList}
+        visible={visible}
+        assist={assist}
+        tab="cinema"
+        onSearch={answer => {
+          setQuery('');
+          applySearch(answer);
+        }}
+      >
+        {toggle => (
+          <CinemaChoices
+            shownView={view ?? first.data?.view ?? null}
+            filterable={!onList && !searching}
+            searching={searching}
+            search={
+              !onList ? (
+                <MediaTitleField
+                  scope="cinema-search"
+                  value={title}
+                  onChange={next => {
+                    setTitle(next);
+                    if (!next) setQuery('');
+                  }}
+                  onSearch={() => setQuery(title.trim())}
+                  label={t('media.cinema.search_label')}
+                  placeholder={t('media.cinema.search_placeholder')}
+                />
+              ) : null
+            }
+            genreList={genreList.data}
+            preferredGenres={preferences.data?.favorite_cinema_genres}
+            cut={cut}
+            onView={next => {
+              setQuery('');
+              chooseView(next);
+            }}
+            onCut={setCut}
+            beside={toggle}
+          />
+        )}
+      </MediaQueryControls>
+      <WatchlistUnread />
       {onList ? (
         <WatchlistView
           writer={writer}
-          grid={KEPT_GRID}
+          grid={SAVED_WORK_GRID}
           skeleton={count => <RowsSkeleton count={count} />}
           onOpen={dialog.setOpened}
           onBrowse={() => chooseView('all')}
+        />
+      ) : searching ? (
+        <CinemaTitleResults
+          read={titleRead}
+          writer={writer}
+          onOpen={dialog.setOpened}
+          onClose={() => setQuery('')}
         />
       ) : (
         <CinemaListing
@@ -506,7 +486,6 @@ export function CinemaPanel({
           onWhole={() => setCut(WHOLE_CINEMA)}
         />
       )}
-      <Attribution />
       <CinemaFilmDialog film={dialog.film} writer={writer} ai={ai} onClose={dialog.close} />
     </div>
   );

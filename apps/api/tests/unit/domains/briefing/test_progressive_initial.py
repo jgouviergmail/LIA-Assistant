@@ -37,7 +37,7 @@ async def test_initial_returns_cached_local_and_pending() -> None:
         cold = await initial_cards(BriefingService(user), now=MORNING)
 
         assert {name: rig.calls[name] for name in SLOW} == dict.fromkeys(SLOW, 0)
-        assert rig.calls["reminders"] == rig.calls["workboard"] == 1
+        assert rig.calls["reminders"] == rig.calls["workboard"] == rig.calls["news"] == 1
         assert cold.pending == list(SLOW)
         for name in SLOW:
             assert getattr(cold.cards, name).status is CardStatus.PENDING
@@ -89,14 +89,14 @@ async def test_the_act_is_signed_for_the_caller_and_the_current_context() -> Non
     assert initial.section_concurrency == settings.briefing_section_concurrency
     # The local reads are this act's: consultations, spend and decision under its id. The SMS
     # section is not configured here: it opened nothing, neither a read nor a failure.
-    assert sorted(register.opened(str(verdict.act_id))) == ["reminders", "workboard"]
+    assert sorted(register.opened(str(verdict.act_id))) == ["news", "reminders", "workboard"]
     assert register.spend_runs == [verdict.act_id]
     assert register.decisions == [(verdict.act_id, "briefing_cards", True)]
 
 
 async def test_nothing_read_files_no_decision() -> None:
     rig = Rig()
-    user = make_user(hidden=("reminders", "workboard", "sms"))
+    user = make_user(hidden=("reminders", "workboard", "sms", "news"))
     with progressive_installed(rig) as register:
         await initial_cards(BriefingService(user), now=MORNING)
 

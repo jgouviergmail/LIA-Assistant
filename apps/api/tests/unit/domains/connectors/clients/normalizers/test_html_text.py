@@ -9,7 +9,11 @@ from __future__ import annotations
 import pytest
 
 from src.core.constants import EMAIL_HTML_TEXT_MAX_CHARS
-from src.domains.connectors.clients.normalizers.html_text import html_to_text, shown_words
+from src.domains.connectors.clients.normalizers.html_text import (
+    html_to_text,
+    link_hosts,
+    shown_words,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -80,3 +84,48 @@ def test_the_layout_is_cut_before_it_is_parsed() -> None:
 
     assert words.startswith("word word")
     assert "PAST THE CEILING" not in words
+
+
+# Where a link leads, for a model judging a message (owner report 2026-12-03: a phone bill's
+# tracking addresses filled the read and the amount was left out).
+
+#: A mailing's tracking address, brackets and all, as a phone bill wrote it.
+TRACKED = (
+    "https://3fzy.adj.st/factures?adj_t=bie49u4&adj_campaign=[Relationnel]_[General]"
+    "&adj_fallback=https%3A%2F%2Fwww.example.fr%2Fmon-compte%2F&utm_medium=EMAIL_nc"
+)
+
+
+def test_a_link_is_reduced_to_where_it_leads() -> None:
+    body = f"Votre facture [link]({TRACKED})\nSon montant est de 17,9€. J'y vais [link]({LONG})"
+
+    assert link_hosts(body) == (
+        "Votre facture [link](3fzy.adj.st)\nSon montant est de 17,9€. J'y vais [link](example.org)"
+    )
+
+
+def test_a_host_is_read_without_its_port_its_user_or_its_case() -> None:
+    assert (
+        link_hosts("[link](https://me:pw@Mail.Example.ORG:8443/a?b=1)")
+        == "[link](mail.example.org)"
+    )
+
+
+@pytest.mark.parametrize(
+    "address", ["mailto:support@example.org", "tel:+33612345678", "/relative/path", "http://[::1"]
+)
+def test_a_link_naming_no_host_keeps_its_label_alone(address: str) -> None:
+    assert link_hosts(f"Write to us [link]({address}) today") == "Write to us [link] today"
+
+
+def test_words_and_bare_addresses_are_left_as_written() -> None:
+    text = "See https://example.org/a — 3 < 4, [not a link](x) and (parentheses)."
+
+    assert link_hosts(text) == text
+
+
+def test_reducing_hosts_stays_linear_on_a_run_of_openers() -> None:
+    # ADR-326: a text of openers fails each one at once, it never rescans.
+    hostile = "[link](" * 50_000
+
+    assert link_hosts(hostile) == hostile

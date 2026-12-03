@@ -239,7 +239,7 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                   R01 moved the boundary from `md` to `lg`: with five
                   destinations the fr/de/es/it labels clip between 768 and
                   1024 px (measured by dashboard-header-reachability). The
-                  owner moved it to `dock` (1064 px) on 2026-11-26: the
+                  the complete row uses `dock` (1184 px), measured on 2026-12-01: the
                   widest row ran 24 px under the controls at 1024 px. */}
                       <div className="dock:hidden">
                         <DashboardMobileNavMenu
@@ -276,8 +276,8 @@ export default function DashboardLayout({ children, params }: DashboardLayoutPro
                     {/* User Actions. `shrink-0` on the whole group: when the nav and
                 the control labels show together the row used to overflow —
                 silently, because the root is `overflow-x: hidden`. The nav
-                needs `dock` (1064 px; `lg` from R01 to 2026-11-26), so the
-                tight band is 1064–1280 px.
+                needs `dock` (1184 px; `lg` from R01 to 2026-11-26), so the
+                tight band is 1184–1280 px.
                 Pinned by the header-reachability spec. */}
                     <div className="flex shrink-0 items-center flex-1 dock:flex-none">
                       {/* Icons container - evenly spaced while the logo-menu layout is

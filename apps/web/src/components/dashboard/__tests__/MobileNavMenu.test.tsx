@@ -27,7 +27,7 @@ import {
 
 import { MobileNavMenu } from '../MobileNavMenu';
 
-const GROUP = 'navigation.personal_growth';
+const GROUP = 'navigation.training';
 const GROUPS = Object.values(DASHBOARD_NAV_GROUPS);
 
 /** The menu as it opens: the destinations of the row, and ONE entry per group. */
@@ -56,10 +56,18 @@ function render(activeSegment = '') {
   );
 }
 
-/** Opens the menu, then the personal growth sub-menu. */
+/** Unfolds every rubric of the open menu. */
+async function unfoldAll(user: ReturnType<typeof render>['user']) {
+  for (const group of GROUPS) {
+    const entry = await screen.findByRole('menuitem', { name: group.labelKey });
+    if (entry.getAttribute('aria-expanded') !== 'true') await user.click(entry);
+  }
+}
+
+/** Opens the menu, then every rubric's sub-menu. */
 async function openUnfolded(user: ReturnType<typeof render>['user']) {
   await user.click(screen.getByRole('button', { name: 'Menu' }));
-  await user.click(await screen.findByRole('menuitem', { name: GROUP }));
+  await unfoldAll(user);
 }
 
 describe('MobileNavMenu — the trigger', () => {
@@ -145,12 +153,12 @@ describe('MobileNavMenu — the destinations', () => {
     await user.click(screen.getByRole('button', { name: 'Menu' }));
     expect(await screen.findAllByRole('menuitem')).toHaveLength(FOLDED_ITEMS);
 
-    await user.click(screen.getByRole('menuitem', { name: GROUP }));
+    await unfoldAll(user);
     expect(await screen.findAllByRole('menuitem')).toHaveLength(EVERY_ITEM);
   });
 });
 
-describe('MobileNavMenu — the personal growth sub-menu (owner, 2026-11-21)', () => {
+describe('MobileNavMenu — the sub-menu of a rubric (owner, 2026-11-21 and 2026-12-01)', () => {
   it('is ONE folded entry: the group keeps the menu short', async () => {
     const { user } = render();
     await user.click(screen.getByRole('button', { name: 'Menu' }));
@@ -214,13 +222,42 @@ describe('MobileNavMenu — the personal growth sub-menu (owner, 2026-11-21)', (
     ).not.toBeInTheDocument();
   });
 
-  it('stands right before the alerts', async () => {
+  it('lists the row in the owner’s order, each rubric folded', async () => {
     const { user } = render();
     await user.click(screen.getByRole('button', { name: 'Menu' }));
 
     const items = (await screen.findAllByRole('menuitem')).map(item => item.textContent);
-    expect(items.indexOf(GROUP)).toBe(items.indexOf('navigation.media') + 1);
-    expect(items.indexOf('navigation.notifications')).toBe(items.indexOf(GROUP) + 1);
+    expect(items.slice(items.indexOf('navigation.relations'))).toEqual([
+      'navigation.relations',
+      'navigation.inform',
+      'navigation.document',
+      GROUP,
+      'navigation.world',
+      'navigation.notifications',
+      'navigation.settings',
+      'navigation.faq',
+    ]);
+  });
+
+  it('unfolds what informs and what documents, each with its own pages', async () => {
+    const { user } = render();
+    await openUnfolded(user);
+
+    const pagesOf = (name: string) =>
+      within(screen.getByRole('group', { name }))
+        .getAllByRole('menuitem')
+        .map(item => item.textContent);
+    expect(pagesOf('navigation.inform')).toEqual([
+      'navigation.weather',
+      'navigation.media',
+      'navigation.news',
+    ]);
+    expect(pagesOf('navigation.document')).toEqual([
+      'navigation.meetings',
+      'navigation.workboard',
+      'navigation.spaces',
+      'navigation.writing',
+    ]);
   });
 
   it('opens by itself while one of its pages is on screen, and announces it', async () => {
@@ -290,6 +327,7 @@ describe('MobileNavMenu — instance-gated destinations (ADR-258)', () => {
             meetings_enabled: false,
             world_enabled: true,
             media_enabled: true,
+            news_enabled: true,
             workbench_enabled: true,
             sms_enabled: true,
             rag_spaces_enabled: true,
@@ -303,8 +341,11 @@ describe('MobileNavMenu — instance-gated destinations (ADR-258)', () => {
       />
     );
     await user.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.queryByRole('menuitem', { name: 'navigation.meetings' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'navigation.sms' })).toBeInTheDocument();
+    // The meetings are not offered: the rubric unfolds without them, and stays short.
+    expect(await screen.findAllByRole('menuitem')).toHaveLength(FOLDED_ITEMS);
+    await user.click(screen.getByRole('menuitem', { name: 'navigation.document' }));
+    expect(screen.queryByRole('menuitem', { name: 'navigation.meetings' })).not.toBeInTheDocument();
     // The workboard's door on a phone (owner, 2026-11-11).
     expect(screen.getByRole('menuitem', { name: 'navigation.workboard' })).toHaveAttribute(
       'href',
@@ -319,8 +360,7 @@ describe('MobileNavMenu — instance-gated destinations (ADR-258)', () => {
     const entries = await screen.findAllByRole('menuitem');
     expect(entries[entries.indexOf(knowledge) + 1]).toBe(writing);
     expect(writing).toHaveAttribute('href', '/fr/dashboard/writing');
-    expect(await screen.findAllByRole('menuitem')).toHaveLength(FOLDED_ITEMS - 1);
-    await user.click(screen.getByRole('menuitem', { name: GROUP }));
+    await unfoldAll(user);
     expect(screen.getByRole('menuitem', { name: 'navigation.language' })).toHaveAttribute(
       'href',
       '/fr/dashboard/language'

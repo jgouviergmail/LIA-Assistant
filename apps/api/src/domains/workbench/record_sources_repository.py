@@ -3,8 +3,8 @@
 A source is written by ONE statement: the record and the mail name the row, so a second save of
 a record from the same mail moves its time and its words, never adds a row — and « created » is
 never lost to a later « modified » from the same mail. A screen reads the sources of what it
-shows, one kind and one container at a time; the way back reads one source, by its id, for its
-owner alone.
+shows, one kind and one container at a time; a page of mails reads what was created from each
+(its marks, 2026-12-02); the way back reads one source, by its id, for its owner alone.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import case, exists, select
+from sqlalchemy import case, exists, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -149,6 +149,47 @@ class RecordSourceRepository(BaseRepository[RecordSource]):
             .order_by(RecordSource.record_id, RecordSource.created_at, RecordSource.id)
         )
         return list(rows.scalars())
+
+    async def made_from_mails(
+        self,
+        user_id: UUID,
+        mailbox: tuple[ConnectorType, str],
+        message_ids: Sequence[str],
+        rfc_ids: Sequence[str],
+    ) -> list[tuple[str, str | None, RecordSourceKind]]:
+        """What was CREATED from these mails of one mailbox: each mail's two names and a kind.
+
+        A record changed from a mail (``modified``) was not made from it. A mail is met by its
+        id there, or by its ``Message-ID`` where a move renamed it.
+
+        Args:
+            user_id: The account.
+            mailbox: The provider and the account (``content_source_binding``) read now.
+            message_ids: The mails' ids in that mailbox.
+            rfc_ids: Their ``Message-ID``s, where known.
+
+        Returns:
+            One row per mail and kind: the mail's id and ``Message-ID`` when the record was
+            saved, and the kind.
+        """
+        if not message_ids and not rfc_ids:
+            return []
+        provider, binding = mailbox
+        met = [RecordSource.mail_message_id.in_(list(dict.fromkeys(message_ids)))]
+        if rfc_ids:
+            met.append(RecordSource.mail_rfc_id.in_(list(dict.fromkeys(rfc_ids))))
+        rows = await self.db.execute(
+            select(RecordSource.mail_message_id, RecordSource.mail_rfc_id, RecordSource.record_kind)
+            .where(
+                RecordSource.user_id == user_id,
+                RecordSource.mail_provider == provider,
+                RecordSource.mail_binding == binding,
+                RecordSource.act == RecordSourceAct.CREATED,
+                or_(*met),
+            )
+            .distinct()
+        )
+        return [(row[0], row[1], row[2]) for row in rows]
 
     async def reminder_is_theirs(self, user_id: UUID, reminder_id: UUID) -> bool:
         """Whether a reminder is the account's: a source never names another's."""

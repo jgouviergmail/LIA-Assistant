@@ -259,3 +259,19 @@ class TestTonightForMe:
 
         assert refused.value.status_code == 404
         assert reads["prompts"] == []
+
+
+async def test_tonight_s_paid_reasons_file_the_evening_they_read(
+    reads: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tonight's picks are the guide's evening, the cinema's and the platforms' — read as the
+    home card reads them, filed like its ``briefing:media``: the TV guide."""
+    from src.domains.media.ai import door
+
+    filed: list[dict[str, Any]] = []
+    monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+    await _tonight()
+
+    [row] = filed
+    assert (row["surface"], list(row["opened"])) == ("media_ai", ["tonight"])

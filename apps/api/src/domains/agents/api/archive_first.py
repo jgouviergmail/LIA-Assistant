@@ -10,6 +10,10 @@ executor), the archived row now carries ``is_automated_source: true`` in its
 metadata. Without the marker, a synthetic user message is indistinguishable
 from a human one at the message level, and
 the rhythm profile would learn from LIA's own automations — a feedback loop.
+
+The row keeps what the conversation shows of the request: an unattended run's
+instruction, never the facts that started it, which only its model reads
+(``trigger_note``, ADR-387 amendment 2026-11-30).
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import structlog
 
 from src.core.card_composition import CardCompositionRequest
+from src.domains.agents.api.trigger_note import archived_request
 
 if TYPE_CHECKING:
     from src.domains.conversations.service import ConversationService
@@ -88,7 +93,9 @@ async def archive_user_message_first(
     Args:
         conv_service: Conversation service used for archiving.
         conversation_id: Target conversation UUID.
-        user_message: Raw user message content.
+        user_message: The request as the graph receives it. The row keeps what
+            the conversation shows of it: an unattended run's instruction alone,
+            never what started the run (``trigger_note.archived_request``).
         run_id: Run identifier stored in the row metadata.
         is_hitl_resumption: True when this message answers a pending
             HITL interrupt (sets ``hitl_response`` immediately).
@@ -115,6 +122,8 @@ async def archive_user_message_first(
     from src.domains.conversations.waiting_repository import WaitingMessageRepository
     from src.infrastructure.database import get_db_context
 
+    # The person's words, or a routine's instruction: never what started a run.
+    user_message = archived_request(user_message)
     metadata: dict[str, Any] = {FIELD_RUN_ID: run_id, **attachment_meta}
     if card_composition is not None:
         metadata["card_composition"] = card_composition.model_dump(mode="json")

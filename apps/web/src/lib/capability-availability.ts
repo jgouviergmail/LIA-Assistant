@@ -41,6 +41,8 @@ export const CAPABILITY_CEILING = {
   journals: 'journals_enabled',
   live: 'live_enabled',
   mail_analysis: 'mail_analysis_enabled',
+  news: 'news_enabled',
+  news_ai: 'news_ai_enabled',
   mcp: null,
   open_loops: 'open_loops_enabled',
   psyche: null,
@@ -116,6 +118,16 @@ export function capabilityMounted(
 ): boolean {
   const flag = config?.features?.[CAPABILITY_CEILING[capability]];
   return typeof flag === 'boolean' ? flag : unpublished;
+}
+
+/** Whether this API publishes a capability's flag at all (including a disabled ceiling).
+ * A domain whose record routes are unconditional uses this to recognize older APIs.
+ */
+export function capabilityPublished(
+  config: CapabilityConfig | null | undefined,
+  capability: FlaggedCapability
+): boolean {
+  return typeof config?.features?.[CAPABILITY_CEILING[capability]] === 'boolean';
 }
 
 /**

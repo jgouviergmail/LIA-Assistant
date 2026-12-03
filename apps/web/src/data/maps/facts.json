@@ -1,7 +1,7 @@
 {
-  "version": "6.0.0",
-  "releaseDate": "2026-11-28",
-  "releases": 299,
+  "version": "6.1.0",
+  "releaseDate": "2026-12-03",
+  "releases": 300,
   "milestones": [
     {
       "version": "1.0.0",
@@ -294,10 +294,14 @@
     {
       "version": "6.0.0",
       "date": "2026-11-28"
+    },
+    {
+      "version": "6.1.0",
+      "date": "2026-12-03"
     }
   ],
-  "domains": 71,
-  "infra": 57,
+  "domains": 72,
+  "infra": 58,
   "adrFiles": {
     "1": "ADR-001-LangGraph-Orchestration.md",
     "2": "ADR-002-BFF-Pattern-Authentication.md",
@@ -697,6 +701,7 @@
     "398": "ADR-398-Writing-Proposals-Need-Revision-Authority.md",
     "399": "ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md",
     "400": "ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md",
-    "401": "ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md"
+    "401": "ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md",
+    "402": "ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md"
   }
 }

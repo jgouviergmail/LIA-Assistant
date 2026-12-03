@@ -121,6 +121,27 @@ class ConsultationSurface:
 #: Keys match ``user_data_readers.CONSULTATION_RECORDERS`` exactly; the guard
 #: refuses a surface declared in one and absent from the other.
 CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
+    # An explanation also searches the public web around its article (owner, 2026-12-01):
+    # the person's own Brave key, else the instance's search — filed as the capability used.
+    # A fact-check then reads the closest pages through the public fetcher (2026-12-03): the
+    # web-fetch capability, as the assistant's own tool and a watched page are filed.
+    "news_manual": ConsultationSurface(
+        key="news_manual",
+        prefix="news_manual:",
+        source="user",
+        domains={
+            "article": "news_article",
+            "brave": "brave",
+            "searxng": "web_search",
+            "page": "web_fetch",
+        },
+    ),
+    "news_scheduled": ConsultationSurface(
+        key="news_scheduled",
+        prefix="news_scheduled:",
+        source="scheduled",
+        domains={"article": "news_article"},
+    ),
     "training": ConsultationSurface(
         key="training",
         prefix="training:",
@@ -188,6 +209,7 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             # Tonight on the person's screens (Media, lot I): the guide's picks, the cinema's
             # best rated and the airings of their kept films.
             "media": "broadcast",
+            "news": "news_article",
             # The week in the private workspaces: counts, time, titles (2026-11-18).
             "focus": "focus",
             "theatre": "theatre",
@@ -258,6 +280,18 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
         prefix="media_airing_alerts:",
         source="scheduled",
         domains={"guide": "broadcast"},
+    ),
+    # The Media section's AI (lot H): a click has a model write about what the click read of
+    # the public catalogues, as the News AI's model writes about an article — tonight's picks
+    # (the evening the home card files as ``briefing:media``), a broadcast in the guide, a
+    # film or a series on TMDB, the guide's channels or the catalogue's genres words are read
+    # against. Filed when a model was asked, beside the click's decision; a kept answer asked
+    # none and files nothing. Declared a non-reader until 2026-12-03, on WHOSE data it read.
+    "media_ai": ConsultationSurface(
+        key="media_ai",
+        prefix="media_ai:",
+        source="user",
+        domains={"tonight": "broadcast", "guide": "broadcast", "film": "film", "series": "series"},
     ),
     # The inbox analysis (2026-11-24): a read of the mailbox that opened new mail, for a
     # person who turned the analysis on (their instruction, deferred), and what a brief read

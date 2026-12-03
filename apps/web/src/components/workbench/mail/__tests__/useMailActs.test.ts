@@ -355,6 +355,27 @@ describe('useMailActs — a selection', () => {
     expect(onSent).toHaveBeenCalled();
   });
 
+  it('reads again what showed messages deleted for good — the inbox analysis among them', async () => {
+    const state = mail(vi.fn());
+    const { result } = renderHook(() =>
+      useMailActs('en', state, reader().state, 'system:trash', onUnread, onSent)
+    );
+    onSent.mockClear();
+
+    vi.mocked(state.deleteForever).mockResolvedValueOnce({ done: ['m1'], failed: [] });
+    await act(async () => {
+      await expect(result.current.deleteForever(['m1'])).resolves.toEqual(['m1']);
+    });
+    expect(onSent).toHaveBeenCalledOnce();
+
+    // Refused: nothing left, nothing to read again.
+    vi.mocked(state.deleteForever).mockRejectedValueOnce(REFUSED);
+    await act(async () => {
+      await expect(result.current.deleteForever(['m1'])).resolves.toEqual([]);
+    });
+    expect(onSent).toHaveBeenCalledOnce();
+  });
+
   it('sends a move to the folder it was given, and nowhere without one', async () => {
     const state = mail(vi.fn());
     vi.mocked(state.move).mockResolvedValue({ done: ['m1'], failed: [], moved: [] });

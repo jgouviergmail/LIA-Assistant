@@ -58,7 +58,11 @@ class TestExecuteToolCancellation:
                 )
 
     async def test_regular_exception_still_converted(self) -> None:
-        """Non-cancellation errors keep the historical failed-result contract."""
+        """Non-cancellation errors become a typed failure, never their exception text.
+
+        An exception text may quote a provider answer or an argument (ADR-317): the
+        model reads the INTERNAL_ERROR code and a fixed sentence.
+        """
 
         async def _boom_coroutine(**kwargs: Any) -> None:
             raise RuntimeError("boom")
@@ -76,7 +80,8 @@ class TestExecuteToolCancellation:
             )
 
         assert result.result["success"] is False
-        assert "boom" in result.result["error"]
+        assert result.result["error_code"] == "INTERNAL_ERROR"
+        assert "boom" not in result.result["error"]
 
 
 @pytest.mark.unit

@@ -476,13 +476,18 @@ class TestTheRecord:
 
     async def test_a_source_that_refused_is_named_as_failed(self) -> None:
         refusal = AsyncMock(side_effect=ConnectorAccessError("email", "network", "down"))
-        verdict, recorder = await _evaluate(
-            {"type": "mail_match", "query": "devis"}, fetch_mails=refusal
-        )
+        with capture_logs() as logs:
+            verdict, recorder = await _evaluate(
+                {"type": "mail_match", "query": "devis"}, fetch_mails=refusal
+            )
 
         assert verdict.error == "unavailable"
         assert verdict.met is False
         assert list(recorder.call_args.kwargs["failed"]) == ["mails"]
+        # The source's own answer, in its bounded vocabulary: no traceback for it.
+        (failure,) = [log for log in logs if log["event"] == "routine_condition_evaluation_failed"]
+        assert (failure["log_level"], failure["error_code"]) == ("warning", "network")
+        assert "exc_info" not in failure
 
     async def test_a_source_nobody_connected_was_never_opened(self) -> None:
         # No connector: nothing was asked, so nothing is filed — and the person
@@ -493,11 +498,23 @@ class TestTheRecord:
         assert verdict.error == "not_configured"
         recorder.assert_not_called()
 
-    async def test_an_unexpected_failure_never_escapes(self) -> None:
-        crash = AsyncMock(side_effect=RuntimeError("boom"))
-        verdict, _ = await _evaluate({"type": "task_overdue"}, fetch_tasks=crash)
+    async def test_an_unexpected_failure_never_escapes_and_says_where_it_broke(self) -> None:
+        """Not a source's answer: the check itself broke. Logged like a source's
+        refusal, a ``TypeError`` kept every page watch from reading anything from
+        v6.0.0 on, its owner told « the source did not answer » (found
+        2026-11-30 by reproducing the read, the log naming no place)."""
+        crash = AsyncMock(side_effect=TypeError("A checked URL requires PinnedAsyncClient"))
+        with capture_logs() as logs:
+            verdict, recorder = await _evaluate({"type": "task_overdue"}, fetch_tasks=crash)
 
         assert verdict.error == "unavailable"
+        assert list(recorder.call_args.kwargs["failed"]) == ["tasks"]
+        (failure,) = [
+            log for log in logs if log["event"] == "routine_condition_evaluation_unexpected_error"
+        ]
+        assert (failure["log_level"], failure["error_type"]) == ("error", "TypeError")
+        assert failure["exc_info"] is True
+        assert not [log for log in logs if log["event"] == "routine_condition_evaluation_failed"]
 
     async def test_an_unknown_stored_type_reads_nothing(self) -> None:
         verdict, recorder = await _evaluate({"type": "moon_phase"})
@@ -566,7 +583,7 @@ class TestAWatchedPage:
         note = verdict.note_for([verdict.keys[1]], first=False)
 
         assert note is not None
-        assert "1 line(s) appeared on this routine's watched page" in note
+        assert "the 1 line(s) that follow appeared on it since it was last reported" in note
         assert "En stock" in note and "Prix" not in note
         assert f'source="{self.URL}" type="watched_page"' in note
 
@@ -575,10 +592,7 @@ class TestAWatchedPage:
 
         note = verdict.note_for(verdict.keys, first=True)
 
-        assert (
-            note is not None
-            and "Nothing from this routine's watched page has been reported yet" in note
-        )
+        assert note is not None and "there is no earlier reading to compare with" in note
 
     async def test_a_page_longer_than_what_is_watched_is_said_to_the_run(self) -> None:
         """The reading's total reaches the note: a cut is stated, never silent."""
@@ -603,19 +617,23 @@ class TestAWatchedPage:
         assert verdict.error == "not_configured"
         recorder.assert_not_called()
 
-    async def test_a_page_that_did_not_answer_is_unavailable_and_filed_as_failed(self) -> None:
+    @pytest.mark.parametrize("error_code", ["http_error", "unstable"])
+    async def test_a_page_that_could_not_be_read_is_unavailable_and_filed_as_failed(
+        self, error_code: str
+    ) -> None:
         from src.infrastructure.scheduler.page_reading import PageUnreadableError
 
         with capture_logs() as logs:
             verdict, recorder, _ = await self._page(
-                {"type": "page_change", "url": self.URL}, PageUnreadableError("http_error")
+                {"type": "page_change", "url": self.URL}, PageUnreadableError(error_code)
             )
 
         assert verdict.error == "unavailable"
         assert list(recorder.call_args.kwargs["failed"]) == ["page"]
         # How the page refused is said, in its bounded vocabulary: the log is its one reader.
         (failure,) = [log for log in logs if log["event"] == "routine_condition_evaluation_failed"]
-        assert failure["error_code"] == "http_error"
+        assert (failure["log_level"], failure["error_code"]) == ("warning", error_code)
+        assert "exc_info" not in failure
 
     def test_another_condition_keeps_its_one_line_note(self) -> None:
         from src.infrastructure.scheduler.condition_evaluators import ConditionFact

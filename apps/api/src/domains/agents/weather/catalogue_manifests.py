@@ -18,36 +18,15 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    RESULT_COLLECTION,
+)
+from src.domains.agents.weather._catalogue_parameters import _LOC_PARAM
 
 # ============================================================================
 # Shared Parameters
 # ============================================================================
-_LOC_PARAM = ParameterSchema(
-    name="location",
-    type="string",
-    required=False,  # Optional: auto-detected (browser > last-known > home, ADR-219)
-    description=(
-        "City name (e.g. 'Paris, FR', 'London, UK'). "
-        "Leave EMPTY to use the user's position (browser GPS, else their "
-        "fresh last-known position, else home address). "
-        "NEVER ask user for location - use auto-detection if not specified. "
-        "For weather at a CALENDAR EVENT, use the event's location field."
-    ),
-    semantic_type="locality",
-    semantic_role=SemanticFieldRole(
-        role="location",
-        accepted_types=("physical_address",),
-        entity_types=("Place", "Contact", "CalendarEvent"),
-        predicates=("address", "locality", "location"),
-        entity_predicates=(
-            ("Place", "address"),
-            ("Place", "locality"),
-            ("Contact", "address"),
-            ("CalendarEvent", "location"),
-        ),
-    ),
-)
 #: The units the weather tools serve (ADR-310): one vocabulary published by the
 #: manifest and the tools' schemas, and read by the tools themselves — any other
 #: value is refused, never sent to a provider that would answer in Kelvin.
@@ -102,6 +81,7 @@ _DAYS_PARAM = ParameterSchema(
         ParameterConstraint(kind="minimum", value=1),
         ParameterConstraint(kind="maximum", value=settings.weather_forecast_max_days),
     ],
+    semantic_disposition=SemanticDisposition("control", "How many days ahead the forecast goes"),
 )
 
 # ============================================================================
@@ -117,6 +97,7 @@ _current_desc = (
 )
 get_current_weather_catalogue_manifest = ToolManifest(
     name="get_current_weather_tool",
+    tool_category="readonly",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     mutation_policy="read",
@@ -138,7 +119,12 @@ get_current_weather_catalogue_manifest = ToolManifest(
     # key, never at the top level. Advertising bare `temperature` made the
     # planner emit `$steps.X.temperature`, which no execution can resolve.
     outputs=[
-        OutputFieldSchema(path="weathers", type="array", description="Current weather readings"),
+        OutputFieldSchema(
+            path="weathers",
+            type="array",
+            description="Current weather readings",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         # The payload carries the resolved location as a RECORD (name / country /
         # lat / lon), not a label — declaring it `string` with a `locality`
         # semantic type invited the planner to chain a dict where a city name
@@ -147,6 +133,7 @@ get_current_weather_catalogue_manifest = ToolManifest(
             path="weathers[].location",
             type="object",
             description="Resolved location (name / country / lat / lon)",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="weathers[].location.name",
@@ -184,11 +171,19 @@ get_current_weather_catalogue_manifest = ToolManifest(
             description="Wind",
             semantic_type="wind_speed",
         ),
-        OutputFieldSchema(path="weathers[].pressure", type="string", description="Pressure hPa"),
+        OutputFieldSchema(
+            path="weathers[].pressure",
+            type="string",
+            description="Pressure hPa",
+            semantic_disposition=SemanticDisposition(
+                "description", "Atmospheric pressure, with its unit"
+            ),
+        ),
         OutputFieldSchema(
             path="weathers[].official_alerts",
             type="object",
             description="Official alerts: status (used/empty/not_covered/unavailable) + alerts",
+            semantic_disposition=RESULT_COLLECTION,
         ),
     ],
     # Measured 2026-11-20 (o200k): ~280-340 tokens, ~520 with an official alert.
@@ -227,6 +222,7 @@ _forecast_desc = (
 )
 get_weather_forecast_catalogue_manifest = ToolManifest(
     name="get_weather_forecast_tool",
+    tool_category="readonly",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     mutation_policy="read",
@@ -257,6 +253,7 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             path="location",
             type="object",
             description="Resolved location (name / country / display)",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             # The semantic type belongs on the string, not on the object above:
@@ -267,8 +264,20 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             description="Location label for display",
             semantic_type="locality",
         ),
-        OutputFieldSchema(path="days", type="integer", description="Number of days returned"),
-        OutputFieldSchema(path="forecasts", type="array", description="Daily forecast points"),
+        OutputFieldSchema(
+            path="days",
+            type="integer",
+            description="Number of days returned",
+            semantic_disposition=SemanticDisposition(
+                "description", "How many days the forecast covers"
+            ),
+        ),
+        OutputFieldSchema(
+            path="forecasts",
+            type="array",
+            description="Daily forecast points",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="forecasts[].date",
             type="string",
@@ -297,6 +306,9 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             path="forecasts[].precipitation_probability",
             type="string",
             description="Highest chance of rain of the day, %",
+            semantic_disposition=SemanticDisposition(
+                "description", "Chance of precipitation, in percent"
+            ),
         ),
         OutputFieldSchema(
             path="forecasts[].wind_speed",
@@ -308,6 +320,7 @@ get_weather_forecast_catalogue_manifest = ToolManifest(
             path="official_alerts",
             type="object",
             description="Official alerts of the window: status + alerts",
+            semantic_disposition=RESULT_COLLECTION,
         ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=800, est_cost_usd=0.002, est_latency_ms=600),
@@ -344,6 +357,7 @@ _hourly_desc = (
 )
 get_hourly_forecast_catalogue_manifest = ToolManifest(
     name="get_hourly_forecast_tool",
+    tool_category="search",
     agent="weather_agent",
     description=_hourly_desc,
     # Discriminant phrases - intra-day forecast
@@ -367,6 +381,9 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=WEATHER_HOURLY_WINDOW_MAX_HOURS),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "How many hours ahead the forecast goes"
+            ),
         ),
         _UNIT_PARAM,
     ],
@@ -374,11 +391,17 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
     # top-level `hourly` list. The payload key is `temp` (see
     # weather_formatting._format_hourly_response), not `temperature`.
     outputs=[
-        OutputFieldSchema(path="weathers", type="array", description="Hourly forecast entry"),
+        OutputFieldSchema(
+            path="weathers",
+            type="array",
+            description="Hourly forecast entry",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="weathers[].location",
             type="object",
             description="Location",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="weathers[].location.name",
@@ -396,9 +419,15 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
             path="weathers[].interval",
             type="string",
             description="Hours each entry covers ('1 hour' or '3 hours')",
+            semantic_disposition=SemanticDisposition(
+                "description", "The period the forecast covers"
+            ),
         ),
         OutputFieldSchema(
-            path="weathers[].hourly", type="array", description="Forecast entries, in order"
+            path="weathers[].hourly",
+            type="array",
+            description="Forecast entries, in order",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="weathers[].hourly[].datetime",
@@ -451,6 +480,7 @@ get_hourly_forecast_catalogue_manifest = ToolManifest(
 
 get_air_quality_catalogue_manifest = ToolManifest(
     name="get_air_quality_tool",
+    tool_category="search",
     agent="weather_agent",
     description=(
         "**Tool: get_air_quality_tool** - Current air quality at a location "
@@ -466,14 +496,44 @@ get_air_quality_catalogue_manifest = ToolManifest(
     ],
     parameters=[_LOC_PARAM],
     outputs=[
-        OutputFieldSchema(path="indexes", type="array", description="Air quality indexes"),
-        OutputFieldSchema(path="indexes[].code", type="string", description="Index code"),
         OutputFieldSchema(
-            path="indexes[].aqi", type="integer", nullable=True, description="Exact index value"
+            path="indexes",
+            type="array",
+            description="Air quality indexes",
+            semantic_disposition=RESULT_COLLECTION,
         ),
-        OutputFieldSchema(path="indexes[].category", type="string", description="Band label"),
         OutputFieldSchema(
-            path="indexes[].dominant_pollutant", type="string", description="Dominant pollutant"
+            path="indexes[].code",
+            type="string",
+            description="Index code",
+            semantic_disposition=SemanticDisposition(
+                "description", "Which index scale the value is on"
+            ),
+        ),
+        OutputFieldSchema(
+            path="indexes[].aqi",
+            type="integer",
+            nullable=True,
+            description="Exact index value",
+            semantic_disposition=SemanticDisposition(
+                "description", "The index value, on its own scale"
+            ),
+        ),
+        OutputFieldSchema(
+            path="indexes[].category",
+            type="string",
+            description="Band label",
+            semantic_disposition=SemanticDisposition(
+                "description", "The index's category, as its scale names it"
+            ),
+        ),
+        OutputFieldSchema(
+            path="indexes[].dominant_pollutant",
+            type="string",
+            description="Dominant pollutant",
+            semantic_disposition=SemanticDisposition(
+                "description", "The pollutant that drives the index"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=60, est_tokens_out=200, est_cost_usd=0.005, est_latency_ms=600),
@@ -491,6 +551,7 @@ get_air_quality_catalogue_manifest = ToolManifest(
 
 get_pollen_forecast_catalogue_manifest = ToolManifest(
     name="get_pollen_forecast_tool",
+    tool_category="search",
     agent="weather_agent",
     description=(
         "**Tool: get_pollen_forecast_tool** - Pollen forecast (grass, tree, "
@@ -515,21 +576,44 @@ get_pollen_forecast_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=5),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "How many days ahead the forecast goes"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="days", type="array", description="Per-day pollen forecast"),
+        OutputFieldSchema(
+            path="days",
+            type="array",
+            description="Per-day pollen forecast",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="days[].date", type="string", description="Date (YYYY-MM-DD)", semantic_type="Date"
         ),
-        OutputFieldSchema(path="days[].types", type="array", description="Pollen types"),
+        OutputFieldSchema(
+            path="days[].types",
+            type="array",
+            description="Pollen types",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="days[].types[].index_value",
             type="integer",
             nullable=True,
             description="Exact pollen index (absent out of season)",
+            semantic_disposition=SemanticDisposition(
+                "description", "The pollen index value, on its own scale"
+            ),
         ),
-        OutputFieldSchema(path="days[].types[].category", type="string", description="Band label"),
+        OutputFieldSchema(
+            path="days[].types[].category",
+            type="string",
+            description="Band label",
+            semantic_disposition=SemanticDisposition(
+                "description", "The pollen level's category, as its scale names it"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=60, est_tokens_out=250, est_cost_usd=0.01, est_latency_ms=600),
     permissions=PermissionProfile(

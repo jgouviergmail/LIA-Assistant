@@ -1,0 +1,93 @@
+{
+  "scope": "design experiment only; not News implementation",
+  "simulation": {
+    "arrival_permutations": 6,
+    "first_payer_distinct_allocations": 3,
+    "owner_scoped_distinct_allocations": 1,
+    "admission_sequences": 1296,
+    "quota_profiles": [
+      {
+        "input_eur_per_million": "0.1",
+        "output_eur_per_million": "0.4",
+        "policy": "unprotected",
+        "notices_ready": 200,
+        "bodies_ready": 10,
+        "spent_eur": "0.02810",
+        "body_reservation_eur": "0.002360500"
+      },
+      {
+        "input_eur_per_million": "0.1",
+        "output_eur_per_million": "0.4",
+        "policy": "protected",
+        "notices_ready": 200,
+        "bodies_ready": 10,
+        "spent_eur": "0.02810",
+        "body_reservation_eur": "0.002360500"
+      },
+      {
+        "input_eur_per_million": "1",
+        "output_eur_per_million": "5",
+        "policy": "unprotected",
+        "notices_ready": 200,
+        "bodies_ready": 1,
+        "spent_eur": "0.2245",
+        "body_reservation_eur": "0.0287250"
+      },
+      {
+        "input_eur_per_million": "1",
+        "output_eur_per_million": "5",
+        "policy": "protected",
+        "notices_ready": 100,
+        "bodies_ready": 10,
+        "spent_eur": "0.2310",
+        "body_reservation_eur": "0.0287250"
+      },
+      {
+        "input_eur_per_million": "3",
+        "output_eur_per_million": "15",
+        "policy": "unprotected",
+        "notices_ready": 60,
+        "bodies_ready": 0,
+        "spent_eur": "0.1908",
+        "body_reservation_eur": "0.0861750"
+      },
+      {
+        "input_eur_per_million": "3",
+        "output_eur_per_million": "15",
+        "policy": "protected",
+        "notices_ready": 20,
+        "bodies_ready": 3,
+        "spent_eur": "0.1761",
+        "body_reservation_eur": "0.0861750"
+      }
+    ]
+  },
+  "postgres": {
+    "postgres_version": "PostgreSQL 16.15 (Debian 16.15-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+    "scenarios_passed": [
+      "negative_control_unlocked_overspend_120_over_100",
+      "20_connections_race_14_admitted_98_of_100",
+      "idempotence_one_dispatch_and_private_identity",
+      "background_49_interactive_51_total_100",
+      "optional_10_percent_ceiling",
+      "whole_operation_refused_before_any_call",
+      "one_claim_one_dispatch_settle_once_60_held",
+      "unknown_retains_bound_and_never_redispatches",
+      "withdrawal_fences_content_but_late_bill_settles_45",
+      "midnight_re_admission_and_native_receipt_day",
+      "unknown_crosses_midnight_and_late_receipt_closes_once",
+      "deleted_job_keeps_facts_only_hold_and_late_receipt",
+      "connection_death_rolls_back_and_releases_lock",
+      "zero_idle_transactions_during_provider_wait"
+    ],
+    "aggregate_measurement": {
+      "stored_calls": 200000,
+      "today_calls": 20000,
+      "owners": 1000,
+      "runs": 30,
+      "median_ms": 3.104,
+      "p95_ms": 3.312,
+      "max_ms": 3.728
+    }
+  }
+}

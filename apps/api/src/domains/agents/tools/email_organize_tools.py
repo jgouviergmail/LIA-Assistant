@@ -57,6 +57,7 @@ from src.domains.connectors.clients.mail_moves import MailPlace
 from src.domains.connectors.clients.mail_read_state import READ_STATE_NOT_FOUND, unique_ids
 from src.domains.connectors.clients.protocols import MailFolderClientProtocol
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import InboxMoves, moved_to, note_inbox_moves
 
 logger = structlog.get_logger(__name__)
 
@@ -107,6 +108,8 @@ class OrganizeEmailsTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             result = await _act(client, action, served, folder)
         except (*MAIL_SEARCH_REFUSALS, *MAILBOX_REFUSALS) as error:
             return refusal_for(error)
+        if action not in _STARS:
+            await note_inbox_moves(_inbox_moves(user_id, client, action, result))
         logger.info(
             "emails_organized",
             user_id=str(user_id),
@@ -221,6 +224,22 @@ class ManageMailFolderTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         )
         output.context_save_mode = ContextSaveMode.NONE
         return output
+
+
+def _inbox_moves(
+    user_id: UUID, client: GoogleGmailClient, action: str, result: dict[str, Any]
+) -> InboxMoves:
+    """What a move did to the inbox: the inbox analysis reads it at once (2026-12-03)."""
+    renamed: dict[str, Any] = result.get("moved") or {}
+    place = _PLACES.get(action)
+    return moved_to(
+        user_id,
+        client,
+        # A move to a named folder leaves the inbox: Gmail names no inbox among the person's
+        # labels, and Graph and IMAP give a moved mail a new id, so its old one left it anyway.
+        role=place[0].role if place else None,
+        moved=[(str(old), renamed.get(old)) for old in result["updated"]],
+    )
 
 
 async def _act(

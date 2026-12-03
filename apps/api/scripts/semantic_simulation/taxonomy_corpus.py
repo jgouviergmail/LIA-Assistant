@@ -61,6 +61,17 @@ def _single(
 
 TAXONOMY_CASES: tuple[TaxonomyRoutingCase, ...] = (
     _single(
+        "native_owned_news",
+        "Dans mon flux News, montre les articles non lus de mes sources sur le climat.",
+        "news_article",
+    ),
+    _single(
+        "native_stream_series",
+        "Which series can I watch on Netflix in France?",
+        "series",
+        language="en",
+    ),
+    _single(
         "native_activity_register",
         "Dans ton registre d'activité, quelles actions as-tu effectuées pour moi cette semaine ?",
         "activity",

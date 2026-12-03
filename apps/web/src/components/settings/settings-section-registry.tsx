@@ -183,6 +183,13 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <MediaSettings lng={lng} />;
     },
   },
+  news: {
+    feature: 'news',
+    render: async lng => {
+      const { NewsSettings } = await import('@/components/news/settings/NewsSettings');
+      return <NewsSettings lng={lng} />;
+    },
+  },
   'image-generation': {
     feature: 'image-generation',
     render: async lng => {

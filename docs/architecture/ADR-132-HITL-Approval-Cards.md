@@ -211,3 +211,38 @@ contrat de fin de vie :
 Preuves : matrice reducer réécrite (18 tests, 3 nouveaux), 2 E2E hermétiques
 alignés (disparition au done), preuve navigateur réelle (draft de test →
 Annuler → carte disparue après la réponse).
+
+## Amendement 2026-11-30 — une décision par interruption, l'erreur de transport ré-arme vraiment
+
+Sémantique native, lot 7. Trois écarts entre ce contrat et le code, chacun prouvé
+rouge avant correction :
+
+- **Une seule décision part.** `submitHitlDecision` lisait l'état par `stateRef`,
+  synchronisé après le commit : deux appels dans la même tâche (une touche
+  maintenue, un double appui, une réponse vocale à côté d'un clic) envoyaient deux
+  décisions, la seconde portant un autre `selected_index`. Un verrou par
+  `message_id`, posé avant l'envoi et levé à sa fin, n'en laisse partir qu'une ;
+  un envoi échoué reste réessayable.
+- **L'erreur de transport ré-arme.** La phrase « erreur transport ré-arme » de la
+  décision ne valait que pour l'erreur envoyée par le serveur (`STREAM_ERROR`) :
+  une coupure réseau, une erreur HTTP ou un flux bloqué (`SSE_ERROR`) laissaient
+  la carte `submitting`, boutons inertes, sans qu'une réponse tapée la résolve.
+  Une seule règle sert désormais les deux (`hitlAfterFailure`), sauf un flux bloqué
+  dont le tour continue côté serveur : l'interface le rejoint, et son `done` efface
+  la carte (`SSE_ERROR.runCarriesOn`).
+- **Le clavier survit à la carte.** Effacée à la fin du tour qu'une décision a
+  ouvert, la carte partait avec l'option pressée et le focus retombait sur la
+  page ; sa région passe désormais la main au contrôle qui suit sa place
+  (`useHandOnLeave`, jamais un champ de saisie).
+
+L'identité d'une option est l'index que le serveur lui a donné, quelle que soit sa
+place à l'écran (déjà vrai, désormais éprouvé), et la carte parle les six langues
+de l'interface. Une carte `expired` garde sa note : le clavier n'y trouve aucun
+contrôle et reste sur la page.
+
+Preuves : `useChat.test.ts` (décisions concurrentes, reprise après échec),
+`chat-reducer.hitl-card.test.ts` (`SSE_ERROR`), `HitlActionCard.test.tsx`
+(identité, passage du clavier), `HitlActionCard.languages.test.tsx` (six langues),
+`e2e/smoke/chat-hitl-card.spec.ts` (double activation, échec puis reprise,
+320 px, anglais).
+

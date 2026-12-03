@@ -1,7 +1,7 @@
 /**
  * The destination table: order, the gated entries, the one filter both
  * renderers read (a gated destination whose flag is off does not exist), and
- * the row they draw from it — groups included (owner, 2026-11-20).
+ * the row they draw from it — its three rubrics included (owner, 2026-12-01).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,8 +23,22 @@ function describeEntry(entry: DashboardNavEntry): string {
   return `group:${entry.group.id}[${members.join(',')}]`;
 }
 
+const EVERY_FLAG = {
+  theatre_enabled: true,
+  language_quarter_enabled: true,
+  meetings_enabled: true,
+  world_enabled: true,
+  media_enabled: true,
+  news_enabled: true,
+  workbench_enabled: true,
+  sms_enabled: true,
+  rag_spaces_enabled: true,
+  writing_enabled: true,
+  workboard_enabled: true,
+} as const;
+
 describe('DASHBOARD_DESTINATIONS', () => {
-  it('follows the owner’s order, with Writing directly after Knowledge', () => {
+  it('follows the owner’s order: the three rubrics after Relations, the world after them', () => {
     const segments = DASHBOARD_DESTINATIONS.map(d => d.segment);
     expect(segments).toEqual([
       '',
@@ -32,17 +46,18 @@ describe('DASHBOARD_DESTINATIONS', () => {
       'tools',
       'sms',
       'relations',
+      'weather',
+      'media',
+      'news',
       'meetings',
       'workboard',
       'spaces',
       'writing',
-      'weather',
-      'world',
-      'media',
       'focus',
       'theatre',
       'language',
       'health',
+      'world',
       'notifications',
       'settings',
       'faq',
@@ -54,24 +69,32 @@ describe('DASHBOARD_DESTINATIONS', () => {
     expect(gated.map(d => [d.segment, d.feature])).toEqual([
       ['tools', 'workbench_enabled'],
       ['sms', 'sms_enabled'],
+      ['media', 'media_enabled'],
+      ['news', 'news_enabled'],
       ['meetings', 'meetings_enabled'],
       ['workboard', 'workboard_enabled'],
       ['spaces', 'rag_spaces_enabled'],
       ['writing', 'writing_enabled'],
-      ['world', 'world_enabled'],
-      ['media', 'media_enabled'],
       ['theatre', 'theatre_enabled'],
       ['language', 'language_quarter_enabled'],
+      ['world', 'world_enabled'],
     ]);
   });
 
-  it('reaches Focus, Theatre and the Language Quarter through the personal growth group', () => {
+  it('reaches eleven pages through the three rubrics', () => {
     const grouped = DASHBOARD_DESTINATIONS.filter(d => d.group !== undefined);
     expect(grouped.map(d => [d.segment, d.group])).toEqual([
-      ['focus', 'personal_growth'],
-      ['theatre', 'personal_growth'],
-      ['language', 'personal_growth'],
-      ['health', 'personal_growth'],
+      ['weather', 'inform'],
+      ['media', 'inform'],
+      ['news', 'inform'],
+      ['meetings', 'document'],
+      ['workboard', 'document'],
+      ['spaces', 'document'],
+      ['writing', 'document'],
+      ['focus', 'training'],
+      ['theatre', 'training'],
+      ['language', 'training'],
+      ['health', 'training'],
     ]);
   });
 });
@@ -86,13 +109,13 @@ describe('DASHBOARD_NAV_GROUPS', () => {
     }
   });
 
-  it('offers health as a page and keeps settings out of the group', () => {
-    expect(DASHBOARD_NAV_GROUPS.personal_growth.settingsSections).toEqual([]);
+  it('offers health as a page and keeps settings out of the practice group', () => {
+    expect(DASHBOARD_NAV_GROUPS.training.settingsSections).toEqual([]);
   });
 });
 
 describe('navEntries', () => {
-  it('draws the group right before the alerts, its members in the owner’s order', () => {
+  it('draws the row the owner asked for, each rubric with its members in order', () => {
     const entries = navEntries(DASHBOARD_DESTINATIONS, () => true).map(describeEntry);
     expect(entries).toEqual([
       '',
@@ -100,14 +123,10 @@ describe('navEntries', () => {
       'tools',
       'sms',
       'relations',
-      'meetings',
-      'workboard',
-      'spaces',
-      'writing',
-      'weather',
+      'group:inform[weather,media,news]',
+      'group:document[meetings,workboard,spaces,writing]',
+      'group:training[focus,theatre,language,health]',
       'world',
-      'media',
-      'group:personal_growth[focus,theatre,language,health]',
       'notifications',
       'settings',
       'faq',
@@ -115,19 +134,33 @@ describe('navEntries', () => {
   });
 
   it('keeps in a group only the members offered', () => {
-    const offered = visibleDestinations({});
+    const offered = visibleDestinations({ media_enabled: true });
     const entries = navEntries(offered, token => token === 'health-metrics').map(describeEntry);
-    expect(entries).toContain('group:personal_growth[focus,health]');
+    expect(entries).toContain('group:inform[weather,media]');
+    expect(entries).toContain('group:training[focus,health]');
   });
 
-  it('keeps the group in place when only its health page is offered', () => {
+  it('draws a rubric this instance offers one door of as that door, in the rubric’s place', () => {
+    // No Media, no News: the weather stands alone, and a menu of one choice is no menu.
+    const entries = navEntries(visibleDestinations({}), () => true).map(describeEntry);
+    expect(entries).toEqual([
+      '',
+      'chat',
+      'relations',
+      'weather',
+      'group:training[focus,health]',
+      'notifications',
+      'settings',
+      'faq',
+    ]);
+  });
+
+  it('keeps the practice rubric in place when only its health page is offered', () => {
     const withoutFocus = DASHBOARD_DESTINATIONS.filter(
-      d => d.group === undefined || d.segment === 'health'
+      d => d.group !== 'training' || d.segment === 'health'
     );
     const entries = navEntries(withoutFocus, () => true).map(describeEntry);
-    expect(entries.indexOf('group:personal_growth[health]')).toBe(
-      entries.indexOf('notifications') - 1
-    );
+    expect(entries.indexOf('health')).toBe(entries.indexOf('world') - 1);
   });
 
   it('draws no group when none of its members is offered', () => {
@@ -142,6 +175,7 @@ describe('navEntries', () => {
     for (const segment of ['world', 'tools', 'sms', 'meetings', 'workboard', 'spaces', 'writing']) {
       expect(entries).not.toContain(segment);
     }
+    expect(entries.join(' ')).not.toMatch(/group:document/);
   });
 });
 
@@ -154,15 +188,6 @@ describe('visibleDestinations', () => {
       { meetings_enabled: false, writing_enabled: false },
     ]) {
       const segments = visibleDestinations(features).map(d => d.segment);
-      expect(segments).not.toContain('meetings');
-      expect(segments).not.toContain('world');
-      expect(segments).not.toContain('tools');
-      expect(segments).not.toContain('sms');
-      expect(segments).not.toContain('spaces');
-      expect(segments).not.toContain('writing');
-      expect(segments).not.toContain('workboard');
-      expect(segments).not.toContain('theatre');
-      expect(segments).not.toContain('language');
       expect(segments).toEqual([
         '',
         'chat',
@@ -178,31 +203,15 @@ describe('visibleDestinations', () => {
   });
 
   it('offers it, in place, when the instance has the feature on', () => {
-    const segments = visibleDestinations({
-      theatre_enabled: true,
-      language_quarter_enabled: true,
-      meetings_enabled: true,
-      world_enabled: true,
-      media_enabled: true,
-      workbench_enabled: true,
-      sms_enabled: true,
-      rag_spaces_enabled: true,
-      writing_enabled: true,
-      workboard_enabled: true,
-    }).map(d => d.segment);
+    const segments = visibleDestinations(EVERY_FLAG).map(d => d.segment);
     expect(segments).toEqual(DASHBOARD_DESTINATIONS.map(d => d.segment));
-    // The owner places Writing directly between Knowledge and Weather.
     expect(segments.indexOf('tools')).toBe(segments.indexOf('chat') + 1);
-    expect(segments.indexOf('sms')).toBe(segments.indexOf('tools') + 1);
-    expect(segments.indexOf('writing')).toBe(segments.indexOf('spaces') + 1);
-    expect(segments.indexOf('weather')).toBe(segments.indexOf('writing') + 1);
-    expect(segments.indexOf('world')).toBe(segments.indexOf('weather') + 1);
-    // The owner (2026-11-26): the TV guides and the cinema right after the world.
-    expect(segments.indexOf('media')).toBe(segments.indexOf('world') + 1);
-    // The owner (2026-11-11): the workboard right after the meetings — it had
-    // no door in the header since ADR-276 (D16), only a settings section.
-    expect(segments.indexOf('workboard')).toBe(segments.indexOf('meetings') + 1);
-    expect(segments.indexOf('spaces')).toBe(segments.indexOf('workboard') + 1);
+    // The owner (2026-12-01): Relations, then what informs, what documents, what trains.
+    expect(segments.indexOf('weather')).toBe(segments.indexOf('relations') + 1);
+    expect(segments.indexOf('meetings')).toBe(segments.indexOf('news') + 1);
+    expect(segments.indexOf('focus')).toBe(segments.indexOf('writing') + 1);
+    expect(segments.indexOf('world')).toBe(segments.indexOf('health') + 1);
+    expect(segments.indexOf('notifications')).toBe(segments.indexOf('world') + 1);
   });
 
   it('offers the workboard only where the instance offers it', () => {

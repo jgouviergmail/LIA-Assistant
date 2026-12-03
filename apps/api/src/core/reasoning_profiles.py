@@ -333,10 +333,11 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
     # leaves out: the pinned Gemini client types ``thinking_level`` as
     # minimal..high and refuses ``xhigh`` when it is built (checked 2026-11-18;
     # a guard goes red the day it carries it), so an ``xhigh`` or ``max`` intent
-    # is sent as ``high``.
+    # is sent as ``high``. Gemini 4 Neon thinks the same way (its « What's new »
+    # page, 2026-12-02: « Neon defaults to high and supports xhigh, like Hydrogen »).
     (
         "gemini",
-        ("gemini-4-hydrogen",),
+        ("gemini-4-hydrogen", "gemini-4-neon"),
         ReasoningProfile(
             "gemini_level",
             ("low", "medium", "high"),

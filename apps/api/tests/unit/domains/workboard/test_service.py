@@ -496,6 +496,22 @@ class TestHandingATicketOver:
         # The act's own run: the ASSIGNED event, a row the registers can join.
         assert call["run_id"] == f"ticket-event:{service.repo.add_event.return_value.id}"
 
+    async def test_the_new_holder_is_told_without_having_asked(self) -> None:
+        """No flag gates this notice (nobody follows a ticket they do not know they
+        hold): it is told unasked, so it reads under « LIA's own initiative »."""
+        from unittest.mock import patch
+
+        service = _service()
+        ticket = _ticket(assignee_user_id=PEER)
+        service.repo.get_visible.return_value = ticket
+        sent = self._sent()
+
+        with patch("src.domains.shared.proactive_sink.send_proactive_notification", sent):
+            await service._announce_assignment(ticket, _user(OWNER), event_id=uuid.uuid4())
+            await dispatch_assignment_notices(service.db, service.assignment_notices)
+
+        assert sent.await_args.kwargs["source"] == "proactive"
+
     async def test_each_handover_is_its_own_act(self) -> None:
         """A second handover of the same ticket must not be lost as a replay
         of the first under the register's idempotency key."""

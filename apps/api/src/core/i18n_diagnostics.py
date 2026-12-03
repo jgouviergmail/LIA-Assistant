@@ -16,42 +16,42 @@ INCIDENT_NOTIFICATION_STRINGS: dict[str, dict[str, str]] = {
         "title": "Platform incident detected",
         "body": (
             "A {severity} incident is open on your LIA instance: {title}. "
-            "Open Settings > Platform health for the diagnosis and evidence."
+            "Open Settings › Platform health for the diagnosis and evidence."
         ),
     },
     "fr": {
         "title": "Incident plateforme détecté",
         "body": (
             "Un incident {severity} est ouvert sur ton instance LIA : {title}. "
-            "Ouvre Réglages > Santé de la plateforme pour le diagnostic et les preuves."
+            "Ouvre Réglages › Santé de la plateforme pour le diagnostic et les preuves."
         ),
     },
     "de": {
         "title": "Plattform-Vorfall erkannt",
         "body": (
             "Auf deiner LIA-Instanz ist ein Vorfall ({severity}) offen: {title}. "
-            "Öffne Einstellungen > Plattformzustand für Diagnose und Belege."
+            "Öffne Einstellungen › Plattformzustand für Diagnose und Belege."
         ),
     },
     "es": {
         "title": "Incidente de plataforma detectado",
         "body": (
             "Hay un incidente {severity} abierto en tu instancia de LIA: {title}. "
-            "Abre Ajustes > Salud de la plataforma para ver el diagnóstico y las evidencias."
+            "Abre Ajustes › Salud de la plataforma para ver el diagnóstico y las evidencias."
         ),
     },
     "it": {
         "title": "Incidente della piattaforma rilevato",
         "body": (
             "È aperto un incidente {severity} sulla tua istanza LIA: {title}. "
-            "Apri Impostazioni > Salute della piattaforma per la diagnosi e le evidenze."
+            "Apri Impostazioni › Salute della piattaforma per la diagnosi e le evidenze."
         ),
     },
     "zh-CN": {
         "title": "检测到平台事件",
         "body": (
             "你的 LIA 实例上有一个 {severity} 级事件：{title}。"
-            "请打开 设置 > 平台健康 查看诊断结果和证据。"
+            "请打开“设置 › 平台健康”查看诊断结果和证据。"
         ),
     },
 }

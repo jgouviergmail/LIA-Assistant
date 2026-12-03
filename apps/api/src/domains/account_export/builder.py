@@ -105,6 +105,9 @@ _REDACTED_COLUMNS: dict[str, frozenset[str]] = {
     "mail_analysis_items": frozenset({"sender_digest", "claim_token", "claimed_at"}),
     "mail_analysis_sender_rules": frozenset({"sender_digest"}),
     "mail_analysis_preferences": frozenset({"sync_claim_token", "sync_claimed_at"}),
+    "news_sources": frozenset(
+        {"claim_token", "claim_fence", "claimed_at", "manual_requested_by", "manual_requested_at"}
+    ),
 }
 
 # Fernet-encrypted columns that MUST leave the archive decrypted
@@ -141,6 +144,11 @@ _DECRYPTED_COLUMNS: dict[str, frozenset[str]] = {
     "mail_analysis_sender_rules": frozenset({"sender_encrypted"}),
     # The « Source » badge: who wrote the mail a record came from, and its subject — theirs.
     "record_sources": frozenset({"mail_words_encrypted"}),
+    "news_sources": frozenset({"url_encrypted"}),
+    "news_subscriptions": frozenset({"label_encrypted"}),
+    "news_topics": frozenset({"content_encrypted"}),
+    "news_saved_articles": frozenset({"content_encrypted", "source_label_encrypted"}),
+    "news_translations": frozenset({"view_encrypted"}),
 }
 
 # Tables whose rows resolve through a parent (no owner column of their own).
@@ -253,7 +261,13 @@ def _table_query(table_name: str, user_id: UUID) -> Select[tuple[object, ...]]:
     if table_name in FOCUS_EXPORT_TABLES:
         return focus_export_query(table_name, user_id)
     table = Base.metadata.tables[table_name]
-    if table_name == "peer_capability_transfers":
+    if table_name == "news_sources":
+        subscriptions = Base.metadata.tables["news_subscriptions"]
+        selected = select(subscriptions.c.source_id).where(subscriptions.c.user_id == user_id)
+        query = select(table).where(
+            or_(table.c.user_id == user_id, table.c.user_id.is_(None) & table.c.id.in_(selected))
+        )
+    elif table_name == "peer_capability_transfers":
         components = Base.metadata.tables["peer_capability_components"]
         published = exists(
             select(components.c.id).where(

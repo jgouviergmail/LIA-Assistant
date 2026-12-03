@@ -2094,9 +2094,14 @@
       "src": "a72df8aa53c6"
     },
     "401": {
-      "title": "La tele y el cine, nunca a una hora errónea",
-      "summary": "LIA lee la programación de TV de cada país en una fuente declarada, comprobada con emisiones a hora fija, y las películas en cartelera en TMDB; la página, el asistente y sus tarjetas leen los mismos datos, y lo que LIA no sabe se dice, nunca se adivina. Una película guardada en tu lista se anuncia como mucho una vez por día televisivo, dentro de tus horas, cuando se emite.",
-      "src": "93bed5b3d64c"
+      "title": "TV, cine y Stream: datos fechados y recibos de IA duraderos",
+      "summary": "LIA lee la programación de TV de cada país en una fuente declarada, comprobada con emisiones a hora fija, y las películas en cartelera en TMDB; la página, el asistente y sus tarjetas leen los mismos datos, y lo que LIA no sabe se dice, nunca se adivina. Una película guardada en tu lista se anuncia como mucho una vez por día televisivo, dentro de tus horas, cuando se emite. Stream guarda películas y series en una lista independiente de Cine, con identidades tipadas y ofertas regionales fechadas. Una admisión compartida limita las solicitudes al proveedor; los recibos de IA duraderos impiden repetir automáticamente resultados inciertos.",
+      "src": "fe51bfc389ce"
+    },
+    "402": {
+      "title": "News: fuentes elegidas y costes registrados",
+      "summary": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente.",
+      "src": "b0028a73e975"
     }
   }
 }

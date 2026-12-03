@@ -28,6 +28,8 @@ from src.domains.agents.tools.exceptions import ContentGenerationError
 from src.domains.agents.tools.mailbox_draft_edit_tools import UpdateMailboxDraftTool
 from src.domains.agents.tools.mailbox_drafts_tools import CreateMailboxReplyDraftTool
 from src.domains.connectors.clients.normalizers.reply_trimming import split_quoted_history
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 from src.domains.sms.read_schemas import SmsView
 
 pytestmark = pytest.mark.unit
@@ -91,7 +93,10 @@ def _saved(**fields: Any) -> dict[str, Any]:
 
 
 def _mail_client() -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(
+        connector_type=ConnectorType.GOOGLE_GMAIL,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+    )
     client.get_message = AsyncMock(
         return_value={
             "id": "m1",

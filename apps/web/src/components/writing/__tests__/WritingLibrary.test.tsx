@@ -9,12 +9,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { emulateChromeBlur } from '@/__tests__/chrome-focus';
-import { act, fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import {
+  act,
+  fireEvent,
+  renderWithProviders,
+  screen,
+  waitFor,
+  within,
+} from '@/__tests__/test-utils';
 import { authenticatedSession } from '@/__tests__/auth-fixture';
 import type { WritingLifecycleAction } from '@/hooks/useWritingLifecycle';
 import type { Language } from '@/i18n/settings';
 import { ApiError } from '@/lib/api-client';
 import type { WritingCreate, WritingDocument, WritingPage, WritingSnapshot } from '@/types/writing';
+import type { WritingImportPick } from '../WritingImportPickers';
 
 vi.mock('@/i18n/client', async () => {
   const { createInstance } = await import('i18next');
@@ -31,6 +39,14 @@ const create = vi.hoisted(() =>
 );
 const upload = vi.hoisted(() =>
   vi.fn<(endpoint: string, body: FormData) => Promise<WritingSnapshot | undefined>>()
+);
+const copy = vi.hoisted(() =>
+  vi.fn<
+    (
+      endpoint: string,
+      body: Readonly<Record<string, string>>
+    ) => Promise<WritingSnapshot | undefined>
+  >()
 );
 /** What the library's read says at an offset: as `useApiQuery`, a failure keeps the last answer. */
 interface PageRead {
@@ -53,8 +69,42 @@ vi.mock('@/hooks/useWriting', async importOriginal => ({
     page: { error: null, ...library.pageAt(offset), refreshing: false, refetch: library.refetch },
     create,
     upload,
+    copy,
   }),
 }));
+// The pickers read their sources (their own tests); here, what the library does with ONE pick.
+const picked = vi.hoisted(() => ({ next: null as WritingImportPick | null }));
+vi.mock('@/components/writing/WritingImportPickers', () => {
+  function Picker(props: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onPick: (pick: WritingImportPick) => void;
+    name: string;
+  }) {
+    if (!props.open) return null;
+    return (
+      <div role="dialog" aria-label={props.name}>
+        <button
+          type="button"
+          onClick={() => {
+            props.onOpenChange(false);
+            if (picked.next) props.onPick(picked.next);
+          }}
+        >
+          Pick
+        </button>
+      </div>
+    );
+  }
+  return {
+    WritingKnowledgePicker: (props: Omit<Parameters<typeof Picker>[0], 'name'>) => (
+      <Picker {...props} name="knowledge picker" />
+    ),
+    WritingDrivePicker: (props: Omit<Parameters<typeof Picker>[0], 'name'>) => (
+      <Picker {...props} name="drive picker" />
+    ),
+  };
+});
 // A lifecycle act settles every document it is given, once its answer comes.
 vi.mock('@/hooks/useWritingLifecycle', async () => {
   const { useState } = await import('react');
@@ -79,12 +129,10 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => authenticatedSession('owner')
 vi.mock('@/hooks/useApplicationAccountLifetime', () => ({
   useApplicationAccountLifetime: () => ({ isCurrent: () => true }),
 }));
+const WRITING = { writing_enabled: true, writing_docx_enabled: true };
+const appConfig = vi.hoisted(() => ({ features: {} as Record<string, boolean> }));
 vi.mock('@/hooks/useAppConfig', () => ({
-  useAppConfig: () => ({
-    config: { features: { writing_enabled: true, writing_docx_enabled: true } },
-    loading: false,
-    error: null,
-  }),
+  useAppConfig: () => ({ config: appConfig, loading: false, error: null }),
 }));
 const navigation = vi.hoisted(() => ({ push: vi.fn<(href: string) => void>() }));
 vi.mock('next/navigation', () => ({
@@ -125,6 +173,9 @@ let restoreBlur: () => void = () => {};
 beforeEach(() => {
   create.mockReset();
   upload.mockReset();
+  copy.mockReset();
+  picked.next = null;
+  appConfig.features = { ...WRITING };
   navigation.push.mockReset();
   library.refetch.mockReset().mockResolvedValue(undefined);
   library.pageAt = () => ({ data: undefined, loading: false });
@@ -225,6 +276,97 @@ describe('an imported file', () => {
     );
     pending.resolve(draft);
     await waitFor(() => expect(navigation.push).toHaveBeenCalledOnce());
+  });
+});
+
+describe('an import from what the person already holds (owner request 2026-12-03)', () => {
+  async function importFrom(
+    user: ReturnType<typeof renderWithProviders>['user'],
+    entry: string,
+    picker: string
+  ) {
+    await user.click(screen.getByRole('button', { name: en.writing.import }));
+    await user.click(await screen.findByRole('menuitem', { name: entry }));
+    const dialog = await screen.findByRole('dialog', { name: picker });
+    await user.click(within(dialog).getByRole('button', { name: 'Pick' }));
+  }
+
+  it('offers the device, a knowledge space and the drive where each is offered', async () => {
+    appConfig.features = { ...WRITING, rag_spaces_enabled: true, workbench_enabled: true };
+    const { user } = renderWithProviders(<WritingLibrary lng="en" />);
+    await user.click(screen.getByRole('button', { name: en.writing.import }));
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map(item => item.textContent)
+    ).toEqual([
+      en.writing.importFrom.device,
+      en.writing.importFrom.knowledge,
+      en.writing.importFrom.drive,
+    ]);
+  });
+
+  it('keeps « Import » the device’s own picker where no other source is offered', () => {
+    renderWithProviders(<WritingLibrary lng="en" />);
+    expect(screen.getByRole('button', { name: en.writing.import })).not.toHaveAttribute(
+      'aria-haspopup'
+    );
+    // The picker offers what Rédaction opens, and nothing it would refuse.
+    expect(importInput()).toHaveAttribute('accept', '.txt,.md,.markdown,.docx');
+  });
+
+  it('copies a knowledge document through its door, then opens the draft', async () => {
+    appConfig.features = { ...WRITING, rag_spaces_enabled: true };
+    copy.mockResolvedValueOnce(draft);
+    picked.next = { source: 'knowledge', space_id: 's1', document_id: 'd1' };
+    const { user } = renderWithProviders(<WritingLibrary lng="en" />);
+
+    await importFrom(user, en.writing.importFrom.knowledge, 'knowledge picker');
+
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(
+        `/en/dashboard/writing/${draft.document.id}`
+      )
+    );
+    expect(copy).toHaveBeenCalledExactlyOnceWith('/writing/from-knowledge-document', {
+      space_id: 's1',
+      document_id: 'd1',
+      command_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+    });
+  });
+
+  it('says a lost answer as a failed import, and resends the same command', async () => {
+    appConfig.features = { ...WRITING, workbench_enabled: true };
+    copy.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce(draft);
+    picked.next = { source: 'drive', file_id: 'file-1' };
+    const { user } = renderWithProviders(<WritingLibrary lng="en" />);
+
+    await importFrom(user, en.writing.importFrom.drive, 'drive picker');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      en.writing.sourceRefusal.importFailed
+    );
+    await user.click(screen.getByRole('button', { name: en.writing.retry }));
+
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledOnce());
+    expect(copy).toHaveBeenCalledTimes(2);
+    expect(copy.mock.calls[1]).toEqual(copy.mock.calls[0]);
+    expect(copy.mock.calls[0]?.[0]).toBe('/writing/from-drive');
+    expect(copy.mock.calls[0]?.[1]).toMatchObject({ file_id: 'file-1' });
+  });
+
+  it('names a library at its ceiling, with nothing to retry', async () => {
+    appConfig.features = { ...WRITING, workbench_enabled: true };
+    copy.mockRejectedValueOnce(refused('writing_document_quota', 429));
+    picked.next = { source: 'drive', file_id: 'file-1' };
+    const { user } = renderWithProviders(<WritingLibrary lng="en" />);
+
+    await importFrom(user, en.writing.importFrom.drive, 'drive picker');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      en.writing.sourceRefusal.documentLimit
+    );
+    expect(screen.queryByRole('button', { name: en.writing.retry })).toBeNull();
   });
 });
 

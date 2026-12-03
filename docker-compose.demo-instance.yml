@@ -251,6 +251,8 @@ services:
     restart: unless-stopped
     environment:
       - NODE_ENV=production
+      # Initial browser preferences are demo-specific, read at request time.
+      - DEMO_MODE_ENABLED=true
       - APP_URL_SERVER=${APP_URL_SERVER}
       # Landing video (ADR-330): empty on the demonstrator unless it points at
       # a media directory of its own.

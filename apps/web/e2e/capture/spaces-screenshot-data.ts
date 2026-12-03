@@ -4,6 +4,7 @@
  * account is involved; every figure shown is computed from the rows it describes.
  */
 import type { FocusInterval, FocusShared, FocusWorkspace } from '../../src/types/focus';
+import { preferences } from '../../src/components/media/__tests__/fixtures';
 import type { LanguageLearner, NotebookEntry, ReviewQueue } from '../../src/types/language';
 import type {
   CinemaFilm,
@@ -471,7 +472,7 @@ const cinemaPage: CinemaPage = {
   origin: null,
   origin_unread: 0,
 };
-const mediaPreferences: MediaPreferences = {
+const mediaPreferences: MediaPreferences = preferences({
   country: 'GB',
   country_chosen: null,
   tv_view: 'prime',
@@ -490,7 +491,7 @@ const mediaPreferences: MediaPreferences = {
   favorite_tv_genres: ['documentary'],
   favorite_cinema_genres: [18],
   favorite_cinema_genres_max: 30,
-};
+});
 /** On Alex's list: tonight's film on TV, and a film in cinemas this week. */
 const mediaKept: WatchlistIds = { tmdb_ids: [7, 9102], watchlist_max: 200 };
 

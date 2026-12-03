@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
-import httpx
 import structlog
 
 from src.core.config import settings
@@ -107,7 +106,7 @@ _IMPORT_REFUSALS: Final[dict[ImportRefusalKind, str]] = {
 }
 
 
-def _client() -> httpx.AsyncClient:
+def _client() -> PinnedAsyncClient:
     """One client per operation: owned by it, closed with it."""
     return PinnedAsyncClient()
 
@@ -470,7 +469,7 @@ async def _installed_skill(user_id: UUID, skill_id: UUID) -> InstalledSkill:
 
 
 async def _head_listing(
-    client: httpx.AsyncClient, gate: asyncio.Semaphore, repository: str, ref: str
+    client: PinnedAsyncClient, gate: asyncio.Semaphore, repository: str, ref: str
 ) -> dict[str, Any] | None:
     """The listing at the head of ``ref`` now, or None when it cannot be read."""
     async with gate:

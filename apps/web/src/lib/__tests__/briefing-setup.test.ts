@@ -21,29 +21,62 @@ import {
   unconfiguredCards,
 } from '../briefing-setup';
 import { SETTINGS_SECTIONS } from '../settings-sections';
-import { BRIEFING_SECTION_NAMES, type BriefingSection, type CardsBundle } from '@/types/briefing';
+import {
+  BRIEFING_SECTION_NAMES,
+  type BriefingSection,
+  type CardsBundle,
+  type CardSection,
+} from '@/types/briefing';
 
 /** A bundle where every named section is `not_configured` and the rest is ok. */
 function bundle(notConfigured: readonly BriefingSection[]): CardsBundle {
-  const entries = BRIEFING_SECTION_NAMES.map(section => [
-    section,
-    {
-      status: notConfigured.includes(section) ? 'not_configured' : 'ok',
-      data: null,
-      generated_at: '2026-07-26T08:00:00Z',
-      error_code: notConfigured.includes(section) ? 'connector_not_configured' : null,
-      error_message: null,
-      from_cache: false,
-      stale_generated_at: null,
-      last_attempt_at: null,
-    },
-  ]);
-  return Object.fromEntries(entries) as unknown as CardsBundle;
+  const section = (name: BriefingSection): CardSection<never> => ({
+    status: notConfigured.includes(name) ? 'not_configured' : 'ok',
+    data: null,
+    generated_at: '2026-07-26T08:00:00Z',
+    error_code: notConfigured.includes(name) ? 'connector_not_configured' : null,
+    error_message: null,
+    from_cache: false,
+    stale_generated_at: null,
+    last_attempt_at: null,
+  });
+  return {
+    weather: section('weather'),
+    agenda: section('agenda'),
+    mails: section('mails'),
+    birthdays: section('birthdays'),
+    health: section('health'),
+    reminders: section('reminders'),
+    tasks: section('tasks'),
+    documents: section('documents'),
+    for_you: section('for_you'),
+    workboard: section('workboard'),
+    sms: section('sms'),
+    media: section('media'),
+    news: section('news'),
+  };
 }
 
 const ALL = [...BRIEFING_SECTION_NAMES];
 
 describe('unconfiguredCards', () => {
+  it('only offers News sources when the person can configure them', () => {
+    const cards = bundle(['news']);
+    expect(unconfiguredCards(cards, ALL)).toEqual([]);
+    cards.news = {
+      ...cards.agenda,
+      data: null,
+      status: 'not_configured',
+      error_code: 'news_sources_not_configured',
+    };
+    expect(unconfiguredCards(cards, ALL)).toEqual([{ section: 'news', target: 'news' }]);
+    expect(
+      unconfiguredCards(
+        cards,
+        ALL.filter(name => name !== 'news')
+      )
+    ).toEqual([]);
+  });
   it('does not ask a person to configure SMS disabled by the instance', () => {
     expect(unconfiguredCards(bundle(['sms']), ALL)).toEqual([]);
   });
@@ -119,8 +152,8 @@ describe('unconfiguredCards', () => {
     // `empty` and `error` have their own in-card treatments; hijacking them
     // here would double up the message.
     const mixed = bundle([]);
-    (mixed.agenda as { status: string }).status = 'empty';
-    (mixed.mails as { status: string }).status = 'error';
+    mixed.agenda.status = 'empty';
+    mixed.mails.status = 'error';
     expect(unconfiguredCards(mixed, ALL)).toEqual([]);
   });
 });

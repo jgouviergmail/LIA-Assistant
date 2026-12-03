@@ -284,6 +284,11 @@ _INSTALLED_SEAMS: tuple[tuple[str, str], ...] = (
     ("src.domains.shared.consultation_sink", "_collector_factory"),
     ("src.domains.shared.peer_release_sink", "_releaser"),
     ("src.domains.shared.action_sink", "_recorder"),
+    ("src.domains.shared.inbox_moves", "_listener"),
+    # The boot installs the catalogue here (``set_global_registry``), and every native
+    # invocation's fresh capability admission reads it: a registry a test left behind
+    # sent the next file's real tools to the database (lot 4 qualification, 2026-11-30).
+    ("src.domains.agents.registry.agent_registry", "_global_registry"),
 )
 
 #: Seams a unit test starts MUTE, whatever another module installed: the action
@@ -293,6 +298,9 @@ _INSTALLED_SEAMS: tuple[tuple[str, str], ...] = (
 #: A test that wants a register installs one of its own.
 _MUTED_SEAMS: tuple[tuple[str, str, str], ...] = (
     ("src.domains.shared.action_sink", "_recorder", "_IGNORE"),
+    # The inbox analysis' listener writes its rows in the database (2026-12-03): a test that
+    # only meant to move a mail never reaches it.
+    ("src.domains.shared.inbox_moves", "_listener", "_NOBODY"),
 )
 
 #: Per-conversation in-memory stores: a dict keyed by conversation id, shared by

@@ -8,6 +8,7 @@ the HITL draft flow (workspace_docs_tools).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
@@ -15,7 +16,7 @@ import structlog
 
 from src.core.constants import SHEETS_READ_MAX_COLUMN
 from src.domains.connectors.clients.base_google_client import BaseGoogleClient
-from src.domains.connectors.clients.office_files import OfficeRefusal
+from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
@@ -26,6 +27,24 @@ def _quoted_sheet(title: str) -> str:
     return "'" + title.replace("'", "''") + "'"
 
 
+def _native_sheet_id(metadata: Mapping[str, object], title: str) -> str:
+    """Require one exact title and its native integer identity, including zero."""
+    sheets = metadata.get("sheets")
+    if not isinstance(sheets, list):
+        raise OfficeContentRefusedError(OfficeRefusal.CHANGED)
+    matches: list[Mapping[str, object]] = []
+    for sheet in sheets:
+        properties = sheet.get("properties") if isinstance(sheet, Mapping) else None
+        if isinstance(properties, Mapping) and properties.get("title") == title:
+            matches.append(properties)
+    if len(matches) != 1:
+        raise OfficeContentRefusedError(OfficeRefusal.CHANGED)
+    identity = matches[0].get("sheetId")
+    if type(identity) is not int or identity < 0:
+        raise OfficeContentRefusedError(OfficeRefusal.CHANGED)
+    return str(identity)
+
+
 class GoogleSheetsClient(BaseGoogleClient):
     """Read access to Google Sheets content (Drive-token ride-along)."""
 
@@ -33,13 +52,13 @@ class GoogleSheetsClient(BaseGoogleClient):
     api_base_url = "https://sheets.googleapis.com/v4"
 
     async def get_spreadsheet(self, spreadsheet_id: str) -> dict[str, Any]:
-        """Spreadsheet metadata: title + per-sheet titles and EXACT grid sizes.
+        """Spreadsheet metadata: title, stable sheet IDs, titles and exact grid sizes.
 
         Args:
             spreadsheet_id: Drive file id of the spreadsheet.
 
         Returns:
-            {"properties": {"title"}, "sheets": [{"properties": {"title",
+            {"properties": {"title"}, "sheets": [{"properties": {"sheetId", "title",
             "gridProperties": {"rowCount", "columnCount"}}}]}.
         """
         return await self._make_request(
@@ -48,10 +67,32 @@ class GoogleSheetsClient(BaseGoogleClient):
             params={
                 "fields": (
                     "properties(title),"
-                    "sheets(properties(title,gridProperties(rowCount,columnCount)))"
+                    "sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))"
                 )
             },
         )
+
+    async def sheet_identity(
+        self, spreadsheet_id: str, sheet: str, *, metadata: Mapping[str, object] | None = None
+    ) -> str:
+        """Read the title's stable tab ID, reusing metadata only within its preview.
+
+        Confirmation calls without metadata and therefore revalidates the mapping.
+        This read is not an atomic precondition on a later values.append request.
+
+        Args:
+            spreadsheet_id: The drive file ID of the spreadsheet.
+            sheet: Its exact tab title.
+            metadata: The same preview's metadata, or None to read the provider now.
+
+        Returns:
+            The native sheet ID encoded as text, including zero.
+
+        Raises:
+            OfficeContentRefusedError: No unique tab with a valid native ID is found.
+        """
+        current = await self.get_spreadsheet(spreadsheet_id) if metadata is None else metadata
+        return _native_sheet_id(current, sheet)
 
     async def get_values(self, spreadsheet_id: str, a1_range: str) -> dict[str, Any]:
         """Cell values for one A1 range.

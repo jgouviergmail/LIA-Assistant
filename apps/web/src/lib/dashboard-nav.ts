@@ -1,7 +1,7 @@
 /**
  * The dashboard's destinations, in one place (A2, extended by R01).
  *
- * Below `dock` (1064 px since 2026-11-26, when fifteen icons ran under the
+ * Below `dock` (1184 px since 2026-12-01, after the complete row ran under the
  * controls at 1024 px; `lg` since R01 — five destinations clipped in
  * fr/de/es/it between 768 and 1024 px) the header's `<nav>` is hidden, and nothing once
  * replaced it: a phone user could reach the dashboard (through the logo) and
@@ -34,6 +34,7 @@ export interface DestinationFeatures {
   theatre_enabled?: boolean;
   world_enabled?: boolean;
   media_enabled?: boolean;
+  news_enabled?: boolean;
   meetings_enabled?: boolean;
   workbench_enabled?: boolean;
   sms_enabled?: boolean;
@@ -52,6 +53,7 @@ export interface DashboardDestination {
     | 'tools'
     | 'world'
     | 'media'
+    | 'news'
     | 'relations'
     | 'sms'
     | 'meetings'
@@ -92,7 +94,7 @@ export interface DashboardDestination {
 }
 
 /** The groups of the header row. */
-export type DashboardNavGroupId = 'personal_growth';
+export type DashboardNavGroupId = 'inform' | 'document' | 'training';
 
 /** A group of the header row: ONE entry opening the doors it gathers. */
 export interface DashboardNavGroup {
@@ -107,16 +109,19 @@ export interface DashboardNavGroup {
 }
 
 /**
- * 2026-11-20 (owner): « Dévelop. personnel » gathers what a person practises for
- * themselves — Focus, Theatre, the Language Quarter and the Health data page.
- * Habits remain in Settings, outside this menu.
+ * 2026-11-20 (owner): one group gathers what a person practises for themselves —
+ * Focus, Theatre, the Language Quarter and the Health data page. Habits remain in
+ * Settings, outside this menu.
+ *
+ * 2026-12-01 (owner): the row is three rubrics, each named by what a person comes
+ * to do. « S'informer » gathers the weather, the Media section and News;
+ * « Documenter » the meetings, the workboard, the knowledge spaces and the writing
+ * desk; the practice group is renamed « S'entraîner ».
  */
 export const DASHBOARD_NAV_GROUPS: Readonly<Record<DashboardNavGroupId, DashboardNavGroup>> = {
-  personal_growth: {
-    id: 'personal_growth',
-    labelKey: 'navigation.personal_growth',
-    settingsSections: [],
-  },
+  inform: { id: 'inform', labelKey: 'navigation.inform', settingsSections: [] },
+  document: { id: 'document', labelKey: 'navigation.document', settingsSections: [] },
+  training: { id: 'training', labelKey: 'navigation.training', settingsSections: [] },
 };
 
 /**
@@ -190,7 +195,15 @@ export const DASHBOARD_NAV_GROUPS: Readonly<Record<DashboardNavGroupId, Dashboar
  * 2026-11-26 (owner): `media` joins right after `world` — the TV guides and the
  * cinema. Gated like the world: offered where the instance offers it NOW
  * (`mediaAvailable`, the operator's switch included). A « Loisirs » group gathers
- * the two only if the row ever overflows at `dock` (1064 px).
+ * the two only if the row ever overflows at `dock` (then 1064 px; 1184 px after the 2026-12-01 proof).
+ *
+ * 2026-12-01 (owner): the row reads Home, Chat, Tools, Relations, « S'informer »
+ * (weather, Media, News), « Documenter » (meetings, workboard, knowledge, writing),
+ * « S'entraîner », the world, the alerts, the settings and the help. The orders
+ * above that this replaces no longer hold. The SMS are a tool of « Tools », right
+ * after the mailbox (`lib/workbench/sections.ts`): their destination stays in the
+ * table for an instance that offers the SMS and no tools, the one place its door
+ * is drawn in the row (`offeredDestinations`).
  */
 export const DASHBOARD_DESTINATIONS: readonly DashboardDestination[] = [
   { segment: '', labelKey: 'navigation.dashboard' },
@@ -198,32 +211,49 @@ export const DASHBOARD_DESTINATIONS: readonly DashboardDestination[] = [
   { segment: 'tools', labelKey: 'navigation.tools', feature: 'workbench_enabled' },
   { segment: 'sms', labelKey: 'navigation.sms', feature: 'sms_enabled' },
   { segment: 'relations', labelKey: 'navigation.relations' },
+  { segment: 'weather', labelKey: 'navigation.weather', group: 'inform' },
+  { segment: 'media', labelKey: 'navigation.media', feature: 'media_enabled', group: 'inform' },
+  { segment: 'news', labelKey: 'navigation.news', feature: 'news_enabled', group: 'inform' },
   {
     segment: 'meetings',
     labelKey: 'navigation.meetings',
     feature: 'meetings_enabled',
     carriesOrigin: true,
+    group: 'document',
   },
-  { segment: 'workboard', labelKey: 'navigation.workboard', feature: 'workboard_enabled' },
-  { segment: 'spaces', labelKey: 'navigation.spaces', feature: 'rag_spaces_enabled' },
-  { segment: 'writing', labelKey: 'navigation.writing', feature: 'writing_enabled' },
-  { segment: 'weather', labelKey: 'navigation.weather' },
-  { segment: 'world', labelKey: 'navigation.world', feature: 'world_enabled' },
-  { segment: 'media', labelKey: 'navigation.media', feature: 'media_enabled' },
-  { segment: 'focus', labelKey: 'navigation.focus', group: 'personal_growth' },
+  {
+    segment: 'workboard',
+    labelKey: 'navigation.workboard',
+    feature: 'workboard_enabled',
+    group: 'document',
+  },
+  {
+    segment: 'spaces',
+    labelKey: 'navigation.spaces',
+    feature: 'rag_spaces_enabled',
+    group: 'document',
+  },
+  {
+    segment: 'writing',
+    labelKey: 'navigation.writing',
+    feature: 'writing_enabled',
+    group: 'document',
+  },
+  { segment: 'focus', labelKey: 'navigation.focus', group: 'training' },
   {
     segment: 'theatre',
     labelKey: 'navigation.theatre',
     feature: 'theatre_enabled',
-    group: 'personal_growth',
+    group: 'training',
   },
   {
     segment: 'language',
     labelKey: 'navigation.language',
     feature: 'language_quarter_enabled',
-    group: 'personal_growth',
+    group: 'training',
   },
-  { segment: 'health', labelKey: 'navigation.health', group: 'personal_growth' },
+  { segment: 'health', labelKey: 'navigation.health', group: 'training' },
+  { segment: 'world', labelKey: 'navigation.world', feature: 'world_enabled' },
   { segment: 'notifications', labelKey: 'navigation.notifications' },
   { segment: 'settings', labelKey: 'navigation.settings' },
   { segment: 'faq', labelKey: 'navigation.faq' },
@@ -295,7 +325,8 @@ export type DashboardNavEntry =
  *
  * A group stands where its first member stands in the table, whether or not
  * that member is offered, so it never moves along the row from one instance to
- * another; a group with no member offered does not exist.
+ * another; a group with no member offered does not exist, and a group this
+ * instance offers ONE door of is that door, in the group's place.
  *
  * Args:
  *   offered: The destinations offered (`offeredDestinations`), in table order.
@@ -326,7 +357,11 @@ export function navEntries(
       member => member.group === id && offeredSegments.has(member.segment)
     );
     const settingsSections = group.settingsSections.filter(sectionOffered);
-    if (destinations.length + settingsSections.length > 0) {
+    const [only] = destinations;
+    if (only !== undefined && destinations.length + settingsSections.length === 1) {
+      // A rubric gathering ONE door is that door: no menu to open for a single choice.
+      entries.push({ kind: 'destination', destination: only });
+    } else if (destinations.length + settingsSections.length > 0) {
       entries.push({ kind: 'group', group, destinations, settingsSections });
     }
   }

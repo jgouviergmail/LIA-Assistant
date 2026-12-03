@@ -47,6 +47,34 @@ CADDYFILE = repo_root_or_skip() / "infrastructure" / "demo-instance" / "Caddyfil
 #: process's routers rather than the demonstrator's.
 EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
     {
+        # Owned records/settings remain readable with NEWS_ENABLED off. Authentication
+        # and ownership guard each route; collection/model commands are mounted separately.
+        "DELETE /api/v1/news/saved/{saved_id}",
+        "DELETE /api/v1/news/sources/{source_id}",
+        "DELETE /api/v1/news/topics/{topic_id}",
+        "GET /api/v1/news/articles/{article_id}",
+        "GET /api/v1/news/articles/{article_id}/image",
+        "GET /api/v1/news/articles/{article_id}/source",
+        "GET /api/v1/news/assists/feed",
+        "GET /api/v1/news/assists/{job_id}",
+        "GET /api/v1/news/jobs/{job_id}",
+        "GET /api/v1/news/limits",
+        "GET /api/v1/news/preferences",
+        "GET /api/v1/news/saved/{saved_id}",
+        "GET /api/v1/news/saved/{saved_id}/image",
+        "GET /api/v1/news/saved/{saved_id}/source",
+        "GET /api/v1/news/sources",
+        "GET /api/v1/news/topics",
+        # The visitor's own account, like the records above: the day's calls, tokens and
+        # amount by function, figures the product already shows under every answer.
+        "GET /api/v1/news/usage/today",
+        "PATCH /api/v1/news/articles/{article_id}/state",
+        "PATCH /api/v1/news/preferences",
+        "PATCH /api/v1/news/sources/{source_id}",
+        "POST /api/v1/news/assists/history",
+        "POST /api/v1/news/query",
+        "POST /api/v1/news/topics",
+        "PUT /api/v1/news/topics/{topic_id}",
         # Authenticated, owned peer receipts. All transferable native families
         # are disabled in the demonstrator; preview/send recheck those guards.
         "GET /api/v1/peers/capability-transfers/{transfer_id}",
@@ -563,6 +591,10 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
 #: "closed by decision", it is closed by omission, and that is how the gallery
 #: and the kept answers shipped to the demonstrator as empty screens.
 HIDDEN_BY_DECISION: dict[str, str] = {
+    "/api/v1/media/*": (
+        "Media is not offered by the demonstrator; its instance-key provider reads and paid AI "
+        "stay closed at the edge, including the record routes now mounted independently of its switch"
+    ),
     "GET /api/v1/writing": "the private document library is closed on the public demonstrator",
     "POST /api/v1/writing": "the public demonstrator does not create private documents",
     "/api/v1/writing/*": "private drafts, paid assistance, and external document copies are closed on the public demonstrator",

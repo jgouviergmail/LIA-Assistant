@@ -8,6 +8,8 @@ badge, 2026-11-25). The person's own hands (ADR-369): no model, no register row.
   source was not kept.
 - READ for the badges of what a screen shows (:func:`sources_of`): one kind, one container, its
   ids; who wrote the mail and its subject are opened for the badge alone.
+- READ the other way round for the marks of a page of mails (:func:`mail_marks`, 2026-12-02):
+  which kinds were created from each, the mailbox read now naming the rows.
 - FOLLOWED back (:func:`way_back`): the mailbox that read the mail is the one asked — another
   account or provider reading mail now is ``elsewhere``, never another mailbox's mail; its id
   first (a Gmail id never changes, a trashed one still answers), then its ``Message-ID`` (a
@@ -46,6 +48,9 @@ from src.domains.workbench.record_sources_repository import (
     RecordSourceRepository,
 )
 from src.domains.workbench.schemas.record_sources import (
+    MailMark,
+    MailMarks,
+    MailMarksRequest,
     MailWayBack,
     RecordSourceOut,
     RecordSourceRequest,
@@ -62,6 +67,12 @@ _TOOL = WorkbenchTool.MAIL
 #: What a refusal of the way back says of the mail: no mailbox read now is « elsewhere », a mail
 #: gone between two reads « gone »; any other refusal means the mailbox could not tell now.
 _REFUSED: Final[dict[str, WayBackStatus]] = {NOT_CONNECTED: "elsewhere", ITEM_GONE: "gone"}
+#: The order a mail's marks are drawn in, each kind once.
+_MARK_ORDER: Final[tuple[RecordSourceKind, ...]] = (
+    RecordSourceKind.EVENT,
+    RecordSourceKind.TASK,
+    RecordSourceKind.REMINDER,
+)
 
 
 class MailWords(BaseModel):
@@ -175,6 +186,49 @@ async def sources_of(user_id: UUID, query: RecordSourcesQuery) -> RecordSources:
     return RecordSources(items=[_out(row) for row in rows])
 
 
+async def mail_marks(user_id: UUID, request: MailMarksRequest) -> MailMarks:
+    """What was created from the mails a page shows (owner, 2026-12-02).
+
+    The mailbox read now names the rows (never another account's or provider's mail with the
+    same id); a mail is met by its id, or by its ``Message-ID`` where a move renamed it. Each
+    kind is said once whatever the records made of it, in one order: events, tasks, reminders.
+    A reminder deleted takes its source with it; an event or a task deleted at its provider
+    is not known here, and its mark stays: it says what was made from the mail.
+
+    Args:
+        user_id: The account.
+        request: The rows of the page, each with its ``Message-ID`` when read.
+
+    Returns:
+        The marks of the rows something was created from.
+
+    Raises:
+        BaseAPIException: The mailbox cannot be opened (the Tools' refusal).
+    """
+    async with open_tool_client(_TOOL, user_id) as opened:
+        mailbox = (opened.connector_type, content_source_binding(opened.client))
+    asked = [(ref.id, plain_message_id(ref.rfc_id)) for ref in request.messages]
+    async with get_db_context() as db:
+        rows = await RecordSourceRepository(db).made_from_mails(
+            user_id,
+            mailbox,
+            [message_id for message_id, _ in asked],
+            [rfc_id for _, rfc_id in asked if rfc_id is not None],
+        )
+    by_id: dict[str, set[RecordSourceKind]] = {}
+    by_rfc: dict[str, set[RecordSourceKind]] = {}
+    for message_id, rfc_id, kind in rows:
+        by_id.setdefault(message_id, set()).add(kind)
+        if rfc_id is not None:
+            by_rfc.setdefault(rfc_id, set()).add(kind)
+    items: list[MailMark] = []
+    for message_id, rfc_id in asked:
+        made = by_id.get(message_id, set()) | (by_rfc.get(rfc_id, set()) if rfc_id else set())
+        if made:
+            items.append(MailMark(id=message_id, kinds=[k for k in _MARK_ORDER if k in made]))
+    return MailMarks(items=items)
+
+
 async def _current_id(client: EmailClientProtocol, source: RecordSource) -> str | None:
     """The id the mail has now in its mailbox; None when it is found nowhere.
 
@@ -238,4 +292,4 @@ async def way_back(user_id: UUID, source_id: UUID) -> MailWayBack:
     return answer
 
 
-__all__ = ["MailWords", "record", "sources_of", "way_back"]
+__all__ = ["MailWords", "mail_marks", "record", "sources_of", "way_back"]

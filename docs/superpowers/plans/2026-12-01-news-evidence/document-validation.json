@@ -1,0 +1,22 @@
+{
+  "documents": 4,
+  "markdown_links_seen": 97,
+  "local_markdown_links_checked": 92,
+  "requirements": 14,
+  "test_families": 31,
+  "lots": 12,
+  "existing_tests_passed": 393,
+  "probe_observations": 15,
+  "probe_assertions": 6,
+  "source_hashes_unchanged": 12,
+  "capacity_scenarios_checked": 3,
+  "closure_unit_tests": 126,
+  "native_integration_tests": 5,
+  "sql_design_scenarios": 14,
+  "admission_sequences": 1296,
+  "cost_equivalence_cases": 144,
+  "arrival_permutations": 6,
+  "closure_owning_source_hashes_unchanged": 28,
+  "git_invoked": false,
+  "full_docs_gate": false
+}

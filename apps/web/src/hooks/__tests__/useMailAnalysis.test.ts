@@ -177,12 +177,13 @@ describe('useMailAnalysis', () => {
     await act(async () => answer());
   });
 
-  it('takes a mail put in the trash out of the panel, and says so to the server', async () => {
+  it('takes a mail put in the trash out of the panel at once, the act telling the server', async () => {
     const { result } = await rendered();
     const refused = vi.fn<(ids: string[]) => Promise<readonly string[]>>().mockResolvedValue([]);
     const trashed = vi.fn<(ids: string[]) => Promise<readonly string[]>>(ids =>
       Promise.resolve(ids)
     );
+    const before = reads();
 
     await act(async () => {
       await result.current.trash(['urgent'], refused);
@@ -190,29 +191,27 @@ describe('useMailAnalysis', () => {
     // The Tools' act refused (and said why): the mail is in the inbox, its row stays.
     expect(refused).toHaveBeenCalledWith(['m-urgent']);
     expect(result.current.panel?.rows.map(row => row.id)).toEqual(['urgent', 'failed']);
-    expect(posts('/mail-analysis/items/left')).toBe(0);
+    expect(reads()).toBe(before);
 
-    let answer!: () => void;
-    api.post.mockImplementation((path: string) =>
-      path.endsWith('/left') ? new Promise<void>(resolve => (answer = resolve)) : Promise.resolve()
-    );
+    let answer!: (read: MailAnalysisPanel) => void;
+    api.get.mockImplementation(() => new Promise<MailAnalysisPanel>(resolve => (answer = resolve)));
     act(() => {
       void result.current.trash(['urgent'], trashed);
     });
-    await waitFor(() =>
-      expect(selections('/mail-analysis/items/left')).toEqual([{ row_ids: ['urgent'] }])
-    );
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    // Out of the page before the server answers, with the count it stood in.
     expect(result.current.panel?.rows.map(row => row.id)).toEqual(['failed']);
     expect(result.current.panel?.counts.by_category.urgent).toBe(0);
-    await act(async () => answer());
+    // The act told the analysis itself (`shared/inbox_moves`, 2026-12-03): the panel posts
+    // nothing of its own.
+    expect(api.post.mock.calls.filter(([path]) => String(path).includes('/items/'))).toEqual([]);
+    await act(async () => answer({ ...panel, rows: panel.rows.slice(1) }));
   });
 
   it('trashes a section at once, only the mails that went leaving the panel', async () => {
-    let answer!: () => void;
-    api.post.mockImplementation((path: string) =>
-      path.endsWith('/left') ? new Promise<void>(resolve => (answer = resolve)) : Promise.resolve()
-    );
     const { result } = await rendered();
+    let answer!: (read: MailAnalysisPanel) => void;
+    api.get.mockImplementation(() => new Promise<MailAnalysisPanel>(resolve => (answer = resolve)));
     // The Tools' act put one in the trash and refused the other (it said why).
     const partly = vi
       .fn<(ids: string[]) => Promise<readonly string[]>>()
@@ -222,13 +221,10 @@ describe('useMailAnalysis', () => {
       void result.current.trash(['urgent', 'failed'], partly);
     });
 
-    await waitFor(() =>
-      expect(selections('/mail-analysis/items/left')).toEqual([{ row_ids: ['failed'] }])
-    );
+    await waitFor(() => expect(result.current.panel?.rows.map(row => row.id)).toEqual(['urgent']));
     expect(partly).toHaveBeenCalledTimes(1);
     expect(partly).toHaveBeenCalledWith(['m-urgent', 'm-failed']);
-    expect(result.current.panel?.rows.map(row => row.id)).toEqual(['urgent']);
-    await act(async () => answer());
+    await act(async () => answer({ ...panel, rows: panel.rows.slice(0, 1) }));
   });
 
   it('removes a section in one act', async () => {

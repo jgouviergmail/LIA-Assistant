@@ -9,8 +9,9 @@ whole; the person's own country and favourites are read for the click.
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -24,13 +25,16 @@ from src.domains.feature_switches import guard
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.media.ai import router as router_module
 from src.domains.media.ai.door import Answered
+from src.domains.media.ai.request_schemas import MediaOperation, MediaResult, RequestStatus
 from src.domains.media.ai.schemas import (
+    AIRequest,
     SearchAnswer,
     TonightAnswer,
     TranslationAnswer,
     WhyAnswer,
 )
 from src.domains.media.schemas import GuideState
+from src.domains.media.works import WorkRef
 from tests._routes import served_routes
 
 pytestmark = pytest.mark.unit
@@ -48,6 +52,29 @@ async def _a_session() -> AsyncIterator[object]:
 def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
     seen: list[tuple[str, dict[str, Any]]] = []
 
+    async def receipt(
+        user_id: uuid.UUID,
+        request: AIRequest,
+        operation: MediaOperation,
+        produce: Callable[[], Awaitable[MediaResult]],
+    ) -> RequestStatus:
+        # This suite checks the HTTP projection. Real receipt ownership/commit is tested
+        # in integration/domains/media/test_media_ai_requests.py against PostgreSQL.
+        result = await produce()
+        return RequestStatus(
+            request_id=request.request_id,
+            operation=operation,
+            state="succeeded",
+            deadline=datetime.now(UTC),
+            result_available=True,
+            result=result,
+            original_usage=result.usage,
+            cost_known=True,
+            replayed=False,
+        )
+
+    monkeypatch.setattr(router_module, "run_media_request", receipt)
+
     async def load_preferences(_db: object, user_id: uuid.UUID) -> Any:
         return SimpleNamespace(country="FR", favorite_channels=["arte.fr"])
 
@@ -55,6 +82,9 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
         seen.append(("tonight", asked))
         answer = TonightAnswer(country="FR", guide_state=GuideState.READY, cinema_state="empty")
         return Answered(answer, USAGE)
+
+    async def kept_work_refs(_db: object, user_id: uuid.UUID) -> list[WorkRef]:
+        return [WorkRef(kind="tv", tmdb_id=42)]
 
     async def search_in_plain_words(request: Any, **asked: Any) -> Answered[SearchAnswer]:
         seen.append(("search", {"request": request, **asked}))
@@ -71,6 +101,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, Any]]]:
     for name, double in {
         "get_db_context": _a_session,
         "load_preferences": load_preferences,
+        "kept_work_refs": kept_work_refs,
         "tonight_for_me": tonight_for_me,
         "search_in_plain_words": search_in_plain_words,
         "why_watch": why_watch,
@@ -108,6 +139,34 @@ def client(calls: list[Any], switches: set[PlatformCapability]) -> Iterator[Test
 
 
 class TestTheSwitches:
+    def test_owner_receipt_remains_readable_with_both_capabilities_off(
+        self,
+        client: TestClient,
+        switches: set[PlatformCapability],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        switches.update({PlatformCapability.MEDIA, PlatformCapability.MEDIA_AI})
+        request_id = uuid.uuid4()
+        seen: list[tuple[uuid.UUID, uuid.UUID]] = []
+
+        async def read(user_id: uuid.UUID, identity: uuid.UUID) -> RequestStatus:
+            seen.append((user_id, identity))
+            return RequestStatus(
+                request_id=identity,
+                operation="why",
+                state="unknown",
+                deadline=datetime.now(UTC),
+                result_available=False,
+                cost_known=False,
+                replayed=True,
+            )
+
+        monkeypatch.setattr(router_module, "read_media_request", read)
+        response = client.get(f"/media/ai/requests/{request_id}")
+        assert response.status_code == 200
+        assert response.json()["state"] == "unknown"
+        assert seen == [(USER_ID, request_id)]
+
     @pytest.mark.parametrize("off", [PlatformCapability.MEDIA, PlatformCapability.MEDIA_AI])
     @pytest.mark.parametrize(
         ("path", "body"),
@@ -137,6 +196,8 @@ class TestTheSwitches:
 
     def test_every_route_is_limited_per_account(self) -> None:
         for route in served_routes(router_module.router):
+            if "POST" not in route.methods:
+                continue
             calls = {dependency.call for dependency in route.dependant.dependencies}
             assert router_module.rate_limit_ai in calls, route.path
 
@@ -145,19 +206,19 @@ class TestTheAnswers:
     def test_tonight_reads_the_person_s_country_and_favourites(
         self, client: TestClient, calls: list[Any]
     ) -> None:
-        response = client.post("/media/ai/tonight", json={})
+        response = client.post("/media/ai/tonight", json={"request_id": str(uuid.uuid4())})
 
         assert response.status_code == 200
-        body = response.json()
+        body = response.json()["result"]
         assert body["usage"]["tokens_in"] == 10 and body["held"] is False
         [(feature, asked)] = calls
         assert feature == "tonight"
         assert (asked["code"], asked["favorites"], asked["language"]) == ("FR", ["arte.fr"], "fr")
 
     def test_a_kept_answer_says_so_and_carries_no_usage(self, client: TestClient) -> None:
-        response = client.post("/media/ai/why", json={"film": 550})
+        response = client.post("/media/ai/why", json={"film": 550, "request_id": str(uuid.uuid4())})
 
-        assert response.json() == {
+        assert response.json()["result"] == {
             "usage": None,
             "held": True,
             "answer": {"brief": "Worth it."},
@@ -166,7 +227,10 @@ class TestTheAnswers:
     def test_an_asked_country_wins_over_the_person_s(
         self, client: TestClient, calls: list[Any]
     ) -> None:
-        client.post("/media/ai/translate", json={"film": 550, "country": "de"})
+        client.post(
+            "/media/ai/translate",
+            json={"film": 550, "country": "de", "request_id": str(uuid.uuid4())},
+        )
 
         assert calls[0][1]["code"] == "DE"
 
@@ -179,7 +243,12 @@ class TestTheAnswers:
         ],
     )
     def test_a_search_is_bounded(self, client: TestClient, body: dict[str, Any]) -> None:
-        assert client.post("/media/ai/search", json=body).status_code == 422
+        assert (
+            client.post(
+                "/media/ai/search", json={**body, "request_id": str(uuid.uuid4())}
+            ).status_code
+            == 422
+        )
 
     @pytest.mark.parametrize(
         "body",
@@ -191,4 +260,33 @@ class TestTheAnswers:
         ],
     )
     def test_a_work_is_named_whole(self, client: TestClient, body: dict[str, Any]) -> None:
-        assert client.post("/media/ai/why", json=body).status_code == 422
+        assert (
+            client.post("/media/ai/why", json={**body, "request_id": str(uuid.uuid4())}).status_code
+            == 422
+        )
+
+    @pytest.mark.parametrize("request_id", [None, "private malformed identifier"])
+    @pytest.mark.parametrize(
+        "path,body",
+        [
+            ("tonight", {}),
+            ("search", {"text": "private query", "tab": "stream"}),
+            ("why", {"film": 42}),
+            ("translate", {"work": {"kind": "tv", "tmdb_id": 42}}),
+        ],
+    )
+    def test_old_client_gets_a_safe_reload_instruction(
+        self,
+        client: TestClient,
+        calls: list[Any],
+        path: str,
+        body: dict[str, object],
+        request_id: str | None,
+    ) -> None:
+        if request_id is not None:
+            body = {**body, "request_id": request_id}
+        response = client.post(f"/media/ai/{path}", json=body)
+        assert response.status_code == 422
+        assert response.json() == {"detail": {"code": "media_ai_request_required"}}
+        assert response.headers["cache-control"] == "no-store"
+        assert calls == []

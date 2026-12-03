@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The header row's destinations from `dock`, 1064 px (owner, 2026-11-26; `lg`
+ * The header row's destinations from `dock`, 1184 px (complete-row proof, 2026-12-01; `lg`
  * since R01): the same entries the logo's menu writes out below it
  * (`offeredNavEntries`), drawn as ICONS ALONE at every width (owner,
  * 2026-10-31) — the label is the accessible name.

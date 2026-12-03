@@ -3,18 +3,26 @@
 What a page-change routine reads at each check, and how its run is shown the
 news:
 
-- **the read** is the one every public page gets (``fetch_public``): every hop
-  validated and requested on the address the check saw (ADR-326), the body
-  bounded, the reader named (``PAGE_WATCH_USER_AGENT``), the whole read bounded
-  in time. A page answers or it does not: an address that leads to no public
-  page is ``PageNotPublicError`` (nothing was opened, and the person can fix
-  it), anything else that kept the page away is ``PageUnreadableError`` naming
-  how — never « nothing changed »;
+- **the read** is the one every public page gets (``fetch_public``, through a
+  ``PinnedAsyncClient``): every hop validated and requested on the address the
+  check saw (ADR-326), the body bounded, the reader named
+  (``PAGE_WATCH_USER_AGENT``), each reading bounded in time. A page answers or
+  it does not: an address that leads to no public page is
+  ``PageNotPublicError`` (nothing was opened, and the person can fix it),
+  anything else that kept the page away is ``PageUnreadableError`` naming how
+  — never « nothing changed »;
 - **the lines** are what a person reads: the visible text, one line per block
   (the head, scripts, styles, templates and hidden blocks dropped), blanks
-  folded, the person's filter applied, a repeated line kept once, each line and
-  their number bounded, the total kept. Plain text is read line by line and
-  JSON one value per line; a body that is no text is not a page;
+  folded, the person's filter applied, a repeated line kept once, each line
+  bounded. Plain text is read line by line and JSON one value per line; a body
+  that is no text is not a page;
+- **a check reads the page twice**, one first visit after the other, and
+  watches the lines BOTH readings show (ADR-387 amendment 2026-11-30): a line
+  drawn anew for every request — a session token, an offer id in a block the
+  page hides by a stylesheet class, which no reader of markup can see hidden —
+  is never news. Two readings that share no line say the page could not be
+  read (``unstable``), never that it is empty. The number of lines watched is
+  bounded AFTER that, the total kept;
 - **the note** shows the run the lines that are new, as another site's words
   (``wrap_external_content``), bounded with the rest counted — and says when the
   page holds more lines than are watched: a change past them is not seen.
@@ -32,7 +40,6 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Final, Literal
 
-import httpx
 from lxml import etree
 from lxml import html as lxml_html
 
@@ -47,8 +54,9 @@ from src.core.constants import (
 from src.core.external_content import wrap_external_content
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.briefing.exceptions import ConnectorNotConfiguredError
-from src.domains.radio.newsroom.fetch import FetchOutcome, fetch_public
-from src.domains.radio.newsroom.fulltext import decode_page
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
+from src.infrastructure.web_content.encoding import decode_page
+from src.infrastructure.web_content.fetch import FetchOutcome, fetch_public
 
 #: How the note's envelope names what it wraps.
 _SOURCE_TYPE: Final = "watched_page"
@@ -92,28 +100,16 @@ class PageNotPublicError(ConnectorNotConfiguredError):
 
 
 class PageUnreadableError(Exception):
-    """The page could not be read; ``reason`` says how, in a bounded vocabulary.
+    """The page could not be read; ``error_code`` says how, in a bounded vocabulary.
 
     Attributes:
-        reason: A ``FetchOutcome`` value, ``timeout`` or ``not_text``.
+        error_code: A ``FetchOutcome`` value, ``timeout``, ``not_text``, or
+            ``unstable`` — the check's two readings share no watched line.
     """
 
-    def __init__(self, reason: str) -> None:
-        self.reason = reason
-        super().__init__(reason)
-
-
-@dataclass(frozen=True, slots=True)
-class PageLines:
-    """The lines of one page as a person reads them.
-
-    Attributes:
-        lines: The lines kept, in page order.
-        total: How many lines the page had once filtered, before the bound.
-    """
-
-    lines: tuple[str, ...]
-    total: int
+    def __init__(self, error_code: str) -> None:
+        self.error_code = error_code
+        super().__init__(error_code)
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,9 +117,10 @@ class PageReading:
     """One check's reading of a watched page.
 
     Attributes:
-        url: The address that answered, after its redirects.
-        lines: The lines kept, in page order.
-        total: How many lines the page had once filtered, before the bound.
+        url: The address that answered the first reading, after its redirects.
+        lines: The lines both readings show, in the first one's page order,
+            bounded at ``PAGE_WATCH_MAX_LINES``.
+        total: How many such lines the page had, before the bound.
     """
 
     url: str
@@ -198,8 +195,8 @@ def _json_text(text: str) -> str:
         return text
 
 
-def _kept(raw_lines: Iterable[str], contains: str | None) -> PageLines:
-    """The lines a check keeps: folded, filtered, cut, once each, bounded."""
+def _kept(raw_lines: Iterable[str], contains: str | None) -> tuple[str, ...]:
+    """The lines a check keeps: folded, filtered, cut, once each."""
     needle = contains.casefold() if contains else None
     kept: dict[str, None] = {}
     for raw in raw_lines:
@@ -207,8 +204,7 @@ def _kept(raw_lines: Iterable[str], contains: str | None) -> PageLines:
         if not line or (needle is not None and needle not in line.casefold()):
             continue
         kept.setdefault(line[:PAGE_WATCH_LINE_MAX_CHARS], None)
-    lines = tuple(kept)
-    return PageLines(lines=lines[:PAGE_WATCH_MAX_LINES], total=len(lines))
+    return tuple(kept)
 
 
 def page_lines(
@@ -217,8 +213,8 @@ def page_lines(
     media_type: str | None,
     *,
     contains: str | None = None,
-) -> PageLines:
-    """The lines of a page as a person reads them. Pure; CPU-bound.
+) -> tuple[str, ...]:
+    """Every line of one body as a person reads it. Pure; CPU-bound.
 
     Args:
         content: The body, as received.
@@ -227,7 +223,8 @@ def page_lines(
         contains: Keep only the lines holding this text, case-insensitive.
 
     Returns:
-        The lines, in page order, with the total before the bound.
+        The lines, in page order, each once and cut at its bound — their number
+        is bounded by the check, once its two readings are compared.
 
     Raises:
         PageUnreadableError: ``not_text`` for a body that is no text.
@@ -241,15 +238,11 @@ def page_lines(
     return _kept(text.split("\n"), contains)
 
 
-async def read_page(url: str, *, contains: str | None) -> PageReading:
-    """Read a watched page: its lines, or why it could not be read.
-
-    Args:
-        url: The page's address, as the routine keeps it.
-        contains: Keep only the lines holding this text.
+async def _read_once(url: str, contains: str | None) -> tuple[str, tuple[str, ...]]:
+    """One reading of the page, as a first visit: a client of its own, bounded in time.
 
     Returns:
-        The reading.
+        The address that answered, after its redirects, and the page's lines.
 
     Raises:
         PageNotPublicError: The address leads to no public page (at any hop).
@@ -257,7 +250,7 @@ async def read_page(url: str, *, contains: str | None) -> PageReading:
     """
     try:
         async with asyncio.timeout(PAGE_WATCH_TIMEOUT_SECONDS):
-            async with httpx.AsyncClient(timeout=PAGE_WATCH_TIMEOUT_SECONDS) as client:
+            async with PinnedAsyncClient(timeout=PAGE_WATCH_TIMEOUT_SECONDS) as client:
                 result = await fetch_public(
                     client, url, max_bytes=PAGE_WATCH_MAX_BYTES, user_agent=PAGE_WATCH_USER_AGENT
                 )
@@ -267,10 +260,44 @@ async def read_page(url: str, *, contains: str | None) -> PageReading:
         raise PageNotPublicError()
     if result.outcome is not FetchOutcome.OK:
         raise PageUnreadableError(result.outcome.value)
-    found = await asyncio.to_thread(
+    lines = await asyncio.to_thread(
         page_lines, result.content, result.charset, result.media_type, contains=contains
     )
-    return PageReading(url=result.final_url, lines=found.lines, total=found.total)
+    return result.final_url, lines
+
+
+async def read_page(url: str, *, contains: str | None) -> PageReading:
+    """Read a watched page twice: the lines both readings show, or why it could not be read.
+
+    The readings run one after the other — never together, a second request a
+    site sees at once being one more burst — each a first visit on a client of
+    its own, so nothing the first was given (a cookie) shapes the second. A
+    reading that fails fails the check: watched alone, the other reading's
+    volatile lines would be news again.
+
+    Args:
+        url: The page's address, as the routine keeps it.
+        contains: Keep only the lines holding this text.
+
+    Returns:
+        The reading: the lines both readings show, in the first one's page
+        order, bounded, with their total.
+
+    Raises:
+        PageNotPublicError: The address leads to no public page (at any hop).
+        PageUnreadableError: The page did not answer, was too large, or was no
+            text (``FetchOutcome`` value, ``timeout``, ``not_text``); or the two
+            readings share no line while one of them shows some (``unstable``) —
+            every watched line changed between two requests, or one request was
+            served another page (a challenge, an error page).
+    """
+    answered, first = await _read_once(url, contains)
+    _, second = await _read_once(url, contains)
+    shown_again = frozenset(second)
+    stable = tuple(line for line in first if line in shown_again)
+    if not stable and (first or second):
+        raise PageUnreadableError("unstable")
+    return PageReading(url=answered, lines=stable[:PAGE_WATCH_MAX_LINES], total=len(stable))
 
 
 @cache
@@ -317,7 +344,6 @@ def page_note(
 
 
 __all__ = [
-    "PageLines",
     "PageNotPublicError",
     "PageReading",
     "PageUnreadableError",

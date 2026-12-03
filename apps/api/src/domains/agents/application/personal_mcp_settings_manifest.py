@@ -30,7 +30,7 @@ PERSONAL_MCP_SETTINGS_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_personal_mcp",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["personal MCP name", "MCP timeout", "MCP description", "MCP iterative mode"],

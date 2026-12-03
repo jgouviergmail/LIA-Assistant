@@ -276,6 +276,32 @@ MEDIA_TMDB_NOT_FOUND_TTL_SECONDS = 3600
 # A failure is never an answer: recorded this long for the waiters of the build that
 # met it, so they say it at once instead of asking TMDB again (a new request retries).
 MEDIA_TMDB_FAILURE_TTL_SECONDS = 30
+# Stream shares the provider cache's freshness, but never renews it on projection.
+MEDIA_STREAM_CANDIDATES_DEFAULT = 8
+MEDIA_STREAM_ADMISSION_PREFIX = "media:tmdb:stream:admission"
+MEDIA_STREAM_POLL_RETRY_SECONDS = 2
+MEDIA_STREAM_SEARCH_PREFIX = "media:stream:search"
+# A platform's own catalogue is read as the source pages it: this many works a page, no
+# further than this many pages of one kind (the source's own limits, stated once).
+MEDIA_STREAM_CATALOGUE_PAGE_SIZE = 20
+MEDIA_STREAM_CATALOGUE_PAGES_MAX = 500
+MEDIA_STREAM_SETTLE_CANCEL_ATTEMPTS = 3
+MEDIA_STREAM_CANDIDATES_MAX = 20
+MEDIA_STREAM_SEARCH_MAX = 20
+MEDIA_STREAM_RECENT_MONTHS_DEFAULT = 18
+MEDIA_STREAM_RECENT_MONTHS_MAX = 60
+MEDIA_STREAM_MIN_VOTES_DEFAULT = 200
+MEDIA_STREAM_BUILDERS_DEFAULT = 2
+MEDIA_STREAM_HTTP_INFLIGHT_DEFAULT = 4
+MEDIA_STREAM_HTTP_ADMISSIONS_DEFAULT = 8
+MEDIA_STREAM_QUEUE_MAX_DEFAULT = 64
+MEDIA_STREAM_QUEUE_TTL_SECONDS_DEFAULT = 1800
+MEDIA_STREAM_BUILD_MAX_SECONDS_DEFAULT = 180
+MEDIA_STREAM_OWNER_LEASE_SECONDS_DEFAULT = 15
+MEDIA_STREAM_CLOSE_GRACE_SECONDS_DEFAULT = 1.0
+MEDIA_STREAM_POLL_MAX_SECONDS_DEFAULT = 60
+MEDIA_STREAM_REFRESH_MIN_SECONDS_DEFAULT = 300
+MEDIA_STREAM_RETENTION_SECONDS_DEFAULT = 24 * 3600
 # How long a worker waits for another worker's build of the same answer before
 # building it itself (a whole list is ten pages read side by side: about a second).
 MEDIA_TMDB_SHARED_WAIT_SECONDS = 10.0
@@ -381,6 +407,11 @@ MEDIA_TMDB_ID_MAX = 2**31 - 1
 # a page of it; the upcoming broadcasts of one film read from the guide.
 MEDIA_WATCHLIST_MAX = 200
 MEDIA_WATCHLIST_PAGE_MAX = 100
+# Where the kept works can be watched (« My list » by platform): one request reads at most
+# this many regional offers at the source, this many side by side; the others are said
+# pending and read by the next request (a 3-hour observation is kept between them).
+MEDIA_WATCHLIST_OFFER_READS_MAX = 40
+MEDIA_WATCHLIST_OFFER_CONCURRENCY = 4
 MEDIA_AIRINGS_MAX = 20
 # A broadcast reminder rings this long before the broadcast starts (a native reminder).
 MEDIA_REMINDER_LEAD_MINUTES = 5
@@ -424,6 +455,10 @@ MEDIA_AI_SHARED_TTL_SECONDS = 30 * 24 * 3600
 MEDIA_AI_TONIGHT_PREFIX = "media:ai:tonight"
 MEDIA_AI_WHY_PREFIX = "media:ai:why"
 MEDIA_AI_TRANSLATION_PREFIX = "media:ai:translation"
+MEDIA_AI_RESULT_PREFIX = "media:ai:result"
+MEDIA_AI_RESULT_TTL_SECONDS = 24 * 3600
+# One bounded read phase before the model; transport expiry never authorizes a replay.
+MEDIA_AI_SOURCE_READ_SECONDS = 60.0
 # The TMDB image sizes the API hands out (declared in TMDB_IMAGE_SIZES).
 MEDIA_TMDB_POSTER_SIZE = "w342"
 MEDIA_TMDB_BACKDROP_SIZE = "w780"
@@ -583,8 +618,9 @@ CURRENCY_DISPLAY_SYMBOLS: dict[str, str] = {
 # "lite" stays within the Pro tier ($32/1000, larger free threshold) for
 # queries that need identity/location only. Tracked on distinct endpoints
 # (":lite" suffix) so the pricing table bills each tier exactly.
-PLACES_DETAIL_LEVEL_FULL = "full"
-PLACES_DETAIL_LEVEL_LITE = "lite"
+PlacesDetailLevel = Literal["full", "lite"]
+PLACES_DETAIL_LEVEL_FULL: Final[PlacesDetailLevel] = "full"
+PLACES_DETAIL_LEVEL_LITE: Final[PlacesDetailLevel] = "lite"
 
 # Places API (New) attribute booleans -> i18n feature keys
 # (core.i18n_v3._DISPLAY_PLACE_FEATURES). These fields are paid for at the
@@ -657,6 +693,209 @@ WEB_FETCH_RATE_LIMIT_WINDOW = 60  # rate limit window in seconds
 WEB_FETCH_TRUNCATION_MARKER = "\n\n[... Content truncated ...]"
 WEB_FETCH_DEFAULT_EXTRACT_MODE = "article"  # "article" (readability) or "full" (entire page)
 WEB_FETCH_USER_AGENT = "LIA/1.0 (Web Fetch Tool)"
+
+# Public document readers share transport bounds, not editorial policy.
+PUBLIC_FETCH_ETAG_MAX_CHARS: Final = 512
+PUBLIC_FETCH_LAST_MODIFIED_MAX_CHARS: Final = 128
+PUBLIC_FETCH_MAX_REDIRECTS: Final = 5
+PUBLIC_PICTURE_DECODE_SLOTS: Final = 2
+PUBLIC_PICTURE_WAIT_SECONDS: Final = 5.0
+PUBLIC_ROBOTS_ALLOW_TTL_SECONDS: Final = 86400.0
+PUBLIC_ROBOTS_DOUBT_TTL_SECONDS: Final = 3600.0
+PUBLIC_ROBOTS_MAX_BYTES: Final = 512 * 1024
+PUBLIC_ROBOTS_MAX_ORIGINS: Final = 512
+PUBLIC_HTML_CHARSET_PRESCAN_BYTES: Final = 4096
+PUBLIC_REFERENCE_MAX_BYTES: Final = 4096
+
+# News input bounds. Refusals retain their reason; content is never silently cut.
+NEWS_HTTP_MAX_BYTES_DEFAULT: Final = 1024 * 1024
+NEWS_TEXT_MAX_BYTES_DEFAULT: Final = 1024 * 1024
+NEWS_PARSE_MAX_NODES_DEFAULT: Final = 20000
+NEWS_URL_MAX_BYTES: Final = PUBLIC_REFERENCE_MAX_BYTES
+NEWS_IMAGE_CANDIDATES_MAX: Final = 8
+NEWS_IMAGE_MAX_BYTES: Final = 2 * 1024 * 1024
+NEWS_IMAGE_MAX_PIXELS: Final = 12_000_000
+NEWS_IMAGE_EDGE: Final = 960
+NEWS_IMAGE_ENCODED_MAX_BYTES: Final = 512 * 1024
+NEWS_IMAGE_QUALITY: Final = 80
+NEWS_IMAGE_CACHE_TTL_SECONDS: Final = 3600
+NEWS_IMAGE_MISS_TTL_SECONDS: Final = 60
+REDIS_KEY_NEWS_IMAGE_PREFIX: Final = "news:image"
+RATE_LIMIT_NEWS_IMAGES_PER_MINUTE: Final = 120
+NEWS_LANGUAGE_TAG_MAX_CHARS: Final = 63
+NEWS_USER_AGENT: Final = "LIA-News/1.0 (+https://github.com/jgouviergmail/LIA)"
+NEWS_DISCOVERY_MAX_CANDIDATES_DEFAULT: Final = 10
+NEWS_DISCOVERY_TIMEOUT_SECONDS_DEFAULT: Final = 45.0
+NEWS_HTTP_TIMEOUT_SECONDS_DEFAULT: Final = 15.0
+NEWS_LANGUAGE_MIN_LETTERS_DEFAULT: Final = 40
+NEWS_LANGUAGE_MAX_CHARACTERS_DEFAULT: Final = 12000
+NEWS_LANGUAGE_MIN_CONFIDENCE_DEFAULT: Final = 0.97
+NEWS_LANGUAGE_CORROBORATED_MIN_CONFIDENCE: Final = 0.90
+NEWS_LANGUAGE_CONTEXT_MIN_LETTERS: Final = 1
+NEWS_OWNER_LOCK_SCOPE: Final = "news_owner"
+NEWS_RETENTION_LOCK_SCOPE: Final = "news_retention"
+NEWS_SOURCES_MAX_DEFAULT: Final = 30
+NEWS_TOPICS_MAX_DEFAULT: Final = 20
+NEWS_TOPICS_MAX_BOUND: Final = 100
+NEWS_REFRESH_MINUTES_DEFAULT: Final = 60
+NEWS_REFRESH_MINUTES_MIN: Final = 15
+NEWS_REFRESH_MINUTES_MAX: Final = 7 * 24 * 60
+NEWS_RETENTION_DAYS_DEFAULT: Final = 30
+NEWS_TOMBSTONE_DAYS_DEFAULT: Final = 90
+NEWS_RETENTION_DAYS_MAX: Final = 3650
+NEWS_SAVED_MAX_DEFAULT: Final = 500
+NEWS_SAVED_MAX_BYTES_DEFAULT: Final = 100 * 1024 * 1024
+NEWS_LABEL_MAX_CHARS: Final = 120
+NEWS_TOPIC_TERMS_MAX: Final = 20
+NEWS_DIGEST_LENGTH: Final = 64
+NEWS_COMMAND_RETENTION_DAYS: Final = 7
+NEWS_DB_BATCH_ROWS: Final = 500
+NEWS_SPEND_LOCK_SCOPE: Final = "news_spend"
+NEWS_TRANSLATION_SLOT: Final = "news_translation"
+NEWS_ARTICLE_SLOT: Final = "news_article"
+NEWS_CURATOR_SLOT: Final = "news_curator"
+# v2 (2026-12-01): « in brief » keeps facts and figures alone, a feed's essentials are one
+# sentence per event over the day's articles, and an explanation reads public web sources.
+# v3 (2026-12-02): an explanation researches its subject from several angles and may add
+# what the model knows and foresees itself, set apart from what it quotes.
+NEWS_AI_POLICY: Final = "cited_evidence_v3"
+# « The essentials » are the DAY's: what the sources published over this many hours.
+NEWS_AI_DAY_WINDOW_HOURS: Final = 24
+# An explanation's public research: one search per angle (what others report, the subject's
+# background, where it may lead), a few excerpts each. More links are asked than are kept:
+# the publisher's own pages are set aside, since an article is not its own context.
+NEWS_AI_WEB_RESULTS_ASKED: Final = 12
+NEWS_AI_WEB_SOURCES_PER_ANGLE: Final = 3
+NEWS_AI_WEB_SOURCES_MAX: Final = 9
+# What an explanation may add from the model itself (its knowledge of the background, the
+# scenarios it foresees): never a sourced point, few, and labelled as the model's own.
+NEWS_AI_INSIGHTS_MAX: Final = 4
+NEWS_AI_WEB_TITLE_MAX_CHARS: Final = 200
+NEWS_AI_WEB_EXCERPT_MAX_CHARS: Final = 600
+NEWS_AI_WEB_SEARCH_SECONDS: Final = 10.0
+NEWS_AI_SELECTION_MAX: Final = 12
+# A topic term this short must be a whole word: so short a start opens too many words.
+NEWS_TOPIC_WHOLE_WORD_MAX_CHARS: Final = 3
+NEWS_AI_COMPARISON_MAX: Final = 5
+NEWS_AI_QUESTION_MAX_CHARS: Final = 1600
+NEWS_AI_EVIDENCE_MAX_BYTES: Final = 262144
+NEWS_AI_POINTS_MAX: Final = 8
+NEWS_AI_POINT_MAX_CHARS: Final = 800
+NEWS_AI_QUOTES_PER_POINT_MAX: Final = 4
+NEWS_AI_QUOTE_MAX_CHARS: Final = 400
+# What a model retypes when it copies a passage, each folded to one plain character before a
+# quotation is looked for in its source (`news/ai/quotes.py`). Typography alone: a letter, a
+# digit, an accent or a letter case is never folded, so another word is never the passage.
+NEWS_QUOTE_FOLDS: Final[dict[str, str]] = {
+    **dict.fromkeys("’‘ʼʹ′`´", "'"),
+    **dict.fromkeys("“”„‟″", '"'),
+    **dict.fromkeys(
+        "\u00a0\u202f\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u3000",
+        " ",
+    ),
+    **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
+}
+NEWS_AI_TITLE_MAX_CHARS: Final = 160
+NEWS_AI_MATCHES_MAX: Final = 48
+NEWS_AI_ANSWER_MAX_BYTES: Final = 32768
+NEWS_AI_OUTPUT_TOKENS: Final = 4096
+NEWS_AI_FRAMING_TOKENS: Final = 512
+# Fact-checking an article (owner's method, 2026-12-02), in two acts of one model call each:
+# the article's testable claims are listed, then researched in the reference sources and
+# given a verdict. The extraction may list more claims than one check verifies: the rest is
+# counted and said, never silently dropped.
+NEWS_FACT_CLAIMS_LISTED_MAX: Final = 12
+NEWS_FACT_CLAIMS_CHECKED_MAX: Final = 5
+NEWS_FACT_STATEMENT_MAX_CHARS: Final = 320
+NEWS_FACT_DOMAINS_PER_CLAIM_MAX: Final = 2
+# « Choose 2 to 4 sources, the most specialised; never go through the whole list. »
+NEWS_FACT_SOURCES_PER_CLAIM_MIN: Final = 2
+NEWS_FACT_SOURCES_PER_CLAIM_MAX: Final = 4
+NEWS_FACT_QUERIES_PER_CLAIM_MAX: Final = 2
+NEWS_FACT_QUERY_MAX_CHARS: Final = 120
+# The research of one check: searches restricted to the chosen sources, then the best pages
+# read. Every search and every page left out by a bound is named among the blind spots.
+NEWS_FACT_SEARCHES_MAX: Final = 12
+# The pages kept per search: those that hold words or figures of the claim, the closest first.
+NEWS_FACT_RESULTS_PER_SEARCH: Final = 2
+NEWS_FACT_PAGES_MAX: Final = 8
+NEWS_FACT_PAGE_CONCURRENCY: Final = 4
+NEWS_FACT_PAGE_SECONDS: Final = 8.0
+NEWS_FACT_RESEARCH_SECONDS: Final = 40.0
+NEWS_FACT_PASSAGES_PER_PAGE: Final = 3
+NEWS_FACT_PASSAGE_MAX_CHARS: Final = 700
+# What a verdict may write.
+NEWS_FACT_EVIDENCE_PER_CLAIM_MAX: Final = 4
+NEWS_FACT_FIELD_MAX_CHARS: Final = 240
+NEWS_FACT_VALUE_MAX_CHARS: Final = 120
+NEWS_FACT_TEXT_MAX_CHARS: Final = 600
+NEWS_AI_HISTORY_PAGE_SIZE: Final = 20
+NEWS_PAGE_SIZE: Final = 30
+# The longest page a person may ask for on the News page (they choose its size there).
+NEWS_PAGE_SIZE_MAX: Final = 100
+# « A point on what I see » reads the articles the page SHOWS, so as many as its longest page;
+# a scheduled reading of the feed keeps its own selection (`NEWS_AI_SELECTION_MAX`).
+NEWS_AI_POINT_ARTICLES_MAX: Final = NEWS_PAGE_SIZE_MAX
+# The assistant's page is its own bound: what a tool call may bring into a turn.
+NEWS_TOOL_PAGE_SIZE_MAX: Final = 50
+# The newest prepared articles of the day the feed's AI readings choose their evidence from.
+NEWS_AI_FEED_CANDIDATES: Final = 50
+NEWS_SEARCH_MAX_CHARS: Final = 300
+NEWS_CURSOR_MAX_CHARS: Final = 4096
+NEWS_CURSOR_SECONDS: Final = 1800
+NEWS_QUERY_IDS_MAX: Final = 100
+NEWS_DISCOVERY_RECEIPT_SECONDS: Final = 900
+NEWS_DISCOVERY_SAMPLE_ITEMS: Final = 3
+NEWS_DISCOVERY_RECEIPT_MAX_CHARS: Final = 16384
+RATE_LIMIT_NEWS_READS_PER_MINUTE: Final = 120
+RATE_LIMIT_NEWS_WRITES_PER_MINUTE: Final = 30
+RATE_LIMIT_NEWS_DISCOVERY_PER_MINUTE: Final = 6
+NEWS_TRANSLATION_OUTPUT_TOKENS: Final = 4096
+NEWS_TRANSLATION_POLICY: Final = "local_words_v2"
+NEWS_TRANSLATION_FRAMING_TOKENS: Final = 512
+NEWS_TRANSLATION_OUTPUT_EXPANSION: Final = 3
+NEWS_TRANSLATION_CHUNK_MAX_CHARS: Final = 4096
+NEWS_METADATA_PREVIEW_CHARS: Final = 600
+NEWS_ACCOUNT_DAILY_EUR_DEFAULT: Final = "0.25"
+NEWS_ACCOUNT_DAILY_EUR_MAX: Final = "9999999999.9999999999"
+NEWS_BACKGROUND_SHARE_DEFAULT: Final = "0.5"
+NEWS_OPTIONAL_SHARE_DEFAULT: Final = "0.1"
+NEWS_COST_MARGIN_DEFAULT: Final = "1.25"
+NEWS_LLM_CONCURRENCY_DEFAULT: Final = 2
+NEWS_CLAIM_SECONDS_DEFAULT: Final = 60
+NEWS_CALLS_MAX_DEFAULT: Final = 128
+NEWS_RECEIPT_RETENTION_DAYS_DEFAULT: Final = 30
+NEWS_SWEEP_SECONDS_DEFAULT: Final = 60
+NEWS_SWEEP_SECONDS_MIN: Final = 5
+NEWS_SWEEP_SECONDS_MAX: Final = NEWS_REFRESH_MINUTES_MIN * 60
+NEWS_COLLECTION_BATCH_DEFAULT: Final = 8
+# How many unprepared articles one pass examines per account. Showing words already in the
+# reader's language calls no model, so the bound is local work alone; a paid translation
+# stays one at a time per account, whatever this number.
+NEWS_METADATA_SCAN_ARTICLES: Final = 20
+# The most articles one pass shows as they arrive, where their words need no model: what is
+# left waits for its account's sweep.
+NEWS_ARRIVAL_ORIGINALS_MAX: Final = 200
+NEWS_COLLECTION_TIMEOUT_SECONDS_DEFAULT: Final = 60.0
+NEWS_COLLECTION_BACKOFF_MAX_SECONDS_DEFAULT: Final = 86400
+NEWS_COLLECTION_BACKOFF_BASE_SECONDS: Final = 60
+# What an article is about, and whether it is advertising (owner, 2026-12-02): one decision
+# request per article, filed per account. The policy names the conditions an article was
+# judged under: a label of another policy is not read, and its article is judged again.
+NEWS_LABEL_POLICY: Final = "conditions_2026_12_02"
+NEWS_CATEGORY_MAX_CHARS: Final = 16
+NEWS_FAVOURITE_CATEGORIES_MAX: Final = 14
+NEWS_LABELLING_BATCH_DEFAULT: Final = 20
+NEWS_LABELLING_DAILY_MAX_DEFAULT: Final = 1000
+# A request the provider billed and that answered nothing usable is tried this many times.
+NEWS_LABELLING_ATTEMPTS_MAX: Final = 3
+# A pass stops taking articles after this long; the request in flight still ends.
+NEWS_LABELLING_PASS_SECONDS: Final = 30.0
+NEWS_SETTLE_CANCEL_ATTEMPTS: Final = 3
+SCHEDULER_JOB_NEWS_COLLECTION: Final = "news_collection"
+SCHEDULER_JOB_NEWS_MAINTENANCE: Final = "news_maintenance"
+SCHEDULER_JOB_NEWS_WORK: Final = "news_work"
+NEWS_MAINTENANCE_SECONDS: Final = 300
 WEB_FETCH_MAX_REDIRECTS = 5  # httpx max redirect hops (SSRF defense-in-depth)
 WEB_FETCH_MIN_ARTICLE_LENGTH = 100  # chars, minimum readability output before fallback to full
 WEB_FETCH_MIN_ARTICLE_WORDS = 200  # words, readability output below this triggers ratio check
@@ -1489,7 +1728,8 @@ ROUTINE_WEBHOOK_RATE_LIMIT_KEY_PREFIX: Final = "routine_webhook"
 # --- A page a person watches is read without a model (ADR-387) --------------
 #: How often the system reads a watched page. A page changes at its owner's
 #: pace, not the person's: an hour is fresh enough for a price or a notice, and
-#: polite to the site, which sees one request an hour per watch.
+#: polite to the site, which sees two requests an hour per watch — a check reads
+#: the page twice, one request after the other, and watches what both show.
 SCHEDULED_ACTIONS_PAGE_CHECK_MINUTES_DEFAULT = 60
 #: Longest address a page watch keeps — published in the condition's schema.
 PAGE_WATCH_URL_MAX_CHARS: Final = 2_048
@@ -1498,7 +1738,8 @@ PAGE_WATCH_CONTAINS_MAX_CHARS: Final = 120
 #: Largest page a check reads, in decoded bytes: a shop's product page weighs
 #: one to three megabytes with its inline scripts; past this, nothing is read.
 PAGE_WATCH_MAX_BYTES: Final = 4_000_000
-#: Seconds one page read may take, every redirect included.
+#: Seconds one reading of a page may take, every redirect included (a check
+#: makes two, one after the other).
 PAGE_WATCH_TIMEOUT_SECONDS: Final = 20
 #: Lines of a page one check keeps, in page order: the ledger holds one hashed
 #: key per line, and what lies past this is the page's tail, not its news.
@@ -1517,6 +1758,7 @@ PAGE_WATCH_USER_AGENT: Final = "LIA-PageWatch/1.0 (+https://github.com/jgouvierg
 # key/agent/number live in their telephony connector (encrypted; one vendor
 # per account, ADR-393), never here. See docs/superpowers/specs/2026-07-07-telephony-agentic-calls-design.md
 TELEPHONY_RINGING_TIMEOUT_SECONDS_DEFAULT = 30
+TELEPHONY_OBJECTIVE_MAX_LENGTH = 500
 TELEPHONY_PREFETCH_WINDOW_DAYS_DEFAULT = 10
 TELEPHONY_CALL_RETENTION_DAYS_DEFAULT = 30
 TELEPHONY_STALE_CALL_TIMEOUT_MINUTES_DEFAULT = 15
@@ -4681,12 +4923,15 @@ BRIEFING_MAX_SMS_ITEMS_DEFAULT = 10
 BRIEFING_MAX_BIRTHDAYS_ITEMS_DEFAULT = 10
 BRIEFING_MAX_BIRTHDAYS_HORIZON_DAYS_DEFAULT = 7
 BRIEFING_MAX_OPEN_LOOPS_ITEMS_DEFAULT = 10
+# Tasks card: the late tasks shown at most; today's and the coming days' are never cut.
 BRIEFING_MAX_TASKS_ITEMS_DEFAULT = 10
-# Tasks card look-ahead: overdue (unbounded past) + due within this window.
+# Tasks card look-ahead: overdue (unbounded past) + due today + the next N days, in the
+# person's days.
 BRIEFING_TASKS_HORIZON_DAYS_DEFAULT = 7
 BRIEFING_MAX_DOCUMENTS_ITEMS_DEFAULT = 5
 # Workboard card: tickets waiting on the person listed beside the exact counts.
 BRIEFING_MAX_WORKBOARD_ITEMS_DEFAULT = 3
+BRIEFING_MAX_NEWS_ITEMS_DEFAULT = 3
 BRIEFING_MAX_REMINDERS_ITEMS_DEFAULT = 10
 BRIEFING_HEALTH_WINDOW_DAYS_DEFAULT = 14
 BRIEFING_WEATHER_DAILY_FORECAST_DAYS_DEFAULT = 5
@@ -6099,8 +6344,6 @@ WORKBENCH_TASK_TITLE_MAX_CHARS: Final = 1024
 WORKBENCH_TASK_NOTES_MAX_CHARS: Final = 8192
 #: The steps a new To Do task may carry.
 WORKBENCH_TASK_STEPS_MAX: Final = 100
-#: How far ahead the « Upcoming » view reads, past today.
-WORKBENCH_TASK_UPCOMING_DAYS: Final = 7
 #: The done tasks one click may delete (a list holding more says so).
 WORKBENCH_TASKS_CLEAR_MAX: Final = 200
 #: The words of a mail search, as long as a search box takes (published to the

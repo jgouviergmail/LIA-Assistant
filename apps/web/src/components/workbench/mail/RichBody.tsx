@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
-import { linkOf } from '@/lib/workbench/mail-compose';
+import { linkOf } from '@/lib/link-address';
 import { CancelButton, ToolActions, ToolDialogHeader } from '../ToolForm';
 
 /** What the toolbar asks of the browser, and how each is named. */

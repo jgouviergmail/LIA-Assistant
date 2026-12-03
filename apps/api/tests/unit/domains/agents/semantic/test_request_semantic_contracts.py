@@ -26,11 +26,14 @@ from src.domains.agents.semantic.param_guard import (
     strip_placeholder_arguments,
 )
 from src.domains.agents.services.catalogue.closure import resolve_closure_additions
+from src.infrastructure.mcp.semantic_schema import output_fields_from_schema
 
 
 def _source(name: str = "mcp_user_people", domain: str = "mcp_people") -> ToolManifest:
     return ToolManifest(
         name=name,
+        mcp_origin="user",
+        mcp_server_key=domain,
         agent=f"{domain}_agent",
         description="Read a verified user-owned tool contract",
         parameters=[],
@@ -101,7 +104,7 @@ def test_all_available_read_only_sources_are_protected_without_editorial_links()
     mutation = replace(_source("create_person"), mutation_policy="confirm")
     with _request([*sources, mutation, _consumer()]):
         protected = get_semantic_provider_tool_names(["mcp_people", "mcp_mail"])
-    assert protected == {source.name for source in sources}
+    assert protected == set(), "MCP declarations do not establish read trust"
 
 
 def test_source_is_not_protected_for_same_domain_or_unavailable_consumer() -> None:
@@ -136,7 +139,7 @@ def test_nested_annotations_inform_consumers_without_substituting_a_whole_object
     )
     assert collect_manifest_param_consumers([consumer]) == {"email_address": {consumer.name}}
     with _request([_source(), consumer]):
-        assert get_semantic_provider_tool_names(["mcp_people", "mcp_mail"]) == {"mcp_user_people"}
+        assert get_semantic_provider_tool_names(["mcp_people", "mcp_mail"]) == set()
         assert (
             generate_jinja2_suggestions(
                 consumer.name,
@@ -231,7 +234,7 @@ def test_placeholder_guard_preserves_literal_content_after_semantic_annotation()
             assert strip_placeholder_arguments(consumer.name, {"notes": value}) == {"notes": value}
 
 
-def test_scalar_parameter_receives_an_array_element_not_a_json_array() -> None:
+def test_an_array_without_an_element_shape_cannot_supply_a_scalar() -> None:
     source = replace(
         _source(),
         outputs=[
@@ -242,6 +245,38 @@ def test_scalar_parameter_receives_an_array_element_not_a_json_array() -> None:
                 semantic_type="email_address",
             )
         ],
+    )
+    with _request([source, _consumer()]):
+        assert (
+            generate_jinja2_suggestions(
+                "mcp_user_send", "to", ["lookup"], step_tool_mapping={"lookup": source.name}
+            )
+            == []
+        )
+
+
+def test_scalar_parameter_receives_an_explicitly_typed_array_element() -> None:
+    source = replace(
+        _source(),
+        outputs=output_fields_from_schema(
+            {
+                "type": "object",
+                "properties": {
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "emails": {
+                                    "type": "array",
+                                    "items": {"type": "string", "format": "email"},
+                                }
+                            },
+                        },
+                    }
+                },
+            }
+        ),
     )
     with _request([source, _consumer()]):
         assert generate_jinja2_suggestions(

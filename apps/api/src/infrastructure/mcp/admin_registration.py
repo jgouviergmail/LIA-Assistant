@@ -10,7 +10,6 @@ import structlog
 
 from src.core.constants import (
     MCP_ITERATIVE_TASK_SUFFIX,
-    MCP_REFERENCE_TOOL_NAME,
     MCP_TOOL_NAME_PREFIX,
 )
 from src.domains.agents.registry.catalogue import AgentManifest, ToolManifest
@@ -36,6 +35,7 @@ class StandardManifestBuilder(Protocol):
         agent_name: str,
         *,
         server_key: str,
+        follow_declarations: bool = False,
     ) -> ToolManifest: ...
 
 
@@ -69,20 +69,13 @@ class AdminServer:
         return self.aliases.get(rpc_name, f"{MCP_TOOL_NAME_PREFIX}_{self.key}_{rpc_name}")
 
 
-def _visible_tools(
-    server: AdminServer, reference_content: Mapping[str, str]
-) -> list[MCPDiscoveredTool]:
-    return [tool for tool in server.tools if _tool_is_visible(tool, server.key, reference_content)]
+def _visible_tools(server: AdminServer) -> list[MCPDiscoveredTool]:
+    return [tool for tool in server.tools if _tool_is_visible(tool, server.key)]
 
 
-def _tool_is_visible(
-    tool: MCPDiscoveredTool, server_key: str, reference_content: Mapping[str, str]
-) -> bool:
+def _tool_is_visible(tool: MCPDiscoveredTool, server_key: str) -> bool:
     if is_app_only(tool.app_visibility):
         logger.info("mcp_tool_app_only_skipped", server=server_key, tool_name=tool.tool_name)
-        return False
-    if tool.tool_name == MCP_REFERENCE_TOOL_NAME and reference_content.get(server_key):
-        logger.debug("mcp_tool_reference_skipped", server=server_key, tool_name=tool.tool_name)
         return False
     return True
 
@@ -106,6 +99,7 @@ def _register_standard_tool(
         hitl_required=_server_hitl(server, global_hitl_required),
         agent_name=server.agent_name,
         server_key=server.key,
+        follow_declarations=not _server_hitl(server, global_hitl_required),
     )
     registry.register_tool_manifest(manifest)
     registry.register_tool_instance(name, adapter)
@@ -118,13 +112,10 @@ def _register_standard_server(
     server: AdminServer,
     adapters: Mapping[str, MCPToolAdapter],
     ports: AdminRegistrationPorts,
-    reference_content: Mapping[str, str],
     global_hitl_required: bool,
 ) -> int:
     tools = [
-        tool
-        for tool in _visible_tools(server, reference_content)
-        if server.tool_name(tool.tool_name) in adapters
+        tool for tool in _visible_tools(server) if server.tool_name(tool.tool_name) in adapters
     ]
     if not tools:
         return 0
@@ -170,7 +161,7 @@ def _register_iterative_server(
     """
     hitl = _server_hitl(server, global_hitl_required)
     individuals: list[ToolManifest] = []
-    for tool in _visible_tools(server, {}):
+    for tool in _visible_tools(server):
         name = server.tool_name(tool.tool_name)
         adapter = adapters.get(name)
         if adapter is not None:
@@ -182,6 +173,7 @@ def _register_iterative_server(
                     hitl_required=hitl,
                     agent_name=server.agent_name,
                     server_key=server.key,
+                    follow_declarations=not hitl,
                 )
             )
     if not individuals:
@@ -217,7 +209,6 @@ def register_admin_server(
     server: AdminServer,
     adapters: Mapping[str, MCPToolAdapter],
     ports: AdminRegistrationPorts,
-    reference_content: Mapping[str, str],
     global_hitl_required: bool,
     iterative_enabled: bool,
 ) -> int:
@@ -225,6 +216,4 @@ def register_admin_server(
     iterative = bool(server.config and server.config.iterative_mode and iterative_enabled)
     if iterative:
         return _register_iterative_server(registry, server, adapters, ports, global_hitl_required)
-    return _register_standard_server(
-        registry, server, adapters, ports, reference_content, global_hitl_required
-    )
+    return _register_standard_server(registry, server, adapters, ports, global_hitl_required)

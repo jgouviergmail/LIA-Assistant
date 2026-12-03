@@ -22,11 +22,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
-import httpx
-
 from src.domains.radio.newsroom.discovery import FeedDescription, candidate_feeds, describe_feed
 from src.domains.radio.newsroom.fetch import FetchOutcome, fetch_public, public_url
 from src.domains.radio.newsroom.robots import RobotsCache, RobotsVerdict
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 #: Candidate feeds tried at most for one site (each is a bounded fetch).
 CANDIDATES_TRIED_MAX: Final[int] = 6
@@ -70,7 +69,7 @@ def with_scheme(address: str) -> str:
 
 
 async def discover_feed(
-    client: httpx.AsyncClient, address: str, *, robots: RobotsCache, max_bytes: int
+    client: PinnedAsyncClient, address: str, *, robots: RobotsCache, max_bytes: int
 ) -> Discovery:
     """The feed a site serves.
 
@@ -109,7 +108,7 @@ async def discover_feed(
 
 
 async def _first_feed(
-    client: httpx.AsyncClient, candidates: Sequence[str], *, robots: RobotsCache, max_bytes: int
+    client: PinnedAsyncClient, candidates: Sequence[str], *, robots: RobotsCache, max_bytes: int
 ) -> Discovery:
     """The first candidate that is a feed; FORBIDDEN when robots.txt closed every one of them."""
     read = 0

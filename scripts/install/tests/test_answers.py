@@ -56,6 +56,7 @@ BASE_PUBLIC = {
     "writing": "no",
     "personal_growth": "no",
     "media": "no",
+    "news": "no",
     "web_search": "no",
     "ntfy_server": "no",
 }

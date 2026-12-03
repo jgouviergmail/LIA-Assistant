@@ -44,7 +44,7 @@ RELATION_DEBRIEF_READ_MANIFEST = ToolManifest(
     ],
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
     binding_unit="lia_relations",
     initiative_eligible=False,

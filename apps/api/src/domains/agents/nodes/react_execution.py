@@ -24,7 +24,7 @@ from src.domains.agents.nodes.react_read_reuse import (
     normalized_call,
     read_signature,
 )
-from src.domains.agents.registry.catalogue import is_read_only_tool
+from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.utils.react_execution_contracts import (
     CachedRead,
@@ -70,10 +70,9 @@ def _parallel_read(call: ToolCall, state: MessagesState) -> bool:
     manifest = available_manifest(call["name"])
     return bool(
         manifest is not None
-        and not manifest.delegates_execution
         and manifest.concurrency_safe
         and manifest.exclusive_scope is None
-        and is_read_only_tool(manifest)
+        and is_pure_read_tool(manifest)
         and not state.get("react_hitl_map", {}).get(call["name"], False)
     )
 
@@ -145,9 +144,12 @@ def _book_read(
     cache: dict[str, CachedRead],
     observations: dict[str, ReadObservation],
 ) -> None:
-    if _invalidates_proof(call):
-        # Mutations and opaque delegations may invalidate previous reads.
+    if _invalidates_proof(update):
+        # Only an admitted invocation can invalidate previous reads.
         cache.clear()
+        return
+    manifest = available_manifest(call["name"])
+    if manifest is None or not is_pure_read_tool(manifest):
         return
     if call["args"].get("force_refresh") or call["args"].get("use_cache") is False:
         cache.clear()
@@ -199,6 +201,7 @@ def _collect_updates(
                     "react_call_digests",
                     "react_tool_seconds",
                     "semantic_source_observations",
+                    "semantic_registry_proofs",
                 }
             }
         )
@@ -238,9 +241,9 @@ def _call_digests(updates: list[Mapping[str, object]], state: MessagesState) -> 
 
 
 def _source_observations(
-    calls: list[ToolCall], updates: list[Mapping[str, object]], state: MessagesState
+    updates: list[Mapping[str, object]], state: MessagesState
 ) -> dict[str, object]:
-    if any(_invalidates_proof(call) for call in calls):
+    if any(_invalidates_proof(update) for update in updates):
         return {}
     sources: dict[str, object] = dict(state.get("semantic_source_observations") or {})
     for update in updates:
@@ -248,9 +251,8 @@ def _source_observations(
     return sources
 
 
-def _invalidates_proof(call: ToolCall) -> bool:
-    manifest = available_manifest(call["name"])
-    return manifest is None or manifest.delegates_execution or not is_read_only_tool(manifest)
+def _invalidates_proof(update: Mapping[str, object]) -> bool:
+    return isinstance(update.get("semantic_source_valid_after"), str)
 
 
 def _progress_update(
@@ -285,8 +287,13 @@ def _merge(
     if spent_seconds:
         result["react_tool_seconds"] = previous_seconds + spent_seconds
     result["react_call_digests"] = _call_digests(updates, state)
-    result["semantic_source_observations"] = _source_observations(calls, updates, state)
-    if any(_invalidates_proof(call) for call in calls):
+    result["semantic_source_observations"] = _source_observations(updates, state)
+    proofs = dict(state.get("semantic_registry_proofs") or {})
+    for update in updates:
+        for item_id, value in _mapping(update.get("semantic_registry_proofs")).items():
+            proofs[item_id] = _mapping(value)
+    result["semantic_registry_proofs"] = proofs
+    if any(_invalidates_proof(update) for update in updates):
         result["semantic_value_bindings"] = []
     result.update(_progress_update(request, state, productive))
     if registry:

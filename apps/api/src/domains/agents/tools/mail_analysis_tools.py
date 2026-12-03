@@ -94,19 +94,20 @@ def _kept(values: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in values.items() if _says_something(value)}
 
 
-def _moment(at: datetime | None, on: date | None, zone: tzinfo) -> str | None:
-    """A time on the person's wall, else a day alone."""
-    return _local(at, zone) if at is not None else _day(on)
+def _moment(at: datetime | None, on: date | None, zone: tzinfo) -> tuple[str | None, str | None]:
+    """An instant on the person's wall, or else a whole day: never both, never one as the other."""
+    return (_local(at, zone), None) if at is not None else (None, _day(on))
 
 
 def _appointment(row: MailAnalysisRowOut, zone: tzinfo) -> dict[str, Any] | None:
-    """The appointment the mail sets or moves, when it states one."""
-    said = _kept(
-        {
-            "start": _moment(row.event_start, row.event_on, zone),
-            "moved_from": _moment(row.event_was_at, row.event_was_on, zone),
-        }
-    )
+    """The appointment the mail sets or moves, when it states one.
+
+    A said time is an instant (``start``, ``moved_from``); a day alone is a whole day
+    (``day``, ``moved_from_day``), so a day is never read as its midnight.
+    """
+    start, day = _moment(row.event_start, row.event_on, zone)
+    was, was_day = _moment(row.event_was_at, row.event_was_on, zone)
+    said = _kept({"start": start, "day": day, "moved_from": was, "moved_from_day": was_day})
     return said or None
 
 
@@ -322,7 +323,9 @@ async def get_inbox_analysis_tool(
     important, information, billing, noise), each with its sender, subject, what it says, its
     deadline or appointment, what it calls for and the money it states; every count is exact,
     even when the list is shortened. It is the analysis' own judgement: answer from it rather
-    than judging the mails again.
+    than judging the mails again. An appointment's ``start`` is an instant, its ``day`` a whole
+    day; an amount has a currency only when the mail states one; no ``answered`` is not
+    « unanswered ».
 
     Args:
         runtime: LangChain tool runtime (injected).

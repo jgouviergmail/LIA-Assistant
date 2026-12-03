@@ -11,6 +11,20 @@ from src.core.constants import SETTING_AGENT_NAME
 from src.domains.agents.registry.domain_taxonomy import DomainConfig
 
 PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
+    "news_article": DomainConfig(
+        name="news_article",
+        display_name="Personal News",
+        description="Search the user's collected News and read already prepared articles or saved copies.",
+        agent_names=["news_article_agent"],
+        result_key="news_articles",
+        related_domains=[],
+        metadata={
+            "provider": "internal",
+            "requires_oauth": False,
+            "requires_api_key": False,
+            "feature_flag": "news_enabled",
+        },
+    ),
     "setting": DomainConfig(
         name="setting",
         display_name="Application settings",
@@ -242,15 +256,34 @@ PROGRAM_DOMAIN_CONFIGS: dict[str, DomainConfig] = {
     ),
     "film": DomainConfig(
         name="film",
-        display_name="Cinema",
+        display_name="Films",
         description=(
             "Films at the cinema in the person's country (now showing, this week's "
             "releases, still showing, coming soon, best rated, hidden gems) and any film "
-            "TMDB knows: its synopsis, runtime, cast, rating and trailer."
+            "TMDB knows: its synopsis, runtime, cast, rating and trailer; streaming films "
+            "and dated regional offers in Media Stream."
         ),
         agent_names=["film_agent"],
         result_key="films",
-        related_domains=[],  # Adjacency via reverse (broadcast→film): relations are one-way.
+        # Film and series IDs are distinct namespaces, with no cross-domain binding.
+        related_domains=[],
+        metadata={
+            "provider": "tmdb",
+            "requires_oauth": False,
+            "requires_api_key": False,
+            "feature_flag": "media_enabled",
+        },
+    ),
+    "series": DomainConfig(
+        name="series",
+        display_name="Series",
+        description=(
+            "Television series: streaming selection, title search, synopsis, cast, creators, "
+            "seasons, episode durations, dated regional offers and the person's watch list."
+        ),
+        agent_names=["series_agent"],
+        result_key="series",
+        related_domains=[],
         metadata={
             "provider": "tmdb",
             "requires_oauth": False,

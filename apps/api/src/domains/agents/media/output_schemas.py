@@ -8,6 +8,7 @@ known » is never « not on TV ».
 from __future__ import annotations
 
 from src.domains.agents.registry.catalogue import OutputFieldSchema
+from src.domains.agents.registry.value_dispositions import RESULT_COLLECTION
 
 #: Where the guide's days end; « not on TV » means « not before ». Null: guide not read.
 GUIDE_UNTIL_DESCRIPTION = "Where the TV guide's days end (ISO); null when it was not read"
@@ -89,6 +90,13 @@ def broadcast_outputs(prefix: str) -> list[OutputFieldSchema]:
 def film_outputs(prefix: str) -> list[OutputFieldSchema]:
     """A film as the cinema's tools answer it."""
     return [
+        OutputFieldSchema(
+            path=f"{prefix}availability",
+            type="object",
+            nullable=True,
+            description="Optional regional offers, with country, observed_at and expires_at; absent means not checked or unavailable, never no offers. Search reads cached offers only; detail verifies them.",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path=f"{prefix}tmdb_id",
             type="integer",

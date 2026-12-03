@@ -20,9 +20,9 @@ def _case(name: str) -> TaxonomyRoutingCase:
 
 
 def test_real_probe_corpus_is_bounded_and_names_and_requests_are_unique() -> None:
-    # Four explicit additional native routing probes: SMS, interactive pages, and
-    # the Media section's two domains (the TV guide and the cinema, 2026-11-27).
-    assert 0 < len(TAXONOMY_CASES) <= 52
+    # Stream and News each add an independent probe to the previous 52-request corpus;
+    # no previous routing oracle is removed to accommodate the new domain.
+    assert 0 < len(TAXONOMY_CASES) <= 54
     assert len({case.name for case in TAXONOMY_CASES}) == len(TAXONOMY_CASES)
     assert len({case.query for case in TAXONOMY_CASES}) == len(TAXONOMY_CASES)
 

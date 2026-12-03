@@ -19,10 +19,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from src.core.config import settings
 from src.core.constants import MCP_TOOL_NAME_PREFIX
+from src.core.i18n_effects import readable_label_key
 from src.core.text_clip import clip_on_word
 from src.domains.agents.effects.label_targets import item_title
 
@@ -37,6 +38,34 @@ DRAFT_TOOL_PREFIX = "draft:"
 
 #: Wording used when a row carries no readable label of its own.
 GENERIC_LABEL_KEY = "effects.labels.generic"
+
+#: The executor every confirmed application operation is claimed under.
+APPLICATION_EXECUTOR = "draft:application_action"
+
+#: Where each application operation names itself, by its tool (``…app.create_ticket``).
+APPLICATION_LABEL_PREFIX = "effects.labels.app."
+
+#: The wording an application row carried before each operation named itself
+#: (v6.0.0): read again through the operation it recorded (ADR-263 amendment 2026-12-03).
+_NAMED_APPLICATION_KEY = "effects.labels.draft.application_action_named"
+
+#: A row the SMS settings claimed before they passed a label: the area is known from
+#: its approval reference, the operation was never recorded on the row.
+_SMS_SETTINGS_APPROVAL_PREFIX = "ui:sms:"
+_SMS_FROM_SETTINGS_KEY = f"{APPLICATION_LABEL_PREFIX}sms_from_settings"
+
+
+def application_label_key(tool_name: str) -> str:
+    """The register wording of one application operation, by its tool.
+
+    Args:
+        tool_name: The operation's tool (``create_lia_reminder_tool``).
+
+    Returns:
+        ``effects.labels.app.<tool without _tool>``, a key every catalogue carries
+        for every acting operation (boot-asserted).
+    """
+    return f"{APPLICATION_LABEL_PREFIX}{tool_name.removesuffix('_tool')}"
 
 
 #: How many items of a list value a label names before counting the rest.
@@ -174,6 +203,7 @@ EFFECT_LABEL_BUILDERS: dict[str, LabelValuesBuilder] = {
     # TMDB's number, which a line never shows: the film is named by its title when
     # the turn showed it (``_NAMED_VARIANTS``), and the way is said (``_WAY_VARIANTS``).
     "update_watchlist_tool": _nothing,
+    "update_series_watchlist_tool": _nothing,
     # Workboard (ADR-276). `create` names the title it was given; the three
     # others name the ticket as the person referred to it — an id or a
     # title, whichever they said, because that is what they will recognise.
@@ -279,6 +309,20 @@ def _shown_items(argument: str) -> NamedValuesBuilder:
     return build
 
 
+def _shown_work(kind: Literal["movie", "tv"]) -> NamedValuesBuilder:
+    """Name the typed work; historical film and broadcast-film carriers predate kind."""
+
+    def build(arguments: dict[str, object]) -> dict[str, object] | None:
+        title = item_title(
+            arguments.get("tmdb_id"),
+            field="tmdb_id",
+            matches=lambda carrier: carrier.get("kind", "movie") == kind,
+        )
+        return {"target": _text(title)} if title is not None else None
+
+    return build
+
+
 def _sent_reply(arguments: dict[str, Any]) -> dict[str, Any] | None:
     """A confirmed reply or forward: the message it answered, and whom it reached.
 
@@ -301,7 +345,8 @@ _NAMED_VARIANTS: dict[str, NamedValuesBuilder] = {
     "create_mailbox_forward_draft_tool": _shown_item("message_id", recipient="to"),
     "update_mailbox_draft_tool": _shown_item("mailbox_draft_id"),
     "delete_mailbox_drafts_tool": _shown_items("mailbox_draft_ids"),
-    "update_watchlist_tool": _shown_item("tmdb_id", field="tmdb_id"),
+    "update_watchlist_tool": _shown_work("movie"),
+    "update_series_watchlist_tool": _shown_work("tv"),
     "draft:email_reply": _sent_reply,
     "draft:email_forward": _sent_reply,
 }
@@ -340,6 +385,7 @@ class _TwoWay:
 #: way was said and for a call that does not say it.
 _WAY_VARIANTS: dict[str, _TwoWay] = {
     "update_watchlist_tool": _TwoWay("keep", on="kept", off="removed"),
+    "update_series_watchlist_tool": _TwoWay("keep", on="kept", off="removed"),
     "set_email_read_state_tool": _TwoWay("read", on="read", off="unread"),
 }
 
@@ -372,15 +418,16 @@ def _varied(
 def _application_label(arguments: dict[str, Any]) -> dict[str, Any] | None:
     """Name a registered confirmed operation without copying its payload.
 
-    Keep the legacy key for old rows and malformed payloads. The existing
-    operation registry is the authority; read operations cannot claim an act.
-    Reuse the confirmation's existing capability humaniser. Native card titles
-    can be generic, so they cannot distinguish the action. Nothing from title,
-    intent, proofs or before/after enters the label.
+    Each acting operation has its own wording, in every language (boot-asserted):
+    a person reads « Jeton SMS créé », never the tool's technical name, which in
+    French read « Action dans l'application : create lia sms ingestion token »
+    (ADR-263 amendment 2026-12-03). The operation registry is the authority; read
+    operations cannot claim an act. Native card titles can be generic, so they
+    cannot distinguish the action. Nothing from title, intent, proofs or
+    before/after enters the label. A malformed payload keeps the legacy key.
     """
     from src.domains.agents.application.operation_spec import OperationKind
     from src.domains.agents.application.registry import APPLICATION_OPERATIONS
-    from src.domains.agents.effects.confirmation import readable_tool_name
 
     content = arguments.get("draft")
     if not isinstance(content, dict):
@@ -398,11 +445,8 @@ def _application_label(arguments: dict[str, Any]) -> dict[str, Any] | None:
     if spec.kind == OperationKind.READ:
         return None
     return {
-        "i18n_key": "effects.labels.draft.application_action_named",
-        "values": {
-            "target": _text(readable_tool_name(spec.tool_name)),
-            "operation": spec.operation_id,
-        },
+        "i18n_key": application_label_key(spec.tool_name),
+        "values": {"operation": spec.operation_id},
     }
 
 
@@ -428,7 +472,7 @@ def build_effect_label(tool_name: str, arguments: dict[str, Any]) -> dict[str, A
             else f"effects.labels.{tool_name}"
         )
         try:
-            if tool_name == "draft:application_action":
+            if tool_name == APPLICATION_EXECUTOR:
                 if (application := _application_label(arguments)) is not None:
                     return application
             else:
@@ -460,9 +504,10 @@ def readable_label(row: Any) -> tuple[str, dict[str, Any]]:
 
     The single reader shared by every consumer — the card under a bubble, the
     debug panel, the endpoint and the export — so none of them can describe the
-    same row differently. A row whose label is absent or unreadable (written by
-    an older version, or a rotated key) still yields a line: the generic
-    wording, filled with the tool that acted.
+    same row differently. A row written before its operation named itself is read
+    through the operation it recorded, and a row whose label is absent or
+    unreadable (written by an older version, or a rotated key) still yields a
+    line a person can read: never a raw tool name (ADR-263 amendment 2026-12-03).
 
     Args:
         row: An ``AgentEffect`` row.
@@ -473,11 +518,54 @@ def readable_label(row: Any) -> tuple[str, dict[str, Any]]:
     from src.domains.agents.effects.repository import EffectLedgerRepository
 
     label = EffectLedgerRepository.decrypted_label(row) or {}
+    key = str(label.get("i18n_key") or "")
     values = label.get("values")
-    return (
-        str(label.get("i18n_key") or GENERIC_LABEL_KEY),
-        values if isinstance(values, dict) else {"tool": row.tool_name},
-    )
+    if not key:
+        key, readable = _unlabelled(row)
+    else:
+        readable = values if isinstance(values, dict) else {}
+        if key == _NAMED_APPLICATION_KEY:
+            key = _application_key_of(readable) or key
+        elif key == GENERIC_LABEL_KEY and "tool" not in readable:
+            readable = {**readable, "tool": _humanised_tool(row)}
+    # A notification is read by the wording of its kind (the exports read it so too).
+    return (readable_label_key(key, readable), readable)
+
+
+def _application_key_of(values: dict[str, Any]) -> str | None:
+    """The wording of the application operation a legacy row recorded, if still known."""
+    from src.domains.agents.application.registry import APPLICATION_OPERATIONS
+
+    operation = values.get("operation")
+    if not isinstance(operation, str):
+        return None
+    try:
+        return application_label_key(APPLICATION_OPERATIONS.get(operation).tool_name)
+    except KeyError:
+        return None
+
+
+def _unlabelled(row: Any) -> tuple[str, dict[str, Any]]:
+    """Name a row written without a label from what the row itself still says.
+
+    An application row of the SMS settings is known by its approval reference; any
+    other application row says an application action was confirmed; any other tool
+    is named by its humanised name, never its registered one.
+    """
+    if str(getattr(row, "tool_name", "") or "") == APPLICATION_EXECUTOR:
+        approval = str(getattr(row, "approval_ref", "") or "")
+        if approval.startswith(_SMS_SETTINGS_APPROVAL_PREFIX):
+            return _SMS_FROM_SETTINGS_KEY, {}
+        return "effects.labels.draft.application_action", {}
+    return GENERIC_LABEL_KEY, {"tool": _humanised_tool(row)}
+
+
+def _humanised_tool(row: Any) -> str:
+    """The row's tool as words a person can read (``draft:email`` → ``email``)."""
+    from src.domains.agents.effects.confirmation import readable_tool_name
+
+    tool = str(getattr(row, "tool_name", "") or "")
+    return readable_tool_name(tool.removeprefix(DRAFT_TOOL_PREFIX))
 
 
 def assert_effect_label_completeness(registry: AgentRegistry | None = None) -> None:
@@ -516,9 +604,29 @@ def assert_effect_label_completeness(registry: AgentRegistry | None = None) -> N
         if f"{DRAFT_TOOL_PREFIX}{draft_type}" not in EFFECT_LABEL_BUILDERS:
             missing.append(f"{DRAFT_TOOL_PREFIX}{draft_type}")
 
+    missing.extend(_application_operations_without_wording())
+
     if missing:
         raise AssertionError(
             f"{len(missing)} capability(ies) can claim an effect with no label "
             f"builder: {sorted(missing)}. Add one to EFFECT_LABEL_BUILDERS and its "
-            "wording to core/i18n_effects.py, in all six languages."
+            "wording to core/i18n_effects.py, in all six languages (an application "
+            "operation: effects.labels.app.<tool>)."
         )
+
+
+def _application_operations_without_wording() -> list[str]:
+    """Every acting application operation whose register wording a language lacks."""
+    from src.core.i18n_effects import EFFECT_LABELS
+    from src.domains.agents.application.operation_spec import OperationKind
+    from src.domains.agents.application.registry import APPLICATION_OPERATIONS
+
+    missing: list[str] = []
+    for spec in APPLICATION_OPERATIONS.all():
+        if spec.kind == OperationKind.READ:
+            continue
+        key = application_label_key(spec.tool_name)
+        missing.extend(
+            f"{key} ({language})" for language, table in EFFECT_LABELS.items() if key not in table
+        )
+    return missing

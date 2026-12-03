@@ -77,14 +77,14 @@ def _normalize_price_range(price_range: dict[str, Any]) -> dict[str, Any] | None
     return {"start": start, "end": end, "currency": currency}
 
 
-def _distance_fields(
-    place_lat: Any,
-    place_lon: Any,
+def distance_fields(
+    place_lat: float | None,
+    place_lon: float | None,
     center_lat: float | None,
     center_lon: float | None,
     distance_source: str | None,
     language: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Distance payload from the user's position, or {} when unresolvable."""
     if (
         center_lat is None
@@ -94,7 +94,7 @@ def _distance_fields(
         or place_lon is None
     ):
         return {}
-    return calculate_distance_sync(
+    fields: dict[str, object] = calculate_distance_sync(
         origin_lat=center_lat,
         origin_lon=center_lon,
         dest_lat=place_lat,
@@ -102,6 +102,7 @@ def _distance_fields(
         source=distance_source,
         language=language,
     ).to_dict()
+    return fields
 
 
 def _add_reviews(target: dict[str, Any], value: object, limit: int) -> None:
@@ -207,7 +208,7 @@ def _format_place(
         "google_maps_url": place.get("googleMapsUri"),
     }
 
-    distance = _distance_fields(
+    distance = distance_fields(
         place_lat, place_lon, center_lat, center_lon, distance_source, language
     )
     formatted.update(distance)
@@ -309,7 +310,7 @@ def format_place_details(
     }
 
     details.update(
-        _distance_fields(place_lat, place_lon, center_lat, center_lon, distance_source, language)
+        distance_fields(place_lat, place_lon, center_lat, center_lon, distance_source, language)
     )
 
     # Contact info

@@ -32,6 +32,7 @@ from src.domains.agents.constants import CONTEXT_DOMAIN_BROADCASTS, CONTEXT_DOMA
 from src.domains.agents.context.manager import ToolContextManager
 from src.domains.agents.context.registry import ContextTypeRegistry
 from src.domains.agents.data_registry.models import RegistryItemType
+from src.domains.agents.media import tool_support
 from src.domains.agents.media.catalogue_manifests import MEDIA_TOOL_MANIFESTS
 from src.domains.agents.media.wordings import FILM_ORIGIN_DESCRIPTION
 from src.domains.agents.tools import media_tools
@@ -95,6 +96,15 @@ def _no_real_session(monkeypatch: pytest.MonkeyPatch) -> None:
 
     for module in (media_tools, tv_guide):
         monkeypatch.setattr(module, "get_db_context", refuse)
+    monkeypatch.setattr(
+        media_tools, "peek_availability", AsyncMock(return_value=None), raising=False
+    )
+    monkeypatch.setattr(
+        tool_support,
+        "read_availability",
+        AsyncMock(side_effect=TmdbError(REASON_TRANSPORT)),
+        raising=False,
+    )
 
 
 def _runtime(language: str = "fr", store: InMemoryStore | None = None) -> Any:
@@ -665,6 +675,16 @@ class TestTheCinema:
 
 
 class TestASearchAndAFilm:
+    async def test_offer_failure_keeps_film_metadata_and_is_named(self) -> None:
+        doors, _ = _film_doors(FilmDetail(film=_film(603)))
+        with doors:
+            output = await media_tools.get_film_details_tool.coroutine(
+                tmdb_id=603, runtime=_runtime()
+            )
+        assert output.success
+        assert output.structured_data["film"]["availability_unavailable"] is True
+        assert output.structured_data["film"]["availability"] is None
+
     async def test_a_search_keeps_its_bound_and_states_tmdb_s_total(self) -> None:
         found = FilmSearch(films=tuple(_film(i) for i in range(1, 16)), total=118)
         search = AsyncMock(return_value=found)

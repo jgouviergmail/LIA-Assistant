@@ -13,6 +13,7 @@
 'use client';
 
 import {
+  BellRing,
   Blocks,
   ChevronDown,
   ArrowDown,
@@ -32,6 +33,7 @@ import {
   Languages,
   Mail,
   MessageCircleHeart,
+  Sparkles,
   PenLine,
   Reply,
   Search,
@@ -1646,7 +1648,53 @@ function MailStandingScene({ active, labels }: SceneProps) {
   );
 }
 
+type BubbleOriginPhase = 'thread' | 'interest' | 'reminder';
+const BUBBLE_ORIGIN_STEPS: readonly TimelineStep<BubbleOriginPhase>[] = [
+  { at: 0, state: 'thread' },
+  { at: 800, state: 'interest' },
+  { at: 1800, state: 'reminder' },
+];
+const BUBBLE_ORIGIN_RANK: Record<BubbleOriginPhase, number> = {
+  thread: 0,
+  interest: 1,
+  reminder: 2,
+};
+
+/** Two notifications, each tinted by where it comes from: an interest green, a reminder red. */
+function BubbleOriginScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(BUBBLE_ORIGIN_STEPS, { active });
+  const rank = BUBBLE_ORIGIN_RANK[phase];
+  return (
+    <div className={cn(STAGE, 'gap-1.5')}>
+      <MiniBubble side="user">
+        <SkeletonLine w="w-16" />
+      </MiniBubble>
+      <MiniBubble
+        side="assistant"
+        className={cn(
+          'flex items-center gap-1.5 border-success/20 bg-success/10 transition-opacity duration-500 motion-reduce:transition-none',
+          rank >= BUBBLE_ORIGIN_RANK.interest ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <Sparkles className="h-3 w-3 shrink-0 text-success" aria-hidden="true" />
+        {labels.interest}
+      </MiniBubble>
+      <MiniBubble
+        side="assistant"
+        className={cn(
+          'flex items-center gap-1.5 border-destructive/25 bg-destructive/10 transition-opacity duration-500 motion-reduce:transition-none',
+          rank >= BUBBLE_ORIGIN_RANK.reminder ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <BellRing className="h-3 w-3 shrink-0 text-destructive" aria-hidden="true" />
+        {labels.reminder}
+      </MiniBubble>
+    </div>
+  );
+}
+
 export const RESPOND_SCENES: Readonly<Record<string, SceneComponent>> = {
+  bubble_origin: BubbleOriginScene,
   mail_standing: MailStandingScene,
   discussion_reactions: DiscussionReactionsScene,
   card_details: CardDetailsScene,

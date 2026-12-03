@@ -7,6 +7,7 @@ Per-user feature: gated by ``TELEPHONY_ENABLED``. Registration is performed by
 from datetime import UTC, datetime
 
 from src.core.config import settings
+from src.core.constants import TELEPHONY_OBJECTIVE_MAX_LENGTH
 from src.domains.agents.registry.catalogue import (
     AgentManifest,
     CostProfile,
@@ -16,6 +17,10 @@ from src.domains.agents.registry.catalogue import (
     ParameterSchema,
     PermissionProfile,
     ToolManifest,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    OUTCOME_FLAG,
 )
 
 # =============================================================================
@@ -83,6 +88,10 @@ place_phone_call_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="min_length", value=1),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "The person to call, by the name or number the request gives; resolved by the tool",
+            ),
         ),
         ParameterSchema(
             name="objective",
@@ -97,7 +106,7 @@ place_phone_call_catalogue_manifest = ToolManifest(
             ),
             constraints=[
                 ParameterConstraint(kind="min_length", value=1),
-                ParameterConstraint(kind="max_length", value=500),
+                ParameterConstraint(kind="max_length", value=TELEPHONY_OBJECTIVE_MAX_LENGTH),
             ],
             semantic_type="Text",
         ),
@@ -110,6 +119,7 @@ place_phone_call_catalogue_manifest = ToolManifest(
                 "Recorded with the draft only: the availability pre-fetch covers the next "
                 "days whatever it says, so a date the callee must hear belongs in `objective`."
             ),
+            semantic_disposition=SemanticDisposition("control", "When the call may be placed"),
         ),
     ],
     outputs=[
@@ -117,6 +127,7 @@ place_phone_call_catalogue_manifest = ToolManifest(
             path="success",
             type="boolean",
             description="Whether the draft was created (call not yet placed).",
+            semantic_disposition=OUTCOME_FLAG,
         ),
         OutputFieldSchema(
             path="message",
@@ -203,7 +214,7 @@ call_me_catalogue_manifest = ToolManifest(
                 "(weekday + date), never relatively. Empty means a catch-up call."
             ),
             constraints=[
-                ParameterConstraint(kind="max_length", value=500),
+                ParameterConstraint(kind="max_length", value=TELEPHONY_OBJECTIVE_MAX_LENGTH),
             ],
             semantic_type="Text",
         ),
@@ -213,6 +224,7 @@ call_me_catalogue_manifest = ToolManifest(
             path="success",
             type="boolean",
             description="Whether the call is ringing.",
+            semantic_disposition=OUTCOME_FLAG,
         ),
         OutputFieldSchema(
             path="message",

@@ -3345,49 +3345,49 @@ class APIMessages:
             messages = {
                 "fr": (
                     f"Le service {name} n'est pas activé. "
-                    "Rends-toi dans Paramètres > Connecteurs pour l'activer avec ta clé API."
+                    "Rends-toi dans Réglages › Connecteurs pour l'activer avec ta clé API."
                 ),
                 "en": (
                     f"The {name} service is not enabled. "
-                    "Go to Settings > Connectors to enable it with your API key."
+                    "Go to Settings › Connectors to enable it with your API key."
                 ),
                 "es": (
                     f"El servicio {name} no está activado. "
-                    "Ve a Configuración > Conectores para activarlo con tu clave API."
+                    "Ve a Ajustes › Conectores para activarlo con tu clave API."
                 ),
                 "de": (
                     f"Der Dienst {name} ist nicht aktiviert. "
-                    "Geh zu Einstellungen > Konnektoren, um ihn mit deinem API-Schlüssel zu aktivieren."
+                    "Geh zu Einstellungen › Konnektoren, um ihn mit deinem API-Schlüssel zu aktivieren."
                 ),
                 "it": (
                     f"Il servizio {name} non è attivato. "
-                    "Vai su Impostazioni > Connettori per attivarlo con la tua chiave API."
+                    "Vai su Impostazioni › Connettori per attivarlo con la tua chiave API."
                 ),
-                "zh-CN": f"{name} 服务未启用。请前往 设置 > 连接器 使用你的 API 密钥启用它。",
+                "zh-CN": f"{name} 服务未启用。请前往“设置 › 连接器”使用你的 API 密钥启用它。",
             }
         else:
             messages = {
                 "fr": (
                     f"Le service {name} n'est pas activé. "
-                    "Rends-toi dans Paramètres > Connecteurs pour l'activer."
+                    "Rends-toi dans Réglages › Connecteurs pour l'activer."
                 ),
                 "en": (
                     f"The {name} service is not enabled. "
-                    "Go to Settings > Connectors to enable it."
+                    "Go to Settings › Connectors to enable it."
                 ),
                 "es": (
                     f"El servicio {name} no está activado. "
-                    "Ve a Configuración > Conectores para activarlo."
+                    "Ve a Ajustes › Conectores para activarlo."
                 ),
                 "de": (
                     f"Der Dienst {name} ist nicht aktiviert. "
-                    "Geh zu Einstellungen > Konnektoren, um ihn zu aktivieren."
+                    "Geh zu Einstellungen › Konnektoren, um ihn zu aktivieren."
                 ),
                 "it": (
                     f"Il servizio {name} non è attivato. "
-                    "Vai su Impostazioni > Connettori per attivarlo."
+                    "Vai su Impostazioni › Connettori per attivarlo."
                 ),
-                "zh-CN": f"{name} 服务未启用。请前往 设置 > 连接器 启用它。",
+                "zh-CN": f"{name} 服务未启用。请前往“设置 › 连接器”启用它。",
             }
         return messages.get(resolve_language(language), messages["en"])
 
@@ -3435,26 +3435,26 @@ class APIMessages:
         messages = {
             "fr": (
                 f"Aucun service {label} n'est configuré. "
-                "Rends-toi dans Paramètres > Connecteurs pour activer "
+                "Rends-toi dans Réglages › Connecteurs pour activer "
                 "un service Google, Apple ou Microsoft."
             ),
             "en": (
                 f"No {label} service is configured. "
-                "Go to Settings > Connectors to enable a Google, Apple or Microsoft service."
+                "Go to Settings › Connectors to enable a Google, Apple or Microsoft service."
             ),
             "es": (
                 f"No hay ningún servicio de {label} configurado. "
-                "Ve a Configuración > Conectores para activar un servicio de Google, Apple o Microsoft."
+                "Ve a Ajustes › Conectores para activar un servicio de Google, Apple o Microsoft."
             ),
             "de": (
                 f"Es ist kein {label}-Dienst konfiguriert. "
-                "Geh zu Einstellungen > Konnektoren, um einen Google-, Apple- oder Microsoft-Dienst zu aktivieren."
+                "Geh zu Einstellungen › Konnektoren, um einen Google-, Apple- oder Microsoft-Dienst zu aktivieren."
             ),
             "it": (
                 f"Nessun servizio {label} è configurato. "
-                "Vai su Impostazioni > Connettori per attivare un servizio Google, Apple o Microsoft."
+                "Vai su Impostazioni › Connettori per attivare un servizio Google, Apple o Microsoft."
             ),
-            "zh-CN": f"未配置 {label} 服务。请前往 设置 > 连接器 启用 Google、Apple 或 Microsoft 服务。",
+            "zh-CN": f"未配置 {label} 服务。请前往“设置 › 连接器”启用 Google、Apple 或 Microsoft 服务。",
         }
         return messages.get(resolve_language(language), messages["en"])
 

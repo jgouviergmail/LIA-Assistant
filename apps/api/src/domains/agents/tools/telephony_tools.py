@@ -20,8 +20,10 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
+from pydantic import Field
 
 from src.core.config import get_settings
+from src.core.constants import TELEPHONY_OBJECTIVE_MAX_LENGTH
 from src.core.i18n import resolve_language
 from src.core.i18n_telephony import get_tool_phrases
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
@@ -343,13 +345,14 @@ async def place_phone_call_tool(
     ],
     objective: Annotated[
         str,
+        Field(min_length=1, max_length=TELEPHONY_OBJECTIVE_MAX_LENGTH),
         "What LIA must accomplish on the call, in the user's words "
         "(e.g. 'ask if she is free for dinner on Tuesday').",
     ],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
     date_window: str | None = None,
-    user_timezone: str = "UTC",
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = "UTC",
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Place an outbound phone call on the user's behalf (creates a draft for confirmation).
 
@@ -376,6 +379,11 @@ async def place_phone_call_tool(
     if isinstance(config, UnifiedToolOutput):
         return config
 
+    if not isinstance(objective, str) or not 1 <= len(objective) <= TELEPHONY_OBJECTIVE_MAX_LENGTH:
+        return UnifiedToolOutput.failure(
+            message=f"objective must be text of 1 to {TELEPHONY_OBJECTIVE_MAX_LENGTH} characters.",
+            error_code="INVALID_INPUT",
+        )
     user_id = parse_user_id(config.user_id)
     return await _build_place_phone_call_output(
         user_id=user_id,

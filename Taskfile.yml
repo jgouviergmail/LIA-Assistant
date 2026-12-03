@@ -342,6 +342,7 @@ tasks:
       - lint:ci-parity
       - lint:wake
       - lint:deps
+      - semantic:check
 
   lint:wake:
     desc: Ruff + Black over the wake-word toolbox (strict MyPy runs in its own image, ADR-329)
@@ -673,6 +674,17 @@ tasks:
         platforms: [windows]
       - cmd: .venv/bin/python -m scripts.mcp.known_servers_check
         platforms: [linux, darwin]
+
+  news:labels:measure:
+    desc: Measure the News categories and the advertising judgement on their two corpora (dev API; PAID, on demand — ADR-402)
+    # A MEASUREMENT, never a gate: every article of
+    # apps/api/scripts/news/labels_corpus/ (invented, six languages) through the
+    # production door and the production verdict, on the proof account, stopping
+    # past `--budget-eur`. It needs the `news_categories` usage switched on, and
+    # runs inside the API container, which holds the configuration and the tariff.
+    # A condition changes only after both corpora are measured again.
+    cmds:
+      - cmd: docker exec lia-api-dev python -m scripts.news.measure_labels {{.CLI_ARGS}}
 
   react:selection:measure:
     desc: Replay real ReAct turns against the tool-selection policy (dev API; NETWORK, on demand — ADR-293)
@@ -1533,6 +1545,7 @@ tasks:
         tests/unit/test_discussion_source_read_mark_guard.py
         tests/unit/domains/radio/test_private_sessions_reader.py
         tests/unit/domains/agents/effects/test_decision_filers_guard.py
+        tests/unit/infrastructure/scheduler/test_news_decisions.py
         tests/integration/test_checkpointer.py
         tests/integration/test_sms_display_qualification.py
         tests/_git_sandbox.py tests/_repo_paths.py tests/_routes.py
@@ -1734,6 +1747,84 @@ tasks:
         tests/unit/infrastructure/observability/test_series_at_zero.py
         tests/unit/domains/agents/services/test_tool_selector_recovery.py
         tests/unit/infrastructure/startup/test_agents_semantic_resilience.py
+        tests/unit/domains/agents/semantic/test_nested_runtime_bindings.py
+        tests/unit/domains/agents/semantic/test_nested_sms_execution.py
+        tests/unit/domains/agents/orchestration/test_native_argument_admission.py
+        tests/unit/domains/agents/orchestration/test_mcp_argument_compatibility.py
+        tests/unit/domains/agents/semantic/test_param_guard.py
+        tests/unit/domains/agents/orchestration/test_tool_data_projection.py
+        tests/unit/domains/agents/orchestration/test_plan_resume.py
+        tests/unit/domains/agents/nodes/test_react_tool_input_validation.py
+        tests/unit/domains/agents/orchestration/test_parallel_executor_unified_output_failure.py
+        tests/unit/domains/agents/orchestration/test_native_for_each_admission.py
+        tests/unit/domains/agents/semantic/test_manifest_schema_paths.py
+        tests/unit/domains/agents/test_registered_tool_declaration_guard.py
+        tests/unit/domains/agents/semantic/test_nested_planner_links.py
+        tests/unit/domains/agents/semantic/test_request_semantic_contracts.py
+        tests/unit/domains/agents/semantic/test_model_schema_projection.py
+        tests/unit/domains/agents/test_read_tool_data_reaches_the_answer.py
+        tests/unit/domains/agents/tools/test_react_tool_wrapper.py
+        tests/unit/domains/agents/tools/test_react_runner_admission.py
+        tests/unit/domains/agents/tools/test_react_wrappers_cancellation.py
+        tests/unit/domains/agents/semantic/test_editorial_consumers.py
+        tests/unit/domains/agents/semantic/test_editorial_contract_profiles.py
+        tests/unit/domains/agents/semantic/test_registry_relation_integrity.py
+        tests/unit/domains/agents/semantic/test_role_publication.py
+        tests/unit/domains/agents/semantic/test_type_definition_stability.py
+        tests/helpers/native_draft_sources.py
+        tests/helpers/connector_source_authority.py
+        tests/unit/domains/agents/tools/test_confirmed_contact_task_sources.py
+        tests/unit/domains/agents/tools/test_contact_destination_carddav.py
+        tests/unit/domains/agents/tools/test_contact_task_preview_sources.py
+        tests/unit/domains/agents/semantic/test_event_location_contract.py
+        tests/unit/domains/agents/semantic/test_semantic_native_scenarios.py
+        tests/unit/domains/connectors/clients/normalizers/test_event_location.py
+        tests/unit/domains/agents/emails/test_mailbox_forward_public_files.py
+        tests/unit/domains/agents/tools/test_workspace_source_boundaries.py
+        tests/unit/domains/agents/tools/test_workspace_source_flows.py
+        tests/unit/domains/connectors/clients/test_spreadsheet_identity.py
+        tests/helpers/draft_sources.py
+        tests/unit/domains/agents/services/test_draft_source_policy_guard.py
+        tests/unit/domains/agents/test_draft_source_destinations.py
+        tests/unit/domains/agents/tools/test_calendar_creation_source.py
+        tests/unit/domains/agents/tools/test_email_attachment_sources.py
+        tests/unit/domains/agents/tools/test_email_draft_sources.py
+        tests/unit/domains/agents/tools/test_label_source_binding.py
+        tests/unit/domains/agents/tools/test_mailbox_settings_source_binding.py
+        tests/unit/domains/agents/tools/test_native_draft_client_ownership.py
+        tests/unit/domains/agents/tools/test_shared_record_draft_sources.py
+        tests/integration/domains/connectors/test_content_source_authority.py
+        tests/integration/domains/feature_switches/test_native_admission.py
+        tests/unit/core/test_content_source_capture.py
+        tests/unit/domains/agents/effects/test_capability_admission_flows.py
+        tests/unit/domains/agents/semantic/test_connector_source_lifecycle.py
+        tests/unit/domains/agents/semantic/test_read_provenance.py
+        tests/unit/domains/agents/semantic/test_semantic_value_bindings.py
+        tests/unit/domains/agents/semantic/test_situated_identifier_transport.py
+        tests/unit/domains/agents/semantic/test_situated_proof_lifecycle.py
+        tests/unit/domains/agents/semantic/test_source_account_providers.py
+        tests/unit/domains/agents/services/test_draft_source_enforcement_completeness.py
+        tests/unit/domains/agents/tools/test_drive_preview_identity.py
+        tests/unit/domains/feature_switches/test_fresh_admission.py
+        tests/unit/domains/telephony/test_call_capability_admission.py
+        tests/unit/domains/agents/tools/test_draft_preview_record_identity.py
+        tests/unit/domains/agents/services/test_draft_connector_refusal.py
+        tests/helpers/semantic_links.py
+        tests/unit/domains/agents/registry/test_semantic_callable_inventory.py
+        tests/unit/domains/agents/semantic/test_knowledge_document_identity.py
+        tests/unit/domains/agents/semantic/test_native_family_relations.py
+        tests/unit/domains/agents/workboard/test_ticket_identity_contract.py
+        tests/unit/domains/agents/tools/test_contact_group_identity.py
+        tests/unit/domains/agents/emails/test_mail_identities_contract.py
+        tests/unit/domains/agents/emails/test_inbox_analysis_contract.py
+        tests/unit/domains/agents/services/catalogue/test_unscored_seating.py
+        tests/unit/domains/agents/semantic/test_planner_dependency_scope.py
+        tests/unit/domains/agents/nodes/test_initiative_dependency_scope.py
+        tests/unit/domains/agents/services/test_planner_panic_relevance.py
+        tests/unit/domains/agents/data_registry/test_registry_item_type_frontend_sync.py
+        tests/unit/domains/agents/services/catalogue/test_category_door.py
+        tests/unit/domains/agents/registry/test_tool_category_completeness.py
+        tests/unit/domains/agents/orchestration/test_tool_mutation_classification.py
     cmds:
       - cmd: .venv/Scripts/ruff check src tests
         platforms: [windows]
@@ -3152,6 +3243,22 @@ tasks:
       - cmd: apps/api/.venv/Scripts/python scripts/audit/semantic_contracts.py --output .tmp/semantic-contracts.json
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/semantic_contracts.py --output .tmp/semantic-contracts.json
+        platforms: [linux, darwin]
+
+  semantic:check:
+    desc: Refuse new or changed unclassified native semantic fields and stale debt
+    cmds:
+      - cmd: apps/api/.venv/Scripts/python scripts/audit/semantic_contracts.py --check
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/audit/semantic_contracts.py --check
+        platforms: [linux, darwin]
+
+  semantic:ratchet:
+    desc: Remove resolved semantic debt only; refuse any new or changed debt
+    cmds:
+      - cmd: apps/api/.venv/Scripts/python scripts/audit/semantic_contracts.py --check --update-debt
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/audit/semantic_contracts.py --check --update-debt
         platforms: [linux, darwin]
 
   motion:install:

@@ -35,6 +35,9 @@ from src.domains.agents.tools.google_contacts_tools import (
     update_contact_tool,
 )
 from src.domains.connectors.clients.contact_groups import group_entry
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = pytest.mark.unit
 
@@ -45,9 +48,16 @@ class _Provider:
     """A contacts provider: it writes the contact, holds one group, refuses another if asked."""
 
     def __init__(self, *, refuse: str | None = None) -> None:
+        self.connector_type = ConnectorType.GOOGLE_CONTACTS
+        self.credentials = ConnectorCredentials(
+            access_token="unit", account_binding="groups-account"
+        )
         self.groups = [group_entry("contactGroups/fam", "Famille", 2)]
         self.refuse = refuse
         self.changes: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = []
+
+    async def close(self) -> None:
+        """The fixture owns no transport."""
 
     async def create_contact(self, **_: Any) -> dict[str, Any]:
         return {"resourceName": "people/c9"}
@@ -151,7 +161,13 @@ class TestOnceConfirmed:
         provider = _Provider()
         with patch(_RESOLVE, AsyncMock(return_value=(provider, MagicMock()))):
             result = await execute_contact_draft(
-                {"name": "Ana Lima", "add_to_groups": ["famille", "Voisins"]}, uuid4(), MagicMock()
+                {
+                    **source_fields(provider, provider.connector_type),
+                    "name": "Ana Lima",
+                    "add_to_groups": ["famille", "Voisins"],
+                },
+                uuid4(),
+                MagicMock(),
             )
 
         assert result["success"] is True
@@ -165,7 +181,13 @@ class TestOnceConfirmed:
         provider = _Provider(refuse="contactGroups/fam")
         with patch(_RESOLVE, AsyncMock(return_value=(provider, MagicMock()))):
             result = await execute_contact_draft(
-                {"name": "Ana Lima", "add_to_groups": ["Famille"]}, uuid4(), MagicMock()
+                {
+                    **source_fields(provider, provider.connector_type),
+                    "name": "Ana Lima",
+                    "add_to_groups": ["Famille"],
+                },
+                uuid4(),
+                MagicMock(),
             )
 
         assert result["success"] is True
@@ -178,6 +200,7 @@ class TestOnceConfirmed:
         with patch(_RESOLVE, AsyncMock(return_value=(provider, MagicMock()))):
             result = await execute_contact_update_draft(
                 {
+                    **source_fields(provider, provider.connector_type, item_id="people/c9"),
                     "resource_name": "people/c9",
                     "add_to_groups": ["Famille"],
                     "remove_from_groups": ["Travail"],
@@ -195,7 +218,11 @@ class TestOnceConfirmed:
     async def test_a_draft_naming_no_group_changes_none(self) -> None:
         provider = _Provider()
         with patch(_RESOLVE, AsyncMock(return_value=(provider, MagicMock()))):
-            result = await execute_contact_draft({"name": "Ana Lima"}, uuid4(), MagicMock())
+            result = await execute_contact_draft(
+                {**source_fields(provider, provider.connector_type), "name": "Ana Lima"},
+                uuid4(),
+                MagicMock(),
+            )
 
         assert result["groups_not_applied"] == []
         assert provider.changes == []

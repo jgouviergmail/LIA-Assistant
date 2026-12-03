@@ -116,6 +116,13 @@ export function preferences(overrides: Partial<MediaPreferences> = {}): MediaPre
     favorite_tv_genres: [],
     favorite_cinema_genres: [],
     favorite_cinema_genres_max: 30,
+    stream_view: 'all',
+    stream_kind: null,
+    favorite_stream_platforms: [],
+    favorite_stream_movie_genres: [],
+    favorite_stream_tv_genres: [],
+    favorite_stream_genres_max: 30,
+    favorite_stream_platforms_max: 8,
     ...overrides,
   };
 }

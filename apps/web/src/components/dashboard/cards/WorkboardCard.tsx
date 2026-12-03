@@ -58,6 +58,7 @@ export function WorkboardCard({
   const lng = (i18n.language || 'fr').split('-')[0];
   return (
     <BriefingCard<WorkboardData>
+      kind="workboard"
       titleKey="dashboard.briefing.cards.workboard.title"
       icon={<SquareKanban className="h-5 w-5" />}
       tone="orange"

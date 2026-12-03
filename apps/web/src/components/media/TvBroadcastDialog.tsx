@@ -359,7 +359,7 @@ function Body({
         {whole.subtitle ? <p className="text-sm font-medium">{whole.subtitle}</p> : null}
         <About description={description} answer={answer} target={target} detail={detail} ai={ai} />
         <DetailFailure detail={detail} />
-        {ai ? <WhyWatch work={target.ref} /> : null}
+        <WhyWatch work={target.ref} enabled={ai} />
         {answer ? <Credits credits={answer.credits} /> : null}
         {whole.film ? <FilmBlock film={whole.film} /> : null}
       </div>

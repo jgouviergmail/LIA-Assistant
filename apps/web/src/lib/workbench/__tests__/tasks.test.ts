@@ -1,6 +1,9 @@
 /**
  * The tasks screen's model (ADR-369): subtasks sit under their parent, a due
  * day is told against the account's own today, and a count is exact or absent.
+ * A view draws a completion on its way at once, in its place, counts what is
+ * left to do as it shows it, and keeps what is done apart from what is still
+ * to do (owner, 2026-12-02).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -14,12 +17,16 @@ import {
   dueTone,
   openCount,
   placementOf,
+  leftToDo,
+  markedDone,
   reminderInput,
   reminderInstant,
   siblingsOf,
+  splitDone,
   taskTree,
   taskView,
   timelineSections,
+  viewTaskKey,
 } from '../tasks';
 
 function task(id: string, overrides: Partial<WorkbenchTask> = {}): WorkbenchTask {
@@ -107,15 +114,17 @@ describe('timelineSections', () => {
     list_id: 'l1',
     title: id,
     due: day,
+    completed: false,
   });
 
-  it('cuts what the timeline gathers into what is late, today and the days ahead', () => {
+  it('cuts what the timeline gathers into what is late, today, ahead and undated', () => {
     const tasks = [
       due('old', '2019-01-01'),
       due('yesterday', '2026-11-09'),
       due('now', '2026-11-10'),
       due('tomorrow', '2026-11-11'),
-      due('later', '2026-11-17'),
+      due('far', '2031-05-01'),
+      due('someday', null),
     ];
 
     const sections = timelineSections(tasks, TODAY);
@@ -123,7 +132,8 @@ describe('timelineSections', () => {
     expect(sections.map(section => [section.part, section.tasks.map(task => task.id)])).toEqual([
       ['overdue', ['old', 'yesterday']],
       ['today', ['now']],
-      ['upcoming', ['tomorrow', 'later']],
+      ['upcoming', ['tomorrow', 'far']],
+      ['undated', ['someday']],
     ]);
   });
 
@@ -134,12 +144,54 @@ describe('timelineSections', () => {
     expect(timelineSections([], TODAY)).toEqual([]);
   });
 
-  it('places every dated task once, and never one without a day', () => {
+  it('places every task once, dated or not', () => {
     const tasks = [due('a', '2026-11-09'), due('b', TODAY), due('c', '2026-11-12'), due('d', null)];
 
     const placed = timelineSections(tasks, TODAY).flatMap(section => section.tasks);
 
-    expect(placed.map(task => task.id)).toEqual(['a', 'b', 'c']);
+    expect(placed.map(task => task.id)).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('what a view shows', () => {
+  const view = (id: string, list: string, completed = false): ViewTask => ({
+    id,
+    list_id: list,
+    title: id,
+    due: null,
+    completed,
+  });
+
+  it('keys a task by its list too: two lists may hold the same id', () => {
+    expect(viewTaskKey(view('t1', 'home'))).not.toBe(viewTaskKey(view('t1', 'work')));
+  });
+
+  it('draws a completion on its way at once, whatever the read said', () => {
+    const tasks = [view('a', 'l1'), view('b', 'l1'), view('c', 'l1', true)];
+    const marks = new Map([
+      [viewTaskKey(tasks[0]), true],
+      [viewTaskKey(tasks[2]), false],
+    ]);
+
+    expect(tasks.map(task => markedDone(task, marks))).toEqual([true, false, false]);
+    expect(tasks.map(task => markedDone(task, new Map()))).toEqual([false, false, true]);
+  });
+
+  it('counts what is left to do as the view shows it, a tick on its way included', () => {
+    const tasks = [view('a', 'l1'), view('b', 'l1'), view('c', 'l1', true)];
+
+    expect(leftToDo(tasks, new Map())).toBe(2);
+    expect(leftToDo(tasks, new Map([[viewTaskKey(tasks[0]), true]]))).toBe(1);
+    expect(leftToDo(tasks, new Map([[viewTaskKey(tasks[2]), false]]))).toBe(3);
+  });
+
+  it('parts what is still to do from what is done, each in the read’s order', () => {
+    const tasks = [view('a', 'l1', true), view('b', 'l2'), view('c', 'l1'), view('d', 'l2', true)];
+
+    const { toDo, done } = splitDone(tasks);
+
+    expect(toDo.map(task => task.id)).toEqual(['b', 'c']);
+    expect(done.map(task => task.id)).toEqual(['a', 'd']);
   });
 });
 

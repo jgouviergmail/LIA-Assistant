@@ -1,8 +1,7 @@
 """Installing the gate on a tool, and running an effect through it (ADR-263).
 
 ``gated`` wraps a tool's coroutine at REGISTRATION. Everything else in this
-module exists to make that wrapper cheap on the path most calls take (a read
-pays one memoised dictionary lookup) and honest on the path that matters (a
+module exists to keep policy lookup cheap and make execution honest (a
 mutation is claimed before it happens and closed from what came back).
 
 The ledger sits behind ``_LEDGER`` — one small object with three methods — so
@@ -30,6 +29,7 @@ from src.domains.agents.api.run_origin import (
     current_origin_carries_drafts,
     record_refusal,
 )
+from src.domains.agents.effects.capability_admission import refusal_safe
 from src.domains.agents.effects.decision_recorder import CANCELLATION_GRACE_ATTEMPTS
 from src.domains.agents.effects.digest import args_digest
 from src.domains.agents.effects.draft_approval import valid_draft_approval
@@ -45,6 +45,7 @@ from src.domains.agents.effects.gate import (
 )
 from src.domains.agents.effects.integrity import IntegrityKind, record_integrity_event
 from src.domains.agents.effects.invocation import invoke_authorized
+from src.domains.agents.effects.known_failures import LEDGER_KNOWN_FAILURES, raised_failure
 from src.domains.agents.effects.labels import build_effect_label
 from src.domains.agents.effects.outcome import ToolOutcome, read_outcome, succeeded_only
 from src.domains.agents.effects.preapproval import preapproved_scope
@@ -52,8 +53,8 @@ from src.domains.agents.effects.schemas import ClaimRequest, EffectSourceName
 from src.domains.agents.effects.scope import EffectScope, current_scope, has_execution_identity
 from src.domains.agents.effects.source import resolve_source
 from src.domains.agents.effects.treatments import record_treatment
+from src.domains.agents.semantic.plan_proof_scope import withdraw_replayed_effect_proof
 from src.infrastructure.async_utils import write_through_cancellation
-from src.infrastructure.email.smtp_outcome import SMTPPartialAcceptanceError
 from src.infrastructure.observability.metrics_effects import (
     effect_already_performed_total,
     effect_claims_total,
@@ -231,9 +232,7 @@ class EffectAlreadyClaimed(RuntimeError):
     a row that kept no result — a first attempt that FAILED, or a winner still
     in flight. The tool wrapper answers the same situation with a payload
     because a tool result is read by a model; a draft executor's return value
-    is read by the CALLER as the action's outcome, and the caller reports
-    ``success=True`` for any dict that comes back. Returning one would tell the
-    user their email left when nothing here knows that it did.
+    is read as the action's outcome. No completed outcome exists to return.
 
     Carries no message: the caller localises the sentence (``str(exc)`` empty →
     the locale's own wording), because a user-visible string never lives in a
@@ -568,9 +567,9 @@ async def _pass_through(
 ) -> Any:
     """Run a capability that changes nothing, and record that it was consulted.
 
-    The path most calls take. Everything here is paid on every read, so it
-    holds exactly one clock reading, one boolean and one list append — no
-    database session, no payload rendering, no digest.
+    Consultation recording adds no per-read database write, payload rendering
+    or digest. The invocation door separately admits any native capability
+    owners through a short, fresh authority transaction.
 
     A raised call is recorded and re-raised: the turn must see the exception,
     the register must see the consultation. ``CancelledError`` is deliberately
@@ -810,11 +809,12 @@ async def _perform_and_close(
             lambda: _LEDGER.abandon(ticket.effect_id, claim_token, error_code="cancelled")
         )
         raise
-    except SMTPPartialAcceptanceError as partial:
-        # Some recipients already accepted the mail. Retain that known
-        # disposition for a replay of the approval, rather than lose it as an
-        # exception with no result. The caller still classifies the exception.
-        outcome = read_outcome(partial.to_failure())
+    except LEDGER_KNOWN_FAILURES as known:
+        # Keep known dispositions for a replay: partial delivery, a refused admission
+        # and a source refused before any provider write must not become an unknown
+        # outcome. One projection reads them (``raised_failure``), as the card does.
+        # Other exceptions stay unknown. The caller still receives the typed exception.
+        outcome = read_outcome(raised_failure(known))
         effect_outcomes_total.labels(policy=policy, status=outcome.status).inc()
         await _settle(lambda: _LEDGER.close(ticket.effect_id, claim_token, outcome=outcome))
         raise
@@ -970,6 +970,8 @@ def gated(
             )
 
         if ticket.claim_token is None:
+            # The ledger can be newer than the restored graph checkpoint.
+            withdraw_replayed_effect_proof()
             return _serve_lost_claim(tool_name, ticket)
 
         return await _perform_and_close(
@@ -982,9 +984,11 @@ def gated(
     # tool keeps its name, its docstring AND its readable source, so anything
     # that introspects a tool — including tests that assert on what a tool
     # calls — sees the tool rather than the gate.
-    setattr(_run_gated, EFFECT_GATED_ATTR, True)
-    setattr(_run_gated, EFFECT_GATED_NAME_ATTR, tool_name)
-    return _run_gated
+    adapted = refusal_safe(tool_name, _run_gated)
+    functools.update_wrapper(adapted, coroutine)
+    setattr(adapted, EFFECT_GATED_ATTR, True)
+    setattr(adapted, EFFECT_GATED_NAME_ATTR, tool_name)
+    return adapted
 
 
 async def _call_effect_policy(
@@ -1112,6 +1116,7 @@ def gated_executor(draft_type: str, executor: ExecutorFnT, *, strict: bool = Fal
             return served
 
         if ticket.claim_token is None:
+            withdraw_replayed_effect_proof()
             effect_already_performed_total.labels(
                 served="record" if ticket.served_result is not None else "none"
             ).inc()
@@ -1124,9 +1129,8 @@ def gated_executor(draft_type: str, executor: ExecutorFnT, *, strict: bool = Fal
                 isinstance(ticket.served_result, dict)
                 and ticket.served_result.get("truncated") is True
             ):
-                # Nothing was recorded, so nothing is known: an empty dict here
-                # would reach the user as « done » (the caller reports success
-                # for any dict). Raise, and let the caller say so in the
+                # Nothing was recorded, so nothing is known. Raise, and let
+                # the caller report the missing completed outcome in the
                 # reader's language.
                 raise EffectAlreadyClaimed(status=ticket.served_status)
             recorded: dict[str, Any] = ticket.served_result

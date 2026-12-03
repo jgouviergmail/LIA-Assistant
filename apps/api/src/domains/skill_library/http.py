@@ -25,6 +25,7 @@ import structlog
 from src.core.config import settings
 from src.core.constants import SKILL_LIBRARY_MAX_REDIRECTS, SKILL_LIBRARY_RESPONSE_MAX_BYTES
 from src.infrastructure.utils.bounded_read import BodyTooLargeError, read_bounded
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 from src.infrastructure.utils.url_validation import pinned_stream, validate_url
 
 logger = structlog.get_logger(__name__)
@@ -83,7 +84,7 @@ def _hop_headers(headers: dict[str, str], origin_host: str, url: str) -> dict[st
 
 
 async def _follow(
-    client: httpx.AsyncClient, url: str, headers: dict[str, str], max_bytes: int
+    client: PinnedAsyncClient, url: str, headers: dict[str, str], max_bytes: int
 ) -> Fetched:
     """Walk the redirects of ``url``, each hop validated before it is contacted."""
     origin_host = urlparse(url).hostname or ""
@@ -115,7 +116,7 @@ async def _follow(
 
 
 async def fetch(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     url: str,
     *,
     headers: dict[str, str] | None = None,

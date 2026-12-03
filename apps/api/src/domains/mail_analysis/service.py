@@ -5,8 +5,9 @@ filed. Turning the analysis on — refused while the instance does not offer it;
 never is — starts it on THAT day in the person's zone — or where it started before, a pause
 kept — and asks a read of the mailbox at once; the whole inbox is
 an explicit request, after its count and cost were shown. A mail removed keeps no words and
-is never analysed again while its mail stays in the inbox; a mail put in the trash leaves the
-panel at once, its analysis kept for the read that may find it back. A category given to one mail is
+is never analysed again while its mail stays in the inbox; a mail moved out of the inbox
+through LIA leaves the panel at once, its analysis kept for the read that may find it back
+(``inbox_moves``, said by the act that moved it). A category given to one mail is
 that mail's; given « for its sender », it is a rule every mail of that sender takes, now and
 to come — a sender called noise is never sent to a model again. Every row and rule is read
 through its owner (404 for another person's, as for none).
@@ -180,27 +181,6 @@ class MailAnalysisService:
         rows = await self.items.owned_rows(user_id, row_ids)
         for row in rows:
             await self.items.dismiss(row, now=now)
-        return [row.id for row in rows]
-
-    async def left(self, user_id: UUID, row_ids: Sequence[UUID]) -> list[UUID]:
-        """Say mails the person put in the trash left the inbox: their rows leave the panel at
-        once, as a read not finding them would say, their analyses kept — a mail taken back out
-        of the trash is given back as it was by the next read.
-
-        Args:
-            user_id: The person.
-            row_ids: The rows asked; another person's is no row of theirs, and changes nothing.
-
-        Returns:
-            The rows that left (a row already gone is said again, unchanged).
-        """
-        now = datetime.now(UTC)
-        rows = await self.items.owned_rows(user_id, row_ids)
-        for row in rows:
-            if row.left_at is None:
-                row.left_at = now
-                row.updated_at = now
-        await self.db.flush()
         return [row.id for row in rows]
 
     async def retry(self, user_id: UUID, row_id: UUID) -> None:

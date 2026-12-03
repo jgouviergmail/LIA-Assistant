@@ -834,6 +834,28 @@ class TestWhoIsToldAboutTheRun:
         # Started, finished, waiting: three acts under one run, three claims.
         assert call["occurrence"] == "run_finished"
 
+    async def test_a_follower_is_told_on_their_own_instruction(self) -> None:
+        """Only an account that follows the ticket is told (off by default): the
+        notification files beside the run's decision and readings (``scheduled``),
+        never under « LIA's own initiative »."""
+        from src.infrastructure.scheduler.workboard_runner import _notify_one
+
+        db = AsyncMock()
+        db.get = AsyncMock(return_value=MagicMock(language="fr"))
+        sent = AsyncMock(return_value=True)
+
+        with patch("src.domains.shared.proactive_sink.send_proactive_notification", sent):
+            await _notify_one(
+                db,
+                user_id=uuid.uuid4(),
+                ticket=_followed_ticket(follow_owner=True),
+                event=WorkboardEvent.RUN_STARTED,
+                run_id="r-2",
+                comment=None,
+            )
+
+        assert sent.await_args.kwargs["source"] == "scheduled"
+
     async def test_a_stopped_run_carries_the_link_that_finishes_it(self) -> None:
         from src.infrastructure.scheduler.workboard_runner import _notify_one
 

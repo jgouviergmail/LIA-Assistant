@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { HitlActionCard } from '@/components/chat/HitlActionCard';
@@ -537,6 +537,53 @@ describe('HitlActionCard — which of these (ADR-367)', () => {
     await userEvent.keyboard('{Enter}');
 
     expect(onAction).toHaveBeenCalledWith('select', 'chat.hitl.choice.chosen', undefined, 1);
+  });
+
+  it('an option sends the index the server gave it, whatever its place (native semantics lot 7)', async () => {
+    const onAction = vi.fn();
+    const shuffled = cardState({
+      payload: payload({
+        kind: 'entity_disambiguation',
+        toolName: undefined,
+        toolArgs: undefined,
+        actions: [],
+        options: [
+          { index: 3, label: 'Marc · Devis · vendredi' },
+          { index: 1, label: 'Marc · Photos · mardi' },
+        ],
+      }),
+    });
+    render(<HitlActionCard hitl={shuffled} onAction={onAction} />);
+
+    const [first] = screen
+      .getByRole('group', { name: 'chat.hitl.choice.options' })
+      .querySelectorAll('button');
+    await userEvent.click(first);
+
+    expect(onAction).toHaveBeenCalledWith('select', 'chat.hitl.choice.chosen', undefined, 3);
+  });
+
+  it('cleared after its turn, the card hands the keyboard on (native semantics lot 7)', async () => {
+    // The turn a decision opened ends and the card leaves with the pressed option: the
+    // keyboard goes to what follows its place, never back to the page.
+    function Chat({ hitl }: { hitl: HitlCardState }) {
+      return (
+        <main>
+          <button type="button">Previous answer</button>
+          <HitlActionCard hitl={hitl} onAction={vi.fn()} />
+          <button type="button">Attach a file</button>
+        </main>
+      );
+    }
+    const view = render(<Chat hitl={choice('submitting')} />);
+    act(() => screen.getByRole('button', { name: '2. Marc · Facture · lundi' }).focus());
+
+    view.rerender(
+      <Chat hitl={{ status: 'none', payload: null, resolution: null, submittedAction: null }} />
+    );
+    await act(async () => {});
+
+    expect(screen.getByRole('button', { name: 'Attach a file' })).toHaveFocus();
   });
 
   it('resolved, the options give way to the outcome', () => {

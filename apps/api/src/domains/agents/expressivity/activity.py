@@ -22,8 +22,9 @@ from src.domains.agents.api.schemas import ChatStreamChunk
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.effects.scope import current_scope
 from src.domains.agents.registry.catalogue import (
+    DATA_READ_CATEGORIES,
     ToolManifest,
-    infer_tool_category_or_none,
+    get_tool_category_or_none,
 )
 from src.domains.agents.registry.manifest_resolution import resolve_tool_manifest
 
@@ -130,14 +131,14 @@ def activity_family(manifest: ToolManifest | None) -> ActivityFamily:
     if manifest is None:
         return "generic"
     agent = manifest.agent.removesuffix("_agent")
-    category = manifest.tool_category or infer_tool_category_or_none(manifest.name)
+    category = get_tool_category_or_none(manifest)
     if agent in {"python_sandbox", "query"}:
         return "calculating"
     if agent in {"browser", "sub_agent", "skill", "skills"}:
         return "exploring"
     if category == "send":
         return "communicating"
-    if category in {"search", "readonly"}:
+    if category in DATA_READ_CATEGORIES:
         return "reading"
     if agent in {
         "event",

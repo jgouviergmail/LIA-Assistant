@@ -53,13 +53,13 @@ from src.domains.agents.tasks.parameter_descriptions import (
     TASK_LIST_GET_DESCRIPTION,
     TASK_LIST_NEW_DESCRIPTION,
     TASK_LIST_OF_TASK_DESCRIPTION,
-    TASK_LIST_READ_DESCRIPTION,
     TASK_REMINDER_DESCRIPTION,
     TASK_REPEAT_DESCRIPTION,
     TASK_STEPS_DESCRIPTION,
 )
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import require_preview_record
 from src.domains.agents.tools.exceptions import ToolValidationError
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -72,6 +72,7 @@ from src.domains.agents.tools.task_list_scope import (
     task_list_id_of,
     task_list_ids_of,
 )
+from src.domains.agents.tools.task_source import prepare_task_source, read_task_preview
 from src.domains.agents.tools.tasks_reading import (
     partial_read_note,
     read_tasks,
@@ -297,59 +298,6 @@ class ListTasksTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
 
 
 _list_tasks_tool_instance = ListTasksTool()
-
-
-@connector_tool(
-    name="list_tasks",
-    agent_name=AGENT_TASK,
-    context_domain=CONTEXT_DOMAIN_TASKS,
-    category="read",
-)
-async def list_tasks_tool(
-    task_list_id: Annotated[str | None, TASK_LIST_READ_DESCRIPTION] = None,
-    max_results: Annotated[
-        int | None, "Maximum number of results (defaults to settings, max 100)"
-    ] = None,
-    show_completed: Annotated[
-        bool, "Include completed tasks along with pending tasks (default False)"
-    ] = False,
-    only_completed: Annotated[
-        bool,
-        "Return ONLY completed/finished tasks, excluding pending tasks (default False). Use this when user asks for 'completed tasks', 'finished tasks', 'done tasks'.",
-    ] = False,
-    due_min: Annotated[
-        str | None, "Filter tasks due after this RFC 3339 timestamp (e.g., '2025-01-15T00:00:00Z')"
-    ] = None,
-    due_max: Annotated[
-        str | None, "Filter tasks due before this RFC 3339 timestamp (e.g., '2025-01-15T23:59:59Z')"
-    ] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    List the pending tasks of every list, or of the one named.
-
-    Args:
-        task_list_id: The one list to read, by id or name; omit to read every list
-        max_results: Maximum tasks to return (default from settings)
-        show_completed: Include completed tasks along with pending tasks (default False)
-        only_completed: Return ONLY completed tasks, excluding pending ones (default False).
-            Use this when user explicitly asks for completed/finished/done tasks only.
-        due_min: Filter tasks due after this timestamp (RFC 3339)
-        due_max: Filter tasks due before this timestamp (RFC 3339)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with list of tasks with title, status, due date, and notes
-    """
-    return await _list_tasks_tool_instance.execute(
-        runtime=runtime,
-        task_list_id=task_list_id,
-        max_results=max_results,
-        show_completed=show_completed,
-        only_completed=only_completed,
-        due_min=due_min,
-        due_max=due_max,
-    )
 
 
 # ============================================================================
@@ -588,58 +536,6 @@ class GetTaskDetailsTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
 _get_task_details_tool_instance = GetTaskDetailsTool()
 
 
-@connector_tool(
-    name="get_task_details",
-    agent_name=AGENT_TASK,
-    context_domain=CONTEXT_DOMAIN_TASKS,
-    category="read",
-)
-async def get_task_details_tool(
-    task_id: Annotated[str | None, "Task ID to retrieve details for (single mode)"] = None,
-    task_ids: Annotated[
-        list[str] | None,
-        "List of Task IDs to retrieve (batch mode for multi-ordinal queries)",
-    ] = None,
-    task_list_id: Annotated[str | None, TASK_LIST_OF_TASK_DESCRIPTION] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Get detailed information for one or more tasks.
-
-    Supports both single and batch modes:
-    - Single: task_id="abc123" → fetch one task
-    - Batch: task_ids=["abc123", "def456"] → fetch multiple tasks in parallel
-
-    MULTI-ORDINAL FIX (2026-01-01): Added batch mode for multi-reference queries.
-    Example: "details of 1 and 2" → task_ids=["id1", "id2"]
-
-    Returns complete task data including:
-    - Title and status
-    - Due date and completion date
-    - Full notes/description
-    - Parent task (if this is a subtask)
-    - Attached links
-    - Position in list
-
-    Use this after list_tasks_tool to get full details of specific tasks.
-
-    Args:
-        task_id: Google Tasks task ID for single mode (from list_tasks_tool results)
-        task_ids: List of Google Tasks task IDs for batch mode
-        task_list_id: The task's own list, by id or name; omit when unknown
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with TASK registry items containing full task data
-    """
-    return await _get_task_details_tool_instance.execute(
-        runtime=runtime,
-        task_id=task_id,
-        task_ids=task_ids,
-        task_list_id=task_list_id,
-    )
-
-
 # ============================================================================
 # TOOL 3: CREATE TASK (with HITL Draft)
 # ============================================================================
@@ -669,7 +565,7 @@ class CreateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         **kwargs: Any,
     ) -> dict[str, Any]:
         """
-        Prepare task draft data (no API call yet).
+        Resolve the destination list and prepare a task without creating it.
 
         The actual creation happens after user confirms via HITL.
         """
@@ -690,6 +586,7 @@ class CreateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         # The default list is where a new task goes when nobody names one; a list
         # the model names is that list or a refusal (owner rule, 2026-11-10).
         target = await new_task_list(client, user_id, kwargs.get(LIST_PARAMETER))
+        task_list_id, source_target = await prepare_task_source(client, target["id"])
 
         logger.info(
             "create_task_draft_prepared",
@@ -698,10 +595,11 @@ class CreateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         )
 
         return {
+            "source_target": source_target,
             "title": title,
             "notes": notes,
             "due": due,
-            "task_list_id": str(target["id"]),
+            "task_list_id": task_list_id,
             "task_list_name": target.get("title"),
             **extras.fields(),
         }
@@ -726,6 +624,7 @@ class CreateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
             task_list_id=result.get("task_list_id", "@default"),
             task_list_name=result.get("task_list_name"),
             extras=read_extras(result),
+            source_target=result.get("source_target"),
             source_tool="create_task_tool",
             user_language=self.get_user_language(),
         )
@@ -927,8 +826,13 @@ class UpdateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         task_list_id = await own_task_list_id(
             client, user_id, task_id, kwargs, runtime=self.runtime, tool_name=self.tool_name
         )
+        task_list_id, source_target = await prepare_task_source(
+            client, task_list_id, item_id=task_id
+        )
 
-        current_task = await self._current_task(client, task_list_id, task_id)
+        current_task = await read_task_preview(
+            client, task_list_id, task_id, self.get_user_preferences_safe
+        )
 
         if refused := extras_refusal(client, extras, has_due=bool(due or current_task.get("due"))):
             return refused
@@ -947,6 +851,7 @@ class UpdateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         # Fill unchanged fields from current_task so the HITL draft shows
         # actual values instead of "Non défini" for fields the user didn't change.
         return {
+            "source_target": source_target,
             "task_id": task_id,
             "title": title or current_task.get("title"),
             "notes": notes if notes is not None else current_task.get("notes"),
@@ -958,33 +863,6 @@ class UpdateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
             "current_task": current_task,
             **extras.fields(),
         }
-
-    async def _current_task(
-        self, client: GoogleTasksClient, task_list_id: str, task_id: str
-    ) -> dict[str, Any]:
-        """The task as it stands, for the before→after comparison in the HITL draft critique."""
-        current_task: dict[str, Any] = {}
-        try:
-            current_task = await client.get_task(task_list_id, task_id)
-
-            # Convert current_task due date from UTC to user timezone for display consistency
-            # Google Tasks returns due in RFC 3339 UTC (e.g., "2025-01-15T00:00:00.000Z")
-            if current_task.get("due"):
-                from src.core.time_utils import (
-                    convert_to_user_timezone,
-                )  # Lazy: only needed when due exists
-
-                user_timezone, _ = await self.get_user_preferences_safe()
-                converted_dt = convert_to_user_timezone(current_task["due"], user_timezone)
-                if converted_dt:
-                    current_task["due"] = converted_dt.isoformat()
-        except Exception as e:
-            logger.warning(
-                "update_task_current_fetch_failed",
-                task_id=task_id,
-                error=str(e),
-            )
-        return current_task
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """
@@ -1009,6 +887,7 @@ class UpdateTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
             current_task=result.get("current_task"),
             clear_due=bool(result.get("clear_due", False)),
             extras=read_extras(result),
+            source_target=result.get("source_target"),
             source_tool="update_task_tool",
             user_language=self.get_user_language(),
         )
@@ -1118,9 +997,13 @@ class DeleteTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         task_list_id = await own_task_list_id(
             client, user_id, task_id, kwargs, runtime=self.runtime, tool_name=self.tool_name
         )
+        task_list_id, source_target = await prepare_task_source(
+            client, task_list_id, item_id=task_id
+        )
 
         # Fetch task details to show user what will be deleted
         task = await client.get_task(task_list_id, task_id)
+        require_preview_record(task, "id", task_id)
 
         logger.info(
             "delete_task_draft_prepared",
@@ -1129,12 +1012,14 @@ class DeleteTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
         )
 
         return {
+            "source_target": source_target,
             "task_id": task_id,
             "title": task.get("title"),
             "notes": task.get("notes"),
             "due": task.get("due"),
             "status": task.get("status"),
             "task_list_id": task_list_id,
+            "current_task": task,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -1152,7 +1037,8 @@ class DeleteTaskDraftTool(ToolOutputMixin, ConnectorTool[GoogleTasksClient]):
             due=result.get("due"),
             status=result.get("status"),
             task_list_id=result.get("task_list_id", "@default"),
-            current_task=result,
+            current_task=result.get("current_task"),
+            source_target=result.get("source_target"),
             source_tool="delete_task_tool",
             user_language=self.get_user_language(),
         )

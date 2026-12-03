@@ -31,6 +31,7 @@ ANSWERS = {
     "writing": "no",
     "personal_growth": "no",
     "media": "no",
+    "news": "no",
     "web_search": "no",
     "admin_password": PASSWORD,
     "provider_key_deepseek": "dk-CANARY-11",

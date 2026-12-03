@@ -12,7 +12,7 @@ import structlog
 from langchain_core.outputs import LLMResult
 
 from src.core.field_names import FIELD_MODEL_NAME
-from src.infrastructure.llm.usage_metadata import tokens_from_usage_metadata
+from src.infrastructure.llm.usage_metadata import tokens_from_usage_metadata, usage_from_sdk_error
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -52,6 +52,22 @@ class TokenExtractor:
         >>> usage = extractor.extract(llm_result)
         >>> print(f"Tokens: {usage.input_tokens} in, {usage.output_tokens} out")
     """
+
+    @staticmethod
+    def extract_error(error: BaseException) -> TokenUsage | None:
+        """Recover a final provider invoice retained by a typed SDK parsing exception."""
+        reading = usage_from_sdk_error(error)
+        if reading is None:
+            return None
+        model, tokens = reading
+        return TokenUsage(
+            tokens.prompt,
+            tokens.completion,
+            tokens.cached,
+            model,
+            tokens.cache_write,
+            tokens.cache_write_extended,
+        )
 
     @staticmethod
     def extract(response: LLMResult, llm: BaseChatModel | None = None) -> TokenUsage | None:

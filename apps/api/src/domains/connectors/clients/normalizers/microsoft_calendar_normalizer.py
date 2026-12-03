@@ -12,6 +12,7 @@ import structlog
 
 from src.core.field_names import FIELD_DISPLAY_ONLY
 from src.domains.connectors.clients.normalizers.calendar_occurrence import graph_occurrence_fields
+from src.domains.connectors.clients.normalizers.event_location import graph_location_fields
 from src.domains.connectors.clients.normalizers.microsoft_recurrence import (
     graph_recurrence_snapshot,
 )
@@ -80,10 +81,6 @@ def normalize_graph_event(event: dict[str, Any]) -> dict[str, Any]:
     if body_data.get("content"):
         description = body_data["content"]
 
-    # Location
-    location_data = event.get("location", {})
-    location = location_data.get("displayName", "")
-
     # Start/End datetime handling
     start = _normalize_datetime(event.get("start"))
     end = _normalize_datetime(event.get("end"))
@@ -127,7 +124,7 @@ def normalize_graph_event(event: dict[str, Any]) -> dict[str, Any]:
         "id": event_id,
         "summary": summary,
         "description": description,
-        "location": location,
+        **graph_location_fields(event),
         "start": start or {},
         "end": end or {},
         "attendees": attendees,

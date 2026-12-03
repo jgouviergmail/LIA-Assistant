@@ -275,10 +275,23 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         by_user("mail_analysis_items"),
         by_user("mail_analysis_sender_rules"),
         by_user("mail_analysis_preferences"),
+        # News: invalidate replay/selection before removing private technical sources.
+        # Their raw articles cascade; kept copies are independent and explicitly purged.
+        by_user("news_translations"),
+        by_user("news_labels"),
+        by_user("news_jobs"),
+        by_user("news_source_commands"),
+        by_user("news_article_states"),
+        by_user("news_saved_articles"),
+        by_user("news_topics"),
+        by_user("news_subscriptions"),
+        by_user("news_preferences"),
+        by_user("news_sources"),
         # The Media section's choices (2026-11-26) and the films they keep to watch:
         # rows of the person's own, none naming another.
         by_user("media_preferences"),
         by_user("media_watchlist"),
+        by_user("media_ai_requests"),
         # Workboard (ADR-276): the tickets the account OWNS. Comments and the
         # event log follow by FK CASCADE. Tickets it merely HELD are released
         # by ``release_assignments_statement`` in _purge_user_data_tables —

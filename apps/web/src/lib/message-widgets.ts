@@ -15,13 +15,18 @@
  * effect, no extra state.
  */
 
+import { decodeRegistryItems } from '@/lib/registry-decode';
 import type { Message, RegistryItem } from '@/types/chat';
 
-/** Shape the backend persists under `message_metadata.widgets`. */
+/** Widgets read back from history, keyed by registry id. */
 type PersistedWidgets = Record<string, RegistryItem>;
 
 /**
  * Collect every widget persisted on the given messages.
+ *
+ * Read through the stream's own door (`lib/registry-decode.ts`, native semantics lot 7): an
+ * archived entry of a kind this version does not know, or one that is not an item, is left
+ * out. This runs inside render, so it says nothing itself; the live door logs.
  *
  * @param messages - Messages currently displayed (history + live).
  * @returns A registry map, empty when no message carries a widget. Each item says
@@ -30,10 +35,9 @@ type PersistedWidgets = Record<string, RegistryItem>;
 export function collectHistoryWidgets(messages: readonly Message[]): PersistedWidgets {
   const collected: PersistedWidgets = {};
   for (const message of messages) {
-    const widgets = message.metadata?.widgets as PersistedWidgets | undefined;
-    if (!widgets || typeof widgets !== 'object') continue;
-    for (const [id, item] of Object.entries(widgets)) {
-      if (item && typeof item === 'object') collected[id] = { ...item, restored: true };
+    const { items } = decodeRegistryItems(message.metadata?.widgets);
+    for (const [id, item] of Object.entries(items)) {
+      collected[id] = { ...item, restored: true };
     }
   }
   return collected;

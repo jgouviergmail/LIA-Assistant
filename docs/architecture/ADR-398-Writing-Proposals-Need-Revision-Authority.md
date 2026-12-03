@@ -65,3 +65,46 @@ The marks are the engine's, measured before anything was built on them (pinned S
 The page shown is always one the engine vouches for. When the two pages are the same, or when the differences cannot be written as revisions (the engine says so before applying), the saved version's own package is shown as it is and the changes are told in words beside it; when the engine cannot open at all, the words stand alone, with a retry.
 
 What it costs, which amendment (b) had saved: a Word version read in the history is read with its package (`representation=native`), the one before it too, and two engines open for the time of the comparison, one of them let go as soon as the page is chosen. The page keeps fewer Word versions on hand than texts.
+
+## Copies of what the person holds, and a link in a Word document amendment — 2026-12-03
+
+The owner asked for two imports beside the device — a document of a knowledge space and a file
+of the drive, as the chat's « + » offers them — and for « Open in Writing » on the eligible
+documents of a space and of the Tools' Files.
+
+- **Two doors, one import.** `POST /writing/from-knowledge-document` reads the space's STORED
+  original (never its extracted text), the space and the document being the person's (`404`
+  otherwise, `document_file_missing` when the original is gone, ADR-395), under the spaces'
+  switch; `POST /writing/from-drive` reads through the Tools' download, under the Tools' switch,
+  no session held while the drive answers (ADR-304). Both then go through the import's own door
+  (`_import_file`): its byte ceiling, its formats (text, Markdown, Word where offered), its
+  command identity — a retry after a lost answer replays the same command and opens the same
+  draft.
+- **One reading of what Writing opens.** `writingOpens(name, config)` (`lib/writing/availability.ts`)
+  is read by every door that offers a copy: the library's file input (`writingExtensions`), the
+  pickers (a name Writing does not open is listed with its reason, never ticked — a PDF, a Google
+  document, Word where it is not offered), a space's row and the Files' detail. A PDF is not
+  converted: Writing opens the formats it edits.
+- **The library's « Import »** stays one press to the device's picker where it is the only
+  source; it becomes a menu (« From this device », « From a knowledge space », « From your storage
+  (Files) ») as soon as another source is offered. The pickers are the chat's
+  (`components/pickers`, [ADR-295](ADR-295-Knowledge-Documents-As-Message-Attachments.md)
+  amendment 2026-12-03) with an act of their own: ONE pick, handed to the library, which imports
+  it, says a refusal through `lib/writing/source-refusal.ts`, offers to retry only where trying
+  can succeed, and opens the draft.
+- **« Open in Writing »** is a row action of a space's document, left of its download (never on
+  a lost original), and the first of an open file's downloads in the Tools. One hook serves every
+  such door (`hooks/useOpenInWriting.ts`): one command per file while its answer is unknown, a
+  second press refused while one is under way, only the file being opened said busy.
+- **A link in a Word document.** « Link » in the Word formatting bar wraps the selected words in
+  a link, or writes linked words at the caret (the address itself when no words are given); on a
+  link already there it shows pressed and changes the address or takes the link off, its words
+  kept. The engine makes the link (SuperDoc's `link` command, its active address read from the
+  toolbar's state); the address is read as the mail composer reads it (`lib/link-address.ts`,
+  moved there from the composer: a scheme added where none was typed, `javascript:`, `data:` and
+  their kind refused). Markdown keeps its own insertion of a link (`[words](address)`).
+
+Guards: `tests/integration/domains/writing/test_writing_imports.py` (both doors on PostgreSQL),
+on the web `WritingLibrary.test.tsx`, `WritingImportPickers.test.tsx`, `useOpenInWriting.test.tsx`,
+`availability.test.ts`, `WordLinkDialog.test.tsx`, `native-formatting.test.ts`,
+`DocumentRow.test.tsx`, the space page and `FilesTool.test.tsx`.

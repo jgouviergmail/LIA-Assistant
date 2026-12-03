@@ -329,6 +329,12 @@
       "goal": "Reach LIA without a screen.",
       "src": "4fe7ee13e992"
     },
+    "f.news": {
+      "name": "News",
+      "role": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. LIA draws the day's essentials from it, explains an article, checks its facts against declared reference sources, files it under categories and sets advertising aside when you ask. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed.",
+      "goal": "Read personal news while distinguishing sources, translations, kept copies and AI answers.",
+      "src": "0eb282cf736f"
+    },
     "f.radio": {
       "name": "Personal radio",
       "role": "An on-demand station in your language: your day and sourced news, written, checked and voiced while you listen, over music that steps back under every voice, with voices that react where a programme converses. Editorial filtering removes purchase pitches while keeping useful information.",
@@ -391,9 +397,9 @@
     },
     "f.media": {
       "name": "Media",
-      "role": "Your country's TV guide and the films showing at the cinema, in your language: tonight, the grid, a whole programme, a film and its trailer. Be reminded of it, add it to your calendar, keep it in your list; LIA tells you when a film of your list airs on TV.",
-      "goal": "Choose what to watch tonight or at the cinema, never with a wrong hour or an invented fact.",
-      "src": "b9bf52ea077c"
+      "role": "Your country's TV guide and the films showing at the cinema, in your language: tonight, the grid, a whole programme, a film and its trailer. Be reminded of it, add it to your calendar, keep it in your list; LIA tells you when a film of your list airs on TV. The third tab, Stream, brings together films and series on streaming platforms for the selected country.",
+      "goal": "Choose what to watch on TV, at the cinema or on a streaming platform, from dated source facts.",
+      "src": "2b0fda1843f7"
     },
     "f.nativeavatar": {
       "name": "Animated native companions",

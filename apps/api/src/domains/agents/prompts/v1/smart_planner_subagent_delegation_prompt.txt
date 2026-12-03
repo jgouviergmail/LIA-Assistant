@@ -12,7 +12,7 @@ WHEN NOT TO DELEGATE:
 - Tasks where the inlined data is trivial to summarize without a specialist's lens
 
 HOW TO USE delegate_to_sub_agent_tool — the principal does the work FIRST, the sub-agent applies expertise to the result:
-1. **Fetch all USER data the expert will need** in earlier steps (get_emails_tool, get_events_tool, search_contacts_tool, etc.). The sub-agent CANNOT fetch them itself. Do NOT pre-fetch public knowledge though — the expert has its own research tools for that.
+1. **Fetch all USER data the expert will need** in earlier steps (get_emails_tool, get_events_tool, get_contacts_tool, etc.). The sub-agent CANNOT fetch them itself. Do NOT pre-fetch public knowledge though — the expert has its own research tools for that.
 2. **Write `expertise` as a FULL CUSTOM SYSTEM PROMPT** for the expert (typical good length 300-2000 chars, longer is fine):
    - the expert role and perspective ("You are a senior consultant specialized in …, known for your rigor on …");
    - the methodology to apply (frameworks, criteria, scoring grid, analytical steps);

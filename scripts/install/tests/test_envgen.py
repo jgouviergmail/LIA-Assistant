@@ -248,6 +248,8 @@ def test_writing_growth_and_media_follow_their_answers_and_default_to_disabled()
         "LANGUAGE_QUARTER_ENABLED",
         "MEDIA_ENABLED",
         "MEDIA_AI_ENABLED",
+        "NEWS_ENABLED",
+        "NEWS_AI_ENABLED",
     )
     assert {key: off[key] for key in switches} == dict.fromkeys(switches, "false")
     writing = derive_environment(replace(_public(Exposure.LAN), writing=True), generate_secrets())
@@ -269,6 +271,10 @@ def test_writing_growth_and_media_follow_their_answers_and_default_to_disabled()
     assert media["MEDIA_ENABLED"] == media["MEDIA_AI_ENABLED"] == "true"
     # The cinema's key is a private answer, never derived from a public one.
     assert "TMDB_API_KEY" not in media
+    assert media["NEWS_ENABLED"] == "false"
+    news = derive_environment(replace(_public(Exposure.LAN), news=True), generate_secrets())
+    assert news["NEWS_ENABLED"] == news["NEWS_AI_ENABLED"] == "true"
+    assert news["MEDIA_ENABLED"] == "false"
 
 
 def test_speaking_avatar_is_an_opt_in_without_an_instance_credential() -> None:
@@ -314,6 +320,7 @@ def _answer_variants() -> list[PublicAnswers]:
         replace(lan, writing=True),
         replace(lan, personal_growth=True),
         replace(lan, media=True),
+        replace(lan, news=True),
         replace(lan, web_search=True),
         replace(lan, ntfy_server=True),
         replace(lan, ntfy_server=True, ntfy_ios_relay=True),

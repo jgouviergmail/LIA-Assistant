@@ -322,16 +322,9 @@ class EmailCard(BaseComponent):
 
         from_html = _render_from(sender_name, sender_email)
 
-        # --- Chips row, under the sender: what the mail holds ---
-        chips = []
-        if has_attachments:
-            attachment_label = (
-                str(len(attachments))
-                if attachments
-                else card_label("attachments_unlisted", ctx.language)
-            )
-            chips.append(render_chip(attachment_label, "attach", Icons.ATTACHMENT))
-        chip_row_html = render_chip_row(" ".join(chips)) if chips else ""
+        # --- What the mail holds, under the sender: each file by its name (owner request
+        # 2026-12-02); a mail said to hold files none of which is listed keeps one chip ---
+        files_html = self._render_files(attachments, has_attachments, ctx)
 
         # --- Snippet ---
         snippet_html = (
@@ -344,14 +337,9 @@ class EmailCard(BaseComponent):
         # --- Digest (detail=summary, ADR-287): drawn instead of a body ---
         digest_html = self._render_digest(data, ctx)
 
-        # One local disclosure keeps the complete received message accessible.
+        # One local disclosure keeps the complete received message accessible; its files stand
+        # on the card itself, named, never a second time here.
         details = digest_html + self._render_body_content(data, ctx)
-        if attachments:
-            details += render_section_header(
-                V3Messages.get_see_attachments(ctx.language, len(attachments)),
-                Icons.ATTACHMENT,
-                "indigo",
-            ) + render_attachments(attachments, max_attachments=len(attachments))
         body_html = (
             render_collapsible(
                 trigger_text=V3Messages.get_see_more(ctx.language),
@@ -368,12 +356,39 @@ class EmailCard(BaseComponent):
                 <div class="lia-email__overview">
                     {card_top_html}
                     {from_html}
-                    {chip_row_html}
+                    {files_html}
                     {snippet_html}
                 </div>
                 {body_html}
             </div>
         """)
+
+    @staticmethod
+    def _render_files(
+        attachments: list[dict[str, Any]], has_attachments: bool, ctx: RenderContext
+    ) -> str:
+        """The mail's files on the card itself, each by its name (owner request 2026-12-02).
+
+        A file the mailbox lets LIA fetch opens from its chip; a mail its mailbox says holds
+        files without listing them keeps the one chip that says so.
+
+        Args:
+            attachments: The files the message lists.
+            has_attachments: The mailbox says it holds files.
+            ctx: Render context (language).
+
+        Returns:
+            The files' HTML, or "" for a mail with none.
+        """
+        if attachments:
+            return render_attachments(attachments, max_attachments=len(attachments))
+        if has_attachments:
+            return render_chip_row(
+                render_chip(
+                    card_label("attachments_unlisted", ctx.language), "attach", Icons.ATTACHMENT
+                )
+            )
+        return ""
 
     def _render_marks(self, data: dict[str, Any], ctx: RenderContext) -> str:
         """What the mail is and where it stands, read above its subject.

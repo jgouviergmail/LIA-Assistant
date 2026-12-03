@@ -50,6 +50,8 @@ from src.domains.briefing.constants import (
     SECTION_MEDIA,
     SECTION_MEDIA_TTL_SECONDS,
     SECTION_NAMES,
+    SECTION_NEWS,
+    SECTION_NEWS_TTL_SECONDS,
     SECTION_REMINDERS,
     SECTION_REMINDERS_TTL_SECONDS,
     SECTION_SMS,
@@ -74,6 +76,7 @@ from src.domains.briefing.fetchers import (
 )
 from src.domains.briefing.llm import generate_greeting, generate_synthesis
 from src.domains.briefing.media_card import fetch_media
+from src.domains.briefing.news_card import fetch_news
 from src.domains.briefing.practice_context import read_practice
 from src.domains.briefing.preferences import sanitize_briefing_preferences
 from src.domains.briefing.schemas import (
@@ -118,6 +121,7 @@ from src.infrastructure.utils.shared_flight import CLAIM_PREFIX, run_shared_flig
 from src.infrastructure.utils.single_flight import run_single_flight
 
 if TYPE_CHECKING:
+    from src.domains.news.overview import NewsOverview
     from src.domains.users.models import User
 
 logger = structlog.get_logger(__name__)
@@ -493,6 +497,13 @@ class BriefingService:
                 SECTION_MEDIA_TTL_SECONDS,
                 forced(SECTION_MEDIA),
             ),
+            _SectionPlan(
+                SECTION_NEWS,
+                self._fetch_news,
+                SECTION_NEWS_TTL_SECONDS,
+                True,
+                cache_eligible=False,
+            ),
         )
 
     async def _gather_cards(self, force: frozenset[str]) -> CardsBundle:
@@ -829,6 +840,10 @@ class BriefingService:
                 exclude_commercial_mails=True,
             )
         return await fetch_mails(user=self.user, user_tz=self.user_tz, language=self.language)
+
+    async def _fetch_news(self) -> NewsOverview:
+        """Read the News card: the person's retained records, in their declared language."""
+        return await fetch_news(user_id=self.user.id, language=self.language)
 
     # =========================================================================
     # One-plan reads for the progressive dashboard (``progressive.py``)

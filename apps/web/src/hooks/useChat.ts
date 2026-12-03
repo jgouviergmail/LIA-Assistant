@@ -380,6 +380,9 @@ export const useChat = ({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // The interrupt whose decision is on its way (`submitHitlDecision`): set in the same
+  // task as the click, where `stateRef` would still say 'awaiting'.
+  const decisionInFlightRef = useRef<string | null>(null);
 
   const { hydratePendingHitl, cancelPendingHitlSync } = usePendingHitlSync(
     stateRef,
@@ -897,7 +900,7 @@ export const useChat = ({
               flushTokenBatching();
               dispatch({
                 type: 'SSE_ERROR',
-                payload: { error: resolveStreamErrorMessage(error) },
+                payload: { error: resolveStreamErrorMessage(error), runCarriesOn: true },
               });
               void checkAndResumeActiveRun();
               return;
@@ -1160,18 +1163,28 @@ export const useChat = ({
       if (status !== 'awaiting' || !payload?.messageId) {
         return; // Defensive: no live card, or unidentifiable interrupt
       }
+      // ONE decision per interrupt: `stateRef` follows the commit, so a second call in
+      // the same task (a key held down, a double tap, a voice answer beside a click)
+      // still reads 'awaiting' (native semantics lot 7). The lock is released once the
+      // send ends, so a failed one, which re-arms the card, can be answered again.
+      if (decisionInFlightRef.current === payload.messageId) return;
+      decisionInFlightRef.current = payload.messageId;
       // Lock the buttons BEFORE the send: SEND_MESSAGE keeps a 'submitting'
       // card untouched (the via_text rule only fires on 'awaiting').
       dispatch({ type: 'HITL_SUBMITTING', payload: { action: canonicalHitlAction(wireAction) } });
-      await sendMessage(labelText, undefined, undefined, undefined, {
-        message_id: payload.messageId,
-        action: wireAction,
-        ...(modificationInstructions
-          ? { modification_instructions: modificationInstructions }
-          : {}),
-        // ADR-367: the option a « which of these? » button names.
-        ...(selectedIndex !== undefined ? { selected_index: selectedIndex } : {}),
-      });
+      try {
+        await sendMessage(labelText, undefined, undefined, undefined, {
+          message_id: payload.messageId,
+          action: wireAction,
+          ...(modificationInstructions
+            ? { modification_instructions: modificationInstructions }
+            : {}),
+          // ADR-367: the option a « which of these? » button names.
+          ...(selectedIndex !== undefined ? { selected_index: selectedIndex } : {}),
+        });
+      } finally {
+        decisionInFlightRef.current = null;
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sendMessage] // dispatch/stateRef stable

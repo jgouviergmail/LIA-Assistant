@@ -63,6 +63,7 @@ export function RemindersCard({
   const lng = (i18n.language || 'fr').split('-')[0];
   return (
     <BriefingCard<RemindersData>
+      kind="reminders"
       titleKey="dashboard.briefing.cards.reminders.title"
       icon={<Bell className="h-5 w-5" />}
       tone="amber"

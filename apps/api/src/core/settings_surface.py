@@ -30,6 +30,7 @@ PERSONAL_SETTINGS_SECTION_TOKENS = frozenset(
         "meetings",
         "memories",
         "my-shortcuts",
+        "news",
         "notifications",
         "open-loops",
         "peer-connections",

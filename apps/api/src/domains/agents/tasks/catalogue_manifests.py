@@ -23,6 +23,14 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    OUTCOME_FLAG,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 from src.domains.agents.tasks.parameter_descriptions import (
     TASK_CLEAR_DUE_DESCRIPTION,
     TASK_CLEAR_REMINDER_DESCRIPTION,
@@ -39,13 +47,30 @@ from src.domains.agents.tasks.parameter_descriptions import (
 #: What To Do keeps beyond a title, notes and a day, on a new task and on a change.
 _DETAIL_PARAMETERS = [
     ParameterSchema(
-        name="importance", type="string", required=False, description=TASK_IMPORTANCE_DESCRIPTION
+        name="importance",
+        type="string",
+        required=False,
+        description=TASK_IMPORTANCE_DESCRIPTION,
+        semantic_disposition=SemanticDisposition(
+            "control", "How much the task matters, in To Do's own vocabulary"
+        ),
+    ),
+    # An instant, like the task's due date: the same type for the same kind of value.
+    ParameterSchema(
+        name="reminder",
+        type="string",
+        required=False,
+        description=TASK_REMINDER_DESCRIPTION,
+        semantic_type="datetime",
     ),
     ParameterSchema(
-        name="reminder", type="string", required=False, description=TASK_REMINDER_DESCRIPTION
-    ),
-    ParameterSchema(
-        name="repeat", type="string", required=False, description=TASK_REPEAT_DESCRIPTION
+        name="repeat",
+        type="string",
+        required=False,
+        description=TASK_REPEAT_DESCRIPTION,
+        semantic_disposition=SemanticDisposition(
+            "control", "How To Do repeats the task from its due date"
+        ),
     ),
 ]
 
@@ -79,6 +104,7 @@ _get_tasks_desc = (
 
 get_tasks_catalogue_manifest = ToolManifest(
     name="get_tasks_tool",
+    tool_category="search",
     agent="task_agent",
     description=_get_tasks_desc,
     # Discriminant phrases - Task management operations
@@ -109,6 +135,7 @@ get_tasks_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="task_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "task_id"}},
             type="array",
             required=False,
             description="Multiple task IDs for batch fetch.",
@@ -145,12 +172,16 @@ get_tasks_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=settings.tasks_tool_default_max_results)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
         # Full task outputs (merged from list + details)
         OutputFieldSchema(
-            path="tasks", type="array", description="List of tasks with full details"
+            path="tasks",
+            type="array",
+            description="List of tasks with full details",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="tasks[].id", type="string", description="Task ID", semantic_type="task_id"
@@ -201,7 +232,9 @@ get_tasks_catalogue_manifest = ToolManifest(
             description="Link",
             semantic_type="URL",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Count"),
+        OutputFieldSchema(
+            path="count", type="integer", description="Count", semantic_disposition=EXACT_COUNT
+        ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=500, est_cost_usd=0.001, est_latency_ms=400),
     permissions=PermissionProfile(
@@ -228,6 +261,7 @@ _create_desc = (
 
 create_task_catalogue_manifest = ToolManifest(
     name="create_task_tool",
+    tool_category="create",
     mutation_policy="draft",
     agent="task_agent",
     description=_create_desc,
@@ -264,7 +298,23 @@ create_task_catalogue_manifest = ToolManifest(
         ),
         *_DETAIL_PARAMETERS,
         ParameterSchema(
-            name="steps", type="array", required=False, description=TASK_STEPS_DESCRIPTION
+            name="steps",
+            type="array",
+            required=False,
+            description=TASK_STEPS_DESCRIPTION,
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "description",
+                        "reason": "Checklist step text authored for this task, not an entity reference",
+                    },
+                },
+            },
+            semantic_disposition=SemanticDisposition(
+                "description", "The checklist the task starts with, as the person words it"
+            ),
         ),
         ParameterSchema(
             name="task_list_id",
@@ -381,6 +431,7 @@ _update_desc = (
 
 update_task_catalogue_manifest = ToolManifest(
     name="update_task_tool",
+    tool_category="update",
     mutation_policy="draft",
     agent="task_agent",
     description=_update_desc,
@@ -426,6 +477,7 @@ update_task_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description=TASK_CLEAR_DUE_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="status",
@@ -440,12 +492,14 @@ update_task_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description=TASK_CLEAR_REMINDER_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="clear_repeat",
             type="boolean",
             required=False,
             description=TASK_CLEAR_REPEAT_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="task_list_id",
@@ -491,6 +545,7 @@ _delete_desc = "**Tool: delete_task_tool** - Delete task. **REQUIRES HITL**. Irr
 
 delete_task_catalogue_manifest = ToolManifest(
     name="delete_task_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="task_agent",
     description=_delete_desc,
@@ -517,7 +572,9 @@ delete_task_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
         OutputFieldSchema(
             path="task_id", type="string", description="Deleted ID", semantic_type="task_id"
         ),
@@ -550,6 +607,7 @@ _lists_desc = (
 
 list_task_lists_catalogue_manifest = ToolManifest(
     name="list_task_lists_tool",
+    tool_category="search",
     agent="task_agent",
     description=_lists_desc,
     # Discriminant phrases - Task list containers
@@ -567,13 +625,19 @@ list_task_lists_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=settings.tasks_tool_default_max_results)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     # Registry-backed under `context_key="tasks"`: the lists are grouped there,
     # NOT under a top-level `task_lists`. The manifest advertised a collection
     # name the execution never produces.
     outputs=[
-        OutputFieldSchema(path="tasks", type="array", description="Task lists"),
+        OutputFieldSchema(
+            path="tasks",
+            type="array",
+            description="Task lists",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="tasks[].id",
             type="string",

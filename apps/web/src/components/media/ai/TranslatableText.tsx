@@ -47,6 +47,29 @@ function translated({ answer, original }: Shown): boolean {
   return answer !== null && !original;
 }
 
+/** Text and language always describe the same version of the synopsis. */
+function Synopsis({
+  shown,
+  target,
+  language,
+  text,
+}: {
+  shown: Shown;
+  target: string;
+  language: string | null;
+  text: string;
+}) {
+  const translation = !shown.original ? shown.answer : null;
+  return (
+    <p
+      className="whitespace-pre-line text-sm leading-relaxed"
+      lang={translation ? target : (language ?? undefined)}
+    >
+      {translation ? translation.answer.text : text}
+    </p>
+  );
+}
+
 /** The one button's name: ask for the translation, then switch between the two. */
 function buttonLabel(t: Translate, lang: Language, target: Language, shown: Shown): string {
   if (!shown.answer) return t('media.ai.translate.ask', { language: languageName(target, lang) });
@@ -79,7 +102,7 @@ export function TranslatableText({
   const lang = languageOf(i18n.language);
   // What the server translates into: the account's language, two letters (`zh-CN` reads `zh`).
   const target = languageOf(user?.language ?? i18n.language);
-  const translation = useTranslateWork();
+  const translation = useTranslateWork(work);
   const [original, setOriginal] = useState(false);
   // Both are two-letter codes: TMDB's and the guide's ISO 639-1, the app's own (`zh` included).
   const foreign = ai && language !== null && language !== target;
@@ -96,12 +119,7 @@ export function TranslatableText({
   return (
     <div className="space-y-2">
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
-      <p
-        className="whitespace-pre-line text-sm leading-relaxed"
-        lang={translated(shown) ? target : (language ?? undefined)}
-      >
-        {translated(shown) && shown.answer ? shown.answer.answer.text : text}
-      </p>
+      <Synopsis shown={shown} target={target} language={language} text={text} />
       {foreign ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

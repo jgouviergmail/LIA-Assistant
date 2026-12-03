@@ -389,7 +389,7 @@ Nine principles run through them; where no rule fits a new case, apply these:
 
 - **Every tool carries `@track_tool_metrics` and `@rate_limit`** (settings-driven via lambda), especially tools hitting paid external APIs. This is a policy, not a per-file choice.
 - **Tool-module imports fail loudly in dev/CI**: a swallowed `ImportError` silently removes a tool family, so never `except Exception: pass` around them. `_import_tool_modules` raises outside production (counts `tool_module_import_failures_total` in prod); `tests/unit/domains/agents/tools/test_tool_registry_smoke.py` imports and invokes every registered tool.
-- **A tool that acts declares what it owes the user**: `mutation_policy` on the manifest (`read`, `draft`, `confirm`, `direct`, `reversible`, `artefact`, `sandboxed`, the last four with a written reason), checked at boot by `assert_mutation_policy_completeness`. `direct` needs execution identity and a durable claim, never fabricated approval. Only `search` (`get_`/`search_`/`list_` names) is exempt; `readonly` is an inference fallback, no exemption. A third-party MCP tool never declares it: the policy is DERIVED from the server's annotations and never looser than they are (ADR-263/ADR-255).
+- **A tool that acts declares what it owes the user**: `mutation_policy` on the manifest (`read`, `draft`, `confirm`, `direct`, `reversible`, `artefact`, `sandboxed`, the last four with a written reason), checked at boot by `assert_mutation_policy_completeness`. `direct` needs execution identity and a durable claim, never fabricated approval. Only `search` (`get_`/`search_`/`list_` names) is exempt; `readonly` is an inference fallback, no exemption. MCP tools use `confirm`: annotations bound effects, existing owner choices grant authority separately (ADR-255/ADR-368).
 - **A boot-time completeness assert must actually stop the boot**: completeness failures raise `StartupCompletenessError` and are re-raised by the step; unrelated failures keep their resilience (ADR-263).
 - **Error payloads returned to the LLM embed no raw traceback or user params.** Classify with the `ToolErrorCode` taxonomy, never by string-matching an exception message: shrink-only ratchet `test_no_message_substring_classification_guard.py`, over the whole of `src/`, following the alias a message is read through.
 - **A tool fails by RETURNING, and what it returns is READ by one predicate** (`core/tool_outcome.explicit_success`, ADR-303): `ToolErrorModel.to_response()` and `UnifiedToolOutput.failure()` never raise, so a reader watching for exceptions counts every failure as a success. The register, the metrics decorator and the ReAct loop share it; a failure log carries the error CODE, never the message.
@@ -625,18 +625,14 @@ Markdown rendered through `<GuideMarkdown>` (the HOW / WHY guides, `apps/web/src
 - **The confirmation card has ONE author, the renderer** (`render_confirmation_card`, streamed before the model's first token; the model only asks the question). The HITL preview speaks Markdown, a plain surface flattens through ONE door (`markdown_to_plain_text`, which only ever shortens), `drafts/summary_renderer.py` is a dispatch table with a boot assert, and the punctuation between a label and its value travels with the labels (ADR-276).
 - **Smart Services**: QueryAnalyzerService, SmartPlannerService, SmartCatalogueService use LRU caching and pattern learning to reduce LLM token usage.
 - **SSE Streaming**: Responses stream to the frontend via Server-Sent Events.
-- **Observability**: 706 Prometheus metrics defined in `src/infrastructure/observability/`. Langfuse for LLM tracing.
+- **Observability**: 714 Prometheus metrics defined in `src/infrastructure/observability/`. Langfuse for LLM tracing.
 - **LLM Factory**: `src/infrastructure/llm/factory.py` provides multi-provider LLM instantiation (OpenAI, Anthropic, Google, DeepSeek, Ollama). Provider adapters in `src/infrastructure/llm/providers/`.
 
 ## Dev Container Pitfalls
 
 Three traps observed repeatedly when working from the dev environment:
 
-1. **Lockfile sync after `pnpm add` in the container** — The `lia-web-dev` container has its own `/monorepo/pnpm-lock.yaml` that is **not bind-mounted** to the host (only `./apps/web` is mounted, not the monorepo root). Running `pnpm add X` inside the container updates the container's lockfile but the host stays stale, which then breaks `pnpm install --frozen-lockfile` in the prod Docker build. After any `pnpm add`/`pnpm remove` in the container:
-   ```bash
-   docker cp lia-web-dev:/monorepo/pnpm-lock.yaml d:/Developpement/LIA/pnpm-lock.yaml
-   cd apps/web && pnpm install   # re-sync host node_modules so tsc/eslint find the package
-   ```
+1. **One workspace lockfile on host and in development** — Compose mounts the root manifests, lockfile, pnpm configuration and patches read-only into `lia-web-dev`. Change dependencies on the host. On web start, the mounted entrypoint checks every direct dependency against the lockfile and repairs a stale container tree with a frozen install; recreate only the web service when its mounts change. `pnpm install --frozen-lockfile` keeps the host's tooling aligned too.
 2. **MyPy alignment between venv (host) and Docker** — The pre-commit hook runs MyPy via the host's `apps/api/.venv` (Windows), not via Docker. Some packages without type stubs trigger `[import-untyped]` on one side and `unused-ignore` on the other (e.g. `striprtf`). The fix is to add the offending module to `[[tool.mypy.overrides]] module = [...]` with `ignore_missing_imports = true` in `pyproject.toml` so both runners agree.
 3. **Pre-commit hook runs on the host, not in Docker** — The hook executes `ruff`, `black`, `mypy`, `pytest`, `eslint`, `tsc` and i18n parity check from the host. Any new dependency must therefore be installed on **both** sides (container for runtime, host for the hook to find it). Skipping the hook with `--no-verify` is forbidden — fix the underlying issue instead.
 
@@ -670,7 +666,7 @@ Invariants, each backed by a measurement in `scripts/mobile-probe/`:
 ### Index and process
 
 - Full documentation index: `docs/INDEX.md`
-- ADR index (399 ADR files, ADR-401 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
+- ADR index (400 ADR files, ADR-402 latest — ADR-008 has no separate file and ADR-349 remains reserved): `docs/architecture/ADR_INDEX.md`
 - Living maps (site `/maps` in six languages, French `docs/maps/`), from ONE set of data in `apps/web/src/data/maps/`: every commit keeps them true. A new ADR gets its entry and its words in the SIX languages, a new backend domain or infrastructure module is claimed by its brick, then `task docs:maps`; a changed French sentence stays STALE until translated and `--restamp`ed. `lint:docs` and `test_doc_maps_guard.py` refuse otherwise. Procedure: `docs/maps/README.md`.
 - Agent creation guide: `docs/guides/GUIDE_AGENT_CREATION.md`
 - Tool creation guide: `docs/guides/GUIDE_TOOL_CREATION.md`

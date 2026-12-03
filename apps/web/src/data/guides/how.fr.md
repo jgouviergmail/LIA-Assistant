@@ -4,7 +4,7 @@
 
 **Version** : 6.0
 **Date** : 2026-11-14
-**Application** : LIA v6.0.0
+**Application** : LIA v6.1.0
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -69,7 +69,7 @@ En ordres de grandeur : près de 400 ADR, des centaines de métriques Prometheus
 
 ## 2. Un backend découpé par domaines
 
-Le backend suit le Domain-Driven Design. Chaque domaine métier (agents, connecteurs, voix, mémoire, rédaction, média…) est un contexte isolé dans `src/domains/`, découpé de la même façon : routeur, service, dépôt, modèle, schéma. À côté, un noyau transversal (`core`) porte la configuration et les règles communes, et une couche d'infrastructure partagée regroupe ce dont tous ont besoin : la fabrique de modèles, le cache, le client MCP, le navigateur, les limites de débit, le planificateur de tâches, l'observabilité.
+Le backend suit le Domain-Driven Design. Chaque domaine (agents, connecteurs, voix, mémoire, rédaction, média, actualités…) est un contexte isolé dans `src/domains/`, découpé de la même façon : routeur, service, dépôt, modèle, schéma. À côté, un noyau transversal (`core`) porte la configuration et les règles communes, et une couche d'infrastructure partagée regroupe ce dont tous ont besoin : la fabrique de modèles, le cache, le client MCP, le navigateur, les limites de débit, le planificateur de tâches, l'observabilité.
 
 J'ai choisi une architecture hexagonale pour les services extérieurs. Les outils ne connaissent que des protocoles Python (des ports), et les clients Google, Microsoft, Apple ou Philips Hue les réalisent (des adaptateurs). Ajouter un fournisseur ne touche donc pas au code qui l'appelle.
 

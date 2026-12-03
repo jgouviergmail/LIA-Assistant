@@ -8,7 +8,7 @@ HTTP contract: the switch, the limiters, the parameters a door receives, the sta
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -19,13 +19,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.core.config import settings
-from src.core.constants import MEDIA_WATCHLIST_MAX, SERVICE_NOT_SET_UP_ERROR_CODE
+from src.core.constants import (
+    MEDIA_FILM_SEARCH_MAX_CHARS,
+    MEDIA_WATCHLIST_MAX,
+    SERVICE_NOT_SET_UP_ERROR_CODE,
+)
 from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media import router as router_module
 from src.domains.media.cinema import Film, FilmDetail
 from src.domains.media.cinema_origins import CinemaOrigin
-from src.domains.media.cinema_service import CinemaUnavailable
+from src.domains.media.cinema_service import CinemaUnavailable, FilmSearch
 from src.domains.media.images import ImageRefused, MediaImage
 from src.domains.media.models import MediaPreferences, MediaWatchlistItem
 from src.domains.media.router import router
@@ -48,6 +52,7 @@ from src.domains.media.tv_guide import GuideQuery
 from src.domains.media.tv_windows import TimeSlice
 from src.domains.media.views import CinemaView, TvView
 from src.domains.media.watchlist import WatchlistFull
+from src.domains.media.works import WorkKind
 from tests._routes import capabilities_closing, served_routes
 
 pytestmark = pytest.mark.unit
@@ -161,7 +166,12 @@ def doors(monkeypatch: pytest.MonkeyPatch) -> Doors:
         return recorded.image
 
     async def update_preferences(
-        _db: object, user_id: uuid.UUID, language: str, change: MediaPreferencesUpdate
+        _db: object,
+        user_id: uuid.UUID,
+        language: str,
+        change: MediaPreferencesUpdate,
+        *,
+        known_stream_genres: Mapping[WorkKind, frozenset[int]] | None = None,
     ) -> MediaPreferencesResponse:
         recorded.calls.append(("update", change))
         return _preferences()
@@ -212,7 +222,15 @@ def client(doors: Doors) -> TestClient:
     return TestClient(app_for(guarded=False))
 
 
-_RECORDS = frozenset({"/media/preferences", "/media/watchlist", "/media/watchlist/ids"})
+_RECORDS = frozenset(
+    {
+        "/media/preferences",
+        "/media/watchlist",
+        "/media/watchlist/ids",
+        "/media/watchlist/works",
+        "/media/watchlist/works/ids",
+    }
+)
 #: Where the doubled guide's days end.
 COVERED_UNTIL = datetime(2026, 12, 3, 23, 0, tzinfo=UTC)
 
@@ -229,6 +247,7 @@ class TestTheSwitch:
             ("get", "/media/tv/channels"),
             ("get", "/media/tv/broadcast?channel=TF1.fr&start=2026-11-26T20:05:00Z"),
             ("get", "/media/cinema"),
+            ("get", "/media/cinema/search?q=Moon"),
             ("get", "/media/cinema/films/1"),
             ("get", "/media/cinema/genres"),
             ("get", "/media/images/tmdb-w342-a1.jpg"),
@@ -386,6 +405,53 @@ class TestTheGuide:
         response = client.get("/media/tv/broadcast", params={"channel": "TF1.fr", "start": start})
         assert response.status_code == 422
         assert _calls(doors, "broadcast") == []
+
+
+class TestCinemaTitleSearch:
+    @pytest.mark.parametrize("total", [0, 1, 45])
+    def test_search_projects_films_and_states_the_cut(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, total: int
+    ) -> None:
+        calls: list[tuple[str, str, str]] = []
+
+        async def search(query: str, *, country_code: str, language: str) -> FilmSearch:
+            calls.append((query, country_code, language))
+            films = (Film(tmdb_id=42, title="Moon", genre_ids=(99,)),) if total else ()
+            return FilmSearch(films=films, total=total)
+
+        monkeypatch.setattr(router_module, "search_films", search, raising=False)
+        response = client.get("/media/cinema/search", params={"q": "  Moon  ", "country": "gb"})
+        assert response.status_code == 200
+        body = response.json()
+        assert calls == [("Moon", "GB", "fr")]
+        assert body["country"] == "GB"
+        assert body["total"] == total
+        assert body["truncated"] is (total > 1)
+        assert [film["tmdb_id"] for film in body["items"]] == ([42] if total else [])
+        if total:
+            assert body["items"][0]["genre_ids"] == [99]
+
+    @pytest.mark.parametrize("query", ["", "   ", "x" * (MEDIA_FILM_SEARCH_MAX_CHARS + 1)])
+    def test_invalid_queries_never_reach_the_provider(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, query: str
+    ) -> None:
+        async def forbidden(*args: object, **kwargs: object) -> FilmSearch:
+            pytest.fail("Invalid query reached the provider")
+
+        monkeypatch.setattr(router_module, "search_films", forbidden, raising=False)
+        assert client.get("/media/cinema/search", params={"q": query}).status_code == 422
+
+    @pytest.mark.parametrize(
+        "failure", [CinemaUnavailable("not_configured"), TmdbError("failed", 503)]
+    )
+    def test_unavailable_search_is_not_empty_success(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch, failure: Exception
+    ) -> None:
+        async def failed(*args: object, **kwargs: object) -> FilmSearch:
+            raise failure
+
+        monkeypatch.setattr(router_module, "search_films", failed, raising=False)
+        assert client.get("/media/cinema/search?q=Moon").status_code == 503
 
 
 class TestTheCinema:
@@ -703,7 +769,6 @@ def shelf(monkeypatch: pytest.MonkeyPatch, doors: Doors) -> dict[str, Any]:
         "read_page": read_page,
         "kept_ids": kept_ids,
         "airings_of": airings_of,
-        "is_capability_enabled": capability_on,
     }.items():
         monkeypatch.setattr(router_module, name, double)
     return held
@@ -714,7 +779,7 @@ def _detail(tmdb_id: int) -> FilmDetail:
 
 
 class TestTheWatchlist:
-    def test_a_page_says_where_to_see_each_film_and_its_exact_total(
+    def test_cinema_records_have_their_exact_total_without_a_tv_read(
         self, client: TestClient, doors: Doors, shelf: dict[str, Any]
     ) -> None:
         shelf["rows"] = [_kept(7), _kept(8)]
@@ -723,13 +788,13 @@ class TestTheWatchlist:
 
         assert answer["total"] == 2 and answer["limit"] == 1
         # The hours of its broadcasts are on that guide's clock.
-        assert (answer["country"], answer["zone"]) == ("FR", "Europe/Paris")
+        assert (answer["country"], answer["zone"]) == ("FR", None)
         [item] = answer["items"]
         assert item["tmdb_id"] == 7
         assert item["poster_url"].startswith("/api/v1/media/images/")
-        assert item["next_airing"]["channel"]["name"] == "France 2"
-        assert item["airings_total"] == 3
-        assert _calls(doors, "airings") == [("FR", [7], 1)]
+        assert item["next_airing"] is None
+        assert item["airings_total"] is None
+        assert _calls(doors, "airings") == []
 
     def test_switched_off_the_list_stays_readable_without_where_to_see_it(
         self, client: TestClient, doors: Doors, shelf: dict[str, Any]
@@ -846,7 +911,7 @@ class TestTheWatchlist:
 
         listed = client.get("/media/watchlist").json()["items"][0]
 
-        assert (listed["next_airing"], listed["airings_total"]) == (None, 0)
+        assert (listed["next_airing"], listed["airings_total"]) == (None, None)
 
 
 class TestWhatAReadOfTheGuideMayClaim:
@@ -859,19 +924,19 @@ class TestWhatAReadOfTheGuideMayClaim:
         on_tv = client.get("/media/cinema/films/8/airings").json()
 
         # Found: said, its total not known; not found: not known, never « nowhere ».
-        assert found["next_airing"] is not None and found["airings_total"] is None
+        assert found["next_airing"] is None and found["airings_total"] is None
         assert (unknown["next_airing"], unknown["airings_total"]) == (None, None)
         assert (on_tv["airings"], on_tv["total"]) == ([], None)
 
-    def test_the_list_says_where_its_guide_s_days_end(
+    def test_the_list_does_not_read_or_publish_a_tv_guide_window(
         self, client: TestClient, shelf: dict[str, Any]
     ) -> None:
         shelf["rows"] = [_kept(8)]
 
         answer = client.get("/media/watchlist").json()
 
-        assert answer["covered_until"].startswith("2026-12-03")
-        assert answer["items"][0]["airings_total"] == 0
+        assert answer["covered_until"] is None
+        assert answer["items"][0]["airings_total"] is None
 
     def test_a_page_past_any_list_is_refused_never_an_overflow(
         self, client: TestClient, shelf: dict[str, Any]

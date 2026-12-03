@@ -10,8 +10,9 @@
  * intent to the system without the capture intent a browser adds itself —
  * measured absent on a OneUI 9 device, 2026-09-04; iOS is excluded on
  * purpose, WKWebView offers "Take Photo" on an image input itself, ADR-246),
- * the person's knowledge-space documents when the spaces are on, and — since
- * 2026-10-24 — what LIA already gave them: a kept answer, a generated file.
+ * the person's knowledge-space documents when the spaces are on, the files of
+ * their drive where the Tools are (2026-12-03), and — since 2026-10-24 — what
+ * LIA already gave them: a kept answer, a generated file.
  * Each picker attaches a COPY the API makes (`AttachSourcePickerDialog`). The
  * last entry is no attachment: a recording file imported as a MEETING, whose
  * page then opens (owner request 2026-10-24).
@@ -23,6 +24,7 @@ import {
   Bookmark,
   Camera,
   FileAudio,
+  HardDrive,
   Images,
   Library,
   Paperclip,
@@ -31,6 +33,7 @@ import {
 } from '@/lib/icons';
 
 import { BookmarkPickerDialog } from '@/components/chat/BookmarkPickerDialog';
+import { DriveFilePickerDialog } from '@/components/chat/DriveFilePickerDialog';
 import { GeneratedFilePickerDialog } from '@/components/chat/GeneratedFilePickerDialog';
 import { KnowledgeDocumentPickerDialog } from '@/components/chat/KnowledgeDocumentPickerDialog';
 import { MeetingImportDialog } from '@/components/meetings/MeetingImportDialog';
@@ -76,7 +79,7 @@ function useInAndroidShell(): boolean {
   );
 }
 
-type Picker = 'knowledge' | 'bookmark' | 'generated' | 'meeting_import';
+type Picker = 'knowledge' | 'drive' | 'bookmark' | 'generated' | 'meeting_import';
 
 interface Entry {
   key: string;
@@ -89,6 +92,8 @@ export interface ComposerAttachmentsControlProps {
   t: (key: string) => string;
   attachmentsEnabled: boolean;
   knowledgeDocumentsEnabled?: boolean;
+  /** The files of the person's drive can be attached (the Tools and uploads are on). */
+  driveFilesEnabled?: boolean;
   /** The person's kept answers can be attached (the bookmark routes are mounted). */
   bookmarksEnabled?: boolean;
   /** The person's generated files can be attached. */
@@ -134,6 +139,7 @@ function composerEntries(
     });
   const copies: Array<[boolean | undefined, Picker, LucideIcon, string]> = [
     [props.knowledgeDocumentsEnabled, 'knowledge', Library, 'from_knowledge'],
+    [props.driveFilesEnabled, 'drive', HardDrive, 'from_drive'],
     [props.bookmarksEnabled, 'bookmark', Bookmark, 'from_bookmark'],
     [props.generatedFilesEnabled, 'generated', Images, 'from_generated'],
     [props.meetingImportEnabled, 'meeting_import', FileAudio, 'import_meeting'],
@@ -194,6 +200,9 @@ function ComposerPickers({
           open={open === 'knowledge'}
           onOpenChange={toggle('knowledge')}
         />
+      )}
+      {props.driveFilesEnabled && (
+        <DriveFilePickerDialog {...shared} open={open === 'drive'} onOpenChange={toggle('drive')} />
       )}
       {props.bookmarksEnabled && (
         <BookmarkPickerDialog

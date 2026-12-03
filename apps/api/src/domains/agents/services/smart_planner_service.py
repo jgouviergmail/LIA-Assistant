@@ -45,10 +45,7 @@ from src.domains.agents.prompts import (
     get_smart_planner_prompt,
     load_prompt,
 )
-from src.domains.agents.semantic.expansion_service import (
-    generate_semantic_dependencies_for_prompt,
-)
-from src.domains.agents.semantic.planner_links import dependencies_with_plan_sources
+from src.domains.agents.semantic.planner_links import catalogue_dependencies
 from src.domains.agents.services.planner.human_message import (
     build_planner_human_message,
 )
@@ -303,6 +300,7 @@ class SmartPlannerService:
                 existing_plan,
                 exclude_tools=exclude_tools,
                 journal_context=journal_context,
+                tool_selection_result=tool_selection_result,
             )
             # Also attach catalogue to panic result
             return panic_result
@@ -354,6 +352,7 @@ class SmartPlannerService:
         existing_plan: ExecutionPlan | None = None,
         exclude_tools: set[str] | None = None,
         journal_context: str = "",
+        tool_selection_result: dict | None = None,
     ) -> PlanningResult:
         """
         PANIC MODE: Retry with expanded catalogue.
@@ -365,12 +364,29 @@ class SmartPlannerService:
         Purpose:
         - Avoid false negatives where filtering was too aggressive
         - Give LLM a chance to be creative with more tools
+
+        Args:
+            intelligence: The turn's query intelligence.
+            config: RunnableConfig for LangGraph.
+            original_error: Why the first attempt produced no plan (logged).
+            validation_feedback: Feedback from semantic validation, if any.
+            clarification_response: The user's answer to a clarification, if any.
+            clarification_field: The field that clarification was about, if any.
+            existing_plan: The plan a revision preserves parameters from, if any.
+            exclude_tools: Tools the user excluded (F6).
+            journal_context: The turn's journal context.
+            tool_selection_result: The router's scores the first attempt was
+                filtered with; None when the turn was not scored.
+
+        Returns:
+            The panic attempt's planning result, its catalogue attached.
         """
         panic_mode_attempted.set(True)
 
-        # Get expanded catalogue
+        # Get expanded catalogue, seated by the turn's own scores when the router
+        # computed them (ADR-293 amendment 2026-11-15; wired by native semantics lot 6).
         panic_catalogue = self.catalogue_service.filter_for_intelligence(
-            intelligence, panic_mode=True
+            intelligence, panic_mode=True, tool_selection_result=tool_selection_result
         )
 
         # F6: Post-filter excluded tools in panic mode too
@@ -1093,12 +1109,13 @@ class SmartPlannerService:
         # - Multi-domain: always (cross-domain chains need type info)
         # - Single-domain mutations: yes (e.g., send_email needs contact resolution)
         # - Single-domain read-only: skip (saves ~150-300 tokens)
-        if is_multi_domain or intelligence.is_mutation_intent:
-            semantic_deps = generate_semantic_dependencies_for_prompt(intelligence.domains)
-        else:
-            semantic_deps = ""
-
-        semantic_deps = dependencies_with_plan_sources(semantic_deps, existing_plan)
+        # Scoped to THIS call's catalogue, a revision's included (lot 6).
+        semantic_deps = catalogue_dependencies(
+            intelligence.domains,
+            set(catalogue.get_tool_names()),
+            wanted=is_multi_domain or intelligence.is_mutation_intent,
+            existing_plan=existing_plan,
+        )
 
         # Get learned patterns for this context (async, with timeout fallback)
         learned_patterns = await get_learned_patterns_prompt(

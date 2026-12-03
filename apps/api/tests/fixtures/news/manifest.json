@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "rights": "All fixture texts are synthetic; no publisher article is redistributed.",
+  "fixtures": [
+    {"file": "empty.rss", "format": "rss", "language": "pt-BR", "expected": "valid empty source"},
+    {"file": "corrections.atom", "format": "atom", "language": "en", "expected": "stable ID, changed revision, future publication retained"},
+    {"file": "japanese.json", "format": "json_feed", "language": "ja", "expected": "two items, absent metadata retained"},
+    {"file": "listing.html", "format": "html_listing", "language": "de", "expected": "two same-origin articles, dead advertised feed"},
+    {"file": "semantic-listing.html", "format": "html_listing", "language": "pt-BR", "expected": "two same-origin articles without advertised feed"},
+    {"file": "ambiguous.html", "format": "html", "language": null, "expected": "unsupported listing"},
+    {"file": "hostile.rss", "format": "xml", "language": null, "expected": "unsafe XML refused without entity access"},
+    {"file": "article.html", "format": "html", "language": "en", "expected": "eight visible evidence blocks, no script/navigation/hidden text"},
+    {"file": "translation-reference.json", "format": "semantic_oracle", "language": "en", "expected": "numbers, negation, uncertainty and attribution preserved in six targets"}
+  ],
+  "generated_cases": ["long article beyond Radio bound", "identical paragraph occurrences", "invalid feed bytes", "cross-origin listing"],
+  "publication": "No provider or independent human translation qualification yet. No source body or image reuse policy is inferred from HTTP success."
+}

@@ -6,16 +6,17 @@
  */
 import { describe, expect, it } from 'vitest';
 import { keptCount, withSaved } from '../use-watchlist-writer';
-import { watchlistIds } from './fixtures';
+import type { WorkRef, WorklistIds } from '@/types/media-stream';
+const ref = (tmdb_id: number): WorkRef => ({ kind: 'movie', tmdb_id });
 
 describe('a confirmed save', () => {
   it('puts a film kept first, once, and takes one out wherever it was', () => {
-    const ids = watchlistIds({ tmdb_ids: [3, 2, 1] });
-    expect(withSaved(ids, 9, true).tmdb_ids).toEqual([9, 3, 2, 1]);
-    expect(withSaved(ids, 1, true).tmdb_ids).toEqual([1, 3, 2]);
-    expect(withSaved(ids, 2, false).tmdb_ids).toEqual([3, 1]);
-    expect(withSaved(ids, 7, false).tmdb_ids).toEqual([3, 2, 1]);
-    expect(withSaved(ids, 9, true).watchlist_max).toBe(ids.watchlist_max);
+    const ids: WorklistIds = { refs: [3, 2, 1].map(ref), total: 3, maximum: 10 };
+    expect(withSaved(ids, ref(9), true).refs.map(item => item.tmdb_id)).toEqual([9, 3, 2, 1]);
+    expect(withSaved(ids, ref(1), true).refs.map(item => item.tmdb_id)).toEqual([1, 3, 2]);
+    expect(withSaved(ids, ref(2), false).refs.map(item => item.tmdb_id)).toEqual([3, 1]);
+    expect(withSaved(ids, ref(7), false).refs.map(item => item.tmdb_id)).toEqual([3, 2, 1]);
+    expect(withSaved(ids, ref(9), true).maximum).toBe(ids.maximum);
   });
 });
 

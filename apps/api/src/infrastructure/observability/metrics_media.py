@@ -44,7 +44,18 @@
 
 from __future__ import annotations
 
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
+
+media_ai_receipt_rows = Gauge(
+    "media_ai_receipt_rows",
+    "Estimated retained Media AI receipt rows (exact before ANALYZE).",
+    multiprocess_mode="mostrecent",
+)
+media_ai_receipt_bytes = Gauge(
+    "media_ai_receipt_bytes",
+    "Media AI receipt table and index bytes.",
+    multiprocess_mode="mostrecent",
+)
 
 media_tv_refreshes_total = Counter(
     "media_tv_refreshes_total",
@@ -56,6 +67,15 @@ media_tmdb_requests_total = Counter(
     "media_tmdb_requests_total",
     "TMDB requests of the Media section, by endpoint family and outcome.",
     ["endpoint", "outcome"],
+)
+
+media_stream_jobs_total = Counter(
+    "media_stream_jobs_total", "Owned Stream jobs by kind and final outcome.", ["kind", "outcome"]
+)
+media_stream_http_admissions_total = Counter(
+    "media_stream_http_admissions_total",
+    "Acknowledged global Stream HTTP attempt grants.",
+    ["kind"],
 )
 
 media_tv_title_matches_total = Counter(

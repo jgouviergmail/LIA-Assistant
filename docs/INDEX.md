@@ -18,17 +18,24 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | Documents techniques | 142 |
 | Guides pratiques | 30 |
 | Runbooks | 78 (dont 65 fiches d'alerte) |
-| ADRs | 399 ADR files (ADR-401 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
+| ADRs | 400 ADR files (ADR-402 latest — ADR-008 n'a pas de fichier séparé ; le numéro 349 reste réservé à un chantier distinct) |
 | Fiches knowledge (RAG système) | [Fichiers de la FAQ système](knowledge/) |
 
 ---
 
 ## Par Où Commencer ?
 
+- [News : fonctionnement](./technical/NEWS.md), [guide utilisateur](./guides/GUIDE_NEWS.md), [reprise après incident](./runbooks/NEWS_RECOVERY.md) et [ADR-402](./architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md) — preuves locales et limites de qualification dans le journal ci-dessous.
+
+- [News : analyse](./superpowers/plans/2026-11-30-news-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-news-implementation-plan.md), [validation](./superpowers/plans/2026-11-30-news-validation.md), [arbitrages éprouvés](./superpowers/plans/2026-12-01-news-decisions-and-proofs.md) et [journal d’implémentation](./superpowers/plans/2026-12-01-news-implementation-evidence.md) — sources web/RSS, traduction obligatoire, aides IA contrôlées, lecteur responsive et carte du dashboard ; implémentation en cours, non livrée.
+- [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves](./superpowers/plans/2026-11-30-debug-panel-evidence.md) et [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) — chronologie réelle, observation uniquement lorsque le panneau est visible, contrôle distribué éprouvé sur Redis jetable ; conception prête pour TDD, sans code métier.
+- [Accès externe : analyse](./superpowers/plans/2026-11-29-external-access-analysis.md), [spécification](./superpowers/specs/2026-11-29-external-access-design.md) et [plan](./superpowers/plans/2026-11-29-external-access-plan.md) — clé personnelle et API REST pour Raccourcis, Android, ESP32 et serveurs, serveur MCP 2026-07-28 avec OAuth 2.1, guides d'intégration dans les réglages ; proposition, sans code métier.
 - [Entraînement : textes longs, fenêtre, cache et voix — analyse préalable](./superpowers/plans/2026-11-24-training-long-texts-robustness-analysis.md) — Quartier des langues et Théâtre : fenêtre d'historique à l'écrit, refus précoce d'une scène trop longue, cache des appels répétés, budget oral par modèle vocal, garde des bornes de sortie ; proposition sans code métier.
 - [Interface adjustments — 2026-11-21](./superpowers/plans/2026-11-21-interface-adjustments-progress.md) — dashboard, weather, SMS, native health page and navigation refinements.
 
 - [Média : spécification](./superpowers/specs/2026-11-26-media-section-design.md) et [plan](./superpowers/plans/2026-11-26-media-section-plan.md) — programme TV par pays (sources XMLTV qualifiées) et cinéma TMDB, réglages, outils et cartes du chat ; remplace la proposition Vidéo du 20/11 ([analyse](./superpowers/plans/2026-11-20-video-analysis.md), [spécification](./superpowers/specs/2026-11-20-video-domain-design.md), [plan](./superpowers/plans/2026-11-20-video-implementation-plan.md)).
+- [Carte « Ce soir à l’écran »](./superpowers/plans/2026-11-30-media-home-card.md) — sélection illustrée, liste personnelle prioritaire, horaires et ouverture de la fiche exacte ; plan et preuves de vérification.
+- [Stream, troisième onglet Media : analyse](./superpowers/plans/2026-11-30-media-stream-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-media-stream-plan.md), [preuves de conception](./superpowers/plans/2026-11-30-media-stream-evidence.md), [contrats](./superpowers/plans/2026-12-01-media-stream-closure.md) et [journal d'implémentation](./superpowers/plans/2026-12-01-media-stream-implementation.md) — films et séries par plateforme, offres datées, admission globale, liste typée et reçus IA durables ; implémentation locale et qualification documentée, sans déploiement.
 - [Ajustements transverses : analyse préalable](./superpowers/plans/2026-11-08-cross-app-adjustments-analysis.md), [plan TDD](./superpowers/plans/2026-11-08-cross-app-adjustments-plan.md) et [preuves de livraison](./superpowers/plans/2026-11-09-cross-app-adjustments-progress.md) — messages peer directs, thème automatique personnalisable, filtres des espaces/alertes et menus de sélection IA communs.
 - [Monde LIA : fonctions natives et espace partagé](./technical/WORLD_PROTOTYPE.md) — accès dans l'application, activation, commandes, architecture et limites de qualification.
 - [Monde LIA : analyse des performances et ressources](./superpowers/plans/2026-11-21-world-resource-analysis.md) et [plan d'optimisation](./superpowers/plans/2026-11-21-world-resource-plan.md) — mesures applicatives, dépendances des caches, réutilisation des géométries, réserve de sols et preuves sur trois moteurs.
@@ -72,7 +79,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
 | [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Panneau de debug : trace en ordre d'exécution, chronologie ancrée au run, waterfall LLM (ADR-209) |
-| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (399 ADR files) |
+| [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (400 ADR files) |
 
 ### Pour les Product Managers
 
@@ -203,7 +210,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [HEARTBEAT_AUTONOME.md](./technical/HEARTBEAT_AUTONOME.md) | Notifications proactives LLM-driven (Heartbeat) — evolution F5 | ✅ |
 | [HEALTH_METRICS.md](./technical/HEALTH_METRICS.md) | Health Metrics — iPhone Shortcuts ingestion, per-user tokens, charts, aggregation; assistant integrations (agents + Heartbeat + journal + memory) + `HEALTH_KINDS` registry (v1.17.2) | ✅ |
 | [MAIL_ANALYSIS.md](./technical/MAIL_ANALYSIS.md) | Inbox analysis — each mail of the inbox sorted once, then briefed where something is known; one claimed, encrypted row per mail; the category judged at every reading; the panel above « Tools › Mail », the list's sort chip, the assistant's tool and the settings reading the same judgement; spend under the two ceilings (ADR-399) | ✅ |
-| [MEDIA.md](./technical/MEDIA.md) | Media — a country's TV guide (declared XMLTV sources, generations, TV days on the guide's clock) and its cinema (keyless TMDB connector, one cache door); one door per read for the page, the tools and the cards; the watch list, a kept film's airing told once a TV day, the home card, the optional AI (ADR-401) | ✅ |
+| [MEDIA.md](./technical/MEDIA.md) | Media — TV, cinema and Stream; typed films/series, dated regional offers, shared admission, independent Cinema/Stream lists, cache-only home selection and durable AI gesture receipts (ADR-401) | ✅ |
 | [WEATHER_ALERTS.md](./technical/WEATHER_ALERTS.md) | Weather alerts — thresholds on a person's places and official warnings, a deterministic sweep (no model), one claim per fact settled from the delivery's answer, quiet hours with critical / extreme exceptions, the settings section and the assistant's operations (ADR-397) | ✅ |
 | [SMS_INGESTION.md](./technical/SMS_INGESTION.md) | Generic phone ingestion and Mes SMS — source authority, encrypted archive, assistant evidence, reception notifications and lifecycle; sending through the person's iPhone — command e-mail, proven destination, one door, the assistant's card and « Suggest a reply » (ADR-394) | ✅ |
 | [SMS_QUALIFICATION.md](./technical/SMS_QUALIFICATION.md) | SMS test/qualification matrix and physical-device acceptance limits | ✅ |
@@ -319,7 +326,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 |----------|-------------|--------|
 | [OBSERVABILITY_AGENTS.md](./technical/OBSERVABILITY_AGENTS.md) | Stack Prometheus/Grafana/Loki/Tempo | ✅ |
 | [METRICS_REFERENCE.md](./technical/METRICS_REFERENCE.md) | 500+ métriques documentées | ✅ |
-| [GRAFANA_DASHBOARDS.md](./technical/GRAFANA_DASHBOARDS.md) | 33 dashboards Grafana | ✅ |
+| [GRAFANA_DASHBOARDS.md](./technical/GRAFANA_DASHBOARDS.md) | 34 dashboards Grafana | ✅ |
 | [GUIDE_OBSERVABILITY.md](./guides/GUIDE_OBSERVABILITY.md) | Guide observabilité quickstart | ✅ |
 | [GRAFANA_LANGFUSE_DASHBOARD.md](./technical/GRAFANA_LANGFUSE_DASHBOARD.md) | Intégration Grafana + Langfuse | ✅ |
 | [ALERTING.md](./technical/ALERTING.md) | Chaîne d'alerte (ADR-119) : Alertmanager e-mail, validation, troubleshooting | ✅ |
@@ -406,7 +413,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 
 | ADR | Titre | Date |
 |-----|-------|------|
-| [ADR-401](./architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md) | **Média — le programme TV et le cinéma d’un pays lus à des sources déclarées, un film gardé dit une fois par journée télé** : une source XMLTV déclarée par pays, qualifiée sur des repères à heure fixe, stockée par génération ; des journées télé à l’heure du guide ; une porte par lecture pour la page, les outils et les cartes ; le cinéma par le connecteur TMDB de l’instance ; deux interrupteurs ; l’IA écrit des raisons, jamais les choix ; un film gardé dit au plus une fois par journée télé, réclamé avant l’envoi | 2026-11 |
+| [ADR-401](./architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md) | **Média — le programme TV et le cinéma d’un pays lus à des sources déclarées, un film gardé dit une fois par journée télé** : une source XMLTV déclarée par pays, qualifiée sur des repères à heure fixe, stockée par génération ; des journées télé à l’heure du guide ; une porte par lecture pour la page, les outils et les cartes ; le cinéma par le connecteur TMDB de l’instance ; deux interrupteurs ; l’IA écrit des raisons, jamais les choix ; un film gardé dit au plus une fois par journée télé, réclamé avant l’envoi ; amendement Stream du 01/12 : identité film/série, offres datées, admission partagée et reçus IA durables | 2026-11 |
 | [ADR-400](./architecture/ADR-400-One-Door-Reads-A-Document-By-OCR-Where-Its-Words-Are-Pictures.md) | **Une seule porte lit un document — en entier, par fenêtres annoncées, et par OCR là où ses mots sont des images** : un document se lit par fenêtres taillées au créneau qui le lit, chaque coupe dite ; un PDF est jugé page à page, une image ou un Word de scans est lu par le créneau `document_ocr`, une page par appel ; un espace refuse en entier un document au-delà de sa borne, une lecture attendue lit les premières pages et nomme les autres ; les euros vont au compte, chaque lecture hors tour est classée au registre ; espaces, pièces jointes du chat et des e-mails, fichiers du Drive passent par la même porte | 2026-11 |
 | [ADR-399](./architecture/ADR-399-The-Inbox-Analysis-Judges-Each-Mail-Once.md) | **L'analyse de la boîte de réception juge chaque mail une fois, et tout ce qui montre un mail lit ce jugement** : un tri par mail (avec les messages précédents de sa conversation) puis, quand il vaut d'être lu et que quelque chose est connu autour, un bref ; une ligne par mail de la boîte lue, revendiquée, ses mots chiffrés ; la catégorie recalculée à chaque lecture, la correction de la personne et ses règles par expéditeur l'emportent ; le panneau des Outils, la puce de tri, l'assistant et les réglages lisent le même jugement ; la dépense est celle de la personne sous les deux plafonds existants | 2026-11 |
 | [ADR-398](./architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md) | **Les propositions de la Rédaction exigent une autorité de révision** : une proposition de LIA se lit en modifications suivies (Initial, Révision, Final) et ne s’écrit qu’à l’acceptation, sur la révision qu’elle a lue ; un passage protégé ou un paragraphe Word que seul Word sait reconstruire n’est jamais réécrit ; chaque version est gardée avec ses différences | 2026-11 |
@@ -709,7 +716,7 @@ section ne référence.
 | Technologie | Usage |
 |-------------|-------|
 | Prometheus | 700+ métriques |
-| Grafana | 33 dashboards |
+| Grafana | 34 dashboards |
 | Loki | Logs agrégés |
 | Tempo | Traces distribuées |
 | Langfuse | LLM observability |
@@ -730,7 +737,7 @@ Les modèles sont pilotés par le **catalogue LLM en base** (ADR-078, admin UI) 
 | Qwen | Texte |
 | Ollama | Local |
 | ElevenLabs | TTS + STT remote (Scribe) |
-| Fish Audio | TTS (S2, s1, drama-3) + STT remote + bibliothèque de voix (ADR-345) |
+| Fish Audio | TTS (S2, S3, s1, drama-3) + STT remote + bibliothèque de voix (ADR-345) |
 | Edge | TTS gratuit |
 
 ---

@@ -63,8 +63,18 @@ function nativeAlignment(value: unknown): WordParagraphFormatting['alignment'] {
   }
 }
 
+/** The address of the link the engine reads under the selection; null where there is none. */
+function activeLink(commands: Readonly<Record<string, CommandState>>): string | null {
+  const href = commands.link?.value;
+  return typeof href === 'string' && href.trim() !== '' ? href : null;
+}
+
 export function nativeFormatting(commands: Readonly<Record<string, CommandState>>) {
-  return { formatting: characterFormatting(commands), paragraph: paragraphFormatting(commands) };
+  return {
+    formatting: characterFormatting(commands),
+    paragraph: paragraphFormatting(commands),
+    link: activeLink(commands),
+  };
 }
 
 export function nativeHighlight(value: unknown): WordFormatting['highlight'] {

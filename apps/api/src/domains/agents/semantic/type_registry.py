@@ -175,7 +175,7 @@ class TypeRegistry:
         Returns:
             List of validation errors (empty if OK)
         """
-        errors = []
+        errors = self._validate_indexes()
 
         # Check for cycles
         if not nx.is_directed_acyclic_graph(self._hierarchy):
@@ -188,6 +188,28 @@ class TypeRegistry:
             errors.extend(self._validate_references(type_def))
 
         return errors
+
+    def _validate_indexes(self) -> list[str]:
+        """Check the stored indexes against their immutable declarations."""
+        categories: dict[TypeCategory, set[str]] = {category: set() for category in TypeCategory}
+        domains: dict[str, set[str]] = {}
+        tools: dict[str, set[str]] = {}
+        for definition in self._types.values():
+            categories[definition.category].add(definition.name)
+            for domain in definition.source_domains:
+                domains.setdefault(domain, set()).add(definition.name)
+            for tool in definition.used_in_tools:
+                tools.setdefault(tool, set()).add(definition.name)
+        edges = {(item.parent, item.name) for item in self._types.values() if item.parent}
+        nodes = set(self._types) | {parent for parent, _ in edges}
+        comparisons = (
+            ("category", self._by_category == categories),
+            ("domain", self._by_domain == domains),
+            ("tool", self._by_tool == tools),
+            ("hierarchy nodes", set(self._hierarchy.nodes) == nodes),
+            ("hierarchy edges", set(self._hierarchy.edges) == edges),
+        )
+        return [f"Inconsistent semantic {name} index" for name, valid in comparisons if not valid]
 
     def _validate_references(self, type_def: SemanticType) -> list[str]:
         """Validate data relations without turning them into value compatibility.
@@ -232,7 +254,7 @@ class TypeRegistry:
                     )
         return errors
 
-    def get_stats(self) -> dict:
+    def get_stats(self) -> dict[str, int | dict[str, int]]:
         """
         Return registry statistics.
 

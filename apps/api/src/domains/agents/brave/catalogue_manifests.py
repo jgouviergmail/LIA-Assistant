@@ -13,6 +13,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # 1. BRAVE WEB SEARCH
@@ -46,6 +53,7 @@ brave_search_catalogue_manifest = ToolManifest(
             required=True,
             description="Search query",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="count",
@@ -53,6 +61,7 @@ brave_search_catalogue_manifest = ToolManifest(
             required=False,
             description=f"Number of results (default: 5, max: {BRAVE_WEB_SEARCH_MAX_COUNT})",
             constraints=[ParameterConstraint(kind="maximum", value=BRAVE_WEB_SEARCH_MAX_COUNT)],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="freshness",
@@ -63,7 +72,12 @@ brave_search_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="braves", type="array", description="Search results"),
+        OutputFieldSchema(
+            path="braves",
+            type="array",
+            description="Search results",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="braves[].title", type="string", description="Result title", semantic_type="Text"
         ),
@@ -79,7 +93,12 @@ brave_search_catalogue_manifest = ToolManifest(
             description="Result snippet",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Total count"),
+        OutputFieldSchema(
+            path="count",
+            type="integer",
+            description="Total count",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=100,
@@ -135,6 +154,7 @@ brave_news_catalogue_manifest = ToolManifest(
             required=True,
             description="News search query",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="count",
@@ -142,6 +162,7 @@ brave_news_catalogue_manifest = ToolManifest(
             required=False,
             description=f"Number of results (default: 5, max: {BRAVE_NEWS_SEARCH_MAX_COUNT})",
             constraints=[ParameterConstraint(kind="maximum", value=BRAVE_NEWS_SEARCH_MAX_COUNT)],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="freshness",
@@ -152,7 +173,12 @@ brave_news_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="braves", type="array", description="News articles"),
+        OutputFieldSchema(
+            path="braves",
+            type="array",
+            description="News articles",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="braves[].title", type="string", description="Article title", semantic_type="Text"
         ),
@@ -172,8 +198,16 @@ brave_news_catalogue_manifest = ToolManifest(
             path="braves[].age",
             type="string",
             description="Article age (e.g., '2 hours ago')",
+            semantic_disposition=SemanticDisposition(
+                "description", "How old the article is, as the search engine says"
+            ),
         ),
-        OutputFieldSchema(path="count", type="integer", description="Total count"),
+        OutputFieldSchema(
+            path="count",
+            type="integer",
+            description="Total count",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=100,

@@ -32,8 +32,17 @@ from src.core.validators import validate_timezone
 from src.domains.connectors.clients.calendar_answers import own_answer
 from src.domains.connectors.clients.calendar_lists import is_owned
 from src.domains.connectors.clients.calendar_options import EventOptions
+from src.domains.connectors.clients.calendar_targets import (
+    canonical_calendar_target,
+    require_safe_event_target,
+)
 from src.domains.connectors.clients.event_bounds import BoundsChange, bounds_of, series_bounds
-from src.domains.connectors.clients.event_recurrence import first_day_of, is_series
+from src.domains.connectors.clients.event_recurrence import (
+    RecurrenceNotHeldError,
+    first_day_of,
+    is_series,
+    require_safe_series_edit,
+)
 from src.domains.connectors.clients.normalizers.calendar_links import conference_url, web_address
 from src.domains.connectors.clients.normalizers.html_text import html_to_text
 from src.domains.connectors.clients.protocols import (
@@ -53,6 +62,7 @@ from src.domains.workbench.errors import (
     PROVIDER_UNAVAILABLE,
     refusal_code_of,
     refuse,
+    refuse_provider_failure,
 )
 from src.domains.workbench.features import PROVIDER_FEATURES, WorkbenchFeature, WorkbenchTool
 from src.domains.workbench.schemas.calendar import (
@@ -210,6 +220,9 @@ async def update_event(user_id: UUID, request: EventChange) -> EventDetail:
         send_updates = _send_updates(provider, request.notify)
         if request.conference:
             _require(provider, WorkbenchFeature.CONFERENCE)
+        async with provider_call(_TOOL, "read", act=False):
+            calendar_id = await canonical_calendar_target(client, provider, request.calendar_id)
+        request = request.model_copy(update={"calendar_id": calendar_id})
         reach = await _reach(client, provider, request)
         async with provider_call(_TOOL, "update", act=True):
             raw = await client.update_event(
@@ -262,6 +275,10 @@ def _series_reach(master: Mapping[str, Any], request: EventChange) -> _Reach:
     # A rule sent alone says nothing of days: the series does.
     all_day = bool((master.get("start") or {}).get("date"))
     moves = request.start is not None and request.end is not None
+    try:
+        require_safe_series_edit(master, changes_schedule=moves or request.recurrence is not None)
+    except RecurrenceNotHeldError as error:
+        refuse_provider_failure(error, act=False)
     if not moves and request.recurrence is None:
         return _Reach(target, all_day=all_day)
     zone = request.timezone or "UTC"
@@ -313,6 +330,8 @@ async def delete_event(
         provider = opened.connector_type
         client: CalendarClientProtocol = opened.client
         send_updates = _send_updates(provider, notify)
+        async with provider_call(_TOOL, "read", act=False):
+            calendar_id = await canonical_calendar_target(client, provider, calendar_id)
         target = event_id
         if scope == "series":
             target = str((await _master_of(client, calendar_id, event_id)).get("id") or event_id)
@@ -407,12 +426,9 @@ async def _refuse_a_series(
     occurrence. Where it names it by the series' (CalDAV's uid), the event is
     read first: a series is refused, never changed or deleted whole.
     """
-    if WorkbenchFeature.OCCURRENCE_EDIT in PROVIDER_FEATURES[provider]:
-        return
     async with provider_call(_TOOL, "read", act=False):
         raw = await client.get_event(event_id, calendar_id)
-    if raw.get("recurringEventId") or raw.get("recurrence"):
-        refuse(NOT_SUPPORTED_BY_PROVIDER)
+        require_safe_event_target(provider, raw, "occurrence")
 
 
 def _send_updates(provider: ConnectorType, notify: bool | None) -> str | None:

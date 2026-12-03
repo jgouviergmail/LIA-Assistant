@@ -320,7 +320,7 @@ class _TooManyRedirects(Exception):
 
 
 async def _read_html_following_redirects(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     verdict: UrlValidationResult,
     *,
     user_id: str,

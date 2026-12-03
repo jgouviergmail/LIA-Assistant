@@ -21,6 +21,8 @@ from typing import Any, Final
 from src.core.constants import WORKBENCH_EVENT_REMINDER_MAX_MINUTES
 from src.domains.agents.calendar.event_series import spec_of
 from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import BEHAVIOUR_SWITCH
 from src.domains.connectors.clients.calendar_options import NO_REMINDER, EventOptions
 
 REMINDER_MINUTES_DESCRIPTION: Final = (
@@ -42,6 +44,38 @@ EVENT_OPTION_FIELDS: Final = ("reminder_minutes", "busy", "private")
 _SWITCHES: Final = ("busy", "private")
 _WRITTEN_SWITCHES: Final[dict[str, bool]] = {"true": True, "false": False}
 
+#: How long before its start an event reminds: a duration, no object.
+_REMINDER_LEAD = SemanticDisposition(
+    "control", "Minutes before the event starts that its reminder fires"
+)
+#: A whole day is a kind of event, never an instant at midnight.
+_WHOLE_DAY = SemanticDisposition(
+    "control", "Whether the event is a whole day rather than an instant"
+)
+
+
+def conference_parameter(description: str) -> ParameterSchema:
+    """The ``add_conference`` switch of a tool that writes an event, worded for it."""
+    return ParameterSchema(
+        name="add_conference",
+        type="boolean",
+        required=False,
+        description=description,
+        semantic_disposition=BEHAVIOUR_SWITCH,
+    )
+
+
+def all_day_parameter(description: str) -> ParameterSchema:
+    """The ``all_day`` switch of a tool that writes an event, worded for it."""
+    return ParameterSchema(
+        name="all_day",
+        type="boolean",
+        required=False,
+        description=description,
+        semantic_disposition=_WHOLE_DAY,
+    )
+
+
 #: The options as the planner reads them, for the two tools that write an event.
 EVENT_OPTION_PARAMETERS: Final = (
     ParameterSchema(
@@ -53,10 +87,21 @@ EVENT_OPTION_PARAMETERS: Final = (
             ParameterConstraint(kind="minimum", value=NO_REMINDER),
             ParameterConstraint(kind="maximum", value=WORKBENCH_EVENT_REMINDER_MAX_MINUTES),
         ],
+        semantic_disposition=_REMINDER_LEAD,
     ),
-    ParameterSchema(name="busy", type="boolean", required=False, description=BUSY_DESCRIPTION),
     ParameterSchema(
-        name="private", type="boolean", required=False, description=PRIVATE_DESCRIPTION
+        name="busy",
+        type="boolean",
+        required=False,
+        description=BUSY_DESCRIPTION,
+        semantic_disposition=BEHAVIOUR_SWITCH,
+    ),
+    ParameterSchema(
+        name="private",
+        type="boolean",
+        required=False,
+        description=PRIVATE_DESCRIPTION,
+        semantic_disposition=BEHAVIOUR_SWITCH,
     ),
 )
 
@@ -129,6 +174,8 @@ __all__ = [
     "BUSY_DESCRIPTION",
     "EVENT_OPTION_FIELDS",
     "EVENT_OPTION_PARAMETERS",
+    "all_day_parameter",
+    "conference_parameter",
     "NO_REMINDER",
     "PRIVATE_DESCRIPTION",
     "REMINDER_MINUTES_DESCRIPTION",

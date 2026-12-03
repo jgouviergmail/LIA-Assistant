@@ -27,6 +27,10 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+)
 
 #: The wording of the calculator's one parameter.
 CALCULATE_EXPRESSION_DESCRIPTION = (
@@ -123,17 +127,35 @@ calculate_catalogue_manifest = ToolManifest(
                     kind="max_length", value=settings.calculator_expression_max_chars
                 ),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "An arithmetic expression the tool walks, never executed as code"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="result", type="string", description="The value, as text"),
         OutputFieldSchema(
-            path="expression", type="string", description="The expression as it was read"
+            path="result",
+            type="string",
+            description="The value, as text",
+            semantic_disposition=SemanticDisposition(
+                "description", "The computed result, as exact text"
+            ),
+        ),
+        OutputFieldSchema(
+            path="expression",
+            type="string",
+            description="The expression as it was read",
+            semantic_disposition=SemanticDisposition(
+                "description", "The expression as the tool read it"
+            ),
         ),
         OutputFieldSchema(
             path="approximate",
             type="boolean",
             description="True when a step had to round: say 'about'",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the result is rounded"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=30, est_tokens_out=40, est_cost_usd=0.0, est_latency_ms=5),
@@ -181,6 +203,7 @@ date_time_catalogue_manifest = ToolManifest(
             required=True,
             description=DATE_OPERATION_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(DATE_OPERATIONS))],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="date",
@@ -197,7 +220,13 @@ date_time_catalogue_manifest = ToolManifest(
             semantic_type="datetime",
         ),
         ParameterSchema(
-            name="amount", type="integer", required=False, description=DATE_AMOUNT_DESCRIPTION
+            name="amount",
+            type="integer",
+            required=False,
+            description=DATE_AMOUNT_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control", "How many units to add or subtract"
+            ),
         ),
         ParameterSchema(
             name="unit",
@@ -205,6 +234,9 @@ date_time_catalogue_manifest = ToolManifest(
             required=False,
             description=DATE_UNIT_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(DATE_UNITS))],
+            semantic_disposition=SemanticDisposition(
+                "control", "The unit of the amount: days, weeks, months or years"
+            ),
         ),
         ParameterSchema(
             name="timezone",
@@ -222,38 +254,64 @@ date_time_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="operation", type="string", description="The operation"),
+        OutputFieldSchema(
+            path="operation",
+            type="string",
+            description="The operation",
+            semantic_disposition=SemanticDisposition(
+                "description", "The operation the tool performed"
+            ),
+        ),
         OutputFieldSchema(
             path="result",
             type="string",
             description="The answer, as text (a date, a weekday, a count, a duration)",
+            semantic_disposition=SemanticDisposition(
+                "description", "The computed date or instant, as text"
+            ),
         ),
         OutputFieldSchema(
             path="days",
             type="integer",
             nullable=True,
             description="difference: signed days between the dates (a time: see duration)",
+            semantic_disposition=SemanticDisposition("description", "Computed number of days"),
         ),
         OutputFieldSchema(
             path="calendar",
             type="object",
             nullable=True,
             description="difference: years, months, days (and hours, minutes with a time)",
+            semantic_disposition=SemanticDisposition(
+                "description", "The calendar the computation used"
+            ),
         ),
         OutputFieldSchema(
             path="duration",
             type="object",
             nullable=True,
             description="difference with a time: hours, minutes and total minutes elapsed",
+            semantic_disposition=SemanticDisposition(
+                "description", "The computed duration, in words and figures"
+            ),
         ),
         OutputFieldSchema(
-            path="weekday", type="string", nullable=True, description="The weekday concerned"
+            path="weekday",
+            type="string",
+            nullable=True,
+            description="The weekday concerned",
+            semantic_disposition=SemanticDisposition(
+                "description", "The weekday of the computed date"
+            ),
         ),
         OutputFieldSchema(
             path="business_days",
             type="integer",
             nullable=True,
             description="business_days: the count",
+            semantic_disposition=SemanticDisposition(
+                "description", "Computed number of business days"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=80, est_cost_usd=0.0, est_latency_ms=5),
@@ -296,6 +354,9 @@ convert_currency_catalogue_manifest = ToolManifest(
             required=True,
             description=CURRENCY_AMOUNT_DESCRIPTION,
             constraints=[ParameterConstraint(kind="minimum", value=0)],
+            semantic_disposition=SemanticDisposition(
+                "control", "The amount to convert, expressed in from_currency"
+            ),
         ),
         ParameterSchema(
             name="from_currency",
@@ -303,6 +364,9 @@ convert_currency_catalogue_manifest = ToolManifest(
             required=True,
             description=CURRENCY_CODE_DESCRIPTION,
             constraints=[ParameterConstraint(kind="pattern", value=CURRENCY_CODE_PATTERN)],
+            semantic_disposition=SemanticDisposition(
+                "control", "ISO 4217 code of the currency converted from"
+            ),
         ),
         ParameterSchema(
             name="to_currency",
@@ -310,14 +374,27 @@ convert_currency_catalogue_manifest = ToolManifest(
             required=True,
             description=CURRENCY_CODE_DESCRIPTION,
             constraints=[ParameterConstraint(kind="pattern", value=CURRENCY_CODE_PATTERN)],
+            semantic_disposition=SemanticDisposition(
+                "control", "ISO 4217 code of the currency converted to"
+            ),
         ),
     ],
     outputs=[
         OutputFieldSchema(
-            path="result", type="string", description="The converted amount, 2 decimals"
+            path="result",
+            type="string",
+            description="The converted amount, 2 decimals",
+            semantic_disposition=SemanticDisposition(
+                "description", "The converted amount, in to_currency, as text"
+            ),
         ),
         OutputFieldSchema(
-            path="rate", type="string", description="1 unit of the source in the target"
+            path="rate",
+            type="string",
+            description="1 unit of the source in the target",
+            semantic_disposition=SemanticDisposition(
+                "description", "One unit of the source in the target, at rate_date"
+            ),
         ),
         OutputFieldSchema(
             path="rate_date",
@@ -326,8 +403,22 @@ convert_currency_catalogue_manifest = ToolManifest(
             description="ISO day the reference rate was published",
             semantic_type="Date",
         ),
-        OutputFieldSchema(path="from_currency", type="string", description="Source code"),
-        OutputFieldSchema(path="to_currency", type="string", description="Target code"),
+        OutputFieldSchema(
+            path="from_currency",
+            type="string",
+            description="Source code",
+            semantic_disposition=SemanticDisposition(
+                "description", "ISO 4217 code of the source currency"
+            ),
+        ),
+        OutputFieldSchema(
+            path="to_currency",
+            type="string",
+            description="Target code",
+            semantic_disposition=SemanticDisposition(
+                "description", "ISO 4217 code of the target currency"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=30, est_tokens_out=60, est_cost_usd=0.0, est_latency_ms=400),
     permissions=_INTERNAL,

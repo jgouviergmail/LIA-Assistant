@@ -17,6 +17,8 @@ import pytest
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.emails_tools import ReplyEmailDraftTool
 from src.domains.agents.tools.mailbox_draft_base import refusal
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = [pytest.mark.unit]
 
@@ -33,7 +35,10 @@ ORIGINAL: dict[str, Any] = {
 
 
 def _client() -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(
+        connector_type=ConnectorType.GOOGLE_GMAIL,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+    )
     client.get_message = AsyncMock(return_value=dict(ORIGINAL))
     client.get_own_address = AsyncMock(return_value="me@example.com")
     client.conversations_of = AsyncMock(return_value={})

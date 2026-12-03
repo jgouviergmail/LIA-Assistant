@@ -20,7 +20,8 @@ thing the person needs to read.
 from __future__ import annotations
 
 import html
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
@@ -32,11 +33,13 @@ from src.core.i18n_api_messages import APIMessages
 from src.core.i18n_draft_refusals import get_draft_refusal_message
 from src.core.i18n_drafts import get_draft_error_message
 from src.core.i18n_types import Language
+from src.domains.agents.draft_source import SourceTargetChangedError
 from src.domains.agents.drafts.card_html import CardSurface
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.result_renderer import render_execution_result
 from src.domains.agents.services import draft_executor
 from src.domains.agents.services.draft_execution_result import DraftExecutionResult
+from src.domains.agents.services.draft_executor_types import EXECUTOR_REGISTRY
 from src.domains.agents.services.draft_result_adaptation import incomplete_draft_result
 from src.domains.agents.tools.common import ToolErrorCode, connector_not_activated_refusal
 from src.domains.agents.tools.mailbox_settings_tools import (
@@ -49,9 +52,11 @@ from src.domains.agents.tools.workspace_docs_executors import (
     execute_document_replace_draft,
     execute_spreadsheet_write_draft,
 )
+from src.domains.connectors.active_client import ClientUnavailable
 from src.domains.connectors.errors import ConnectorRevokedError
 from src.domains.connectors.models import ConnectorType
 from src.infrastructure.email.smtp_outcome import SMTPPartialAcceptanceError
+from tests.helpers.draft_sources import source_client, source_content
 from tests.helpers.runtime_context import installed_runtime_context
 
 pytestmark = pytest.mark.unit
@@ -104,6 +109,21 @@ def _deps_without_credentials() -> tuple[MagicMock, MagicMock]:
     return deps, service
 
 
+@asynccontextmanager
+async def _missing_settings(
+    category: str, user_id: UUID, *, fresh: bool = False
+) -> AsyncIterator[ClientUnavailable]:
+    """The external owned opener finds no active mailbox; execution remains real."""
+    assert category == "email" and fresh
+    yield ClientUnavailable.NO_CONNECTOR
+
+
+def _shown_content(content: dict[str, Any], provider: ConnectorType) -> dict[str, object]:
+    """A formerly active, identified account produced the card now being confirmed."""
+    item = content.get("file_id") or content.get("filter_id")
+    return source_content(source_client(provider), content, item_id=item)
+
+
 class TestEveryExecutorStatesTheFacts:
     """The executor states a code and the connector; the words are the card's."""
 
@@ -124,14 +144,46 @@ class TestEveryExecutorStatesTheFacts:
     ) -> None:
         deps, service = _deps_without_credentials()
 
-        result = await executor(content, uuid4(), deps)
+        with patch(
+            "src.domains.agents.tools.mailbox_settings_tools.open_active_client", _missing_settings
+        ):
+            result = await executor(_shown_content(content, connector), uuid4(), deps)
 
         assert result == {
             FIELD_SUCCESS: False,
             FIELD_ERROR_CODE: _CODE,
             FIELD_CONNECTOR_TYPE: connector.value,
         }
-        assert service.get_connector_credentials.await_args_list[0].args[1] is connector
+        if connector is ConnectorType.GOOGLE_DRIVE:
+            assert service.get_connector_credentials.await_args_list[0].args[1] is connector
+        else:
+            service.get_connector_credentials.assert_not_awaited()
+
+    @pytest.mark.parametrize(("executor", "content", "connector"), _EXECUTORS)
+    @pytest.mark.parametrize("source", ["microsoft", "missing", "invalid"])
+    async def test_an_absent_connection_is_named_from_proof_never_the_first_provider(
+        self, executor: Executor, content: dict[str, Any], connector: ConnectorType, source: str
+    ) -> None:
+        provider = (
+            ConnectorType.MICROSOFT_OUTLOOK
+            if connector is ConnectorType.GOOGLE_GMAIL
+            else ConnectorType.MICROSOFT_ONEDRIVE
+        )
+        proved = _shown_content(content, provider)
+        if source == "missing":
+            proved.pop("source_target")
+        elif source == "invalid":
+            proved["source_target"] = {"provider": provider.value}
+        deps, _ = _deps_without_credentials()
+        with patch(
+            "src.domains.agents.tools.mailbox_settings_tools.open_active_client", _missing_settings
+        ):
+            if source == "microsoft":
+                result = await executor(proved, uuid4(), deps)
+                assert result == connector_not_activated_refusal(provider)
+            else:
+                with pytest.raises(SourceTargetChangedError):
+                    await executor(proved, uuid4(), deps)
 
 
 class TestTheCardSaysWhy:
@@ -253,21 +305,30 @@ class TestTheCardSaysWhy:
         assert result is not None
         assert result.error == APIMessages.connector_not_activated("Gmail", "en")
 
-    async def test_the_confirmed_draft_reads_why_through_the_real_dispatcher(self) -> None:
+    @pytest.mark.parametrize(
+        "provider", [ConnectorType.GOOGLE_GMAIL, ConnectorType.MICROSOFT_OUTLOOK]
+    )
+    async def test_the_confirmed_draft_reads_why_through_the_real_dispatcher(
+        self, provider: ConnectorType
+    ) -> None:
         deps, _service = _deps_without_credentials()
         draft_type = DraftType.VACATION_RESPONDER.value
         with (
             installed_runtime_context(deps=deps),
-            patch.dict(
-                draft_executor.EXECUTOR_REGISTRY, {draft_type: execute_vacation_responder_draft}
-            ),
+            patch.dict(EXECUTOR_REGISTRY, {draft_type: execute_vacation_responder_draft}),
             patch.object(draft_executor, "_sync_tcm_after_draft_execution", AsyncMock()),
+            patch(
+                "src.domains.agents.tools.mailbox_settings_tools.open_active_client",
+                _missing_settings,
+            ),
         ):
             result = await draft_executor._execute_confirmed_draft(
                 {
                     "draft_id": "draft-vacation",
                     "draft_type": draft_type,
-                    "draft_content": {"enable": True, "subject": "Away", "body": "Back"},
+                    "draft_content": _shown_content(
+                        {"enable": True, "subject": "Away", "body": "Back"}, provider
+                    ),
                 },
                 {"configurable": {"thread_id": "test-conversation"}},
                 "run-refusal",
@@ -279,7 +340,9 @@ class TestTheCardSaysWhy:
         # person reads the reason on either (ADR-289).
         for surface in CardSurface:
             card = render_execution_result(result.to_agent_result(), surface=surface)
-            assert "Gmail" in card, surface
+            assert (
+                "Gmail" if provider is ConnectorType.GOOGLE_GMAIL else "Outlook"
+            ) in card, surface
             assert _CODE not in card, surface
             assert "EXECUTION_FAILED" not in card, surface
 
@@ -298,7 +361,7 @@ class TestARaisedFailureReadsItsFactsNeverItsText:
 
         with (
             installed_runtime_context(deps=object()),
-            patch.dict(draft_executor.EXECUTOR_REGISTRY, {"raise_probe": raising}),
+            patch.dict(EXECUTOR_REGISTRY, {"raise_probe": raising}),
         ):
             return await draft_executor._execute_confirmed_draft(
                 {"draft_id": "draft-raise", "draft_type": "raise_probe", "draft_content": {}},

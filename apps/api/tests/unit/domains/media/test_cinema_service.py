@@ -32,7 +32,7 @@ from src.core.constants import (
 from src.domains.connectors.clients.tmdb_client import TmdbClient, TmdbError
 from src.domains.connectors.keyless import REASON_DISABLED_BY_ADMIN
 from src.domains.connectors.models import ConnectorType
-from src.domains.media import cinema_service
+from src.domains.media import cinema_service, tmdb_cache
 from src.domains.media.cinema_origins import CinemaOrigin
 from src.domains.media.cinema_service import (
     CinemaListing,
@@ -40,6 +40,7 @@ from src.domains.media.cinema_service import (
     read_cinema_view,
     read_film_detail,
     read_genres,
+    read_work_genres,
     search_films,
 )
 from src.domains.media.views import CinemaView
@@ -136,6 +137,7 @@ def redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
         return None
 
     monkeypatch.setattr(cinema_service, "get_redis_cache", get_redis_cache)
+    monkeypatch.setattr(tmdb_cache, "get_redis_cache", get_redis_cache)
     monkeypatch.setattr(shared_flight, "_redis_or_none", no_claim)
     return fake
 
@@ -267,7 +269,7 @@ class TestViews:
                 value=await read_settled(), claimed=False, waited=True
             )
 
-        monkeypatch.setattr(cinema_service, "run_shared_flight", a_waiter)
+        monkeypatch.setattr(tmdb_cache, "run_shared_flight", a_waiter)
         with pytest.raises(TmdbError) as raised:
             await read_cinema_view(CinemaView.ALL, country_code="FR", language="fr", now=NOW)
         assert (raised.value.reason, raised.value.status) == ("rate_limited", 429)
@@ -306,6 +308,13 @@ def _records_asked(tmdb: Tmdb) -> list[str]:
 
 
 class TestTheOrigin:
+    async def test_unreadable_origin_is_neither_cached_empty_nor_known(
+        self, tmdb: Tmdb, redis: FakeRedis
+    ) -> None:
+        tmdb.answers["/movie/1"] = lambda request: httpx.Response(200, json={})
+        assert await cinema_service.read_film_origins([1]) == {}
+        assert f"{MEDIA_TMDB_CACHE_PREFIX}:origin:1" not in redis.values
+
     """A view narrowed to where its films come from (lot O)."""
 
     @pytest.fixture
@@ -514,6 +523,31 @@ def _detail(**overrides: object) -> dict[str, Any]:
 
 
 class TestDetail:
+    @pytest.mark.parametrize("payload", [{}, {"id": 6, "title": "Another film"}])
+    async def test_unreadable_or_other_film_is_not_cached_as_not_found(
+        self, tmdb: Tmdb, payload: dict[str, object]
+    ) -> None:
+        tmdb.answers["/movie/5"] = lambda _request: httpx.Response(200, json=payload)
+        with pytest.raises(TmdbError) as raised:
+            await read_film_detail(5, country_code="FR", language="fr")
+        assert raised.value.reason == "unreadable"
+
+    async def test_official_policy_has_its_own_cache_identity(self, tmdb: Tmdb) -> None:
+        payload = _detail()
+        payload["videos"] = {
+            "results": [
+                {"site": "YouTube", "key": "abcdefghijk", "type": "Trailer", "official": False}
+            ]
+        }
+        tmdb.answers["/movie/872585"] = lambda _request: httpx.Response(200, json=payload)
+        cinema = await read_film_detail(872585, country_code="FR", language="fr")
+        stream = await read_film_detail(
+            872585, country_code="FR", language="fr", official_only=True
+        )
+        assert cinema is not None and cinema.trailer is not None
+        assert stream is not None and stream.trailer is None
+        assert len(tmdb.requests) == 2
+
     async def test_a_detail_is_one_request_projected_and_cached(
         self, tmdb: Tmdb, redis: FakeRedis
     ) -> None:
@@ -582,6 +616,15 @@ class TestGenres:
             redis.ttls[f"{MEDIA_TMDB_CACHE_PREFIX}:genres:fr-FR"]
             == MEDIA_TMDB_REFERENCE_TTL_SECONDS
         )
+        # A partial display reference is not sufficient to reject a person's saved preference.
+        with pytest.raises(TmdbError):
+            await read_work_genres("movie", "fr")
+        assert len(tmdb.requests) == 2
+        tmdb.answers["/genre/movie/list"] = lambda _request: httpx.Response(
+            200, json={"genres": [{"id": 28, "name": "Action"}, {"id": 35, "name": "Comédie"}]}
+        )
+        assert await read_work_genres("movie", "fr") == genres
+        assert len(tmdb.requests) == 3
 
 
 class TestSearch:

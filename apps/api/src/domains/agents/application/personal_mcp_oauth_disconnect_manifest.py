@@ -32,7 +32,7 @@ PERSONAL_MCP_OAUTH_DISCONNECT_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_personal_mcp",
-    tool_category="system",
+    tool_category="delete",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["disconnect personal MCP OAuth", "remove personal MCP connection tokens"],

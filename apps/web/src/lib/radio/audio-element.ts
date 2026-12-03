@@ -5,7 +5,9 @@
  * the click to take the browser's permission is none — and a segment the
  * element cannot decode is reported ended rather than left to hang the antenna.
  * A programme a news flash cut resumes where it stopped: its start position is
- * set with its source (the element seeks there once it has loaded).
+ * set with its source (the element seeks there once it has loaded). A programme
+ * the listener skips ends here, the music raised, its end never reported: the
+ * controller moves on itself (owner request 2026-12-03).
  */
 import type { RadioAudio } from './controller';
 import type { MusicMood } from './types';
@@ -72,6 +74,14 @@ export function radioAudio(voice: MediaElement, music: RadioMusic): RadioAudio {
     async resume(): Promise<void> {
       music.resume();
       if (segmentOnAir) await voice.play();
+    },
+    cutSegment(): void {
+      if (!segmentOnAir) return;
+      segmentOnAir = false;
+      voice.pause();
+      voice.removeAttribute('src');
+      voice.load();
+      music.duck(false);
     },
     stop(): void {
       segmentOnAir = false;

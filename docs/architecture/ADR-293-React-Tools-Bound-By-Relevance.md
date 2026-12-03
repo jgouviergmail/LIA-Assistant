@@ -326,3 +326,81 @@ Proven on a unit reproduction of the turn's shape
 `test_panic_filtering.py`) and on the live prompt: the same request's catalogue
 now seats `list_reminders_tool`. What the planner then plans with it is
 ADR-390's qualification.
+
+## Amendment 2026-11-30 — a turn nobody scored, and the scores of the panic retry
+
+The amendment of 2026-11-15 left a turn the selector did not score (no English
+pivot, selector not ready, an embedding failure) « seated exactly as before »:
+registration order, the first domain draining the cap. Native semantics lot 6
+reproduced what that costs on the 2026-11-29 countercheck: « send an email to the
+contact » was offered every contact tool and two mailbox settings, never
+`send_email_tool`, even in panic mode; « tomorrow's weather at the event's
+place » was offered the current weather, never a forecast.
+
+That amendment also said the panic mode's scores « now order its seats too ».
+They never reached it: `_retry_with_panic_mode` asked for the panic catalogue
+without the turn's `tool_selection_result`, so every production panic was seated
+as a turn nobody scored. The unit tests handed the strategy scores directly and
+could not see it.
+
+**Decision.**
+
+1. A turn nobody scored ranks each domain by the tool category its analyzer
+   intent names (`search` for a question or a listing, then `create`, `update`,
+   `delete`, `send`; `catalogue/seats.py::INTENT_CATEGORIES`), registration order
+   otherwise. The normal strategy gives such a turn the panic cap: with no
+   relevance, nothing else tells the menu which tools to drop.
+2. The closure arbitrates against the cap the seats were taken under. Against
+   the normal cap it read an unscored menu, already above it, as full, and
+   swapped a seated tool for every provider it added.
+3. The panic retry receives the scores the first attempt was filtered with.
+4. The panic catalogue is closed like the normal one (`catalogue/closing.py`,
+   one function for both): it applied no closure, and four unscored panic
+   menus of the corpus offered a mail writer without `get_emails_tool`, the
+   only source of the message id it requires — the class of the 2026-07-30
+   production incident the normal closure exists for.
+5. A scored turn is seated exactly as before.
+
+**How it was chosen.** On an offline corpus (no model, the shipped catalogue,
+the analyzer's output fixed per request) written before any tuning: three
+tuning requests, then twenty held out. A first candidate, which also
+interleaved the domains' fill, fixed the tuning cases but regressed a held-out
+one (`share_file_tool` lost to its domain's update tools) and left another
+unfixed; it was rejected. A second held-out set of twelve requests was frozen
+before the next candidate was evaluated, and judged it alone.
+
+**What it costs.** Twelve of the 35 unscored menus grew, by two or five tools:
+the largest catalogue went from 6 738 to 8 325 tokens. Fewer attempts are made:
+counting the failed attempt and the panic retry a missing terminal tool costs,
+catalogue tokens per successful path went from 11 473 to 5 143 (tuning), 4 393
+to 3 754 (first held-out set) and 6 250 to 4 409 (second held-out set); paths
+reaching their tool went from 2/3, 19/20 and 10/12 to all of them, with two,
+two and two planner calls saved. With oracle scores every menu is the same
+list, of the same token count, before and after. The planner reads no slot window, before or after this amendment: the
+largest unscored menu measured exceeds the largest panic menu measured before
+it (6 495 tokens) by 1 830 tokens, a margin a small local window must absorb.
+
+**Not proven here.** The real router's scores, what a real planner plans with
+these menus, refusals and clarifications on requests no tool serves, and how
+often production turns go unscored. Held by `test_unscored_seating.py`,
+`test_closure_wiring.py` (`TestAnUnscoredMenuClosesUnderItsOwnCap`,
+`TestThePanicCatalogueIsClosedToo`), `test_domain_coverage.py` and
+`test_planner_panic_relevance.py`; the corpus and the measurements are
+recorded in the native semantics implementation journal, lot 6.
+
+## Amendment 2026-11-30 (b) — the seats read the declared category
+
+The « tool category its analyzer intent names » of the amendment above was a
+guess: both catalogue strategies read substrings of a tool's name and ignored
+its manifest, so 80 native tools that act were seated as utilities. A native
+tool is now seated by its registry category through one function,
+`catalogue/categories.py::selection_category`; a third-party (MCP) tool keeps
+the seat its name always had. The decision, the declarations it made true and
+its measurements live in
+[ADR-256](ADR-256-React-Budget-Conservation-And-Declared-Tool-Safety.md)
+(amendment 2026-11-30 b). On this amendment's corpus, the normal and scored
+panic menus are unchanged. Three unscored panic menus swap two context tools
+(+103 tokens), and no terminal or prerequisite tool goes missing.
+
+
+L'[amendement 2026-11-30 (c) d'ADR-256](ADR-256-React-Budget-Conservation-And-Declared-Tool-Safety.md) rend toute catégorie native obligatoire et fait primer la mutation déclarée par un serveur MCP sur son nom, sans changer les menus natifs mesurés ni les outils tiers sans annotation de mutation exploitable (décision 2b).

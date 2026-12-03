@@ -55,7 +55,7 @@ CALENDAR_EVENT = SemanticType(
     name="CalendarEvent",
     parent="Event",
     category=TypeCategory.TEMPORAL,
-    description="An event in a calendar (meeting, appointment, etc.)",
+    description="An event in a calendar; physical location is conditional on a unique structured address, never its free label",
     properties={
         "identifier": "event_id",
         "calendar": "calendar_id",
@@ -104,4 +104,24 @@ SMS_MESSAGE = SemanticType(
     },
     source_domains=["sms"],
     used_in_tools=["list_sms_tool", "search_sms_tool", "get_sms_tool"],
+)
+
+
+# Typed media identifiers: equal numbers in these namespaces name different works.
+TMDB_FILM_ID = SemanticType(
+    name="tmdb_film_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description="TMDB's identifier of a film (a film at the cinema, or matched to a broadcast)",
+    source_domains=["broadcast", "film"],
+    used_in_tools=["get_film_details_tool"],
+)
+
+TMDB_SERIES_ID = SemanticType(
+    name="tmdb_series_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description="TMDB television series identifier; never interchangeable with a film id",
+    source_domains=["series"],
+    used_in_tools=["get_series_details_tool", "update_series_watchlist_tool"],
 )

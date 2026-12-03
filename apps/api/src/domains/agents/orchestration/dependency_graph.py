@@ -51,6 +51,7 @@ from src.domains.agents.orchestration.for_each_utils import (
     parse_for_each_reference,
 )
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
+from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.infrastructure.observability.profiling import profile_performance
 
 logger = structlog.get_logger(__name__)
@@ -72,8 +73,8 @@ _ABSENT = object()
 _ITEM_INDEX_IN_TEXT = re.compile(re.escape(FOR_EACH_ITEM_INDEX_REF) + r"(?!\w)")
 
 
-def _item_value(item: Any, reference: str) -> Any:
-    """What `$item` or `$item.<path>` names in the item; None when a segment is absent."""
+def _item_value(item: object, reference: str) -> object:
+    """Read an item path, distinguishing an absent segment from an explicit null."""
     value = item
     for part in PATTERN_PATH_SPLIT.split(reference[len(FOR_EACH_ITEM_REF) :]):
         if value is None:
@@ -81,22 +82,25 @@ def _item_value(item: Any, reference: str) -> Any:
         if not part:
             continue
         if isinstance(value, dict):
-            value = value.get(part)
+            value = value.get(part, _ABSENT)
         elif isinstance(value, list):
             index = int(part) if part.isdecimal() else -1
-            value = value[index] if 0 <= index < len(value) else None
+            value = value[index] if 0 <= index < len(value) else _ABSENT
         else:
-            value = getattr(value, part, None)
+            value = getattr(value, part, _ABSENT)
     return value
 
 
-def _as_whole_value(value: Any) -> Any:
+def _as_whole_value(value: object, *, native: bool = False) -> object:
     """The parameter a reference that IS the whole value becomes.
 
-    A string stays a string, an object or a list stays one (copied, never shared with
-    the result it came from); a number or a boolean reads as its text, as it always
-    has; an absent value is `_ABSENT`.
+    Native values keep their JSON kind, including explicit null. MCP retains its
+    historical numeric/boolean text and null omission. Containers are copied.
     """
+    if value is _ABSENT:
+        return _ABSENT
+    if native:
+        return deepcopy(value) if isinstance(value, dict | list) else value
     if value is None:
         return _ABSENT
     if isinstance(value, bool):
@@ -106,9 +110,9 @@ def _as_whole_value(value: Any) -> Any:
     return deepcopy(value) if isinstance(value, dict | list) else value
 
 
-def _as_text(value: Any) -> str:
+def _as_text(value: object) -> str:
     """How a referenced value reads inside a longer text; an absent one leaves a blank."""
-    if value is None:
+    if value is None or value is _ABSENT:
         return ""
     if isinstance(value, str):
         return value
@@ -117,37 +121,44 @@ def _as_text(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
-def _substitute_text(text: str, item: Any, item_index: int) -> Any:
+def _substitute_text(text: str, item: object, item_index: int, *, native: bool) -> object:
     """One text parameter: an exact reference becomes its value, embedded ones its text."""
     if text == FOR_EACH_ITEM_INDEX_REF:
         return item_index
     if PATTERN_ITEM_REF.fullmatch(text):
-        return _as_whole_value(_item_value(item, text))
+        return _as_whole_value(_item_value(item, text), native=native)
     text = _ITEM_INDEX_IN_TEXT.sub(str(item_index), text)
     return PATTERN_ITEM_REF.sub(lambda match: _as_text(_item_value(item, match.group(0))), text)
 
 
-def _substitute_item(value: Any, item: Any, item_index: int) -> Any:
+def _substitute_item(value: object, item: object, item_index: int, *, native: bool) -> object:
     """`value` with every `$item` reference resolved for one FOR_EACH item.
 
-    In a mapping, a parameter whose value is absent is left out; in a list, it
-    becomes an empty string (the element keeps its place).
+    An absent mapping value is omitted. An absent list cell keeps its position
+    as null for native validation; MCP retains its historical empty string.
     """
     if isinstance(value, str):
-        return _substitute_text(value, item, item_index)
+        return _substitute_text(value, item, item_index, native=native)
     if isinstance(value, list):
-        resolved = [_substitute_item(element, item, item_index) for element in value]
-        return ["" if element is _ABSENT else element for element in resolved]
+        resolved = [_substitute_item(element, item, item_index, native=native) for element in value]
+        absent_cell = None if native else ""
+        return [absent_cell if element is _ABSENT else element for element in resolved]
     if not isinstance(value, dict):
         return value
-    substituted: dict[str, Any] = {}
+    substituted: dict[str, object] = {}
     for key, entry in value.items():
-        resolved_entry = _substitute_item(entry, item, item_index)
+        resolved_entry = _substitute_item(entry, item, item_index, native=native)
         if resolved_entry is _ABSENT:
-            logger.info("for_each_param_dropped_missing_field", param=key)
+            logger.info("for_each_param_dropped_missing_field", item_index=item_index)
             continue
         substituted[key] = resolved_entry
     return substituted
+
+
+def _native_item_values(tool_name: str) -> bool:
+    """Read the offered contract once per expansion, never infer ownership from a name."""
+    manifest = available_manifest(tool_name)
+    return manifest is not None and manifest.mcp_origin is None
 
 
 class CyclicDependencyError(Exception):
@@ -806,6 +817,7 @@ class DependencyGraph:
             items = items[:max_items]
 
             # Expand step into N copies
+            native = _native_item_values(step.tool_name)
             expanded_ids: list[str] = []
             for idx, item in enumerate(items):
                 expanded_id = step.item_step_id(idx)
@@ -816,6 +828,7 @@ class DependencyGraph:
                     params=step.parameters,
                     item=item,
                     item_index=idx,
+                    native=native,
                 )
 
                 # Propagate parent registry_id for correlated display
@@ -833,7 +846,7 @@ class DependencyGraph:
                         "for_each_item_missing_registry_id",
                         step_id=step.step_id,
                         expanded_id=expanded_id,
-                        item_keys=list(item.keys())[:10],  # First 10 keys for debug
+                        item_key_count=len(item),
                     )
 
                 expanded_step = ExecutionStep(
@@ -978,6 +991,8 @@ class DependencyGraph:
         params: dict[str, Any] | None,
         item: Any,
         item_index: int,
+        *,
+        native: bool = False,
     ) -> dict[str, Any]:
         """
         Substitute $item references in parameters with actual item value.
@@ -986,14 +1001,15 @@ class DependencyGraph:
             params: Original parameters dict
             item: Current item from iteration
             item_index: Index of current item (for $item_index)
+            native: Preserve the native consumer's selected JSON values.
 
         Returns:
             New parameters dict with $item substituted
 
         Substitution rules (on the parameters themselves — see `_substitute_item`):
-            - "$item" → the entire item: a string, an object or a list stays one
-              (copied); a number or a boolean reads as its text; an absent item
-              leaves the parameter out
+            - "$item" → the entire item, copied if mutable; native values keep
+              their kind, while MCP retains numeric/boolean text and null omission
+            - an absent field leaves the parameter out; an explicit native null stays null
             - "$item.field" → the same, for item["field"] or item.field
             - "$item_index" → item_index (0-based), an integer
             - a reference inside a longer text reads as text: a string as itself,
@@ -1007,5 +1023,5 @@ class DependencyGraph:
         """
         if not params:
             return {}
-        substituted = _substitute_item(params, item, item_index)
+        substituted = _substitute_item(params, item, item_index, native=native)
         return substituted if isinstance(substituted, dict) else {}

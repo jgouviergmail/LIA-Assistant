@@ -2019,6 +2019,13 @@ JTI_BLACKLIST_TTL_SECONDS = 25 * 60 * 60  # 25h (token 24h + 1h buffer)
 
 **Pourquoi PROD only ?** En développement, pouvoir réutiliser les tokens facilite les tests manuels.
 
+The verification page submits each token once during its mounted lifetime. React
+effect replays join that request, including its settled result; changing the
+translation does not consume the link again. A response for a previous token
+cannot overwrite the current link's outcome. This is page-local state, never
+browser storage: the server still rejects a spent token on a later visit. A real
+401 is displayed using the translated invalid-link message.
+
 ### Password-reset links: who receives one, how often, and what binds it (ADR-363)
 
 - **Who** — one decision (`domains/auth/password_reset_policy.decide_reset`), applied when a

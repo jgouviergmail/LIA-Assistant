@@ -342,7 +342,7 @@ class ToolManifest:
     display: DisplayMetadata | None = None
 
     # === CATÉGORIE (POUR FILTRAGE PAR INTENT) ===
-    tool_category: ToolCategory | None = None  # "search", "list", "create", etc.
+    tool_category: ToolCategory | None = None  # Optional for MCP; required for every native tool
 
     # === INITIATIVE (OPTIONNEL) ===
     initiative_eligible: bool | None = None        # Eligible pour enrichissement proactif cross-domain
@@ -446,7 +446,7 @@ list_reminders_catalogue_manifest = ToolManifest(
         visible=True,
         category="tool",
     ),
-    tool_category="list",  # Important pour filtrage par intent
+    tool_category="search",  # Place l'outil dans le catalogue du planificateur
     initiative_eligible=False,  # Listing tool, not useful for proactive enrichment
     version="1.0.0",
     updated_at=datetime.now(UTC),
@@ -1051,7 +1051,7 @@ await redis.setex(key, ttl, data)  # DataError!
 - [ ] `name` format `{action}_{domain}_tool`
 - [ ] `agent` correspond au nom de l'agent
 - [ ] `semantic_keywords` exhaustifs (20-35 phrases)
-- [ ] `tool_category` correspond à l'action (search, list, create, etc.)
+- [ ] Déclarer `tool_category` **toujours** sur un outil natif (search, create, update, delete, send, readonly, system), même si son nom suit une convention. Une politique `read` exige search/readonly, sauf system pour `SYSTEM_TOOL_NAMES` ; une politique d'acte exige une catégorie d'acte. Le démarrage refuse toute omission ou incohérence (ADR-256, amendement 2026-11-30 c).
 - [ ] `parameters` avec tous les `ParameterSchema`
 - [ ] `outputs` avec tous les `OutputFieldSchema`
 - [ ] `permissions` avec `required_scopes` et `hitl_required`
@@ -1712,7 +1712,7 @@ list_notes_catalogue_manifest = ToolManifest(
         "what notes", "check notes", "any notes",
     ],
     display=DisplayMetadata(emoji="📋", i18n_key="list_notes", visible=True, category="tool"),
-    tool_category="list",
+    tool_category="search",
     version="1.0.0",
     updated_at=datetime.now(UTC),
 )

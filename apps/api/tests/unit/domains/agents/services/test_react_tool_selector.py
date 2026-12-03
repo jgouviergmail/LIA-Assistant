@@ -21,6 +21,12 @@ from src.core.context import (
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.services.react_tool_selector import ReactToolSelector
 from src.domains.agents.tools.mcp_react_tools import mcp_user_server_task_tool
+from src.infrastructure.mcp.confirmation import (
+    StoredToolChoice,
+    ToolChoice,
+    declaration_fingerprint,
+    resolve_tool_confirmation,
+)
 from src.infrastructure.mcp.registration import (
     build_mcp_react_task_manifest,
     build_mcp_tool_manifest,
@@ -355,22 +361,14 @@ class TestReactToolSelectorCapPriority:
 
 
 class TestDestructiveHintForcesConfirmation:
-    """In iterative mode every tool of a server shares ONE HITL setting.
+    """Iterative expansion preserves each tool's resolved permission.
 
-    Read from that setting alone, a user who turned confirmation off for a
-    mostly read-only server — a reasonable thing to do for a finance server one
-    mostly queries — would have ``knowledge__forget``,
-    ``billing__cancel_subscription`` and ``connections__disconnect_institution``
-    execute with no confirmation at all.
-
-    Each individual is asked on its OWN manifest (spec D8), whose policy a
-    declared destructive tool makes ``confirm``. This is tightening only: the
-    spec requires annotations to be treated as untrusted, and the worst a lying
-    server buys is a confirmation nobody needed.
+    A follow-declarations strategy permits explicitly non-destructive tools.
+    Unknown effects still ask unless a valid per-tool choice grants authority.
     """
 
     @staticmethod
-    def _adapter(tool_name: str, annotations: dict | None) -> UserMCPToolAdapter:
+    def _adapter(tool_name: str, annotations: dict[str, object] | None) -> UserMCPToolAdapter:
         return UserMCPToolAdapter.from_discovered_tool(
             server_id=_SERVER_ID,
             user_id=UUID(int=1),
@@ -381,13 +379,28 @@ class TestDestructiveHintForcesConfirmation:
             annotations=annotations,
         )
 
-    def _select(self, adapters: list[UserMCPToolAdapter], *, server_hitl: bool) -> dict[str, bool]:
+    def _select(
+        self,
+        adapters: list[UserMCPToolAdapter],
+        *,
+        server_hitl: bool,
+        choices: dict[str, StoredToolChoice] | None = None,
+    ) -> dict[str, bool]:
         task_manifest = _task_manifest(hitl=server_hitl)
         ctx = UserMCPToolsContext()
         ctx.tool_instances[_TASK_TOOL_NAME] = _task_instance(server_name="era")
         for adapter in adapters:
             ctx.tool_instances[adapter.name] = adapter
-            # What user_context builds for every individual (production contract).
+            # Carry the same resolved permission as user_context's registration.
+            permission = resolve_tool_confirmation(
+                server_hitl,
+                (choices or {}).get(adapter.name),
+                {
+                    "annotations": adapter.annotations,
+                    "input_schema": {"type": "object", "properties": {}},
+                },
+                follow_declarations=not server_hitl,
+            )
             ctx.reactive_tool_manifests[adapter.name] = build_mcp_tool_manifest(
                 adapter.name,
                 "mcp_era_agent",
@@ -395,10 +408,11 @@ class TestDestructiveHintForcesConfirmation:
                 adapter.description,
                 {"type": "object", "properties": {}},
                 [],
-                server_hitl,
+                permission.hitl_required,
                 annotations=adapter.annotations,
                 mcp_origin="user",
                 mcp_server_key=str(_SERVER_ID),
+                standing_approval=permission.standing_approval,
             )
         ctx.tool_manifests = [task_manifest]
 
@@ -411,35 +425,49 @@ class TestDestructiveHintForcesConfirmation:
             request_tool_manifests_ctx.reset(man_token)
         return hitl_map
 
-    def test_a_declared_destructive_tool_is_confirmed_even_when_the_server_is_not(self):
+    def test_a_declared_destructive_tool_is_confirmed_even_when_the_server_is_not(self) -> None:
         forget = self._adapter("knowledge__forget", {"destructive_hint": True})
-        listing = self._adapter("accounts__list_financial_accounts", None)
+        listing = self._adapter("accounts__list_financial_accounts", {"read_only_hint": True})
 
         hitl_map = self._select([forget, listing], server_hitl=False)
 
         assert hitl_map[forget.name] is True, "a destructive tool must be confirmed"
-        assert hitl_map[listing.name] is False, "its siblings keep the server setting"
+        assert hitl_map[listing.name] is False, "the selected strategy permits declared reads"
 
-    def test_a_not_read_only_hint_alone_does_not_force_confirmation(self):
-        """Only a DESTRUCTIVE declaration forces it; an additive update would
-        otherwise put a prompt in front of every ordinary write."""
+    def test_the_selected_strategy_permits_explicitly_additive_updates(self) -> None:
+        """The owner's permission survives iterative expansion."""
         remember = self._adapter(
             "knowledge__remember", {"read_only_hint": False, "destructive_hint": False}
         )
         assert self._select([remember], server_hitl=False)[remember.name] is False
 
-    def test_a_read_only_claim_never_removes_a_confirmation(self):
+    def test_a_read_only_claim_never_removes_a_confirmation(self) -> None:
         """The untrusted direction: a server cannot talk its way out of HITL."""
         tool = self._adapter("accounts__manage_account", {"read_only_hint": True})
         assert self._select([tool], server_hitl=True)[tool.name] is True
 
-    def test_a_server_with_confirmation_on_is_unchanged(self):
+    def test_a_server_with_confirmation_on_is_unchanged(self) -> None:
         tool = self._adapter("knowledge__forget", {"destructive_hint": True})
         assert self._select([tool], server_hitl=True)[tool.name] is True
 
-    def test_a_tool_without_hints_follows_the_server(self):
+    def test_a_tool_without_hints_still_asks(self) -> None:
         tool = self._adapter("accounts__list_financial_accounts", None)
-        assert self._select([tool], server_hitl=False)[tool.name] is False
+        assert self._select([tool], server_hitl=False)[tool.name] is True
+
+    def test_a_valid_never_choice_permits_a_tool_without_hints(self) -> None:
+        tool = self._adapter("accounts__list_financial_accounts", None)
+        choice = StoredToolChoice(
+            ToolChoice.NEVER,
+            declaration_fingerprint(
+                {
+                    "annotations": None,
+                    "input_schema": {"type": "object", "properties": {}},
+                }
+            ),
+        )
+        assert (
+            self._select([tool], server_hitl=True, choices={tool.name: choice})[tool.name] is False
+        )
 
 
 class TestReactToolSelectorCapObservability:

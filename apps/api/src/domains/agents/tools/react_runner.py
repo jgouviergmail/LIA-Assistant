@@ -45,6 +45,7 @@ from src.domains.agents.context.runtime_context import (
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.python_sandbox.egress.settlement import outside_settlement
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.react_runner_admission import NativeInputMiddleware
 from src.domains.agents.tools.react_runner_closing import (
     ClosingMiddleware,
     ClosingState,
@@ -480,7 +481,7 @@ class ReactSubAgentRunner:
                 llm,
                 tools=tools,
                 system_prompt=prompt,
-                middleware=[ClosingMiddleware(trace)],
+                middleware=[ClosingMiddleware(trace), NativeInputMiddleware()],
                 state_schema=ClosingState,
                 store=parent_store,
                 # Declared so the sub-agent's own nodes and tools read the SAME

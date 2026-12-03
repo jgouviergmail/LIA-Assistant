@@ -4,7 +4,8 @@ Mounted under ``/workbench`` (the capability guard is the parent router's).
 Every id and cursor travels in the query string or the body, bounded and
 checked (``ids``); reads, downloads and acts are counted in their own windows,
 a selection of several as a bulk act. A file leaves as a DOWNLOAD the browser
-never renders (``downloads``): its name and its type are the Drive owner's.
+never renders (``downloads``): its name and its type are the Drive owner's — or
+as a copy attached to the chat (``files_to_chat``), counted as a download.
 """
 
 from __future__ import annotations
@@ -17,6 +18,9 @@ from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile, statu
 from src.core.config import settings
 from src.core.content_disposition import OPAQUE_MEDIA_TYPE, served_media_type
 from src.core.session_dependencies import get_current_active_session_for_stream
+from src.domains.attachments.schemas import AttachmentUploadResponse
+from src.domains.feature_switches.guard import capability_dependencies
+from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.users.models import User
 from src.domains.workbench import (
     files_organize,
@@ -24,10 +28,12 @@ from src.domains.workbench import (
     files_service,
     files_sharing,
     files_text,
+    files_to_chat,
 )
 from src.domains.workbench.downloads import download_response, one_transfer
 from src.domains.workbench.errors import TOO_LARGE, refuse
 from src.domains.workbench.files_organize import DriveUpload
+from src.domains.workbench.files_to_chat import DriveChatAttachment
 from src.domains.workbench.ids import OptionalProviderId, ProviderId
 from src.domains.workbench.previews import preview_response
 from src.domains.workbench.rate_limits import (
@@ -188,6 +194,22 @@ async def post_upload(
 async def post_from_mail(request: FileFromMail, user: _Account) -> DriveItem:
     """Keep a mail's attachment on the drive."""
     return await files_organize.save_mail_attachment(user.id, request)
+
+
+@router.post(
+    "/to-chat",
+    response_model=AttachmentUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Attach a copy of a drive's file to the discussion the composer writes in",
+    # A download AND an upload to the chat: the attachments' switch must be on too (ADR-280).
+    dependencies=[
+        Depends(rate_limit_download),
+        *capability_dependencies(PlatformCapability.ATTACHMENTS),
+    ],
+)
+async def post_to_chat(request: DriveChatAttachment, user: _Account) -> AttachmentUploadResponse:
+    """The file is read whole, then enters the chat as an upload would (``files_to_chat``)."""
+    return await files_to_chat.attach_drive_file(user.id, request)
 
 
 @router.post(

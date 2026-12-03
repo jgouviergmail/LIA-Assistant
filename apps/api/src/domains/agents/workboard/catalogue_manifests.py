@@ -39,14 +39,28 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.output_declarations import (
+    collection_output,
+    count_output,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    UI_REQUEST,
+)
 from src.domains.agents.workboard.category_manifest import (
     MANAGED_ON_THE_BOARD,
     category_name_parameter,
     category_output,
 )
 from src.domains.agents.workboard.contract_manifest import (
+    TICKET_DESIGNATION,
     after_parameter,
     close_when_met_parameter,
+    confirmation_outputs,
     contract_and_order_outputs,
     done_when_parameter,
     waits_on_output,
@@ -112,7 +126,14 @@ _TICKET_REFERENCE = ParameterSchema(
         ParameterConstraint(kind="min_length", value=1),
         ParameterConstraint(kind="max_length", value=settings.workboard_title_max_chars),
     ],
+    semantic_disposition=TICKET_DESIGNATION,
 )
+#: Who holds a ticket, by the word or the name the tool resolves.
+_HOLDER = SemanticDisposition(
+    "control", "'me', 'lia' or a connected person's exact name, resolved by the tool"
+)
+#: A listing filter keeping the tickets of one state.
+_STATE_FILTER = SemanticDisposition("control", "Keeps only the tickets of one state")
 
 
 def _ticket_outputs(prefix: str) -> list[OutputFieldSchema]:
@@ -189,6 +210,7 @@ update_ticket_catalogue_manifest = ToolManifest(
             required=False,
             description="Full current UI update, exclusive with legacy fields",
             schema=WorkboardUpdateInput.model_json_schema(),
+            semantic_disposition=UI_REQUEST,
         ),
         ParameterSchema(
             name="status",
@@ -253,12 +275,14 @@ update_ticket_catalogue_manifest = ToolManifest(
                 "user. A ticket somebody else holds cannot be given to LIA."
             ),
             constraints=[ParameterConstraint(kind="max_length", value=255)],
+            semantic_disposition=_HOLDER,
         ),
         ParameterSchema(
             name="follow",
             type="boolean",
             required=False,
             description="Whether the user wants to be told about this ticket in the chat.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="run_now",
@@ -268,6 +292,7 @@ update_ticket_catalogue_manifest = ToolManifest(
                 "Ask LIA to run this ticket at the next sweep instead of "
                 "waiting for its start date. Only for a ticket LIA holds."
             ),
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         category_name_parameter(
             "File the ticket under this category: the exact NAME of one of the "
@@ -285,6 +310,7 @@ update_ticket_catalogue_manifest = ToolManifest(
                 "under none. Only the ticket's OWNER may. Never together with "
                 "category."
             ),
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         done_when_parameter(
             "REWRITES the ticket's contract — what must be TRUE for it to be "
@@ -298,16 +324,7 @@ update_ticket_catalogue_manifest = ToolManifest(
             "list it has plus the new one. Only the ticket's OWNER may."
         ),
     ],
-    outputs=[
-        OutputFieldSchema(
-            path="success", type="boolean", description="Whether exact confirmation was prepared"
-        ),
-        OutputFieldSchema(
-            path="draft",
-            type="object",
-            description="Native source update confirmation; no change saved yet",
-        ),
-    ],
+    outputs=confirmation_outputs("Native source update confirmation; no change saved yet"),
     cost=CostProfile(est_tokens_in=80, est_tokens_out=50, est_cost_usd=0.0001, est_latency_ms=120),
     permissions=PermissionProfile(
         required_scopes=[], data_classification="CONFIDENTIAL", hitl_required=False
@@ -354,14 +371,7 @@ comment_ticket_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
     ],
-    outputs=[
-        OutputFieldSchema(
-            path="success", type="boolean", description="Whether exact confirmation was prepared"
-        ),
-        OutputFieldSchema(
-            path="draft", type="object", description="Native comment confirmation; no write yet"
-        ),
-    ],
+    outputs=confirmation_outputs("Native comment confirmation; no write yet"),
     cost=CostProfile(est_tokens_in=60, est_tokens_out=30, est_cost_usd=0.0001, est_latency_ms=100),
     permissions=PermissionProfile(
         required_scopes=[], data_classification="CONFIDENTIAL", hitl_required=False
@@ -414,6 +424,7 @@ list_tickets_catalogue_manifest = ToolManifest(
                 "true keeps only the tickets still open: every column but done. Use "
                 "for 'open', 'pending' or 'not finished' tickets."
             ),
+            semantic_disposition=_STATE_FILTER,
         ),
         ParameterSchema(
             name="assignee",
@@ -424,6 +435,7 @@ list_tickets_catalogue_manifest = ToolManifest(
                 "else), or 'all' (default)."
             ),
             constraints=[ParameterConstraint(kind="enum", value=["me", "lia", "peer", "all"])],
+            semantic_disposition=_STATE_FILTER,
         ),
         ParameterSchema(
             name="priority",
@@ -440,6 +452,7 @@ list_tickets_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Only tickets past their due date and still open.",
+            semantic_disposition=_STATE_FILTER,
         ),
         ParameterSchema(
             name="query",
@@ -452,6 +465,7 @@ list_tickets_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="max_length", value=settings.workboard_title_max_chars)
             ],
+            semantic_disposition=FREE_QUERY,
         ),
         category_name_parameter(
             "Only tickets filed under the category of this NAME (case and "
@@ -467,6 +481,7 @@ list_tickets_catalogue_manifest = ToolManifest(
                 "true keeps only tickets filed under no category. Given with "
                 "category, both sets are returned."
             ),
+            semantic_disposition=_STATE_FILTER,
         ),
         ParameterSchema(
             name="limit",
@@ -477,19 +492,19 @@ list_tickets_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=100),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="tickets", type="array", description="The page of tickets"),
+        collection_output("tickets", "The page of tickets"),
         *_ticket_outputs("tickets[]"),
         waits_on_output(),
+        count_output("total", "EXACT number matching the filters, not the page length"),
         OutputFieldSchema(
-            path="total",
-            type="integer",
-            description="EXACT number matching the filters, not the page length",
-        ),
-        OutputFieldSchema(
-            path="counts", type="object", description="Exact count per column, every column present"
+            path="counts",
+            type="object",
+            description="Exact count per column, every column present",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=200, est_cost_usd=0.0002, est_latency_ms=120),
@@ -527,7 +542,7 @@ get_ticket_catalogue_manifest = ToolManifest(
     ),
     parameters=[_TICKET_REFERENCE],
     outputs=[
-        OutputFieldSchema(path="ticket", type="object", description="The ticket itself"),
+        collection_output("ticket", "The ticket itself", kind="object"),
         *_ticket_outputs("ticket"),
         OutputFieldSchema(
             path="ticket.description",
@@ -536,9 +551,9 @@ get_ticket_catalogue_manifest = ToolManifest(
             description="Ticket brief",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="children", type="array", description="Its steps, when it has any"),
+        collection_output("children", "Its steps, when it has any"),
         *_ticket_outputs("children[]"),
-        OutputFieldSchema(path="comments", type="array", description="The thread, oldest first"),
+        collection_output("comments", "The thread, oldest first"),
         OutputFieldSchema(
             path="comments[].body",
             type="string",
@@ -546,7 +561,12 @@ get_ticket_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
         OutputFieldSchema(
-            path="last_run", type="object", description="Outcome, cost and error of the last run"
+            path="last_run",
+            type="object",
+            description="Outcome, cost and error of the last run",
+            semantic_disposition=SemanticDisposition(
+                "description", "What LIA's last run of the ticket ended with"
+            ),
         ),
         OutputFieldSchema(
             path="last_run.at",
@@ -592,16 +612,7 @@ delete_ticket_catalogue_manifest = ToolManifest(
         "in-flight actions may continue; deleting a ticket does not cancel them."
     ),
     parameters=[_TICKET_REFERENCE],
-    outputs=[
-        OutputFieldSchema(
-            path="success", type="boolean", description="Whether exact confirmation was prepared"
-        ),
-        OutputFieldSchema(
-            path="draft",
-            type="object",
-            description="Exact native subtree deletion confirmation; no removal yet",
-        ),
-    ],
+    outputs=confirmation_outputs("Exact native subtree deletion confirmation; no removal yet"),
     cost=CostProfile(est_tokens_in=40, est_tokens_out=30, est_cost_usd=0.0001, est_latency_ms=100),
     permissions=PermissionProfile(
         required_scopes=[],

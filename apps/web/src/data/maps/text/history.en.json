@@ -2094,9 +2094,14 @@
       "src": "a72df8aa53c6"
     },
     "401": {
-      "title": "TV and the cinema, never a wrong hour",
-      "summary": "LIA reads each country's TV guide from a declared source, checked against programmes at a fixed hour, and the films showing from TMDB; the page, the assistant and its cards read the same facts, and what LIA does not know is said, never guessed. A film kept in your list is announced at most once a TV day, within your hours, when it airs.",
-      "src": "93bed5b3d64c"
+      "title": "TV, cinema and Stream, with dated facts and durable AI receipts",
+      "summary": "LIA reads each country's TV guide from a declared source, checked against programmes at a fixed hour, and the films showing from TMDB; the page, the assistant and its cards read the same facts, and what LIA does not know is said, never guessed. A film kept in your list is announced at most once a TV day, within your hours, when it airs. Stream keeps films and series in a list independent of Cinema, with typed identities and dated regional offers. Shared admission bounds provider work; durable AI receipts prevent automatic replay of uncertain outcomes.",
+      "src": "fe51bfc389ce"
+    },
+    "402": {
+      "title": "News: chosen sources and accountable costs",
+      "summary": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed.",
+      "src": "b0028a73e975"
     }
   }
 }

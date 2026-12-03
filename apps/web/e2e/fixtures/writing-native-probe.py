@@ -8,6 +8,8 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+RELATIONSHIP = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+FIELD_LINK = re.compile(r'HYPERLINK\s+"([^"]+)"')
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 DRAWING = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 
@@ -94,6 +96,17 @@ def main() -> None:
         return
     with ZipFile(BytesIO(raw)) as package:
         root = ElementTree.fromstring(package.read("word/document.xml"))
+        if "--hyperlinks" in sys.argv:
+            # Every link the package states, an element or a field, its target and its words.
+            rels = ElementTree.fromstring(package.read("word/_rels/document.xml.rels"))
+            targets = {rel.get("Id"): rel.get("Target", "") for rel in rels}
+            for link in root.iter(WORD + "hyperlink"):
+                target = targets.get(link.get(RELATIONSHIP + "id"), "")
+                sys.stdout.write(f"{encoded(target)}\t{encoded(visible(link))}\n")
+            for instruction in root.iter(WORD + "instrText"):
+                for target in FIELD_LINK.findall(instruction.text or ""):
+                    sys.stdout.write(f"{encoded(target)}\t\n")
+            return
         if "--tracked-counts" in sys.argv:
             inserted = len(list(root.iter(WORD + "ins")))
             deleted = len(list(root.iter(WORD + "del")))

@@ -66,10 +66,10 @@ export function SectionHeader({
   );
 }
 
-/** Page actions wrap together, with equal touch targets on narrow screens. */
+/** Page actions wrap at their intrinsic label width and retain touch-sized targets. */
 export function HeaderActions({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto [&>*]:min-h-11 [&>*]:flex-1 sm:[&>*]:flex-none [&_button]:min-h-11 [&_a]:min-h-11">
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto [&>*]:min-h-11 [&>*]:min-w-0 [&>*]:max-w-full [&>*]:flex-auto sm:[&>*]:flex-none [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal [&_button]:[overflow-wrap:anywhere] [&_a]:h-auto [&_a]:min-h-11 [&_a]:whitespace-normal [&_a]:[overflow-wrap:anywhere]">
       {children}
     </div>
   );

@@ -29,6 +29,7 @@ export const MCP_CONFIRMATION_REASONS = [
   'declared_additive',
   'declared_read_only',
   'not_declared',
+  'unverified_effect',
 ] as const;
 export type MCPConfirmationReason = (typeof MCP_CONFIRMATION_REASONS)[number];
 

@@ -75,6 +75,7 @@ from typing import Any
 from pydantic import BaseModel, Field, model_validator
 
 from src.domains.agents.data_registry.models import RegistryItem, RegistryItemType
+from src.domains.agents.media.work_identity import WORK_VOCABULARY
 
 # =============================================================================
 # INTELLIPLANNER B+ - Registry Type to Key Mapping
@@ -112,7 +113,8 @@ REGISTRY_TYPE_TO_KEY: dict[RegistryItemType, str] = {
     RegistryItemType.HUE_LIGHT: "hues",  # Philips Hue smart lights
     RegistryItemType.TICKET: "tickets",  # Workboard tickets (ADR-276)
     RegistryItemType.BROADCAST: "broadcasts",  # TV broadcasts (Media)
-    RegistryItemType.FILM: "films",  # Films (Media)
+    RegistryItemType.NEWS_ARTICLE: "news_articles",  # Owned immutable News references
+    **{value.item_type: value.result_key for value in WORK_VOCABULARY.values()},
     RegistryItemType.BROWSER_PAGE: "browsers",  # Browser page snapshot (evolution F7)
 }
 

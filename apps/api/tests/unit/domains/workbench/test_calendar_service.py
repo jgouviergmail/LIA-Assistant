@@ -61,6 +61,14 @@ KEY = "11111111-1111-4111-8111-111111111111"
 
 
 def _door(client: Any, kind: ConnectorType, preferred: str | None = None) -> Any:
+    if not isinstance(getattr(client, "list_calendars", None), AsyncMock):
+        concrete = (
+            "https://calendar.example.invalid/default/" if kind == CALDAV else "default-calendar"
+        )
+        client.list_calendars = AsyncMock(
+            return_value={"items": [{"id": concrete, "summary": "c", "primary": True}]}
+        )
+
     @contextlib.asynccontextmanager
     async def opened(tool: Any, user_id: Any, container: Any = None) -> AsyncIterator[ActiveClient]:
         # Only the calendar's own preference is ever read for a calendar.
@@ -115,6 +123,31 @@ class TestTheDefaultCalendar:
         assert [item.id for item in listed.calendars if item.default] == (
             [expected] if expected else []
         )
+
+
+@pytest.mark.parametrize("provider", [GOOGLE, GRAPH])
+@pytest.mark.parametrize("operation", ["update", "delete"])
+async def test_native_master_needs_explicit_series_scope_at_the_actual_service(
+    provider: ConnectorType, operation: str
+) -> None:
+    client = MagicMock(
+        get_event=AsyncMock(return_value=_timed(recurrence=["RRULE:FREQ=WEEKLY"])),
+        update_event=AsyncMock(),
+        delete_event=AsyncMock(),
+    )
+    with _door(client, provider), pytest.raises(BaseAPIException) as caught:
+        if operation == "update":
+            await calendar_service.update_event(
+                USER, EventChange(calendar_id="primary", event_id="e1", summary="Changed")
+            )
+        else:
+            await calendar_service.delete_event(
+                USER, calendar_id="primary", event_id="e1", notify=None
+            )
+    assert isinstance(caught.value.detail, dict)
+    assert caught.value.detail["code"] == "not_supported_by_provider"
+    client.update_event.assert_not_awaited()
+    client.delete_event.assert_not_awaited()
 
 
 class TestTheCalendars:
@@ -246,6 +279,7 @@ class TestTheWindow:
         with _door(client, GOOGLE), pytest.raises(BaseAPIException) as caught:
             await calendar_service.read_window(USER, PARIS, query)
 
+        assert isinstance(caught.value.detail, dict)
         assert caught.value.detail["code"] == "reconnect_required"
 
     def test_a_window_is_one_to_the_published_number_of_days(self) -> None:
@@ -488,7 +522,9 @@ class TestTheOptions:
 
     async def test_a_change_carries_what_the_form_said(self) -> None:
         event = {"id": "e1", "start": {"date": "2026-11-05"}, "end": {"date": "2026-11-06"}}
-        client = MagicMock(update_event=AsyncMock(return_value=event))
+        client = MagicMock(
+            update_event=AsyncMock(return_value=event), get_event=AsyncMock(return_value=event)
+        )
         with _door(client, ConnectorType.GOOGLE_CALENDAR):
             await calendar_service.update_event(
                 USER,
@@ -515,6 +551,7 @@ class TestTheOptions:
                 USER, EventChange(calendar_id="c1", event_id="e1", conference=True)
             )
 
+        assert isinstance(refused.value.detail, dict)
         assert refused.value.detail["code"] == "not_supported_by_provider"
         client.update_event.assert_not_awaited()
 
@@ -623,6 +660,7 @@ class TestTheInvitation:
                 EventInvitationAnswer(calendar_id="cal", event_id="e1", response="accepted"),
             )
 
+        assert isinstance(refused.value.detail, dict)
         assert refused.value.detail["code"] == "invalid_request"
 
 
@@ -662,6 +700,7 @@ class TestACreate:
         with _door(client, CALDAV), pytest.raises(BaseAPIException) as caught:
             await calendar_service.create_event(USER, _new(conference=True))
 
+        assert isinstance(caught.value.detail, dict)
         assert caught.value.detail["code"] == "not_supported_by_provider"
         client.create_event.assert_not_awaited()
 
@@ -694,12 +733,15 @@ def _change(**overrides: Any) -> EventChange:
 
 class TestAChange:
     async def test_an_occurrence_is_changed_by_its_own_id(self) -> None:
-        client = MagicMock(update_event=AsyncMock(return_value=_timed()), get_event=AsyncMock())
+        client = MagicMock(
+            update_event=AsyncMock(return_value=_timed()),
+            get_event=AsyncMock(return_value=_timed(recurringEventId="series")),
+        )
         with _door(client, GOOGLE):
             await calendar_service.update_event(USER, _change(summary="Revue"))
 
         assert client.update_event.await_args.args == ("e1_20261102T090000Z",)
-        client.get_event.assert_not_awaited()
+        client.get_event.assert_awaited_once_with("e1_20261102T090000Z", "default-calendar")
 
     async def test_a_series_is_refused_where_an_occurrence_is_named_by_it(self) -> None:
         client = MagicMock(
@@ -709,6 +751,7 @@ class TestAChange:
         )
         with _door(client, CALDAV), pytest.raises(BaseAPIException) as caught:
             await calendar_service.update_event(USER, _change(summary="x"))
+        assert isinstance(caught.value.detail, dict)
         assert caught.value.detail["code"] == "not_supported_by_provider"
         with _door(client, CALDAV), pytest.raises(BaseAPIException):
             await calendar_service.delete_event(
@@ -731,16 +774,24 @@ class TestAChange:
     async def test_google_tells_the_attendees_as_the_page_chose(
         self, notify: bool | None, told: str | None
     ) -> None:
-        client = MagicMock(update_event=AsyncMock(return_value=_timed()))
+        client = MagicMock(
+            update_event=AsyncMock(return_value=_timed()),
+            get_event=AsyncMock(return_value=_timed()),
+        )
         with _door(client, GOOGLE):
             await calendar_service.update_event(USER, _change(summary="x", notify=notify))
 
         assert client.update_event.await_args.kwargs["send_updates"] == told
 
     async def test_a_choice_is_refused_where_the_provider_tells_them_its_own_way(self) -> None:
-        client = MagicMock(update_event=AsyncMock(), delete_event=AsyncMock())
+        client = MagicMock(
+            update_event=AsyncMock(),
+            delete_event=AsyncMock(),
+            get_event=AsyncMock(return_value=_timed()),
+        )
         with _door(client, GRAPH), pytest.raises(BaseAPIException) as caught:
             await calendar_service.update_event(USER, _change(summary="x", notify=False))
+        assert isinstance(caught.value.detail, dict)
         assert caught.value.detail["code"] == "not_supported_by_provider"
         with _door(client, GRAPH):
             await calendar_service.delete_event(USER, calendar_id="c", event_id="e", notify=None)
@@ -750,7 +801,10 @@ class TestAChange:
     async def test_new_bounds_say_whether_they_are_days(self) -> None:
         with pytest.raises(ValidationError):
             _change(start="2026-11-02", end="2026-11-03")
-        client = MagicMock(update_event=AsyncMock(return_value=_timed()))
+        client = MagicMock(
+            update_event=AsyncMock(return_value=_timed()),
+            get_event=AsyncMock(return_value=_timed()),
+        )
         with _door(client, GOOGLE):
             await calendar_service.update_event(
                 USER, _change(start="2026-11-02", end="2026-11-03", all_day=True)

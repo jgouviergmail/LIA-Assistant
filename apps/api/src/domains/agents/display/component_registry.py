@@ -16,6 +16,7 @@ from src.domains.agents.display.components.film_card import FilmCard
 from src.domains.agents.display.components.location_card import LocationCard
 from src.domains.agents.display.components.mcp_app_sentinel import McpAppSentinel
 from src.domains.agents.display.components.mcp_result_card import McpResultCard
+from src.domains.agents.display.components.news_article_card import NewsArticleCard
 from src.domains.agents.display.components.page_app_sentinel import PageAppSentinel
 from src.domains.agents.display.components.place_card import PlaceCard
 from src.domains.agents.display.components.reminder_card import ReminderCard
@@ -70,7 +71,9 @@ PRESENTATIONS: dict[Kind, Presentation] = {
     Kind.HUE_LIGHT: Presentation("card", HueLightCard),
     Kind.TICKET: Presentation("card", TicketCard),
     Kind.BROADCAST: Presentation("card", BroadcastCard),
+    Kind.NEWS_ARTICLE: Presentation("card", NewsArticleCard),
     Kind.FILM: Presentation("card", FilmCard),
+    Kind.SERIES: Presentation("card", FilmCard),
     Kind.NOTE: Presentation(
         "inline",
         reason="Authorized RAG excerpts use the existing ephemeral document result preview, not the final card registry.",

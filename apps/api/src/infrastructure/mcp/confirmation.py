@@ -27,7 +27,6 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from src.core.config import settings
-from src.domains.agents.registry.catalogue import POLICIES_REQUIRING_REASON
 from src.infrastructure.mcp.catalogue_fingerprint import canonical_fingerprint
 
 if TYPE_CHECKING:
@@ -48,7 +47,6 @@ __all__ = [
     "declaration_reason",
     "declared_tool_category",
     "derive_mcp_mutation_policy",
-    "derive_mcp_mutation_policy_reason",
     "effective_react_expand",
     "instance_confirmation",
     "resolve_server_confirmation",
@@ -78,6 +76,7 @@ class ConfirmationReason(StrEnum):
     DECLARED_ADDITIVE = "declared_additive"
     DECLARED_READ_ONLY = "declared_read_only"
     NOT_DECLARED = "not_declared"
+    UNVERIFIED_EFFECT = "unverified_effect"
 
 
 _ALWAYS_REASONS = {
@@ -99,6 +98,15 @@ class ServerConfirmation:
 
     always: bool
     source: ConfirmationSource
+
+    @property
+    def authorizes_declared_non_destructive(self) -> bool:
+        """Respect the selected strategy, including an operator's configured false.
+
+        The installation default asks; a false at any level permits only the
+        bounded declaration classes resolved by ``resolve_tool_confirmation``.
+        """
+        return not self.always
 
 
 class ToolChoice(StrEnum):
@@ -132,9 +140,8 @@ class ToolConfirmation:
     Attributes:
         hitl_required: LIA asks before every call (the tool's *always*, else the
             server's resolved confirmation).
-        standing_approval: The tool's *never*: what its declaration owes is approved
-            in advance — the manifest builder marks it when the declaration owes a
-            confirmation, and only then.
+        standing_approval: A valid tool *never* or a resolved strategy grants
+            authority in advance, independently of whether effects are known.
         choice: The choice that applied; None when the levels below decided.
         suspended: A *never* made against another declaration: it does not apply
             until the person chooses again.
@@ -168,7 +175,11 @@ def declaration_fingerprint(tool: Mapping[str, Any]) -> str:
 
 
 def resolve_tool_confirmation(
-    server_always: bool, stored: StoredToolChoice | None, tool: Mapping[str, Any]
+    server_always: bool,
+    stored: StoredToolChoice | None,
+    tool: Mapping[str, Any],
+    *,
+    follow_declarations: bool = False,
 ) -> ToolConfirmation:
     """A tool's confirmation: its own choice, else its server's (spec 2026-10-30 D1, D6).
 
@@ -180,17 +191,33 @@ def resolve_tool_confirmation(
         server_always: The server's resolved confirmation (``ServerConfirmation.always``).
         stored: The tool's stored choice, if any.
         tool: The tool as the catalogue lists it now.
+        follow_declarations: The resolved owner strategy permits bounded
+            non-destructive declarations; unknown effects remain unapproved.
 
     Returns:
         The tool's confirmation.
     """
+    annotations = tool.get("annotations")
+    permitted = (
+        follow_declarations
+        and not server_always
+        and isinstance(annotations, dict)
+        and annotations.get("destructive_hint") is not True
+        and (
+            annotations.get("read_only_hint") is True
+            or (
+                annotations.get("read_only_hint") is False
+                and annotations.get("destructive_hint") is False
+            )
+        )
+    )
     if stored is None:
-        return ToolConfirmation(server_always, False, None, False)
+        return ToolConfirmation(server_always, permitted, None, False)
     if stored.choice is ToolChoice.ALWAYS:
         return ToolConfirmation(True, False, ToolChoice.ALWAYS, False)
     if stored.fingerprint == declaration_fingerprint(tool):
         return ToolConfirmation(False, True, ToolChoice.NEVER, False)
-    return ToolConfirmation(server_always, False, None, True)
+    return ToolConfirmation(server_always, permitted, None, True)
 
 
 @dataclass(frozen=True)
@@ -201,10 +228,12 @@ class ServerToolConfirmations:
         server_always: The server's resolved confirmation (the task's, for a dedicated
             agent).
         choices: The stored choices, by the tool's name on the server.
+        follow_declarations: The resolved strategy's non-destructive permission.
     """
 
     server_always: bool
     choices: Mapping[str, StoredToolChoice]
+    follow_declarations: bool = False
 
     def for_tool(self, tool: Mapping[str, Any]) -> ToolConfirmation:
         """The confirmation of one tool of the catalogue, by its exact name.
@@ -215,7 +244,9 @@ class ServerToolConfirmations:
         stored = self.choices.get(str(tool.get("name", "")))
         if not isinstance(stored, StoredToolChoice):
             stored = None
-        return resolve_tool_confirmation(self.server_always, stored, tool)
+        return resolve_tool_confirmation(
+            self.server_always, stored, tool, follow_declarations=self.follow_declarations
+        )
 
 
 def suspended_choices(
@@ -323,21 +354,10 @@ def declared_tool_category(annotations: Any) -> ToolCategory | None:
         "For trust & safety and security, clients MUST consider tool
          annotations to be untrusted unless they come from trusted servers."
 
-    So the asymmetry below is a requirement, not caution. A declared MUTATION is
-    acted upon: the worst a lying server buys itself is one confirmation too
-    many. A declared ``readOnlyHint: true`` is NOT, because a declared category
-    WINS over the name heuristic in ``_declared_mutation_flag`` — believing it
-    would remove the tool from the invalid-mutation safety net, from HITL scope
-    detection and from the read-only requirement of the initiative phase, on the
-    word of a third party.
-
-    Returning None is therefore the safe answer, not a failure: it leaves
-    ``MUTATION_TOOL_PATTERNS`` in charge exactly as before.
-
-    What this buys, measured on one real server: none of ``cancel_subscription``,
-    ``upgrade``, ``disconnect_institution`` or ``forget`` carries one of the nine
-    mutation verbs, so every one of them is classified read-only by the name
-    heuristic today.
+    A mutation hint establishes a possible write. A read claim cannot establish
+    read trust: ``registry.catalogue.tool_effect`` returns unknown instead. Names
+    remain ranking hints only. Permission is resolved separately from the owner's
+    strategy, per-tool choices and approved task/routine scope.
 
     Args:
         annotations: Normalised hints from :func:`extract_tool_annotations`, of
@@ -361,61 +381,19 @@ def declared_tool_category(annotations: Any) -> ToolCategory | None:
     return None
 
 
-def derive_mcp_mutation_policy(hitl_required: bool, annotations: Any) -> MutationPolicy | None:
-    """Derive the confirmation a third-party MCP tool owes (ADR-263).
-
-    Never more permissive than what is known, and asymmetric for the same
-    reason as :func:`declared_tool_category`: a declared mutation is acted upon,
-    a declared read-only is not believed.
-
-    - the server's HITL setting is the USER's decision and wins outright;
-    - a declared destructive tool, or one declared "not read-only" with nothing
-      said about destruction (the spec defaults ``destructiveHint`` to true),
-      gets ``confirm``;
-    - one explicitly declared "not read-only AND not destructive" — the spec's
-      "performs only additive updates" — gets ``reversible``;
-    - anything else yields None: no policy is derived, and the name heuristic
-      keeps its job exactly as before.
+def derive_mcp_mutation_policy(hitl_required: bool, annotations: Any) -> MutationPolicy:
+    """Require authority for every third-party call, independent of server hints.
 
     Args:
-        hitl_required: Resolved per-server HITL requirement (the server's choice,
-            else the account's, else ``MCP_HITL_REQUIRED`` — see
-            :func:`resolve_server_confirmation`).
-        annotations: Normalised hints from :func:`extract_tool_annotations`, of
-            any shape — a third party is not obliged to be well-formed.
+        hitl_required: Retained builder boundary; owner authority is resolved by
+            ``resolve_tool_confirmation`` and carried as ``approved_in_advance``.
+        annotations: Untrusted hints describe effects but grant no permission.
 
     Returns:
-        The derived policy, or None when nothing may safely be concluded.
+        The confirm policy. A valid standing choice or approved task/routine
+        scope satisfies it at the existing effect gate, without asking again.
     """
-    if hitl_required:
-        return "confirm"
-    category = declared_tool_category(annotations)
-    if category == "delete":
-        return "confirm"
-    if category == "update":
-        return "reversible"
-    return None
-
-
-def derive_mcp_mutation_policy_reason(policy: MutationPolicy | None) -> str | None:
-    """The written justification a derived exempting policy owes (ADR-263).
-
-    ``reversible`` skips the confirmation, so the completeness doctrine demands
-    a reason. For a third-party tool the reason is not ours to invent: it is
-    what the SERVER declared, quoted as such.
-
-    Args:
-        policy: The derived policy, or None.
-
-    Returns:
-        The reason for a policy that requires one, else None.
-    """
-    if policy in POLICIES_REQUIRING_REASON:
-        return (
-            "The server declares this tool non-destructive and additive-only "
-            "(MCP annotations); LIA never loosens that declaration."
-        )
-    return None
+    return "confirm"
 
 
 def declaration_reason(annotations: object) -> ConfirmationReason:
@@ -468,4 +446,9 @@ def confirmation_reason(
         return ConfirmationReason.TOOL_NEVER
     if server.always:
         return _ALWAYS_REASONS[server.source]
-    return declaration_reason(annotations)
+    # Below « always », every declaration is followed; a tool declared nothing of has an
+    # effect nobody verified.
+    reason = declaration_reason(annotations)
+    if reason is ConfirmationReason.NOT_DECLARED:
+        return ConfirmationReason.UNVERIFIED_EFFECT
+    return reason

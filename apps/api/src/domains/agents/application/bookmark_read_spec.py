@@ -47,7 +47,7 @@ BOOKMARK_READ_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_saved_answers",
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
     initiative_eligible=False,
     semantic_keywords=["my saved answers", "bookmarks gallery", "kept answer indexing status"],

@@ -179,12 +179,20 @@ class TestAnEmailsMarks:
         ]
 
     def test_what_the_mail_holds_stays_under_the_sender(self) -> None:
+        # Each file by its name on the card itself (owner request 2026-12-02), never a count.
         card = self._marked()
         overview = _one(card, ".lia-email__overview")
-        row = _one(overview, ":scope > .lia-chip-row")
-        assert row.find_previous_sibling(class_="lia-email__from") is not None
-        assert [chip["class"][1] for chip in row.select(".lia-chip")] == ["lia-chip--attach"]
+        files = _one(overview, ":scope > .lia-attachments")
+        assert files.find_previous_sibling(class_="lia-email__from") is not None
+        assert [name.get_text() for name in files.select(".lia-attachment__name")] == ["Billet.pdf"]
+        assert not overview.select(":scope > .lia-chip-row")
         assert not overview.select(":scope > .lia-classification")
+
+    def test_a_mail_said_to_hold_files_none_listed_keeps_one_chip(self) -> None:
+        overview = _one(_email(_mail(hasAttachment=True)), ".lia-email__overview")
+        row = _one(overview, ":scope > .lia-chip-row")
+        assert [chip["class"][1] for chip in row.select(".lia-chip")] == ["lia-chip--attach"]
+        assert not overview.select(".lia-attachments")
 
     @pytest.mark.parametrize("language", LANGUAGES)
     def test_unread_star_urgency_and_the_conversation_lead_the_marks_line(

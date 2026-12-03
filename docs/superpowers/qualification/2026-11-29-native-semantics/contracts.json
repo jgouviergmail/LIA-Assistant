@@ -1,0 +1,5322 @@
+{
+  "application_read_projections": {
+    "read_models": 62,
+    "scalar_exact_in_manifest": 108,
+    "scalar_paths": 1546
+  },
+  "backend_item_kinds": [
+    "BROADCAST",
+    "BROWSER_PAGE",
+    "CALENDAR",
+    "CALENDAR_SLOT",
+    "CHART",
+    "CONTACT",
+    "DRAFT",
+    "EMAIL",
+    "EVENT",
+    "FILE",
+    "FILM",
+    "HUE_LIGHT",
+    "LOCATION",
+    "MCP_APP",
+    "MCP_RESULT",
+    "NOTE",
+    "PAGE_APP",
+    "PLACE",
+    "REMINDER",
+    "ROUTE",
+    "SEARCH_RESULT",
+    "SKILL_APP",
+    "SMS",
+    "TASK",
+    "TICKET",
+    "WEATHER",
+    "WEB_PAGE",
+    "WEB_SEARCH",
+    "WIKIPEDIA_ARTICLE"
+  ],
+  "contexts": {
+    "braves": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": "BraveSearchItem",
+      "model_fields": [
+        "age",
+        "description",
+        "title",
+        "url"
+      ],
+      "primary": "url",
+      "references": [
+        "title",
+        "url",
+        "description"
+      ]
+    },
+    "broadcasts": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": null,
+      "model_fields": [],
+      "primary": "id",
+      "references": [
+        "title",
+        "channel",
+        "start_local",
+        "genre"
+      ]
+    },
+    "browsers": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": "BrowserPageItem",
+      "model_fields": [
+        "content_summary",
+        "interactive_count",
+        "title",
+        "url"
+      ],
+      "primary": "url",
+      "references": [
+        "title",
+        "url"
+      ]
+    },
+    "contacts": {
+      "candidate_fields": [
+        "name",
+        "emailAddresses.value",
+        "addresses.city"
+      ],
+      "content_references": [
+        "biographies"
+      ],
+      "display": "name",
+      "guarded": false,
+      "model": "ContactItem",
+      "model_fields": [
+        "addresses",
+        "birthdays",
+        "emails",
+        "name",
+        "phones",
+        "resource_name"
+      ],
+      "primary": "resource_name",
+      "references": [
+        "name",
+        "emailAddresses",
+        "organizations",
+        "addresses"
+      ]
+    },
+    "emails": {
+      "candidate_fields": [
+        "from",
+        "subject",
+        "date_formatted"
+      ],
+      "content_references": [
+        "snippet"
+      ],
+      "display": "snippet",
+      "guarded": false,
+      "model": "EmailItem",
+      "model_fields": [
+        "from_email",
+        "id",
+        "snippet",
+        "subject",
+        "to"
+      ],
+      "primary": "id",
+      "references": [
+        "from",
+        "subject",
+        "to"
+      ]
+    },
+    "events": {
+      "candidate_fields": [
+        "summary",
+        "start.formatted",
+        "location"
+      ],
+      "content_references": [
+        "description"
+      ],
+      "display": "summary",
+      "guarded": false,
+      "model": "EventItem",
+      "model_fields": [
+        "end_datetime",
+        "id",
+        "location",
+        "start_datetime",
+        "summary"
+      ],
+      "primary": "id",
+      "references": [
+        "summary",
+        "location",
+        "attendees",
+        "organizer"
+      ]
+    },
+    "files": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "name",
+      "guarded": false,
+      "model": "FileItem",
+      "model_fields": [
+        "id",
+        "mime_type",
+        "name",
+        "size"
+      ],
+      "primary": "id",
+      "references": [
+        "name"
+      ]
+    },
+    "films": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": null,
+      "model_fields": [],
+      "primary": "tmdb_id",
+      "references": [
+        "title",
+        "original_title",
+        "year"
+      ]
+    },
+    "health_signals": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "kind",
+      "guarded": false,
+      "model": null,
+      "model_fields": [],
+      "primary": "kind",
+      "references": [
+        "kind",
+        "unit",
+        "from_ts",
+        "to_ts"
+      ]
+    },
+    "hues": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "name",
+      "guarded": false,
+      "model": "HueLightItem",
+      "model_fields": [
+        "brightness",
+        "color_xy",
+        "is_on",
+        "light_id",
+        "name",
+        "room"
+      ],
+      "primary": "light_id",
+      "references": [
+        "name"
+      ]
+    },
+    "locations": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "formatted_address",
+      "guarded": false,
+      "model": "LocationItem",
+      "model_fields": [
+        "country",
+        "formatted_address",
+        "latitude",
+        "locality",
+        "longitude",
+        "postal_code",
+        "static_map_url",
+        "street_view_url"
+      ],
+      "primary": "formatted_address",
+      "references": [
+        "locality",
+        "country"
+      ]
+    },
+    "perplexitys": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "query",
+      "guarded": false,
+      "model": "PerplexitySearchItem",
+      "model_fields": [
+        "answer",
+        "citations",
+        "model",
+        "query"
+      ],
+      "primary": "query",
+      "references": [
+        "query",
+        "answer"
+      ]
+    },
+    "places": {
+      "candidate_fields": [
+        "name",
+        "address"
+      ],
+      "content_references": [],
+      "display": "name",
+      "guarded": false,
+      "model": "PlaceItem",
+      "model_fields": [
+        "address",
+        "google_maps_url",
+        "id",
+        "name",
+        "rating",
+        "types"
+      ],
+      "primary": "id",
+      "references": [
+        "name",
+        "address",
+        "types"
+      ]
+    },
+    "querys": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "summary",
+      "guarded": false,
+      "model": "QueryResultItem",
+      "model_fields": [
+        "operation",
+        "query_id",
+        "summary",
+        "total"
+      ],
+      "primary": "query_id",
+      "references": [
+        "operation",
+        "summary"
+      ]
+    },
+    "routes": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "destination",
+      "guarded": false,
+      "model": "RouteItem",
+      "model_fields": [
+        "avoid_ferries",
+        "avoid_highways",
+        "avoid_tolls",
+        "departure_formatted",
+        "departure_time",
+        "destination",
+        "distance_km",
+        "duration_in_traffic_minutes",
+        "duration_minutes",
+        "eta",
+        "eta_formatted",
+        "is_arrival_based",
+        "maps_url",
+        "origin",
+        "polyline",
+        "static_map_url",
+        "steps",
+        "suggested_departure_formatted",
+        "suggested_departure_time",
+        "target_arrival_formatted",
+        "target_arrival_time",
+        "toll_info",
+        "traffic_conditions",
+        "travel_mode"
+      ],
+      "primary": "destination",
+      "references": [
+        "origin",
+        "destination",
+        "travel_mode"
+      ]
+    },
+    "sms_messages": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "display_name",
+      "guarded": true,
+      "model": "SmsToolItem",
+      "model_fields": [
+        "author",
+        "body",
+        "body_offset",
+        "date_kind",
+        "direction",
+        "display_name",
+        "error_code",
+        "id",
+        "identity_source",
+        "identity_state",
+        "in_reply_to_id",
+        "next_body_offset",
+        "origin",
+        "owner_id",
+        "received_at",
+        "relation_key",
+        "revision",
+        "sender",
+        "state"
+      ],
+      "primary": "id",
+      "references": [
+        "display_name",
+        "sender",
+        "received_at"
+      ]
+    },
+    "tasks": {
+      "candidate_fields": [
+        "title",
+        "due_formatted"
+      ],
+      "content_references": [
+        "notes"
+      ],
+      "display": "title",
+      "guarded": false,
+      "model": "TaskItem",
+      "model_fields": [
+        "due",
+        "id",
+        "status",
+        "title"
+      ],
+      "primary": "id",
+      "references": [
+        "title"
+      ]
+    },
+    "tickets": {
+      "candidate_fields": [],
+      "content_references": [
+        "category"
+      ],
+      "display": "title",
+      "guarded": false,
+      "model": "TicketItem",
+      "model_fields": [
+        "assignee_kind",
+        "category",
+        "due_at",
+        "id",
+        "priority",
+        "start_at",
+        "status",
+        "title"
+      ],
+      "primary": "id",
+      "references": [
+        "title",
+        "status",
+        "priority"
+      ]
+    },
+    "weathers": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "location",
+      "guarded": false,
+      "model": "WeatherForecastItem",
+      "model_fields": [
+        "clouds",
+        "date",
+        "description",
+        "dew_point",
+        "feels_like",
+        "heat_index",
+        "hourly",
+        "humidity",
+        "icon",
+        "interval",
+        "interval_hours",
+        "location",
+        "night_description",
+        "observation_time",
+        "official_alerts",
+        "precipitation_probability",
+        "pressure",
+        "rain_amount",
+        "snow_amount",
+        "source",
+        "sunrise",
+        "sunset",
+        "temp",
+        "temp_change_24h",
+        "temp_day",
+        "temp_max",
+        "temp_min",
+        "temperature",
+        "thunderstorm_probability",
+        "timezone",
+        "type",
+        "uv_index",
+        "visibility",
+        "weather_main",
+        "wind_chill",
+        "wind_direction",
+        "wind_gust",
+        "wind_speed"
+      ],
+      "primary": "date",
+      "references": [
+        "location",
+        "description",
+        "date"
+      ]
+    },
+    "web_fetchs": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": "WebFetchItem",
+      "model_fields": [
+        "content",
+        "language",
+        "title",
+        "url",
+        "word_count"
+      ],
+      "primary": "url",
+      "references": [
+        "title",
+        "url"
+      ]
+    },
+    "web_searchs": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "query",
+      "guarded": false,
+      "model": "WebSearchItem",
+      "model_fields": [
+        "query",
+        "results_count",
+        "sources_used",
+        "synthesis",
+        "wikipedia_title"
+      ],
+      "primary": "query",
+      "references": [
+        "query",
+        "synthesis"
+      ]
+    },
+    "wikipedias": {
+      "candidate_fields": [],
+      "content_references": [],
+      "display": "title",
+      "guarded": false,
+      "model": "WikipediaArticleItem",
+      "model_fields": [
+        "language",
+        "page_id",
+        "summary",
+        "title",
+        "url"
+      ],
+      "primary": "page_id",
+      "references": [
+        "title",
+        "summary"
+      ]
+    }
+  },
+  "domains": {
+    "activity": {
+      "input": 5,
+      "input_typed": 3,
+      "output": 13,
+      "output_typed": 5,
+      "tools": 1
+    },
+    "automation": {
+      "input": 16,
+      "input_typed": 5,
+      "output": 9,
+      "output_typed": 5,
+      "tools": 3
+    },
+    "brave": {
+      "input": 6,
+      "input_typed": 2,
+      "output": 11,
+      "output_typed": 6,
+      "tools": 2
+    },
+    "broadcast": {
+      "input": 10,
+      "input_typed": 1,
+      "input_with_schema": 3,
+      "output": 49,
+      "output_typed": 4,
+      "tools": 2
+    },
+    "browser": {
+      "input": 6,
+      "input_typed": 3,
+      "output": 7,
+      "output_typed": 6,
+      "tools": 6
+    },
+    "calculation": {
+      "input": 11,
+      "input_typed": 4,
+      "output": 15,
+      "output_typed": 1,
+      "tools": 3
+    },
+    "contact": {
+      "input": 34,
+      "input_typed": 19,
+      "output": 71,
+      "output_typed": 40,
+      "tools": 8
+    },
+    "context": {
+      "input": 6,
+      "output": 16,
+      "output_typed": 2,
+      "tools": 5
+    },
+    "devops": {
+      "input": 4,
+      "input_typed": 3,
+      "output": 3,
+      "output_typed": 2,
+      "tools": 1
+    },
+    "devops_diagnostics": {
+      "input": 9,
+      "input_typed": 1,
+      "output": 18,
+      "output_typed": 5,
+      "tools": 4
+    },
+    "document": {
+      "input": 4,
+      "output": 12,
+      "output_typed": 4,
+      "tools": 2
+    },
+    "document_generation": {
+      "input": 4,
+      "input_typed": 3,
+      "output": 1,
+      "output_typed": 1,
+      "tools": 1
+    },
+    "email": {
+      "input": 114,
+      "input_typed": 68,
+      "output": 136,
+      "output_typed": 56,
+      "tools": 28
+    },
+    "event": {
+      "input": 55,
+      "input_typed": 29,
+      "output": 36,
+      "output_typed": 24,
+      "tools": 7
+    },
+    "file": {
+      "input": 31,
+      "input_typed": 17,
+      "output": 28,
+      "output_typed": 11,
+      "tools": 8
+    },
+    "film": {
+      "input": 12,
+      "input_typed": 2,
+      "input_with_schema": 1,
+      "output": 59,
+      "output_typed": 5,
+      "tools": 5
+    },
+    "generated_file": {
+      "input": 5,
+      "input_typed": 2,
+      "output": 9,
+      "output_typed": 6,
+      "tools": 1
+    },
+    "health": {
+      "input": 10,
+      "input_typed": 6,
+      "output": 42,
+      "output_typed": 24,
+      "tools": 7
+    },
+    "hue": {
+      "input": 10,
+      "output": 18,
+      "output_typed": 7,
+      "tools": 6
+    },
+    "image_generation": {
+      "input": 3,
+      "input_typed": 2,
+      "output": 2,
+      "output_typed": 2,
+      "tools": 2
+    },
+    "interactive_page": {
+      "input": 4,
+      "input_typed": 3,
+      "output": 1,
+      "output_typed": 1,
+      "tools": 1
+    },
+    "journal": {
+      "input": 2,
+      "output": 7,
+      "output_typed": 4,
+      "tools": 1
+    },
+    "memory": {
+      "input": 5,
+      "input_typed": 1,
+      "output": 14,
+      "output_typed": 7,
+      "tools": 2
+    },
+    "peer": {
+      "input": 6,
+      "input_typed": 2,
+      "output": 15,
+      "output_typed": 8,
+      "tools": 5
+    },
+    "perplexity": {
+      "input": 5,
+      "input_typed": 2,
+      "output": 11,
+      "output_typed": 7,
+      "tools": 2
+    },
+    "place": {
+      "input": 11,
+      "input_typed": 7,
+      "output": 30,
+      "output_typed": 22,
+      "tools": 2
+    },
+    "python_sandbox": {
+      "input": 3,
+      "input_typed": 1,
+      "output": 4,
+      "output_typed": 2,
+      "tools": 1
+    },
+    "query": {
+      "input": 14,
+      "input_typed": 1,
+      "output": 14,
+      "output_typed": 8,
+      "tools": 6
+    },
+    "reminder": {
+      "input": 19,
+      "input_typed": 6,
+      "output": 8,
+      "output_typed": 5,
+      "tools": 3
+    },
+    "route": {
+      "input": 14,
+      "input_typed": 10,
+      "output": 25,
+      "output_typed": 23,
+      "tools": 2
+    },
+    "setting": {
+      "input": 191,
+      "input_with_ref": 38,
+      "input_with_schema": 191,
+      "output": 363,
+      "output_typed": 16,
+      "tools": 203
+    },
+    "sms": {
+      "input": 9,
+      "input_typed": 5,
+      "input_with_schema": 4,
+      "output": 14,
+      "output_typed": 6,
+      "tools": 5
+    },
+    "sub_agent": {
+      "input": 2,
+      "input_typed": 2,
+      "output": 1,
+      "output_typed": 1,
+      "tools": 1
+    },
+    "task": {
+      "input": 38,
+      "input_typed": 24,
+      "output": 40,
+      "output_typed": 33,
+      "tools": 9
+    },
+    "telephony": {
+      "input": 6,
+      "input_typed": 3,
+      "output": 12,
+      "output_typed": 7,
+      "tools": 3
+    },
+    "ticket": {
+      "input": 43,
+      "input_typed": 17,
+      "input_with_ref": 1,
+      "input_with_schema": 4,
+      "output": 49,
+      "output_typed": 27,
+      "tools": 7
+    },
+    "weather": {
+      "input": 13,
+      "input_typed": 10,
+      "output": 41,
+      "output_typed": 19,
+      "tools": 5
+    },
+    "web_fetch": {
+      "input": 3,
+      "input_typed": 1,
+      "output": 8,
+      "output_typed": 6,
+      "tools": 1
+    },
+    "web_search": {
+      "input": 2,
+      "input_typed": 1,
+      "output": 15,
+      "output_typed": 7,
+      "tools": 1
+    },
+    "wikipedia": {
+      "input": 12,
+      "input_typed": 7,
+      "output": 19,
+      "output_typed": 12,
+      "tools": 4
+    }
+  },
+  "evidence_by_domain": {
+    "contact": "Contact",
+    "email": "EmailMessage",
+    "event": "CalendarEvent",
+    "place": "Place"
+  },
+  "nested_unique": {
+    "annotated": 4,
+    "path": 841,
+    "scalar": 722,
+    "setting_path": 777,
+    "setting_scalar": 662
+  },
+  "observation_entity_by_item_kind": {
+    "CONTACT": "Contact",
+    "EVENT": "CalendarEvent",
+    "LOCATION": "Place",
+    "PLACE": "Place"
+  },
+  "ontology": {
+    "CalendarEvent": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Event",
+      "properties": {
+        "attendees": "email_address",
+        "calendar": "calendar_id",
+        "conference": "conference_link",
+        "end_datetime": "datetime",
+        "identifier": "event_id",
+        "location": "physical_address",
+        "start_datetime": "event_start_datetime",
+        "timezone": "timezone"
+      },
+      "related": [],
+      "source_domains": [
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "create_event_tool",
+        "update_event_tool",
+        "get_events_tool"
+      ],
+      "validation_rules": []
+    },
+    "Contact": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Person",
+      "properties": {
+        "address": "physical_address",
+        "biography": "biography",
+        "birthday": "birthday",
+        "email": "email_address",
+        "identifier": "contact_id",
+        "name": "person_name",
+        "organization": "organization_name",
+        "phone": "phone_number",
+        "website": "website_url"
+      },
+      "related": [],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_contacts_tool",
+        "create_contact_tool",
+        "update_contact_tool"
+      ],
+      "validation_rules": []
+    },
+    "ContactPoint": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/ContactPoint",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "CreativeWork": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/CreativeWork",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Date": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_reminder_tool",
+        "create_scheduled_action_tool",
+        "set_vacation_responder_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "calculation",
+        "health"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "memory",
+        "journal",
+        "weather"
+      ],
+      "uri": "http://schema.org/Date",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "DateTime": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "memory"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/DateTime",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "EmailMessage": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "CreativeWork",
+      "properties": {
+        "attachments": "attachment_info",
+        "body": "email_body",
+        "identifier": "message_id",
+        "labels": "email_label_id",
+        "recipients": "email_address",
+        "sender": "email_address",
+        "snippet": "message_snippet",
+        "thread": "thread_id"
+      },
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": "http://schema.org/EmailMessage",
+      "used_in_tools": [
+        "get_emails_tool",
+        "reply_email_tool",
+        "forward_email_tool"
+      ],
+      "validation_rules": []
+    },
+    "Enumeration": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Enumeration",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Event": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Event",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "GeoCoordinates": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Place",
+      "properties": {
+        "latitude": "latitude",
+        "longitude": "longitude"
+      },
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/GeoCoordinates",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Identifier": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/PropertyValue",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Intangible": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Intangible",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Person": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Person",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Place": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Thing",
+      "properties": {
+        "address": "physical_address",
+        "business_status": "business_status",
+        "coordinates": "coordinate",
+        "identifier": "place_id",
+        "locality": "locality",
+        "maps_url": "google_maps_url",
+        "phone": "phone_number",
+        "price_level": "price_level",
+        "rating": "rating",
+        "review": "review",
+        "website": "website_url"
+      },
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": "http://schema.org/Place",
+      "used_in_tools": [
+        "get_places_tool"
+      ],
+      "validation_rules": []
+    },
+    "PostalAddress": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [
+        "physical_address"
+      ],
+      "parent": "Place",
+      "properties": {
+        "addressCountry": "country_code",
+        "addressLocality": "locality",
+        "postalCode": "postal_code",
+        "streetAddress": "str"
+      },
+      "related": [
+        "coordinate",
+        "place_id"
+      ],
+      "source_domains": [],
+      "uri": "http://schema.org/PostalAddress",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "QuantitativeValue": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "health"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/QuantitativeValue",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "SmsMessage": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "CreativeWork",
+      "properties": {
+        "body": "Text",
+        "identifier": "sms_message_id",
+        "received_at": "datetime",
+        "sender": "Text"
+      },
+      "related": [],
+      "source_domains": [
+        "sms"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "list_sms_tool",
+        "search_sms_tool",
+        "get_sms_tool"
+      ],
+      "validation_rules": []
+    },
+    "Text": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "activate_skill_tool",
+        "append_document_text_tool",
+        "browser_fill_tool",
+        "browser_task_tool",
+        "call_me_tool",
+        "claude_server_task_tool",
+        "comment_ticket_tool",
+        "create_event_tool",
+        "create_reminder_tool",
+        "create_scheduled_action_tool",
+        "create_task_tool",
+        "create_ticket_tool",
+        "delegate_to_sub_agent_tool",
+        "edit_image",
+        "forward_email_tool",
+        "generate_document",
+        "generate_image",
+        "generate_interactive_page",
+        "get_wikipedia_article_tool",
+        "get_wikipedia_related_tool",
+        "get_wikipedia_summary_tool",
+        "perplexity_ask_tool",
+        "place_phone_call_tool",
+        "replace_document_text_tool",
+        "reply_email_tool",
+        "reply_sms_tool",
+        "run_python_tool",
+        "send_email_to_me_tool",
+        "send_email_tool",
+        "send_peer_message_tool",
+        "send_sms_tool",
+        "set_vacation_responder_tool",
+        "update_event_tool",
+        "update_task_tool",
+        "update_ticket_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "automation",
+        "brave",
+        "browser",
+        "contact",
+        "context",
+        "devops",
+        "document_generation",
+        "email",
+        "event",
+        "file",
+        "generated_file",
+        "hue",
+        "image_generation",
+        "interactive_page",
+        "journal",
+        "memory",
+        "peer",
+        "perplexity",
+        "place",
+        "python_sandbox",
+        "query",
+        "reminder",
+        "setting",
+        "sub_agent",
+        "task",
+        "telephony",
+        "ticket",
+        "weather",
+        "web_fetch",
+        "web_search",
+        "wikipedia"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "CreativeWork",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Text",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "Thing": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": null,
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/Thing",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "URL": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "browser_navigate_tool",
+        "fetch_web_page_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "brave",
+        "contact",
+        "event",
+        "task",
+        "web_fetch",
+        "web_search",
+        "wikipedia"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": "http://schema.org/URL",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "access_role": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "attachment_info": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [
+        "message_id",
+        "file_id"
+      ],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "automation_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "setting"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "automation"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "list_scheduled_actions_tool",
+        "toggle_scheduled_action_tool"
+      ],
+      "validation_rules": []
+    },
+    "biography": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_contact_tool",
+        "update_contact_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "birthday": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Date",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "business_status": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "calendar_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_event_tool",
+        "delete_event_tool",
+        "update_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "list_calendars_tool",
+        "get_events_tool"
+      ],
+      "validation_rules": []
+    },
+    "citation_url": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "URL",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "perplexity"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "conference_link": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "URL",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "confidence_score": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "context"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "agents"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "contact_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "delete_contact_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [
+        "person_name",
+        "email_address",
+        "phone_number"
+      ],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_contacts_tool",
+        "update_contact_tool"
+      ],
+      "validation_rules": []
+    },
+    "content_type_filter": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_files_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "coordinate": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "GeoCoordinates",
+      "properties": {
+        "latitude": "latitude",
+        "longitude": "longitude"
+      },
+      "related": [
+        "physical_address",
+        "place_id",
+        "PostalAddress"
+      ],
+      "source_domains": [
+        "place",
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_places_tool",
+        "get_route_tool"
+      ],
+      "validation_rules": []
+    },
+    "country_code": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "weather"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "datetime": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_event_tool",
+        "create_task_tool",
+        "create_ticket_tool",
+        "date_time_tool",
+        "find_availability_tool",
+        "find_generated_files_tool",
+        "get_events_tool",
+        "get_health_overview_tool",
+        "get_heart_rate_summary_tool",
+        "get_my_activity_tool",
+        "get_route_matrix_tool",
+        "get_route_tool",
+        "get_steps_summary_tool",
+        "get_tv_broadcast_tool",
+        "list_reminders_tool",
+        "update_event_tool",
+        "update_task_tool",
+        "update_ticket_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "activity",
+        "automation",
+        "broadcast",
+        "contact",
+        "devops_diagnostics",
+        "generated_file",
+        "health",
+        "peer",
+        "reminder",
+        "route",
+        "telephony",
+        "ticket"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "DateTime",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "event",
+        "task"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": [
+        "Must be valid ISO 8601 datetime"
+      ]
+    },
+    "devops_session_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "claude_server_task_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "devops"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "distance": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route",
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_route_tool"
+      ],
+      "validation_rules": []
+    },
+    "duration_minutes": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "find_availability_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "effect_status": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_my_activity_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "activity"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "email_address": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_contact_tool",
+        "create_mailbox_draft_tool",
+        "create_mailbox_forward_draft_tool",
+        "create_mailbox_reply_draft_tool",
+        "forward_email_tool",
+        "share_file_tool",
+        "update_contact_tool",
+        "update_event_tool",
+        "update_mailbox_draft_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "file"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": "^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
+      "narrower": [],
+      "parent": "ContactPoint",
+      "properties": {},
+      "related": [
+        "contact_id",
+        "person_name",
+        "message_id"
+      ],
+      "source_domains": [
+        "contact",
+        "email",
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_contacts_tool",
+        "send_email_tool",
+        "create_event_tool",
+        "get_emails_tool"
+      ],
+      "validation_rules": []
+    },
+    "email_attachment_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_email_attachment_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "email_body": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "set_vacation_responder_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "email_label": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "apply_labels_tool",
+        "create_email_filter_tool",
+        "create_label_tool",
+        "delete_label_tool",
+        "list_labels_tool",
+        "remove_labels_tool",
+        "update_label_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "email_label_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "event_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "respond_to_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_events_tool",
+        "update_event_tool",
+        "delete_event_tool"
+      ],
+      "validation_rules": []
+    },
+    "event_start_datetime": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_event_tool",
+        "get_hourly_forecast_tool",
+        "update_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "contact"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "DateTime",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "event"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_route_tool",
+        "get_weather_forecast_tool"
+      ],
+      "validation_rules": []
+    },
+    "file_content": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "document",
+        "email",
+        "query"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "file_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "append_document_text_tool",
+        "create_mailbox_draft_tool",
+        "create_mailbox_forward_draft_tool",
+        "create_mailbox_reply_draft_tool",
+        "forward_email_tool",
+        "manage_files_tool",
+        "read_document_tool",
+        "read_spreadsheet_tool",
+        "replace_document_text_tool",
+        "reply_email_tool",
+        "send_email_tool",
+        "share_file_tool",
+        "write_spreadsheet_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [
+        "attachment_info"
+      ],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_files_tool"
+      ],
+      "validation_rules": []
+    },
+    "file_mime_type": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_files_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "email"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "file_name": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_mailbox_draft_tool",
+        "create_mailbox_forward_draft_tool",
+        "create_mailbox_reply_draft_tool",
+        "forward_email_tool",
+        "generate_document",
+        "generate_interactive_page",
+        "get_email_attachment_tool",
+        "reply_email_tool",
+        "send_email_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "query"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file",
+        "document",
+        "generated_file",
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "file_size": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "email",
+        "generated_file"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "folder_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_files_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "formatted_address": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "PostalAddress",
+      "properties": {},
+      "related": [
+        "physical_address"
+      ],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "formatted_time": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "email",
+        "reminder",
+        "route",
+        "weather"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "google_maps_url": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "URL",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place",
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "health_metric_kind": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "health"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "hue_light_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "hue"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "humidity": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "weather"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "identity_confidence": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "contact",
+        "task",
+        "peer",
+        "telephony"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "incident_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "platform_incidents_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "devops_diagnostics"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "devops"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "journal_entry_kind": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "journal"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "language_code": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_wikipedia_article_tool",
+        "get_wikipedia_related_tool",
+        "get_wikipedia_summary_tool",
+        "search_wikipedia_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "web_fetch"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "agents"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "latitude": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "locality": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_air_quality_tool",
+        "get_current_weather_tool",
+        "get_hourly_forecast_tool",
+        "get_pollen_forecast_tool",
+        "get_weather_forecast_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "weather"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place",
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "longitude": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "mailbox_draft_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "list_mailbox_drafts_tool",
+        "update_mailbox_draft_tool",
+        "delete_mailbox_drafts_tool",
+        "send_mailbox_draft_tool"
+      ],
+      "validation_rules": []
+    },
+    "memory_category": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "search_memories_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "memory"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "message_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "apply_labels_tool",
+        "create_mailbox_forward_draft_tool",
+        "create_mailbox_reply_draft_tool",
+        "delete_email_tool",
+        "forward_email_tool",
+        "get_email_attachment_tool",
+        "organize_emails_tool",
+        "remove_labels_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [
+        "thread_id",
+        "email_address",
+        "attachment_info"
+      ],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_emails_tool",
+        "reply_email_tool",
+        "set_email_read_state_tool"
+      ],
+      "validation_rules": []
+    },
+    "message_snippet": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "contact"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "modification_timestamp": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "DateTime",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "navigation_steps": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "only_completed_filter": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_tasks_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "open_now_filter": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_places_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "optimal_order": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "organization_name": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_contact_tool",
+        "update_contact_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "person_name": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_calls_tool",
+        "get_open_loops_tool",
+        "get_peer_messages_tool",
+        "update_contact_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "generated_file",
+        "peer",
+        "task",
+        "telephony"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [
+        "contact_id",
+        "email_address",
+        "phone_number"
+      ],
+      "source_domains": [
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_contacts_tool",
+        "create_contact_tool"
+      ],
+      "validation_rules": []
+    },
+    "phone_number": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_contact_tool",
+        "update_contact_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "ContactPoint",
+      "properties": {},
+      "related": [
+        "contact_id",
+        "person_name"
+      ],
+      "source_domains": [
+        "contact",
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_contacts_tool",
+        "get_places_tool"
+      ],
+      "validation_rules": []
+    },
+    "physical_address": {
+      "broader": [
+        "PostalAddress"
+      ],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_air_quality_tool",
+        "get_current_weather_tool",
+        "get_hourly_forecast_tool",
+        "get_pollen_forecast_tool",
+        "get_route_matrix_tool",
+        "update_contact_tool",
+        "update_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "PostalAddress",
+      "properties": {},
+      "related": [
+        "coordinate",
+        "place_id",
+        "formatted_address"
+      ],
+      "source_domains": [
+        "contact",
+        "place",
+        "event",
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_route_tool",
+        "get_places_tool",
+        "get_contacts_tool",
+        "create_event_tool",
+        "get_weather_forecast_tool"
+      ],
+      "validation_rules": []
+    },
+    "place_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [
+        "physical_address",
+        "coordinate",
+        "PostalAddress"
+      ],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_places_tool"
+      ],
+      "validation_rules": []
+    },
+    "place_type": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_places_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "postal_code": {
+      "broader": [],
+      "category": "location",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place",
+        "contact"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "price_level": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "radius_meters": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_places_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "rating": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_places_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "recency_filter": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "brave_news_tool",
+        "brave_search_tool",
+        "perplexity_search_tool",
+        "unified_web_search_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "reminder_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [
+        "setting"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "reminder"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "reply_all_flag": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "reply_email_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "review": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "CreativeWork",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": "http://schema.org/Review",
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "route_condition": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "route_matrix": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "search_mode": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_files_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "send_updates_option": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "delete_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "shared_status": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "file"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "show_completed_filter": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_tasks_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "sms_message_id": {
+      "broader": [],
+      "category": "identity",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "delete_lia_sms_tool",
+        "list_sms_tool",
+        "reply_sms_tool",
+        "search_sms_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "sms"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_sms_tool"
+      ],
+      "validation_rules": []
+    },
+    "task_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "complete_task_tool",
+        "delete_task_tool",
+        "move_task_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "task"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_tasks_tool",
+        "update_task_tool"
+      ],
+      "validation_rules": []
+    },
+    "task_list_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "complete_task_tool",
+        "create_task_tool",
+        "delete_task_tool",
+        "get_tasks_tool",
+        "move_task_tool",
+        "rename_task_list_tool",
+        "update_task_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "task"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "task_status": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "update_task_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "task"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "temperature": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "weather"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "thread_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [
+        "message_id"
+      ],
+      "source_domains": [
+        "email"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "ticket_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "ticket"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "ticket_priority": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_ticket_tool",
+        "list_tickets_tool",
+        "update_ticket_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "ticket"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "ticket_status": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_ticket_tool",
+        "list_tickets_tool",
+        "update_ticket_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "ticket"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "timezone": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_event_tool",
+        "date_time_tool",
+        "update_event_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [
+        "activity",
+        "peer"
+      ],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Text",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": [
+        "Must be valid IANA timezone"
+      ]
+    },
+    "tmdb_film_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "update_watchlist_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "broadcast",
+        "film"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_film_details_tool"
+      ],
+      "validation_rules": []
+    },
+    "traffic_condition": {
+      "broader": [],
+      "category": "status",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "travel_mode": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "route"
+      ],
+      "uri": null,
+      "used_in_tools": [
+        "get_route_tool",
+        "get_route_matrix_tool"
+      ],
+      "validation_rules": []
+    },
+    "trigger_datetime": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "create_reminder_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "DateTime",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "reminder"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "unit_system": {
+      "broader": [],
+      "category": "category",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [
+        "get_current_weather_tool",
+        "get_hourly_forecast_tool",
+        "get_weather_forecast_tool"
+      ],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Enumeration",
+      "properties": {},
+      "related": [],
+      "source_domains": [],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "unix_timestamp": {
+      "broader": [],
+      "category": "temporal",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Intangible",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "weather"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "website_url": {
+      "broader": [],
+      "category": "content",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "URL",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "place"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "wikipedia_page_id": {
+      "broader": [],
+      "category": "resource_id",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "Identifier",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "wikipedia"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    },
+    "wind_speed": {
+      "broader": [],
+      "category": "measurement",
+      "children": [],
+      "declared_consumers_outside_used_in_tools": [],
+      "declared_producer_domains_outside_source_domains": [],
+      "editorial_tool_names_outside_inventory": [],
+      "format_pattern": null,
+      "narrower": [],
+      "parent": "QuantitativeValue",
+      "properties": {},
+      "related": [],
+      "source_domains": [
+        "weather"
+      ],
+      "uri": null,
+      "used_in_tools": [],
+      "validation_rules": []
+    }
+  },
+  "ontology_errors": [],
+  "roles": [
+    [
+      "get_air_quality_tool",
+      "input",
+      "location",
+      "location",
+      [
+        "address",
+        "locality",
+        "location"
+      ],
+      [
+        "Place",
+        "Contact",
+        "CalendarEvent"
+      ],
+      [
+        [
+          "Place",
+          "address"
+        ],
+        [
+          "Place",
+          "locality"
+        ],
+        [
+          "Contact",
+          "address"
+        ],
+        [
+          "CalendarEvent",
+          "location"
+        ]
+      ]
+    ],
+    [
+      "get_contacts_tool",
+      "output",
+      "contacts[].addresses[].formattedValue",
+      "location",
+      [
+        "address"
+      ],
+      [
+        "Contact"
+      ],
+      []
+    ],
+    [
+      "get_current_location_tool",
+      "output",
+      "locations[].locality",
+      "location",
+      [
+        "locality"
+      ],
+      [
+        "Place"
+      ],
+      []
+    ],
+    [
+      "get_current_weather_tool",
+      "input",
+      "location",
+      "location",
+      [
+        "address",
+        "locality",
+        "location"
+      ],
+      [
+        "Place",
+        "Contact",
+        "CalendarEvent"
+      ],
+      [
+        [
+          "Place",
+          "address"
+        ],
+        [
+          "Place",
+          "locality"
+        ],
+        [
+          "Contact",
+          "address"
+        ],
+        [
+          "CalendarEvent",
+          "location"
+        ]
+      ]
+    ],
+    [
+      "get_hourly_forecast_tool",
+      "input",
+      "location",
+      "location",
+      [
+        "address",
+        "locality",
+        "location"
+      ],
+      [
+        "Place",
+        "Contact",
+        "CalendarEvent"
+      ],
+      [
+        [
+          "Place",
+          "address"
+        ],
+        [
+          "Place",
+          "locality"
+        ],
+        [
+          "Contact",
+          "address"
+        ],
+        [
+          "CalendarEvent",
+          "location"
+        ]
+      ]
+    ],
+    [
+      "get_places_tool",
+      "output",
+      "places[].address",
+      "location",
+      [
+        "address"
+      ],
+      [
+        "Place"
+      ],
+      []
+    ],
+    [
+      "get_pollen_forecast_tool",
+      "input",
+      "location",
+      "location",
+      [
+        "address",
+        "locality",
+        "location"
+      ],
+      [
+        "Place",
+        "Contact",
+        "CalendarEvent"
+      ],
+      [
+        [
+          "Place",
+          "address"
+        ],
+        [
+          "Place",
+          "locality"
+        ],
+        [
+          "Contact",
+          "address"
+        ],
+        [
+          "CalendarEvent",
+          "location"
+        ]
+      ]
+    ],
+    [
+      "get_weather_forecast_tool",
+      "input",
+      "location",
+      "location",
+      [
+        "address",
+        "locality",
+        "location"
+      ],
+      [
+        "Place",
+        "Contact",
+        "CalendarEvent"
+      ],
+      [
+        [
+          "Place",
+          "address"
+        ],
+        [
+          "Place",
+          "locality"
+        ],
+        [
+          "Contact",
+          "address"
+        ],
+        [
+          "CalendarEvent",
+          "location"
+        ]
+      ]
+    ]
+  ],
+  "taxonomy": {
+    "activity": {
+      "agent_names": [
+        "activity_agent"
+      ],
+      "related_domains": [],
+      "result_key": "activities",
+      "routable": true
+    },
+    "automation": {
+      "agent_names": [
+        "automation_agent"
+      ],
+      "related_domains": [],
+      "result_key": "automations",
+      "routable": true
+    },
+    "brave": {
+      "agent_names": [
+        "brave_agent"
+      ],
+      "related_domains": [],
+      "result_key": "braves",
+      "routable": true
+    },
+    "broadcast": {
+      "agent_names": [
+        "broadcast_agent"
+      ],
+      "related_domains": [
+        "film"
+      ],
+      "result_key": "broadcasts",
+      "routable": true
+    },
+    "browser": {
+      "agent_names": [
+        "browser_agent"
+      ],
+      "related_domains": [],
+      "result_key": "browsers",
+      "routable": true
+    },
+    "calculation": {
+      "agent_names": [
+        "calculation_agent"
+      ],
+      "related_domains": [],
+      "result_key": "calculations",
+      "routable": true
+    },
+    "contact": {
+      "agent_names": [
+        "contact_agent"
+      ],
+      "related_domains": [],
+      "result_key": "contacts",
+      "routable": true
+    },
+    "context": {
+      "agent_names": [
+        "context_agent"
+      ],
+      "related_domains": [],
+      "result_key": "contexts",
+      "routable": false
+    },
+    "devops": {
+      "agent_names": [
+        "devops_agent"
+      ],
+      "related_domains": [],
+      "result_key": "server_results",
+      "routable": true
+    },
+    "document": {
+      "agent_names": [
+        "document_agent"
+      ],
+      "related_domains": [],
+      "result_key": "documents",
+      "routable": true
+    },
+    "document_generation": {
+      "agent_names": [
+        "document_generation_agent"
+      ],
+      "related_domains": [],
+      "result_key": "document_generations",
+      "routable": true
+    },
+    "email": {
+      "agent_names": [
+        "email_agent"
+      ],
+      "related_domains": [
+        "contact",
+        "file"
+      ],
+      "result_key": "emails",
+      "routable": true
+    },
+    "event": {
+      "agent_names": [
+        "event_agent"
+      ],
+      "related_domains": [
+        "contact",
+        "task",
+        "email"
+      ],
+      "result_key": "events",
+      "routable": true
+    },
+    "file": {
+      "agent_names": [
+        "file_agent"
+      ],
+      "related_domains": [
+        "contact",
+        "event"
+      ],
+      "result_key": "files",
+      "routable": true
+    },
+    "film": {
+      "agent_names": [
+        "film_agent"
+      ],
+      "related_domains": [],
+      "result_key": "films",
+      "routable": true
+    },
+    "generated_file": {
+      "agent_names": [
+        "generated_file_agent"
+      ],
+      "related_domains": [],
+      "result_key": "generated_files",
+      "routable": true
+    },
+    "health": {
+      "agent_names": [
+        "health_agent"
+      ],
+      "related_domains": [],
+      "result_key": "health_signals",
+      "routable": true
+    },
+    "hue": {
+      "agent_names": [
+        "hue_agent"
+      ],
+      "related_domains": [],
+      "result_key": "hues",
+      "routable": true
+    },
+    "image_generation": {
+      "agent_names": [
+        "image_generation_agent"
+      ],
+      "related_domains": [],
+      "result_key": "image_generations",
+      "routable": true
+    },
+    "interactive_page": {
+      "agent_names": [
+        "interactive_page_agent"
+      ],
+      "related_domains": [],
+      "result_key": "interactive_pages",
+      "routable": true
+    },
+    "journal": {
+      "agent_names": [
+        "journal_agent"
+      ],
+      "related_domains": [],
+      "result_key": "journals",
+      "routable": true
+    },
+    "mcp": {
+      "agent_names": [
+        "mcp_agent"
+      ],
+      "related_domains": [],
+      "result_key": "mcps",
+      "routable": true
+    },
+    "memory": {
+      "agent_names": [
+        "memory_agent"
+      ],
+      "related_domains": [],
+      "result_key": "memories",
+      "routable": true
+    },
+    "peer": {
+      "agent_names": [
+        "peer_agent"
+      ],
+      "related_domains": [
+        "event"
+      ],
+      "result_key": "peers",
+      "routable": true
+    },
+    "perplexity": {
+      "agent_names": [
+        "perplexity_agent"
+      ],
+      "related_domains": [],
+      "result_key": "perplexitys",
+      "routable": true
+    },
+    "place": {
+      "agent_names": [
+        "place_agent"
+      ],
+      "related_domains": [
+        "weather",
+        "event",
+        "contact"
+      ],
+      "result_key": "places",
+      "routable": true
+    },
+    "query": {
+      "agent_names": [
+        "query_agent"
+      ],
+      "related_domains": [],
+      "result_key": "querys",
+      "routable": false
+    },
+    "reminder": {
+      "agent_names": [
+        "reminder_agent"
+      ],
+      "related_domains": [
+        "contact"
+      ],
+      "result_key": "reminders",
+      "routable": true
+    },
+    "route": {
+      "agent_names": [
+        "route_agent"
+      ],
+      "related_domains": [
+        "place",
+        "weather",
+        "event",
+        "contact"
+      ],
+      "result_key": "routes",
+      "routable": true
+    },
+    "setting": {
+      "agent_names": [
+        "setting_agent"
+      ],
+      "related_domains": [],
+      "result_key": "preferences",
+      "routable": true
+    },
+    "sms": {
+      "agent_names": [
+        "sms_agent"
+      ],
+      "related_domains": [],
+      "result_key": "sms_messages",
+      "routable": true
+    },
+    "sub_agent": {
+      "agent_names": [
+        "sub_agent_agent"
+      ],
+      "related_domains": [],
+      "result_key": "sub_agents",
+      "routable": false
+    },
+    "task": {
+      "agent_names": [
+        "task_agent"
+      ],
+      "related_domains": [
+        "contact"
+      ],
+      "result_key": "tasks",
+      "routable": true
+    },
+    "telephony": {
+      "agent_names": [
+        "telephony_agent"
+      ],
+      "related_domains": [
+        "contact"
+      ],
+      "result_key": "calls",
+      "routable": true
+    },
+    "ticket": {
+      "agent_names": [
+        "ticket_agent"
+      ],
+      "related_domains": [
+        "peer"
+      ],
+      "result_key": "tickets",
+      "routable": true
+    },
+    "weather": {
+      "agent_names": [
+        "weather_agent"
+      ],
+      "related_domains": [
+        "event"
+      ],
+      "result_key": "weathers",
+      "routable": true
+    },
+    "web_fetch": {
+      "agent_names": [
+        "web_fetch_agent"
+      ],
+      "related_domains": [],
+      "result_key": "web_fetchs",
+      "routable": true
+    },
+    "web_search": {
+      "agent_names": [
+        "web_search_agent"
+      ],
+      "related_domains": [],
+      "result_key": "web_searchs",
+      "routable": true
+    },
+    "wikipedia": {
+      "agent_names": [
+        "wikipedia_agent"
+      ],
+      "related_domains": [],
+      "result_key": "wikipedias",
+      "routable": true
+    }
+  },
+  "type_io": {
+    "CalendarEvent": {
+      "consumers": [],
+      "producers": [
+        "get_events_tool.events"
+      ]
+    },
+    "Date": {
+      "consumers": [
+        "create_reminder_tool.starting_on",
+        "create_reminder_tool.until_date",
+        "create_scheduled_action_tool.starting_on",
+        "create_scheduled_action_tool.until_date",
+        "set_vacation_responder_tool.end_date",
+        "set_vacation_responder_tool.start_date"
+      ],
+      "producers": [
+        "convert_currency_tool.rate_date",
+        "get_pollen_forecast_tool.days[].date",
+        "get_steps_daily_breakdown_tool.days[].date",
+        "get_weather_forecast_tool.forecasts[].date",
+        "search_journal_tool.entries[].written_on",
+        "search_memories_tool.memories[].recorded_on"
+      ]
+    },
+    "DateTime": {
+      "consumers": [],
+      "producers": [
+        "search_conversations_tool.passages[].said_at"
+      ]
+    },
+    "EmailMessage": {
+      "consumers": [],
+      "producers": [
+        "create_mailbox_draft_tool.emails",
+        "create_mailbox_forward_draft_tool.emails",
+        "create_mailbox_reply_draft_tool.emails",
+        "get_emails_tool.emails",
+        "list_mailbox_drafts_tool.emails",
+        "update_mailbox_draft_tool.emails"
+      ]
+    },
+    "Place": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places"
+      ]
+    },
+    "QuantitativeValue": {
+      "consumers": [],
+      "producers": [
+        "compare_heart_rate_to_baseline_tool.baseline_value",
+        "compare_heart_rate_to_baseline_tool.window_value",
+        "compare_steps_to_baseline_tool.baseline_value",
+        "compare_steps_to_baseline_tool.window_value",
+        "get_heart_rate_summary_tool.avg",
+        "get_heart_rate_summary_tool.max",
+        "get_heart_rate_summary_tool.min",
+        "get_steps_daily_breakdown_tool.days[].value",
+        "get_steps_summary_tool.total"
+      ]
+    },
+    "SmsMessage": {
+      "consumers": [],
+      "producers": [
+        "get_sms_tool.sms_messages",
+        "list_sms_tool.sms_messages",
+        "search_sms_tool.sms_messages"
+      ]
+    },
+    "Text": {
+      "consumers": [
+        "activate_skill_tool.request",
+        "append_document_text_tool.text",
+        "browser_fill_tool.value",
+        "browser_task_tool.task",
+        "call_me_tool.objective",
+        "claude_server_task_tool.context",
+        "claude_server_task_tool.task",
+        "comment_ticket_tool.body",
+        "create_event_tool.description",
+        "create_event_tool.summary",
+        "create_reminder_tool.content",
+        "create_reminder_tool.original_message",
+        "create_scheduled_action_tool.action_prompt",
+        "create_scheduled_action_tool.title",
+        "create_task_tool.notes",
+        "create_task_tool.title",
+        "create_ticket_tool.description",
+        "create_ticket_tool.done_when",
+        "create_ticket_tool.title",
+        "delegate_to_sub_agent_tool.expertise",
+        "delegate_to_sub_agent_tool.instruction",
+        "edit_image.prompt",
+        "forward_email_tool.body",
+        "generate_document.instructions",
+        "generate_document.source_data",
+        "generate_image.prompt",
+        "generate_interactive_page.instructions",
+        "generate_interactive_page.source_data",
+        "get_wikipedia_article_tool.title",
+        "get_wikipedia_related_tool.title",
+        "get_wikipedia_summary_tool.title",
+        "perplexity_ask_tool.context",
+        "place_phone_call_tool.objective",
+        "replace_document_text_tool.text",
+        "reply_email_tool.body",
+        "reply_email_tool.content_instruction",
+        "reply_sms_tool.body",
+        "reply_sms_tool.content_instruction",
+        "run_python_tool.purpose",
+        "send_email_to_me_tool.body",
+        "send_email_to_me_tool.content_instruction",
+        "send_email_to_me_tool.subject",
+        "send_email_tool.body",
+        "send_email_tool.content_instruction",
+        "send_email_tool.subject",
+        "send_peer_message_tool.message",
+        "send_sms_tool.body",
+        "send_sms_tool.content_instruction",
+        "set_vacation_responder_tool.subject",
+        "update_event_tool.description",
+        "update_event_tool.summary",
+        "update_task_tool.notes",
+        "update_task_tool.title",
+        "update_ticket_tool.description",
+        "update_ticket_tool.done_when",
+        "update_ticket_tool.title"
+      ],
+      "producers": [
+        "activate_hue_scene_tool.name",
+        "activate_skill_tool.message",
+        "brave_news_tool.braves[].description",
+        "brave_news_tool.braves[].title",
+        "brave_search_tool.braves[].description",
+        "brave_search_tool.braves[].title",
+        "browser_click_tool.accessibility_tree",
+        "browser_fill_tool.accessibility_tree",
+        "browser_navigate_tool.accessibility_tree",
+        "browser_press_key_tool.accessibility_tree",
+        "browser_snapshot_tool.accessibility_tree",
+        "browser_task_tool.content",
+        "call_me_tool.message",
+        "claude_server_task_tool.output",
+        "complete_task_tool.title",
+        "control_hue_light_tool.name",
+        "control_hue_room_tool.name",
+        "create_event_tool.summary",
+        "create_scheduled_action_tool.message",
+        "create_task_tool.title",
+        "delegate_to_sub_agent_tool.analysis",
+        "delete_task_tool.message",
+        "edit_image.message",
+        "fetch_web_page_tool.content",
+        "fetch_web_page_tool.title",
+        "fetch_web_page_tool.web_fetchs[].title",
+        "find_generated_files_tool.files[].title",
+        "generate_document.message",
+        "generate_image.message",
+        "generate_interactive_page.message",
+        "get_calls_tool.calls[].objective",
+        "get_calls_tool.calls[].summary",
+        "get_contact_group_members_tool.group.name",
+        "get_current_weather_tool.weathers[].description",
+        "get_emails_tool.emails[].from",
+        "get_emails_tool.emails[].subject",
+        "get_events_tool.events[].description",
+        "get_events_tool.events[].summary",
+        "get_hourly_forecast_tool.weathers[].hourly[].description",
+        "get_lia_assistant_preferences_tool.preferences.values.execution_mode",
+        "get_lia_assistant_preferences_tool.preferences.values.response_display_mode",
+        "get_lia_assistant_preferences_tool.preferences.values.voice_stt_mode",
+        "get_lia_preferences_tool.preferences.values.color_theme",
+        "get_lia_preferences_tool.preferences.values.exchange_rhythm",
+        "get_lia_preferences_tool.preferences.values.font_family",
+        "get_lia_preferences_tool.preferences.values.full_name",
+        "get_lia_preferences_tool.preferences.values.icon_style",
+        "get_lia_preferences_tool.preferences.values.image_generation_default_quality",
+        "get_lia_preferences_tool.preferences.values.image_generation_default_size",
+        "get_lia_preferences_tool.preferences.values.image_generation_output_format",
+        "get_lia_preferences_tool.preferences.values.language",
+        "get_lia_preferences_tool.preferences.values.theme",
+        "get_lia_preferences_tool.preferences.values.timezone",
+        "get_mailbox_settings_tool.send_as[].display_name",
+        "get_open_loops_tool.open_loops[].subject",
+        "get_peer_messages_tool.peer_messages[].content",
+        "get_person_overview_tool.open_commitments[].subject",
+        "get_person_overview_tool.recent_calls[].summary",
+        "get_person_overview_tool.relayed_messages[].text",
+        "get_places_tool.places[].name",
+        "get_places_tool.places[].primary_type",
+        "get_tasks_tool.tasks[].notes",
+        "get_tasks_tool.tasks[].taskListName",
+        "get_tasks_tool.tasks[].title",
+        "get_ticket_tool.children[].category",
+        "get_ticket_tool.children[].title",
+        "get_ticket_tool.comments[].body",
+        "get_ticket_tool.ticket.category",
+        "get_ticket_tool.ticket.description",
+        "get_ticket_tool.ticket.done_when",
+        "get_ticket_tool.ticket.title",
+        "get_weather_forecast_tool.forecasts[].description",
+        "get_wikipedia_article_tool.wikipedias[].content",
+        "get_wikipedia_article_tool.wikipedias[].title",
+        "get_wikipedia_related_tool.wikipedias[].source_article",
+        "get_wikipedia_related_tool.wikipedias[].title",
+        "get_wikipedia_summary_tool.wikipedias[].summary",
+        "get_wikipedia_summary_tool.wikipedias[].title",
+        "import_user_skill.message",
+        "list_calendars_tool.calendars[].summary",
+        "list_contact_groups_tool.groups[].name",
+        "list_hue_lights_tool.hues[].name",
+        "list_hue_rooms_tool.rooms[].name",
+        "list_hue_scenes_tool.scenes[].name",
+        "list_mailbox_drafts_tool.emails[].body",
+        "list_mailbox_drafts_tool.emails[].cc",
+        "list_mailbox_drafts_tool.emails[].subject",
+        "list_mailbox_drafts_tool.emails[].to",
+        "list_reminders_tool.reminders[].content",
+        "list_scheduled_actions_tool.automations[].title",
+        "list_task_lists_tool.tasks[].title",
+        "list_ticket_categories_tool.categories[].name",
+        "list_ticket_categories_tool.managed_from",
+        "list_tickets_tool.tickets[].category",
+        "list_tickets_tool.tickets[].title",
+        "local_query_engine_tool.summary_for_llm",
+        "perplexity_ask_tool.perplexitys[].answer",
+        "perplexity_ask_tool.perplexitys[].question",
+        "perplexity_search_tool.perplexitys[].answer",
+        "perplexity_search_tool.perplexitys[].citations[].title",
+        "perplexity_search_tool.perplexitys[].question",
+        "place_phone_call_tool.message",
+        "read_document_tool.title",
+        "read_spreadsheet_tool.title",
+        "rename_task_list_tool.title",
+        "run_python_tool.stdout",
+        "run_python_tool.traceback",
+        "run_skill_command.message",
+        "run_skill_script.message",
+        "run_skill_script.skill_apps[].title",
+        "search_conversations_tool.passages[].discussion",
+        "search_conversations_tool.passages[].excerpt",
+        "search_journal_tool.entries[].content",
+        "search_journal_tool.entries[].title",
+        "search_memories_tool.memories[].content",
+        "search_memories_tool.memories[].usage_nuance",
+        "search_wikipedia_tool.wikipedias[].snippet",
+        "search_wikipedia_tool.wikipedias[].title",
+        "send_peer_message_tool.message",
+        "set_current_item.message",
+        "unified_web_search_tool.results[].snippet",
+        "unified_web_search_tool.results[].title",
+        "unified_web_search_tool.synthesis",
+        "unified_web_search_tool.wikipedia.summary",
+        "unified_web_search_tool.wikipedia.title",
+        "update_event_tool.summary",
+        "update_task_tool.notes",
+        "update_task_tool.title"
+      ]
+    },
+    "URL": {
+      "consumers": [
+        "browser_navigate_tool.url",
+        "fetch_web_page_tool.url"
+      ],
+      "producers": [
+        "brave_news_tool.braves[].url",
+        "brave_search_tool.braves[].url",
+        "create_event_tool.conference_link",
+        "create_event_tool.html_link",
+        "create_task_tool.self_link",
+        "fetch_web_page_tool.url",
+        "fetch_web_page_tool.web_fetchs[].url",
+        "get_person_overview_tool.contact.links",
+        "get_tasks_tool.tasks[].self_link",
+        "get_wikipedia_article_tool.wikipedias[].url",
+        "get_wikipedia_related_tool.wikipedias[].url",
+        "get_wikipedia_summary_tool.wikipedias[].url",
+        "unified_web_search_tool.results[].url",
+        "unified_web_search_tool.wikipedia.url",
+        "update_event_tool.html_link"
+      ]
+    },
+    "access_role": {
+      "consumers": [],
+      "producers": [
+        "list_calendars_tool.calendars[].accessRole"
+      ]
+    },
+    "attachment_info": {
+      "consumers": [],
+      "producers": [
+        "get_emails_tool.emails[].attachments"
+      ]
+    },
+    "automation_id": {
+      "consumers": [
+        "toggle_scheduled_action_tool.action_id"
+      ],
+      "producers": [
+        "get_lia_routines_tool.scheduled_actions[].id",
+        "list_scheduled_actions_tool.automations[].id"
+      ]
+    },
+    "biography": {
+      "consumers": [
+        "create_contact_tool.notes",
+        "update_contact_tool.notes"
+      ],
+      "producers": [
+        "get_contacts_tool.contacts[].biographies[].value",
+        "get_person_overview_tool.contact.biography"
+      ]
+    },
+    "business_status": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places[].business_status"
+      ]
+    },
+    "calendar_id": {
+      "consumers": [
+        "create_event_tool.calendar_id",
+        "delete_event_tool.calendar_id",
+        "get_events_tool.calendar_id",
+        "update_event_tool.calendar_id"
+      ],
+      "producers": [
+        "get_events_tool.events[].calendar_id",
+        "list_calendars_tool.calendars[].id"
+      ]
+    },
+    "citation_url": {
+      "consumers": [],
+      "producers": [
+        "perplexity_ask_tool.perplexitys[].citations[].url",
+        "perplexity_search_tool.perplexitys[].citations[].url"
+      ]
+    },
+    "confidence_score": {
+      "consumers": [],
+      "producers": [
+        "resolve_reference.confidence"
+      ]
+    },
+    "contact_id": {
+      "consumers": [
+        "delete_contact_tool.resource_name",
+        "get_contacts_tool.resource_name",
+        "get_contacts_tool.resource_names",
+        "update_contact_tool.resource_name"
+      ],
+      "producers": [
+        "create_contact_tool.resource_name",
+        "delete_contact_tool.resource_name",
+        "get_contacts_tool.contacts[].resource_name",
+        "update_contact_tool.resource_name"
+      ]
+    },
+    "content_type_filter": {
+      "consumers": [
+        "get_files_tool.content_type"
+      ],
+      "producers": []
+    },
+    "country_code": {
+      "consumers": [],
+      "producers": [
+        "get_contacts_tool.contacts[].addresses[].countryCode",
+        "get_hourly_forecast_tool.weathers[].location.country"
+      ]
+    },
+    "datetime": {
+      "consumers": [
+        "create_event_tool.end_datetime",
+        "create_task_tool.due",
+        "create_ticket_tool.due_at",
+        "create_ticket_tool.start_at",
+        "date_time_tool.date",
+        "date_time_tool.other_date",
+        "find_availability_tool.end_datetime",
+        "find_availability_tool.start_datetime",
+        "find_generated_files_tool.end_date",
+        "find_generated_files_tool.start_date",
+        "get_events_tool.time_max",
+        "get_events_tool.time_min",
+        "get_health_overview_tool.time_max",
+        "get_health_overview_tool.time_min",
+        "get_heart_rate_summary_tool.time_max",
+        "get_heart_rate_summary_tool.time_min",
+        "get_my_activity_tool.end_date",
+        "get_my_activity_tool.start_date",
+        "get_route_matrix_tool.departure_time",
+        "get_route_tool.departure_time",
+        "get_steps_summary_tool.time_max",
+        "get_steps_summary_tool.time_min",
+        "get_tv_broadcast_tool.start_at",
+        "list_reminders_tool.on_day",
+        "update_event_tool.end_datetime",
+        "update_task_tool.due",
+        "update_ticket_tool.due_at",
+        "update_ticket_tool.start_at"
+      ],
+      "producers": [
+        "create_task_tool.due",
+        "find_availability_tool.slots[].end",
+        "find_availability_tool.slots[].start",
+        "find_generated_files_tool.files[].created",
+        "find_generated_files_tool.files[].expires",
+        "get_calls_tool.calls[].occurred_at",
+        "get_events_tool.events[].end.dateTime",
+        "get_health_overview_tool.overview.heart_rate.from_ts",
+        "get_health_overview_tool.overview.heart_rate.to_ts",
+        "get_health_overview_tool.overview.steps.from_ts",
+        "get_health_overview_tool.overview.steps.to_ts",
+        "get_heart_rate_summary_tool.from_ts",
+        "get_heart_rate_summary_tool.last_sample_at",
+        "get_heart_rate_summary_tool.to_ts",
+        "get_my_activity_tool.actions[].when",
+        "get_my_activity_tool.period.from",
+        "get_my_activity_tool.period.to",
+        "get_open_loops_tool.open_loops[].due_hint",
+        "get_peer_messages_tool.peer_messages[].occurred_at",
+        "get_person_overview_tool.emails[].occurred_at",
+        "get_person_overview_tool.events[].ends_at",
+        "get_person_overview_tool.open_commitments[].due_hint",
+        "get_person_overview_tool.peer_connection.connected_since",
+        "get_person_overview_tool.recent_calls[].occurred_at",
+        "get_person_overview_tool.relayed_messages[].occurred_at",
+        "get_route_tool.route.suggested_departure_time",
+        "get_route_tool.route.target_arrival_time",
+        "get_steps_summary_tool.from_ts",
+        "get_steps_summary_tool.last_sample_at",
+        "get_steps_summary_tool.to_ts",
+        "get_tasks_tool.tasks[].due",
+        "get_tasks_tool.tasks[].updated",
+        "get_ticket_tool.children[].due_at",
+        "get_ticket_tool.children[].start_at",
+        "get_ticket_tool.last_run.at",
+        "get_ticket_tool.ticket.due_at",
+        "get_ticket_tool.ticket.start_at",
+        "get_tv_broadcast_tool.broadcast.start_at",
+        "get_tv_guide_tool.broadcasts[].start_at",
+        "list_peer_connections_tool.connections[].since",
+        "list_reminders_tool.reminders[].created_at",
+        "list_scheduled_actions_tool.automations[].last_executed_at",
+        "list_scheduled_actions_tool.automations[].next_trigger_at",
+        "list_tickets_tool.tickets[].due_at",
+        "list_tickets_tool.tickets[].start_at",
+        "platform_incidents_tool.incidents[].opened_at",
+        "platform_incidents_tool.last_seen_at",
+        "platform_incidents_tool.opened_at",
+        "update_task_tool.due"
+      ]
+    },
+    "devops_session_id": {
+      "consumers": [
+        "claude_server_task_tool.resume_session"
+      ],
+      "producers": [
+        "claude_server_task_tool.session_id"
+      ]
+    },
+    "distance": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places[].distance_km",
+        "get_route_matrix_tool.matrix[][].distance_km",
+        "get_route_tool.route.distance_km"
+      ]
+    },
+    "duration_minutes": {
+      "consumers": [
+        "find_availability_tool.duration_minutes"
+      ],
+      "producers": [
+        "get_route_matrix_tool.matrix[][].duration_minutes",
+        "get_route_tool.route.duration_in_traffic_minutes",
+        "get_route_tool.route.duration_minutes"
+      ]
+    },
+    "effect_status": {
+      "consumers": [
+        "get_my_activity_tool.status"
+      ],
+      "producers": [
+        "get_my_activity_tool.actions[].status"
+      ]
+    },
+    "email_address": {
+      "consumers": [
+        "create_contact_tool.email",
+        "create_event_tool.attendees",
+        "create_mailbox_draft_tool.bcc",
+        "create_mailbox_draft_tool.cc",
+        "create_mailbox_draft_tool.to",
+        "create_mailbox_forward_draft_tool.cc",
+        "create_mailbox_forward_draft_tool.to",
+        "create_mailbox_reply_draft_tool.cc",
+        "create_mailbox_reply_draft_tool.to",
+        "forward_email_tool.cc",
+        "forward_email_tool.to",
+        "send_email_tool.bcc",
+        "send_email_tool.cc",
+        "send_email_tool.to",
+        "share_file_tool.email",
+        "update_contact_tool.email",
+        "update_event_tool.attendees",
+        "update_mailbox_draft_tool.bcc",
+        "update_mailbox_draft_tool.cc",
+        "update_mailbox_draft_tool.to"
+      ],
+      "producers": [
+        "forward_email_tool.to",
+        "get_contact_group_members_tool.members[].emails",
+        "get_contacts_tool.contacts[].emailAddresses[].value",
+        "get_emails_tool.emails[].from_email",
+        "get_events_tool.events[].attendees[].email",
+        "get_files_tool.files[].owners[].emailAddress",
+        "get_inbox_analysis_tool.rows[].sender_address",
+        "get_mailbox_settings_tool.send_as[].email",
+        "get_person_overview_tool.contact.emails",
+        "search_other_contacts_tool.contacts[].emails",
+        "send_email_tool.to"
+      ]
+    },
+    "email_attachment_id": {
+      "consumers": [
+        "get_email_attachment_tool.attachment_id"
+      ],
+      "producers": [
+        "get_emails_tool.emails[].attachments[].attachmentId",
+        "get_emails_tool.emails[].attachments[].attachment_id"
+      ]
+    },
+    "email_body": {
+      "consumers": [
+        "set_vacation_responder_tool.body"
+      ],
+      "producers": [
+        "get_emails_tool.emails[].body",
+        "get_mailbox_settings_tool.vacation_responder.body"
+      ]
+    },
+    "email_label": {
+      "consumers": [
+        "apply_labels_tool.label_names",
+        "create_email_filter_tool.label_name",
+        "create_label_tool.name",
+        "delete_label_tool.label_name",
+        "list_labels_tool.name_filter",
+        "remove_labels_tool.label_names",
+        "update_label_tool.label_name",
+        "update_label_tool.new_name"
+      ],
+      "producers": [
+        "apply_labels_tool.labels_applied",
+        "create_label_tool.label.name",
+        "list_labels_tool.labels[].name",
+        "remove_labels_tool.labels_removed",
+        "update_label_tool.new_name",
+        "update_label_tool.old_name"
+      ]
+    },
+    "email_label_id": {
+      "consumers": [],
+      "producers": [
+        "create_label_tool.label.id",
+        "get_emails_tool.emails[].labelIds",
+        "list_labels_tool.labels[].id"
+      ]
+    },
+    "event_id": {
+      "consumers": [
+        "delete_event_tool.event_id",
+        "get_events_tool.event_id",
+        "get_events_tool.event_ids",
+        "respond_to_event_tool.event_id",
+        "update_event_tool.event_id"
+      ],
+      "producers": [
+        "create_event_tool.event_id",
+        "delete_event_tool.event_id",
+        "get_events_tool.events[].id",
+        "respond_to_event_tool.event_id",
+        "update_event_tool.event_id"
+      ]
+    },
+    "event_start_datetime": {
+      "consumers": [
+        "create_event_tool.start_datetime",
+        "get_hourly_forecast_tool.date",
+        "get_route_tool.arrival_time",
+        "get_weather_forecast_tool.date",
+        "update_event_tool.start_datetime"
+      ],
+      "producers": [
+        "get_events_tool.events[].date",
+        "get_events_tool.events[].start.dateTime",
+        "get_person_overview_tool.events[].starts_at"
+      ]
+    },
+    "file_content": {
+      "consumers": [],
+      "producers": [
+        "get_email_attachment_tool.text",
+        "get_files_tool.files[].content",
+        "read_document_tool.content",
+        "read_skill_resource.message",
+        "read_user_document_tool.content",
+        "search_user_documents_tool.documents[].content"
+      ]
+    },
+    "file_id": {
+      "consumers": [
+        "append_document_text_tool.file_id",
+        "create_mailbox_draft_tool.drive_file_ids",
+        "create_mailbox_forward_draft_tool.drive_file_ids",
+        "create_mailbox_reply_draft_tool.drive_file_ids",
+        "forward_email_tool.drive_file_ids",
+        "get_files_tool.file_id",
+        "get_files_tool.file_ids",
+        "manage_files_tool.file_id",
+        "manage_files_tool.folder_id",
+        "read_document_tool.file_id",
+        "read_spreadsheet_tool.file_id",
+        "replace_document_text_tool.file_id",
+        "reply_email_tool.drive_file_ids",
+        "send_email_tool.drive_file_ids",
+        "share_file_tool.file_id",
+        "write_spreadsheet_tool.file_id"
+      ],
+      "producers": [
+        "get_files_tool.files[].id"
+      ]
+    },
+    "file_mime_type": {
+      "consumers": [
+        "get_files_tool.mime_type"
+      ],
+      "producers": [
+        "get_email_attachment_tool.mime_type",
+        "get_emails_tool.emails[].attachments[].mimeType",
+        "get_emails_tool.emails[].attachments[].mime_type",
+        "get_files_tool.files[].mimeType"
+      ]
+    },
+    "file_name": {
+      "consumers": [
+        "create_mailbox_draft_tool.file_names",
+        "create_mailbox_forward_draft_tool.file_names",
+        "create_mailbox_reply_draft_tool.file_names",
+        "forward_email_tool.file_names",
+        "generate_document.filename",
+        "generate_interactive_page.filename",
+        "get_email_attachment_tool.filename",
+        "reply_email_tool.file_names",
+        "send_email_tool.file_names"
+      ],
+      "producers": [
+        "find_generated_files_tool.files[].file_name",
+        "get_email_attachment_tool.filename",
+        "get_emails_tool.emails[].attachments[].filename",
+        "get_files_tool.files[].name",
+        "read_user_document_tool.filename",
+        "run_skill_command.files",
+        "search_user_documents_tool.documents[].filename"
+      ]
+    },
+    "file_size": {
+      "consumers": [],
+      "producers": [
+        "find_generated_files_tool.files[].size_bytes",
+        "get_emails_tool.emails[].attachments[].size",
+        "get_files_tool.files[].size"
+      ]
+    },
+    "folder_id": {
+      "consumers": [
+        "get_files_tool.folder_id"
+      ],
+      "producers": []
+    },
+    "formatted_time": {
+      "consumers": [],
+      "producers": [
+        "get_emails_tool.emails[].date_formatted",
+        "get_hourly_forecast_tool.weathers[].hourly[].datetime_text",
+        "get_route_matrix_tool.matrix[][].duration_formatted",
+        "get_route_tool.route.duration_formatted",
+        "get_route_tool.route.suggested_departure_formatted",
+        "get_route_tool.route.target_arrival_formatted",
+        "list_mailbox_drafts_tool.emails[].date_formatted",
+        "list_reminders_tool.reminders[].trigger_at_formatted"
+      ]
+    },
+    "google_maps_url": {
+      "consumers": [],
+      "producers": [
+        "get_current_location_tool.locations[].street_view_url",
+        "get_places_tool.places[].google_maps_url",
+        "get_route_tool.route.maps_url"
+      ]
+    },
+    "health_metric_kind": {
+      "consumers": [],
+      "producers": [
+        "compare_heart_rate_to_baseline_tool.kind",
+        "compare_steps_to_baseline_tool.kind",
+        "get_heart_rate_summary_tool.kind",
+        "get_steps_summary_tool.kind"
+      ]
+    },
+    "hue_light_id": {
+      "consumers": [],
+      "producers": [
+        "list_hue_lights_tool.hues[].light_id"
+      ]
+    },
+    "humidity": {
+      "consumers": [],
+      "producers": [
+        "get_current_weather_tool.weathers[].humidity"
+      ]
+    },
+    "identity_confidence": {
+      "consumers": [],
+      "producers": [
+        "get_calls_tool.identity_confidence",
+        "get_open_loops_tool.identity_confidence",
+        "get_peer_messages_tool.identity_confidence",
+        "get_person_overview_tool.identity_confidence"
+      ]
+    },
+    "incident_id": {
+      "consumers": [
+        "platform_incidents_tool.incident_id"
+      ],
+      "producers": [
+        "platform_incidents_tool.id",
+        "platform_incidents_tool.incidents[].id"
+      ]
+    },
+    "journal_entry_kind": {
+      "consumers": [],
+      "producers": [
+        "search_journal_tool.entries[].kind"
+      ]
+    },
+    "language_code": {
+      "consumers": [
+        "get_wikipedia_article_tool.language",
+        "get_wikipedia_related_tool.language",
+        "get_wikipedia_summary_tool.language",
+        "search_wikipedia_tool.language"
+      ],
+      "producers": [
+        "fetch_web_page_tool.language"
+      ]
+    },
+    "latitude": {
+      "consumers": [],
+      "producers": [
+        "get_current_location_tool.locations[].latitude",
+        "get_places_tool.places[].location.lat"
+      ]
+    },
+    "locality": {
+      "consumers": [
+        "get_air_quality_tool.location",
+        "get_current_weather_tool.location",
+        "get_hourly_forecast_tool.location",
+        "get_pollen_forecast_tool.location",
+        "get_weather_forecast_tool.location"
+      ],
+      "producers": [
+        "get_contacts_tool.contacts[].addresses[].city",
+        "get_current_location_tool.locations[].locality",
+        "get_current_weather_tool.weathers[].location.name",
+        "get_hourly_forecast_tool.weathers[].location.name",
+        "get_weather_forecast_tool.location.display"
+      ]
+    },
+    "longitude": {
+      "consumers": [],
+      "producers": [
+        "get_current_location_tool.locations[].longitude",
+        "get_places_tool.places[].location.lon"
+      ]
+    },
+    "mailbox_draft_id": {
+      "consumers": [
+        "delete_mailbox_drafts_tool.mailbox_draft_ids",
+        "send_mailbox_draft_tool.mailbox_draft_id",
+        "update_mailbox_draft_tool.mailbox_draft_id"
+      ],
+      "producers": [
+        "create_mailbox_draft_tool.emails[].mailbox_draft_id",
+        "create_mailbox_forward_draft_tool.emails[].mailbox_draft_id",
+        "create_mailbox_reply_draft_tool.emails[].mailbox_draft_id",
+        "list_mailbox_drafts_tool.emails[].mailbox_draft_id",
+        "update_mailbox_draft_tool.emails[].mailbox_draft_id"
+      ]
+    },
+    "memory_category": {
+      "consumers": [
+        "search_memories_tool.category"
+      ],
+      "producers": [
+        "search_memories_tool.memories[].category"
+      ]
+    },
+    "message_id": {
+      "consumers": [
+        "apply_labels_tool.message_id",
+        "apply_labels_tool.message_ids",
+        "create_mailbox_forward_draft_tool.message_id",
+        "create_mailbox_reply_draft_tool.message_id",
+        "delete_email_tool.message_id",
+        "forward_email_tool.message_id",
+        "get_email_attachment_tool.message_id",
+        "get_emails_tool.message_id",
+        "get_emails_tool.message_ids",
+        "organize_emails_tool.message_ids",
+        "remove_labels_tool.message_id",
+        "remove_labels_tool.message_ids",
+        "reply_email_tool.message_id",
+        "set_email_read_state_tool.message_ids"
+      ],
+      "producers": [
+        "delete_email_tool.message_id",
+        "forward_email_tool.message_id",
+        "get_emails_tool.emails[].id",
+        "get_inbox_analysis_tool.rows[].message_id",
+        "reply_email_tool.message_id",
+        "send_email_to_me_tool.message_id",
+        "send_email_tool.message_id"
+      ]
+    },
+    "message_snippet": {
+      "consumers": [],
+      "producers": [
+        "get_emails_tool.emails[].snippet",
+        "get_person_overview_tool.emails[].excerpt"
+      ]
+    },
+    "modification_timestamp": {
+      "consumers": [],
+      "producers": [
+        "get_files_tool.files[].modifiedTime"
+      ]
+    },
+    "navigation_steps": {
+      "consumers": [],
+      "producers": [
+        "get_route_tool.route.steps"
+      ]
+    },
+    "only_completed_filter": {
+      "consumers": [
+        "get_tasks_tool.only_completed"
+      ],
+      "producers": []
+    },
+    "open_now_filter": {
+      "consumers": [
+        "get_places_tool.open_now"
+      ],
+      "producers": []
+    },
+    "optimal_order": {
+      "consumers": [],
+      "producers": [
+        "get_route_matrix_tool.optimal_order"
+      ]
+    },
+    "organization_name": {
+      "consumers": [
+        "create_contact_tool.organization",
+        "update_contact_tool.organization"
+      ],
+      "producers": [
+        "get_contacts_tool.contacts[].organizations[].name",
+        "get_person_overview_tool.contact.organization"
+      ]
+    },
+    "person_name": {
+      "consumers": [
+        "create_contact_tool.family_name",
+        "create_contact_tool.given_name",
+        "create_contact_tool.name",
+        "get_calls_tool.person_name",
+        "get_open_loops_tool.person_name",
+        "get_peer_messages_tool.person_name",
+        "update_contact_tool.family_name",
+        "update_contact_tool.given_name",
+        "update_contact_tool.name"
+      ],
+      "producers": [
+        "create_contact_tool.name",
+        "find_generated_files_tool.files[].shared_by",
+        "get_calls_tool.person",
+        "get_contact_group_members_tool.members[].name",
+        "get_contacts_tool.contacts[].name",
+        "get_open_loops_tool.person",
+        "get_peer_messages_tool.person",
+        "get_person_overview_tool.contact.display_name",
+        "get_person_overview_tool.person",
+        "list_peer_connections_tool.connections[].name",
+        "search_other_contacts_tool.contacts[].name",
+        "update_contact_tool.name"
+      ]
+    },
+    "phone_number": {
+      "consumers": [
+        "create_contact_tool.phone",
+        "update_contact_tool.phone"
+      ],
+      "producers": [
+        "get_contacts_tool.contacts[].phoneNumbers[].value",
+        "get_places_tool.places[].phone"
+      ]
+    },
+    "physical_address": {
+      "consumers": [
+        "create_event_tool.location",
+        "get_air_quality_tool.location",
+        "get_current_weather_tool.location",
+        "get_hourly_forecast_tool.location",
+        "get_places_tool.location",
+        "get_pollen_forecast_tool.location",
+        "get_route_matrix_tool.destinations",
+        "get_route_matrix_tool.origins",
+        "get_route_tool.destination",
+        "get_route_tool.origin",
+        "get_route_tool.waypoints",
+        "get_weather_forecast_tool.location",
+        "update_contact_tool.address",
+        "update_event_tool.location"
+      ],
+      "producers": [
+        "get_contacts_tool.contacts[].addresses[].formattedValue",
+        "get_current_location_tool.locations[].formatted_address",
+        "get_events_tool.events[].location",
+        "get_person_overview_tool.contact.addresses",
+        "get_places_tool.places[].address",
+        "get_route_matrix_tool.destinations",
+        "get_route_matrix_tool.origins",
+        "get_route_tool.route.destination",
+        "get_route_tool.route.origin"
+      ]
+    },
+    "place_id": {
+      "consumers": [
+        "get_places_tool.place_id",
+        "get_places_tool.place_ids"
+      ],
+      "producers": [
+        "get_places_tool.places[].place_id"
+      ]
+    },
+    "place_type": {
+      "consumers": [
+        "get_places_tool.place_type"
+      ],
+      "producers": [
+        "get_places_tool.places[].types[]"
+      ]
+    },
+    "postal_code": {
+      "consumers": [],
+      "producers": [
+        "get_contacts_tool.contacts[].addresses[].postalCode",
+        "get_current_location_tool.locations[].postal_code"
+      ]
+    },
+    "price_level": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places[].price_level"
+      ]
+    },
+    "radius_meters": {
+      "consumers": [
+        "get_places_tool.radius_meters"
+      ],
+      "producers": []
+    },
+    "rating": {
+      "consumers": [
+        "get_places_tool.min_rating"
+      ],
+      "producers": [
+        "get_places_tool.places[].rating"
+      ]
+    },
+    "recency_filter": {
+      "consumers": [
+        "brave_news_tool.freshness",
+        "brave_search_tool.freshness",
+        "perplexity_search_tool.recency",
+        "unified_web_search_tool.recency"
+      ],
+      "producers": []
+    },
+    "reminder_id": {
+      "consumers": [],
+      "producers": [
+        "get_lia_reminders_tool.reminders[].id",
+        "list_reminders_tool.reminders[].id"
+      ]
+    },
+    "reply_all_flag": {
+      "consumers": [
+        "reply_email_tool.reply_all"
+      ],
+      "producers": []
+    },
+    "review": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places[].reviews"
+      ]
+    },
+    "route_condition": {
+      "consumers": [],
+      "producers": [
+        "get_route_matrix_tool.matrix[][].condition"
+      ]
+    },
+    "route_matrix": {
+      "consumers": [],
+      "producers": [
+        "get_route_matrix_tool.matrix"
+      ]
+    },
+    "search_mode": {
+      "consumers": [
+        "get_files_tool.search_mode"
+      ],
+      "producers": []
+    },
+    "send_updates_option": {
+      "consumers": [
+        "delete_event_tool.send_updates"
+      ],
+      "producers": []
+    },
+    "shared_status": {
+      "consumers": [],
+      "producers": [
+        "get_files_tool.files[].shared"
+      ]
+    },
+    "show_completed_filter": {
+      "consumers": [
+        "get_tasks_tool.show_completed"
+      ],
+      "producers": []
+    },
+    "sms_message_id": {
+      "consumers": [
+        "delete_lia_sms_tool.request",
+        "get_sms_tool.request",
+        "list_sms_tool.request",
+        "reply_sms_tool.message_id",
+        "search_sms_tool.request"
+      ],
+      "producers": [
+        "get_sms_tool.sms_messages[].id",
+        "list_sms_tool.sms_messages[].id",
+        "search_sms_tool.sms_messages[].id"
+      ]
+    },
+    "task_id": {
+      "consumers": [
+        "complete_task_tool.task_id",
+        "delete_task_tool.task_id",
+        "get_tasks_tool.task_id",
+        "get_tasks_tool.task_ids",
+        "move_task_tool.task_id",
+        "update_task_tool.task_id"
+      ],
+      "producers": [
+        "complete_task_tool.task_id",
+        "create_task_tool.task_id",
+        "delete_task_tool.task_id",
+        "get_tasks_tool.tasks[].id",
+        "move_task_tool.task_id",
+        "update_task_tool.task_id"
+      ]
+    },
+    "task_list_id": {
+      "consumers": [
+        "complete_task_tool.task_list_id",
+        "create_task_tool.task_list_id",
+        "delete_task_tool.task_list_id",
+        "get_tasks_tool.task_list_id",
+        "move_task_tool.destination_list_id",
+        "move_task_tool.task_list_id",
+        "rename_task_list_tool.task_list_id",
+        "update_task_tool.task_list_id"
+      ],
+      "producers": [
+        "get_tasks_tool.tasks[].tasklist_id",
+        "list_task_lists_tool.tasks[].id",
+        "move_task_tool.task_list_id",
+        "rename_task_list_tool.task_list_id"
+      ]
+    },
+    "task_status": {
+      "consumers": [
+        "update_task_tool.status"
+      ],
+      "producers": [
+        "complete_task_tool.status",
+        "get_tasks_tool.tasks[].status",
+        "update_task_tool.status"
+      ]
+    },
+    "temperature": {
+      "consumers": [],
+      "producers": [
+        "get_current_weather_tool.weathers[].feels_like",
+        "get_current_weather_tool.weathers[].temperature",
+        "get_hourly_forecast_tool.weathers[].hourly[].temp",
+        "get_weather_forecast_tool.forecasts[].temp_max",
+        "get_weather_forecast_tool.forecasts[].temp_min"
+      ]
+    },
+    "thread_id": {
+      "consumers": [],
+      "producers": [
+        "get_emails_tool.emails[].threadId",
+        "reply_email_tool.thread_id"
+      ]
+    },
+    "ticket_id": {
+      "consumers": [],
+      "producers": [
+        "get_ticket_tool.children[].id",
+        "get_ticket_tool.ticket.id",
+        "list_tickets_tool.tickets[].id"
+      ]
+    },
+    "ticket_priority": {
+      "consumers": [
+        "create_ticket_tool.priority",
+        "list_tickets_tool.priority",
+        "update_ticket_tool.priority"
+      ],
+      "producers": [
+        "get_ticket_tool.children[].priority",
+        "get_ticket_tool.ticket.priority",
+        "list_tickets_tool.tickets[].priority"
+      ]
+    },
+    "ticket_status": {
+      "consumers": [
+        "create_ticket_tool.status",
+        "list_tickets_tool.status",
+        "update_ticket_tool.status"
+      ],
+      "producers": [
+        "get_ticket_tool.children[].status",
+        "get_ticket_tool.ticket.status",
+        "list_tickets_tool.tickets[].status"
+      ]
+    },
+    "timezone": {
+      "consumers": [
+        "create_event_tool.timezone",
+        "date_time_tool.timezone",
+        "date_time_tool.to_timezone",
+        "update_event_tool.timezone"
+      ],
+      "producers": [
+        "get_my_activity_tool.period.timezone",
+        "get_peer_availability_tool.peer_timezone"
+      ]
+    },
+    "tmdb_film_id": {
+      "consumers": [
+        "get_film_details_tool.tmdb_id",
+        "update_watchlist_tool.tmdb_id"
+      ],
+      "producers": [
+        "get_film_details_tool.film.tmdb_id",
+        "get_tv_broadcast_tool.broadcast.film.tmdb_id",
+        "get_tv_guide_tool.broadcasts[].film.tmdb_id",
+        "get_watchlist_tool.films[].tmdb_id",
+        "list_cinema_films_tool.films[].tmdb_id",
+        "search_films_tool.films[].tmdb_id",
+        "update_watchlist_tool.film.tmdb_id"
+      ]
+    },
+    "traffic_condition": {
+      "consumers": [],
+      "producers": [
+        "get_route_tool.route.traffic_conditions"
+      ]
+    },
+    "travel_mode": {
+      "consumers": [
+        "get_route_matrix_tool.travel_mode",
+        "get_route_tool.travel_mode"
+      ],
+      "producers": [
+        "get_route_matrix_tool.travel_mode",
+        "get_route_tool.route.travel_mode"
+      ]
+    },
+    "trigger_datetime": {
+      "consumers": [
+        "create_reminder_tool.trigger_datetime"
+      ],
+      "producers": [
+        "list_reminders_tool.reminders[].trigger_at"
+      ]
+    },
+    "unit_system": {
+      "consumers": [
+        "get_current_weather_tool.units",
+        "get_hourly_forecast_tool.units",
+        "get_weather_forecast_tool.units"
+      ],
+      "producers": []
+    },
+    "unix_timestamp": {
+      "consumers": [],
+      "producers": [
+        "get_hourly_forecast_tool.weathers[].hourly[].datetime"
+      ]
+    },
+    "website_url": {
+      "consumers": [],
+      "producers": [
+        "get_places_tool.places[].website"
+      ]
+    },
+    "wikipedia_page_id": {
+      "consumers": [],
+      "producers": [
+        "search_wikipedia_tool.wikipedias[].page_id"
+      ]
+    },
+    "wind_speed": {
+      "consumers": [],
+      "producers": [
+        "get_current_weather_tool.weathers[].wind_speed",
+        "get_weather_forecast_tool.forecasts[].wind_speed"
+      ]
+    }
+  },
+  "web_item_kinds": [
+    "CALENDAR_SLOT",
+    "CHART",
+    "CONTACT",
+    "DRAFT",
+    "EMAIL",
+    "EVENT",
+    "FILE",
+    "MCP_APP",
+    "NOTE",
+    "PAGE_APP",
+    "ROUTE",
+    "SKILL_APP",
+    "SMS",
+    "TASK"
+  ]
+}

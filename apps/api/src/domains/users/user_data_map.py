@@ -21,6 +21,7 @@ did, 2026-09-30).
 from src.domains.users.user_data_map_billing import BILLING_TABLE_RULES
 from src.domains.users.user_data_map_global import GLOBAL_TABLE_RULES
 from src.domains.users.user_data_map_language import LANGUAGE_TABLE_RULES
+from src.domains.users.user_data_map_news import NEWS_TABLE_RULES
 from src.domains.users.user_data_map_training import TRAINING_TABLE_RULES
 from src.domains.users.user_data_map_workboard import WORKBOARD_TABLE_RULES
 from src.domains.users.user_data_map_writing import WRITING_TABLE_RULES
@@ -61,6 +62,7 @@ TABLE_RULES: dict[str, TableRule] = {
     ),
     **TRAINING_TABLE_RULES,
     **LANGUAGE_TABLE_RULES,
+    **NEWS_TABLE_RULES,
     "usage_persistence_batches": TableRule(
         data_class=TableDataClass.BILLING_RETAINED,
         export=ExportPolicy.EXCLUDED,
@@ -400,6 +402,11 @@ TABLE_RULES: dict[str, TableRule] = {
     "media_preferences": _PURGED_FULL,
     # The films a person keeps to watch (Media, lot G): their own list.
     "media_watchlist": _PURGED_FULL,
+    "media_ai_requests": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Content-free replay authority and encrypted fingerprints; canonical usage logs supply the portable bill.",
+    ),
     "mail_analysis_items": _PURGED_FULL,
     "mail_analysis_sender_rules": _PURGED_FULL,
     # Where a record of the Tools came from (the « Source » badge, 2026-11-25): the mail an

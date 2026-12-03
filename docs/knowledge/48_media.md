@@ -2,9 +2,9 @@
 
 ## What is Media, and where do I find it?
 
-Media gathers your country's **TV guide** and the **films showing at the cinema**, in your language, in one place: what is on tonight, a whole programme or a film with its facts, and three acts — a reminder, your calendar, your list of films to watch.
+Media gathers your country's **TV guide**, the **films showing at the cinema** and the **streaming platforms**, in your language, in one place: what is on tonight, a whole programme or a work with its facts, and three acts — a reminder, your calendar, your lists of works to watch. Its three tabs are **TV**, **Cinema** and **Stream**.
 
-**📍 Where:** the **Media** entry of the application's menu, right after the World. If it does not appear, Media is not offered on this instance: your administrator is the one who switches it on.
+**📍 Where:** the **Media** entry of the **Stay informed** section, in the application's menu. If it does not appear, Media is not offered on this instance: your administrator is the one who switches it on.
 
 **🌍 Your country:** the guide and the cinema follow your language's country (French → France, English → United Kingdom, German → Germany, Spanish → Spain, Italian → Italy, Chinese → China). You can choose another one in **Settings › Media**.
 
@@ -24,7 +24,7 @@ The **Cinema** tab offers three modes: **In cinemas**, **Coming soon** and **My 
 
 **🔎 To narrow it:** **Filters** narrows the films by genre (**My genres** in one press) and by **Origin**: a country — United States, France, United Kingdom, Canada, Québec, China, South Korea, Japan, India, Russia, Italy, Spain, Germany — or a part of the world (Europe, United States and Canada, Latin America, Asia, Africa, Oceania). A film made by several countries is found under each of them. When a film's origin could not be read, the page says how many films were left out rather than hiding them silently.
 
-**⚠️ What it does not have:** cinema showtimes (no source gives them) and streaming offers. A synopsis that only exists in another language says so.
+**⚠️ What it does not have:** cinema showtimes (no source gives them). Streaming offers live in the **Stream** tab. A synopsis that only exists in another language says so.
 
 ## How do I keep a programme or a film in mind?
 
@@ -32,7 +32,7 @@ The **Cinema** tab offers three modes: **In cinemas**, **Coming soon** and **My 
 
 **📅 Add to my calendar:** opens the creation of an event at the programme's hours in your calendar.
 
-**🔖 To watch:** on a film's poster or page, **To watch** keeps it in **My list** (up to a ceiling the page states), where each film shows when it is next on TV.
+**🔖 To watch:** keeps a work in the current tab's **My list** (up to a ceiling the page states). Cinema keeps films; Stream keeps films and series. The lists are independent: adding or removing the same film in one does not change the other. The Cinema list shows saved films without TV broadcast commentary.
 
 ## Can LIA tell me when a film of my list is on TV?
 
@@ -48,6 +48,8 @@ Yes: **Settings › Media › Preferred genres** keeps the genres you prefer on 
 
 When Media is on, the **Tonight on screen** card of your home shows three programmes of tonight's prime time (on your favourite channels when one of them airs something, else on the main channels), the best-rated film at the cinema, and the films of your list airing tonight. Each line opens the programme or the film on the Media page. When the guide is being prepared or cannot be read, the card says so rather than « nothing tonight ».
 
+If a fresh Stream selection is already prepared, the card can also show one film and one series, from your saved choices; an unprepared, expired or partly unavailable selection is said as such.
+
 ## Can I ask the assistant about TV and films?
 
 Yes, in the chat: « what's on TV tonight? », « what's on France 2 tomorrow evening? », « which films come out this week? », « tell me about Dune », « is my list on TV this week? ». LIA answers with cards built from the same guide and the same cinema as the page, and can add a film to your list or take it out (you can undo it at once).
@@ -61,11 +63,11 @@ If your instance offers it, four buttons call an AI model, only when you click t
 • **Why watch it?**: a short brief built only from the programme's or the film's facts
 • **Translate into…**: a description written by the guide in another language than yours
 
-**💶 Cost:** each answer shows what it cost, and is counted in your usage like any other; an answer already given is served again for nothing. LIA never calls a model on its own in Media.
+**💶 Cost:** each answer shows what it cost, and is counted in your usage like any other; an answer already given is served again for nothing. LIA never calls a model on its own in Media. Reopening or reloading an answer reads its saved outcome without a new call, even if AI has since been switched off; an uncertain outcome is said, and only another explicit request starts a new attempt. At the foot of the page, **AI use today** gives the day's calls, tokens and cost of each of these buttons.
 
 ## Where do the guide and the films come from?
 
-The TV guide is read from a source declared for each country, checked on programmes at a fixed hour so that no hour is wrong; the page names it. Films come from **TMDB** (The Movie Database), shown with its logo; Media uses TMDB but is not endorsed or certified by it. A TV film is linked to its TMDB page only when the match is certain: an ambiguous title stays unlinked rather than wrongly linked.
+The TV guide is read from a source declared for each country, checked on programmes at a fixed hour so that no hour is wrong; the page names it. Films and series come from **TMDB** (The Movie Database); its credits and logo are at the bottom of **Settings › Media**, and Media uses TMDB but is not endorsed or certified by it. Stream availability comes from **JustWatch**, named with a work's offers, with the country and the observation date: it does not prove that your account can play the work. A TV film is linked to its TMDB page only when the match is certain: an ambiguous title stays unlinked rather than wrongly linked.
 
 ## Why do I see « The guide is on its way » or « No guide for this country »?
 
@@ -73,12 +75,10 @@ The TV guide is read from a source declared for each country, checked on program
 
 ## Is what I do in Media private?
 
-Your country, favourite channels and list are yours: they are deleted with your account and included in your data export. The titles you search and the films you keep are never written to the instance's logs. What an AI click costs is counted in your usage, and each time LIA reads the guide for your alert, the read is recorded in your activity registers.
+Your country, favourite channels and platforms and your lists are yours: they are deleted with your account and included in your data export. The titles you search and the films you keep are never written to the instance's logs. What an AI click costs is counted in your usage, and each time LIA reads the guide for your alert, the read is recorded in your activity registers.
 
-## What does the « Tonight on screen » card show?
+## How do I use Stream?
 
-On your home: three programmes of tonight's prime time (your favourite channels first), the best-rated film at the cinema, and the films of your list airing tonight. Each line opens the programme or the film; a guide not ready says so rather than « nothing tonight ».
+The **Stream** tab brings together the films and series of the streaming platforms of your country. Choose a selection — **All**, **Recent releases**, **Top rated** or **Hidden gems** —, a platform, films or series, genres and origin, or search for a title; **My genres**, right under the search bar, applies the genres you prefer in one press. The selections are bounded, not entire catalogues: to browse **a platform's whole catalogue**, choose that platform in the filters while staying on **All**, and it is read page by page, its offers verified as you go. You set how many titles a page holds (up to 100).
 
-## What can the AI do in Media, and what does it cost?
-
-If your instance offers it: **Suggest my evening** (a reason for each of tonight's picks), **Ask in your own words** (turned into filters you can change), **Why watch it?** and **Translate** a description. Only on your click; each answer shows its cost, counted in your usage, and an answer already given is served again for nothing.
+Every platform is shown with its logo, on the cards, in the filters and in your list. Open a work to see its description and dated offers, kept apart as subscription, free or ad-supported, rental and purchase; a platform's channel add-on is not treated as its main subscription. Stream keeps its own **My list**, apart from the Cinema's, shown **All together** or **By platform** (platforms in alphabetical order); a work of your list says where it can be watched, or that its offers could not be verified. Your favourite platforms in **Settings › Media › Stream** are preferences, not subscriptions. Preparing, empty, partial and unavailable results are told apart, with an explicit refresh when you need one.

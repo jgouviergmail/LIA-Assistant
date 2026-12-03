@@ -17,6 +17,10 @@ syntax and with its own words — read from each vendor's documentation on
   ``(happy)`` as words, so the dialect follows the model that SPEAKS;
 - Fish Audio ``drama-3``: ``[…]`` directions before the words, sounds in
   brackets, and paired ``<whisper>…</whisper>`` tags LIA never writes;
+- Fish Audio ``s3-pro`` (its model card, read 2026-12-02): the S2 models'
+  ``[…]`` cues and the same paired tags as ``drama-3``; no cue is spelled for
+  it until one is measured there, and a paired tag a text carries never
+  reaches it;
 - every Fish Audio model: ``<|speaker:N|>`` switches the voice of a dialogue;
 - Gemini 3.8 TTS: ``<…>`` point-in-time vocal events inline, a sustained
   delivery as the request's ``style`` (Google: « put delivery styles in
@@ -33,8 +37,9 @@ engine speaks: its dialect (:data:`ELEVENLABS_AGENT_TAGS`) spells the persona cu
 from the same table as the v3/v4 speech engines (ADR-373). The comment writer is
 offered the persona cues on the engines measured to perform them, none read aloud
 (2026-11-07): ElevenLabs v3 and v4, Fish Audio's S2 models, Gemini 3.8 as a style —
-never ``drama-3`` (its directions undocumented, ADR-345), ``s1`` or the earlier
-ElevenLabs models. The radio writes none.
+never ``drama-3`` (its directions undocumented, ADR-345), ``s3-pro`` (no cue
+measured there yet), ``s1`` or the earlier ElevenLabs models. The radio writes
+none.
 
 LIA's writers speak ONE canonical vocabulary (:class:`Cue`), spelled ``[cue]``;
 a dictionary per engine spells each cue the engine's way, or drops it — a cue an
@@ -278,6 +283,15 @@ FISH_S1_CUES: Final[CueDialect] = CueDialect(
 FISH_DRAMA_CUES: Final[CueDialect] = CueDialect(
     "fish_drama", _bracketed(chuckles="[small laugh]"), also_reads=frozenset({"<"})
 )
+#: Fish Audio S3 Pro (its model card, read 2026-12-02): « S3 Pro accepts the same
+#: [bracket] cues as the S2 models » and performs the paired tags « <whisper>,
+#: <emphasis>, <soft>, <fast>, <slow>, <stress>, <forceful> ». No cue is spelled
+#: for it until one is measured there, so its writers are offered none; what it
+#: reads is declared all the same, so a tag a text carries is markup, never a
+#: direction (``drama-3``'s rule).
+FISH_S3_WORDS: Final[CueDialect] = CueDialect(
+    "fish_s3_words", MappingProxyType({}), also_reads=frozenset({"<"})
+)
 GEMINI_VOCAL_TAGS: Final[CueDialect] = CueDialect(
     "gemini_vocal_tags",
     MappingProxyType(
@@ -312,6 +326,7 @@ _RULES: Final[tuple[tuple[str, str, CueDialect], ...]] = (
     ("elevenlabs", "eleven_flash_v2", ELEVENLABS_SSML_BREAK),
     ("elevenlabs", "eleven_turbo_v2", ELEVENLABS_SSML_BREAK),
     ("fishaudio", "s2", FISH_S2_CUES),
+    ("fishaudio", "s3", FISH_S3_WORDS),
     ("fishaudio", "s1", FISH_S1_CUES),
     ("fishaudio", "drama-3", FISH_DRAMA_CUES),
     ("gemini", "gemini-3.8-flash-tts", GEMINI_VOCAL_TAGS),

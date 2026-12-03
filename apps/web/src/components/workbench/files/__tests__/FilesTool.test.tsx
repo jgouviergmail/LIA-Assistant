@@ -31,9 +31,13 @@ import type {
   WorkbenchFileSharing,
 } from '@/lib/workbench/types';
 
-type ShellConfig = Pick<AppConfig, 'capabilities'> & { features: { workbench_enabled?: boolean } };
+type ShellConfig = Pick<AppConfig, 'capabilities'> & {
+  features: { workbench_enabled?: boolean; writing_enabled?: boolean };
+};
 
-const { api, nav, sendFile, shell, toast } = vi.hoisted(() => ({
+const { api, nav, sendFile, shell, toast, writing } = vi.hoisted(() => ({
+  /** Rédaction offered on the instance (owner request 2026-12-03). */
+  writing: { enabled: false },
   api: {
     get: vi.fn(),
     post: vi.fn(),
@@ -76,7 +80,10 @@ vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
 vi.mock('@/hooks/useAppConfig', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),
   useAppConfig: () => ({
-    config: { features: { workbench_enabled: true }, capabilities: {} } satisfies ShellConfig,
+    config: {
+      features: { workbench_enabled: true, writing_enabled: writing.enabled },
+      capabilities: {},
+    } satisfies ShellConfig,
     loading: false,
     error: null,
   }),
@@ -169,6 +176,7 @@ function rail(): WorkbenchAvailability {
 beforeEach(() => {
   vi.clearAllMocks();
   nav.search = '';
+  writing.enabled = false;
   bulkMax = 50;
   features = ['export', 'file_views'];
   mailReady = false;
@@ -414,6 +422,57 @@ describe('FilesTool — the open file', () => {
       expect.stringMatching(/\/workbench\/files\/download\?id=g1&format=docx$/),
     ]);
     expect(links.every(link => link.getAttribute('rel') === 'noopener noreferrer')).toBe(true);
+  });
+
+  it('opens a copy of a file Rédaction opens, from beside its downloads', async () => {
+    writing.enabled = true;
+    details.n1 = detail({ id: 'n1', name: 'notes.md', mime_type: 'text/markdown' });
+    nav.search = 'file=n1';
+    api.post.mockResolvedValueOnce({
+      document: {
+        id: 'w1',
+        title: 'notes',
+        format: 'md',
+        revision: 1,
+        created_at: '2026-12-03T08:00:00Z',
+        updated_at: '2026-12-03T08:00:00Z',
+        archived: false,
+        has_original: true,
+      },
+      text: '',
+    });
+    const { user } = screenOf();
+
+    const article = await screen.findByRole('article', { name: 'notes.md' });
+    const open = within(article).getByRole('button', { name: 'writing.openInWriting' });
+    const download = within(article).getByRole('link', { name: /workbench\.files\.download/ });
+    expect(open.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    await user.click(open);
+
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/en/dashboard/writing/w1'));
+    const call = api.post.mock.calls.find(([path]) => path === '/writing/from-drive');
+    expect(call?.[1]).toEqual({
+      file_id: 'n1',
+      command_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+    });
+  });
+
+  it('offers no Rédaction on a file it does not open, nor where Rédaction is off', async () => {
+    writing.enabled = true;
+    nav.search = 'file=p1';
+    const first = screenOf();
+    const pdf = await screen.findByRole('article', { name: 'Budget.pdf' });
+    expect(within(pdf).queryByRole('button', { name: 'writing.openInWriting' })).toBeNull();
+    first.unmount();
+
+    writing.enabled = false;
+    details.n1 = detail({ id: 'n1', name: 'notes.md', mime_type: 'text/markdown' });
+    nav.search = 'file=n1';
+    screenOf();
+    const notes = await screen.findByRole('article', { name: 'notes.md' });
+    expect(within(notes).queryByRole('button', { name: 'writing.openInWriting' })).toBeNull();
   });
 
   it('says a file past the ceiling instead of offering it', async () => {

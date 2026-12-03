@@ -18,6 +18,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    RESULT_COLLECTION,
+)
 
 find_availability_catalogue_manifest = ToolManifest(
     name="find_availability_tool",
@@ -83,10 +88,16 @@ find_availability_catalogue_manifest = ToolManifest(
                 "Keep only working-hours slots (default true). Set false for "
                 "explicitly off-hours requests (evenings, weekends)."
             ),
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="slots", type="array", description="Free slots"),
+        OutputFieldSchema(
+            path="slots",
+            type="array",
+            description="Free slots",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="slots[].start",
             type="string",
@@ -99,8 +110,18 @@ find_availability_catalogue_manifest = ToolManifest(
             description="Slot end (ISO)",
             semantic_type="datetime",
         ),
-        OutputFieldSchema(path="total", type="integer", description="Exact slot count"),
-        OutputFieldSchema(path="busy_count", type="integer", description="Busy blocks considered"),
+        OutputFieldSchema(
+            path="total",
+            type="integer",
+            description="Exact slot count",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="busy_count",
+            type="integer",
+            description="Busy blocks considered",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=120, est_tokens_out=250, est_cost_usd=0.003, est_latency_ms=600),
     permissions=PermissionProfile(

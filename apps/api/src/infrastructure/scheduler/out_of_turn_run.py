@@ -64,6 +64,7 @@ from src.core.run_authority import current_run_authority, run_authority_scope
 from src.core.user_display import resolve_user_display_name
 from src.domains.agents.api.internal_admission import internal_turn
 from src.domains.agents.api.run_origin import RunOrigin, out_of_turn_origin_ctx
+from src.domains.agents.api.trigger_note import shown_request_scope, with_trigger_note
 from src.domains.agents.effects.replay_guard import run_may_have_acted as _run_acted
 from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.services.nothing_new import DONE_KEY as NOTHING_NEW_DONE_KEY
@@ -235,6 +236,10 @@ class StreamRequest:
     Attributes:
         user_id: Whose account, quota and conversation.
         prompt: What to do, in the person's own words or their ticket's.
+        trigger_note: What started the run — a routine's condition note, the
+            calls it received — read by the model after ``prompt`` and never
+            archived as the person's words (``agents/api/trigger_note``); None
+            when nothing did.
         session_id: Base session id; each attempt derives its own from it.
         language: Backend-canonical language code.
         timezone: IANA zone.
@@ -322,6 +327,7 @@ class StreamRequest:
     conversation_revision: int | None = None
     resume_pending: bool = False
     admission: RunAdmission | None = None
+    trigger_note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -498,6 +504,8 @@ async def stream_instruction(
             awaited_by_a_person(request.person_waiting),
             mcp_preapproval_scope(request.mcp_preapproval),
             quiet_run_scope(request.quiet_when_nothing_new),
+            # The thread keeps the instruction alone; the model reads the note too.
+            shown_request_scope(request.prompt if request.trigger_note else None),
         ):
             return await _drive_admitted(request, before_run)
     except ConversationBusy:
@@ -736,7 +744,7 @@ async def _one_attempt(request: StreamRequest, attempt: int) -> _StreamReader:
 
     reader = _StreamReader()
     stream = AgentService().stream_chat_response(
-        user_message=request.prompt,
+        user_message=with_trigger_note(request.prompt, request.trigger_note),
         user_id=request.user_id,
         session_id=session_id,
         user_timezone=request.timezone,

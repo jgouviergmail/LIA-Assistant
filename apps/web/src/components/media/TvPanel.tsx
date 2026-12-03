@@ -12,7 +12,7 @@
  * pick of tonight's card opens its broadcast here (`MediaOpenRequest`).
  */
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -44,8 +44,7 @@ import { cn } from '@/lib/utils';
 import type { SearchAnswer, TvBroadcast, TvChannelSchedule, TvGuide, TvView } from '@/types/media';
 import { useLatest } from '@/hooks/useAssistCall';
 import { searchedTvChoices } from './ai/apply-search';
-import { AskToggle } from './ai/AskToggle';
-import { PlainWordsSearch } from './ai/PlainWordsSearch';
+import { MediaQueryControls } from './ai/MediaQueryControls';
 import { ExternalLinkText } from './ExternalLinkText';
 import {
   MEDIA_CLOCK_STEP_MS,
@@ -64,6 +63,7 @@ import { useMediaPreferencesWriter } from './use-media-preferences-writer';
 import { useNow } from './use-now';
 
 interface TvPanelProps {
+  visible?: boolean;
   initialView: TvView | null;
   initialDay: string | null;
   /** The view or the day changed: the page's address follows. */
@@ -426,6 +426,7 @@ export function TvPanel({
   initialDay,
   onLinkChange,
   ai = false,
+  visible = true,
   assist = null,
   request = null,
 }: TvPanelProps) {
@@ -450,39 +451,28 @@ export function TvPanel({
       ref: { channel: broadcast.channel_id, start: broadcast.start_at },
       seen: { preview: broadcast, channelName },
     });
-  // The search in plain words waits behind its button: kept mounted, so what it last said stays.
-  const askId = useId();
-  const [asking, setAsking] = useState(false);
   return (
     <div className="space-y-3">
-      <TvFilters
-        state={state}
-        shownView={facts.shownView}
-        days={facts.days}
-        genresAvailable={facts.genresAvailable}
-        favoritesReady={favorites.ready}
-        preferredGenres={writer.shown?.favorite_tv_genres}
-        onChange={change}
-        beside={
-          ai ? (
-            <AskToggle
-              open={asking}
-              controls={askId}
-              onToggle={() => setAsking(current => !current)}
-            />
-          ) : null
-        }
-      />
-      {ai ? (
-        <div
-          id={askId}
-          hidden={!asking}
-          className="space-y-3 rounded-surface border bg-card p-3 shadow-[var(--lia-shadow-sm)]"
-        >
-          {assist}
-          <PlainWordsSearch tab="tv" onAnswer={answer => applySearch(answer, shownView.current)} />
-        </div>
-      ) : null}
+      <MediaQueryControls
+        ai={ai}
+        visible={visible}
+        assist={assist}
+        tab="tv"
+        onSearch={answer => applySearch(answer, shownView.current)}
+      >
+        {toggle => (
+          <TvFilters
+            state={state}
+            shownView={facts.shownView}
+            days={facts.days}
+            genresAvailable={facts.genresAvailable}
+            favoritesReady={favorites.ready}
+            preferredGenres={writer.shown?.favorite_tv_genres}
+            onChange={change}
+            beside={toggle}
+          />
+        )}
+      </MediaQueryControls>
       <GuideStatus reads={reads}>
         <GuideContent
           reads={reads}

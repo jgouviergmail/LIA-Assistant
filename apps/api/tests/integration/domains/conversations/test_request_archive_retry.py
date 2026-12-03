@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -14,6 +15,7 @@ from src.core.run_authority import RunAuthority, current_run_authority, run_auth
 from src.domains.agents.api.archive_first import archive_user_message_first
 from src.domains.agents.api.schemas import ChatStreamChunk
 from src.domains.agents.api.service import AgentService
+from src.domains.agents.api.trigger_note import with_trigger_note
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
 from src.domains.conversations.models import ConversationMessage
 from src.domains.conversations.service import ConversationService
@@ -79,6 +81,57 @@ async def test_a_preparation_retry_archives_the_request_exactly_once(
             )
         )
         assert len(rows) == 1
+
+
+async def test_a_run_archives_its_instruction_while_the_model_reads_its_trigger_note(
+    reserved: RunAdmission,
+    calls: list[RunAdmission],
+    async_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What started a routine's run is its context, never the owner's words.
+
+    ADR-387 amendment 2026-11-30: the chat showed a watched page's lines under
+    the routine's instruction. Through the real engine and the real archive door,
+    on both attempts of a retried run: the model reads the instruction and the
+    note, the thread keeps the instruction alone, once.
+    """
+    await close(reserved, async_engine)
+    monkeypatch.setattr(
+        session, "AsyncSessionLocal", async_sessionmaker(async_engine, expire_on_commit=False)
+    )
+    instruction = "Tell me when the price changes"
+    note = "2 line(s) appeared on this routine's watched page since it was last reported"
+    read: list[object] = []
+
+    async def body(*args: object, **kwargs: object) -> AsyncGenerator[ChatStreamChunk]:
+        model_request = str(args[1])  # bound: (self, user_message, …)
+        read.append(model_request)
+        authority = current_run_authority()
+        assert authority is not None
+        assert await _archive(authority.admission, model_request) is not None
+        if len(read) == 1:
+            raise ConnectionError("Preparation stopped after archive commit")
+        yield ChatStreamChunk(type="done", content="")
+
+    monkeypatch.setattr(AgentService, "_stream_with_new_services", body)
+    monkeypatch.setattr(engine, "_run_acted", AsyncMock(return_value=False))
+    request = replace(request_for(reserved), prompt=instruction, trigger_note=note)
+    result = await engine.stream_instruction(request)
+
+    assert result.outcome is engine.RunOutcome.SUCCESS and result.attempts == 2
+    assert read == [with_trigger_note(instruction, note)] * 2
+    assert result.admission is not None
+    async with AsyncSession(async_engine) as db:
+        rows = list(
+            await db.scalars(
+                select(ConversationMessage.content).where(
+                    ConversationMessage.conversation_id == result.admission.target.id,
+                    ConversationMessage.role == "user",
+                )
+            )
+        )
+    assert rows == [instruction]
 
 
 async def test_two_archive_attempts_for_one_invocation_return_the_same_request(

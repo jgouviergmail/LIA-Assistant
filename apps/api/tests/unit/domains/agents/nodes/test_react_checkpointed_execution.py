@@ -8,6 +8,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -135,6 +136,12 @@ def _assert_read_checkpoint(state: MessagesState, reads: Calls, writes: Calls) -
     ] == ["r1", "r2"]
     assert len(state["react_read_results"]) == 2
     assert len(state["semantic_source_observations"]) == 2
+    assert len(state["semantic_registry_proofs"]) == 2
+    assert all(proof["usable"] for proof in state["semantic_registry_proofs"].values())
+    assert all(
+        proof["account_id"] == str(USER) for proof in state["semantic_registry_proofs"].values()
+    )
+    assert state["semantic_source_revision"] is None
 
 
 def _assert_resumed_state(state: MessagesState, reads: Calls, writes: Calls) -> None:
@@ -147,6 +154,8 @@ def _assert_resumed_state(state: MessagesState, reads: Calls, writes: Calls) -> 
     assert state["semantic_source_observations"] == {}
     assert state["semantic_value_bindings"] == []
     assert state["semantic_source_valid_after"] is not None
+    assert state["semantic_source_revision"] is not None
+    assert state["semantic_registry_proofs"], "Checkpointed provenance survives a worker change"
 
 
 @pytest.fixture(autouse=True)
@@ -271,7 +280,7 @@ async def test_stale_other_account_other_schema_and_refresh_reads_are_not_reused
     changed: str,
 ) -> None:
     clock = [1000.0]
-    monkeypatch.setattr(react_read_reuse.time, "time", lambda: clock[0])
+    monkeypatch.setattr(react_read_reuse, "time", SimpleNamespace(time=lambda: clock[0]))
     monitor = Calls()
     read = _register(monitor.read)
     contracts.append(read)

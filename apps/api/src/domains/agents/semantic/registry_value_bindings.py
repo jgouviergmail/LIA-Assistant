@@ -2,22 +2,31 @@
 
 import re
 from collections.abc import Iterator, Mapping
-from datetime import UTC, datetime
 
 from langchain_core.runnables import RunnableConfig
 
 from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.registry.catalogue import OutputFieldSchema, ToolManifest
+from src.domains.agents.semantic.argument_values import semantic_argument_values
 from src.domains.agents.semantic.manifest_semantics import available_manifest
-from src.domains.agents.semantic.plan_proof_scope import effective_source_cutoff
+from src.domains.agents.semantic.observation_clock import observation_bounds, observation_is_current
+from src.domains.agents.semantic.plan_proof_scope import (
+    effective_registry_proofs,
+    effective_source_cutoff,
+    effective_source_revision,
+)
 from src.domains.agents.semantic.value_bindings import (
+    SEMANTIC_REGISTRY_PROOFS_KEY,
+    SEMANTIC_SELECTED_SOURCES_KEY,
     SEMANTIC_SOURCE_OBSERVATIONS_KEY,
+    SEMANTIC_SOURCE_REVISION_KEY,
     SEMANTIC_SOURCE_VALID_AFTER_KEY,
     SEMANTIC_VALUE_BINDINGS_KEY,
     ScalarValue,
     SemanticValueBinding,
     binding_matches_role,
     binding_scope_from_config,
+    read_proof_matches,
     source_observation,
 )
 
@@ -79,37 +88,29 @@ def _unusable_paths(payload: Mapping[str, object]) -> tuple[set[str], bool]:
 
 
 def _item_is_current(meta: Mapping[str, object]) -> bool:
-    ttl, timestamp = meta.get("ttl_seconds"), meta.get("timestamp")
-    if not isinstance(ttl, int):
-        return True
-    if isinstance(timestamp, str):
-        try:
-            timestamp = datetime.fromisoformat(timestamp)
-        except ValueError:
-            return False
-    return (
-        isinstance(timestamp, datetime)
-        and timestamp.tzinfo is not None
-        and (datetime.now(UTC) - timestamp).total_seconds() <= ttl
-    )
+    bounds = observation_bounds(meta)
+    return bounds is not None and observation_is_current(*bounds)
 
 
-def _timestamp(value: object) -> datetime | None:
-    if isinstance(value, str):
-        try:
-            value = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-    return value if isinstance(value, datetime) and value.tzinfo is not None else None
-
-
-def _item_is_after_mutation(meta: Mapping[str, object], valid_after: str | None) -> bool:
-    """Historical cards stay intact but cannot resurrect pre-mutation proof."""
-    if valid_after is None:
-        return True
-    cutoff = _timestamp(valid_after)
-    observed = _timestamp(meta.get("timestamp"))
-    return cutoff is not None and observed is not None and observed >= cutoff
+def _current_observation_id(
+    item_id: str,
+    meta: Mapping[str, object],
+    account_id: str,
+    valid_after: str | None,
+    revision: str | None,
+    proofs: Mapping[str, object],
+) -> str | None:
+    """Admit one exact read against both the card metadata and the source sidecar."""
+    if not _item_is_current(meta) or (valid_after is not None and revision is None):
+        return None
+    tool = meta.get("tool_name")
+    proof = proofs.get(item_id)
+    if not isinstance(tool, str) or not isinstance(proof, dict):
+        return None
+    if not read_proof_matches(proof, account_id, revision, source_tool=tool):
+        return None
+    identity = proof.get("observation_id")
+    return identity if isinstance(identity, str) else None
 
 
 def _observe_output(
@@ -119,6 +120,7 @@ def _observe_output(
     account_id: str,
     entity_type: str,
     current: bool,
+    observation_id: str | None,
 ) -> Iterator[SemanticValueBinding]:
     role = output.semantic_role
     parts = _payload_path(output)
@@ -143,6 +145,7 @@ def _observe_output(
             role=role.role,
             unusable_paths=invalid,
             observations_complete=complete and current,
+            observation_id=observation_id,
         )
 
 
@@ -151,6 +154,8 @@ def registry_source_observations(
     account_id: str,
     *,
     valid_after: str | None = None,
+    revision: str | None = None,
+    proofs: Mapping[str, object] | None = None,
 ) -> dict[str, SemanticValueBinding]:
     """Read actual server-owned payloads only under the current account scope.
 
@@ -171,6 +176,9 @@ def registry_source_observations(
         manifest = available_manifest(tool_name) if isinstance(tool_name, str) else None
         if manifest is None or entity_type is None or item.get("id") != item_id:
             continue
+        observation_id = _current_observation_id(
+            item_id, meta, account_id, valid_after, revision, proofs or {}
+        )
         for output in manifest.outputs:
             for observation in _observe_output(
                 item_id,
@@ -178,27 +186,11 @@ def registry_source_observations(
                 output,
                 account_id,
                 entity_type,
-                _item_is_current(meta) and _item_is_after_mutation(meta, valid_after),
+                observation_id is not None,
+                observation_id,
             ):
                 observed[observation.source_ref] = observation
     return observed
-
-
-def _scalar_arguments(
-    arguments: Mapping[str, object], prefix: str = ""
-) -> Iterator[tuple[str, ScalarValue]]:
-    for name, value in arguments.items():
-        path = f"{prefix}.{name}" if prefix else name
-        if isinstance(value, dict):
-            yield from _scalar_arguments(value, path)
-        elif isinstance(value, list):
-            for index, child in enumerate(value):
-                if isinstance(child, dict):
-                    yield from _scalar_arguments(child, f"{path}[{index}]")
-                elif child is None or isinstance(child, str | int | float | bool):
-                    yield f"{path}[{index}]", child
-        elif value is None or isinstance(value, str | int | float | bool):
-            yield path, value
 
 
 def bind_observed_arguments(
@@ -214,11 +206,10 @@ def bind_observed_arguments(
     ``selected_sources`` comes from actual reference resolution. A Place Nancy
     merely present in the registry cannot satisfy a request about a person.
     """
-    parameters = {parameter.name: parameter for parameter in manifest.parameters}
     bindings: list[SemanticValueBinding] = []
-    for path, value in _scalar_arguments(arguments):
-        parameter = parameters.get(path.split(".")[0].split("[")[0])
-        if parameter is None or parameter.semantic_role is None or not parameter.semantic_type:
+    for item in semantic_argument_values(manifest, arguments):
+        path, value, parameter = item.path, item.value, item.parameter
+        if parameter.semantic_role is None or not parameter.semantic_type:
             continue
         selected = (selected_sources or {}).get(path)
         if selected is None:
@@ -245,6 +236,21 @@ def _candidate_matches(observed: SemanticValueBinding, account_id: str, value: S
     )
 
 
+def _role_selections(
+    manifest: ToolManifest,
+    arguments: Mapping[str, object],
+    selected: Mapping[str, str],
+) -> dict[str, str]:
+    """Only declared native situated roles impose a proof obligation on their consumer."""
+    if manifest.mcp_origin is not None:
+        return {}
+    return {
+        item.path: selected[item.path]
+        for item in semantic_argument_values(manifest, arguments)
+        if item.path in selected and item.parameter.semantic_role is not None
+    }
+
+
 def config_with_registry_bindings(
     config: RunnableConfig,
     registry: Mapping[str, object],
@@ -260,11 +266,21 @@ def config_with_registry_bindings(
         return config
     configurable = dict(config.get("configurable") or {})
     valid_after = effective_source_cutoff(config)
+    revision = effective_source_revision(config)
+    proofs = effective_registry_proofs(config)
+    configurable[SEMANTIC_SOURCE_REVISION_KEY] = revision
+    configurable[SEMANTIC_REGISTRY_PROOFS_KEY] = proofs
     if valid_after is not None:
         configurable[SEMANTIC_SOURCE_VALID_AFTER_KEY] = valid_after
     sources = {
-        **(checkpointed if valid_after is None else {}),
-        **registry_source_observations(registry, account, valid_after=valid_after),
+        **(checkpointed if valid_after is None and revision is None else {}),
+        **registry_source_observations(
+            registry,
+            account,
+            valid_after=valid_after,
+            revision=revision,
+            proofs=proofs,
+        ),
     }
     bindings = bind_observed_arguments(
         manifest, arguments, sources, account_id=account, selected_sources=selected_sources
@@ -275,4 +291,7 @@ def config_with_registry_bindings(
     configurable[SEMANTIC_VALUE_BINDINGS_KEY] = [
         value.model_dump(mode="json") for value in bindings
     ]
+    configurable[SEMANTIC_SELECTED_SOURCES_KEY] = _role_selections(
+        manifest, arguments, selected_sources or {}
+    )
     return {**config, "configurable": configurable}

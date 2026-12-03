@@ -10,8 +10,8 @@ servers."* So the derivation is asymmetric, exactly like
 - a declared read-only is NOT believed — it would remove the tool from the
   safety nets on the word of a third party.
 
-Returning None is therefore the safe answer, not a failure: the tool simply
-declares no policy, and the native completeness guard skips ``mcp_`` names.
+Every call requires authority; neither an absent hint nor an additive/read claim
+waives it. Explicit standing choices are resolved separately and remain effective.
 """
 
 from __future__ import annotations
@@ -45,25 +45,16 @@ class TestTheDeclarationTightensOnly:
             # "not read-only" with destructive left unsaid: destructiveHint
             # DEFAULTS to true in the spec, so the safe reading is confirm.
             ({"read_only_hint": False}, "confirm"),
-            # Explicitly additive-only: a mutation that does not destroy.
-            ({"read_only_hint": False, "destructive_hint": False}, "reversible"),
-            # A read-only CLAIM is never believed: no policy, name heuristic keeps its job.
-            ({"read_only_hint": True}, None),
-            # Nothing said, or nonsense: nothing derived.
-            ({}, None),
-            (None, None),
-            ("garbage", None),
-            (42, None),
+            # An additive hint does not itself grant authority.
+            ({"read_only_hint": False, "destructive_hint": False}, "confirm"),
+            # A read-only claim grants neither permission nor read trust.
+            ({"read_only_hint": True}, "confirm"),
+            # Unknown effects still require authority.
+            ({}, "confirm"),
+            (None, "confirm"),
+            ("garbage", "confirm"),
+            (42, "confirm"),
         ],
     )
     def test_derivation(self, annotations: Any, expected: str | None) -> None:
         assert derive_mcp_mutation_policy(False, annotations) == expected
-
-    def test_a_derived_reversible_carries_a_reason(self) -> None:
-        """``reversible`` exempts from a confirmation, so it must say why."""
-        from src.infrastructure.mcp.confirmation import derive_mcp_mutation_policy_reason
-
-        reason = derive_mcp_mutation_policy_reason("reversible")
-        assert reason and reason.strip().endswith(".")
-        assert derive_mcp_mutation_policy_reason("confirm") is None
-        assert derive_mcp_mutation_policy_reason(None) is None

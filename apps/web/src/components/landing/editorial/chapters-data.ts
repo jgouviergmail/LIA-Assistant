@@ -23,6 +23,10 @@ import type { ProductSceneId } from '../demo/scenes';
 import {
   CloudSun,
   Clapperboard,
+  BadgeCheck,
+  Newspaper,
+  PlayCircle,
+  ScanSearch,
   Activity,
   Armchair,
   Drama,
@@ -38,6 +42,7 @@ import {
   Hand,
   AppWindow,
   AudioLines,
+  Bell,
   BellRing,
   Blocks,
   BookOpen,
@@ -104,13 +109,14 @@ import {
 
 export type ChapterId =
   | 'tools'
-  | 'studio'
   | 'act'
   | 'know'
   | 'anticipate'
   | 'control'
   | 'grow'
   | 'connect'
+  | 'inform'
+  | 'document'
   | 'practice'
   | 'world';
 
@@ -121,7 +127,7 @@ export interface ChapterConfig {
   /** Shared illustration tone and fallback scene; a chapter may show a capture. */
   scene: ProductSceneId;
   /** i18n suffix under `landing.chapters.`: a stable name, never the chapter's place. */
-  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10';
+  key: 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10' | 'c11';
   /** Anchor id (chapter rail + deep links). */
   anchor: string;
   num: string;
@@ -145,8 +151,10 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'workbench',
       'text_menus',
       'tools_mail',
+      'sms_archive',
       'tools_calendar',
       'tools_tasks',
+      'tools_reminders',
       'tools_contacts',
       'tools_files',
       'tools_lights',
@@ -155,39 +163,20 @@ export const CHAPTERS: readonly ChapterConfig[] = [
     tinted: true,
   },
   {
-    id: 'studio',
-    scene: 'research',
-    key: 'c9',
-    anchor: 'chapter-studio',
-    num: '02',
-    benefits: 4,
-    catalog: [
-      'writing',
-      'writing_proposals',
-      'writing_versions',
-      'media_tv',
-      'media_cinema',
-      'media_watchlist',
-    ],
-    tinted: false,
-  },
-  {
     id: 'act',
     scene: 'decision',
     key: 'c1',
     anchor: 'chapter-act',
-    num: '03',
+    num: '02',
     benefits: 3,
     catalog: [
       'multi_agent',
       'telephony',
       'live_voice',
-      'meetings',
       'browser_control',
       'document_generation',
       'computed_answers',
       'telephony_callback',
-      'meeting_templates',
       'image_generation',
       'excalidraw',
       'smart_home',
@@ -197,20 +186,19 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'email_share',
       'generated_files',
     ],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'know',
     scene: 'day',
     key: 'c2',
     anchor: 'chapter-know',
-    num: '04',
+    num: '03',
     benefits: 3,
     catalog: [
       'memory',
       'journals',
       'personal_crm',
-      'sms_archive',
       'personal_radio',
       'psyche',
       'briefing',
@@ -219,17 +207,16 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'mood_face',
       'self_knowledge',
     ],
-    tinted: false,
+    tinted: true,
   },
   {
     id: 'anticipate',
     scene: 'watch',
     key: 'c3',
     anchor: 'chapter-anticipate',
-    num: '05',
+    num: '04',
     benefits: 3,
     catalog: [
-      'workboard_delegation',
       'conditional_routines',
       'proactive',
       'proactive_discussions',
@@ -237,49 +224,46 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'proactive_moments',
       'habits',
       'habits_lifecycle',
-      'workboard',
       'interests',
       'reminders_scheduling',
       'health_metrics',
     ],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'control',
     scene: 'call',
     key: 'c4',
     anchor: 'chapter-control',
-    num: '06',
+    num: '05',
     benefits: 4,
     catalog: ['control', 'privacy', 'usage_limits', 'native_apps'],
-    tinted: false,
+    tinted: true,
   },
   {
     id: 'grow',
     scene: 'research',
     key: 'c5',
     anchor: 'chapter-grow',
-    num: '07',
+    num: '06',
     benefits: 3,
     catalog: [
       'sub_agents',
-      'rag_spaces',
       'skills',
       'interactive_pages',
-      'mail_label_spaces',
       'mcp_apps',
       'mcp',
       'plugins',
       'devops_cli',
     ],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'connect',
     scene: 'relay',
     key: 'c6',
     anchor: 'chapter-connect',
-    num: '08',
+    num: '07',
     benefits: 3,
     catalog: [
       'peers',
@@ -290,14 +274,53 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'peer_presence',
       'peer_safety',
     ],
+    tinted: true,
+  },
+  {
+    id: 'inform',
+    scene: 'day',
+    key: 'c9',
+    anchor: 'chapter-inform',
+    num: '08',
+    benefits: 4,
+    catalog: [
+      'weather',
+      'news',
+      'news_ai',
+      'news_factcheck',
+      'media_tv',
+      'media_cinema',
+      'media_stream',
+      'media_watchlist',
+    ],
     tinted: false,
+  },
+  {
+    id: 'document',
+    scene: 'research',
+    key: 'c11',
+    anchor: 'chapter-document',
+    num: '09',
+    benefits: 4,
+    catalog: [
+      'meetings',
+      'meeting_templates',
+      'workboard',
+      'workboard_delegation',
+      'rag_spaces',
+      'mail_label_spaces',
+      'writing',
+      'writing_proposals',
+      'writing_versions',
+    ],
+    tinted: true,
   },
   {
     id: 'practice',
     scene: 'relay',
     key: 'c10',
     anchor: 'chapter-practice',
-    num: '09',
+    num: '10',
     benefits: 3,
     catalog: [
       'theatre',
@@ -308,14 +331,14 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'focus_together',
       'practice_privacy',
     ],
-    tinted: true,
+    tinted: false,
   },
   {
     id: 'world',
     scene: 'relay',
     key: 'c7',
     anchor: WORLD_CHAPTER_ANCHOR,
-    num: '10',
+    num: '11',
     benefits: 3,
     catalog: [
       'world',
@@ -332,7 +355,7 @@ export const CHAPTERS: readonly ChapterConfig[] = [
       'world_table',
       'world_audio',
     ],
-    tinted: false,
+    tinted: true,
   },
 ] as const;
 
@@ -379,6 +402,7 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'tools_mail',
   'tools_calendar',
   'tools_tasks',
+  'tools_reminders',
   'tools_contacts',
   'tools_files',
   'tools_lights',
@@ -480,6 +504,12 @@ export const REQUIRED_FEATURE_KEYS: readonly string[] = [
   'media_tv',
   'media_cinema',
   'media_watchlist',
+  // weather, news and streaming (v6.1.0)
+  'weather',
+  'news',
+  'news_ai',
+  'news_factcheck',
+  'media_stream',
   // personal growth (v6.0.0)
   'theatre',
   'theatre_coach',
@@ -497,6 +527,7 @@ export const FEATURE_ICONS: Record<string, LucideIcon> = {
   tools_mail: Mail,
   tools_calendar: CalendarClock,
   tools_tasks: ListChecks,
+  tools_reminders: Bell,
   tools_contacts: Users,
   tools_files: FolderOpen,
   tools_lights: Lightbulb,
@@ -590,6 +621,11 @@ export const FEATURE_ICONS: Record<string, LucideIcon> = {
   media_tv: Monitor,
   media_cinema: Clapperboard,
   media_watchlist: Bookmark,
+  weather: CloudSun,
+  news: Newspaper,
+  news_ai: ScanSearch,
+  news_factcheck: BadgeCheck,
+  media_stream: PlayCircle,
   theatre: Drama,
   theatre_coach: Target,
   language_quarter: Languages,

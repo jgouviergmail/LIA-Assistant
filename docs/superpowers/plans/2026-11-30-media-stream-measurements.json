@@ -1,0 +1,93 @@
+{
+  "checks_passed": 12,
+  "checks": [
+    "kind_is_part_of_identity",
+    "month_end_clamps",
+    "leap_month_clamps",
+    "observed_recent_window",
+    "all_france_counterexamples_have_free_offer",
+    "discover_does_not_prove_provider_mode_pair",
+    "fallback_items_not_recent",
+    "fallback_items_below_rating_floor",
+    "fallback_is_disjoint",
+    "bounded_candidates_match_probe",
+    "all_selected_have_verified_platform",
+    "frozen_pages_cover_once"
+  ],
+  "tokenizer": "o200k_base",
+  "tokens_are_provider_independent_estimates": true,
+  "baseline_selection": 195,
+  "fallback_selection": 7,
+  "total_selection": 202,
+  "cold_http_calls_excluding_references": 236,
+  "bounded_selection_by_kind": {
+    "movie": 99,
+    "tv": 103
+  },
+  "catalogue_195_facts_tokens": 23025,
+  "detail_sizing": [
+    {
+      "path": "/movie/1595124",
+      "raw_tokens": 20758,
+      "semantic_facts_tokens": 264,
+      "synopsis_chars": 177
+    },
+    {
+      "path": "/movie/1458300",
+      "raw_tokens": 31491,
+      "semantic_facts_tokens": 209,
+      "synopsis_chars": 159
+    },
+    {
+      "path": "/movie/1551025",
+      "raw_tokens": 11685,
+      "semantic_facts_tokens": 229,
+      "synopsis_chars": 178
+    },
+    {
+      "path": "/tv/293607",
+      "raw_tokens": 8137,
+      "semantic_facts_tokens": 272,
+      "synopsis_chars": 168
+    },
+    {
+      "path": "/tv/244447",
+      "raw_tokens": 6619,
+      "semantic_facts_tokens": 270,
+      "synopsis_chars": 357
+    },
+    {
+      "path": "/tv/291507",
+      "raw_tokens": 16490,
+      "semantic_facts_tokens": 232,
+      "synopsis_chars": 176
+    },
+    {
+      "path": "/tv/1396",
+      "raw_tokens": 25317,
+      "semantic_facts_tokens": 216,
+      "synopsis_chars": 167
+    },
+    {
+      "path": "/movie/550",
+      "raw_tokens": 64961,
+      "semantic_facts_tokens": 289,
+      "synopsis_chars": 481
+    }
+  ],
+  "largest_two_detail_facts_tokens_sum": 561,
+  "source_sha256": {
+    "apps/api/src/domains/media/cinema.py": "e0afb649a4200a5ff7dc6122d56c645a738de5aa59dc5a21830410a673bad895",
+    "apps/api/src/domains/media/cinema_service.py": "f371b9173c742aa2dd5ea321af6c2ed48e4a8af228e6644e4bb33156792c0e6f",
+    "apps/api/src/domains/media/watchlist.py": "4dd50ac1ffda0d08bdc32c2f8656275f175b933b5c373edd03d544b0ceb32fc8",
+    "apps/api/src/domains/media/models.py": "1d2f22cf66981ed791f300c3aa4b1dc8c5822d3be4f8dc580c077d493f712fa2",
+    "apps/api/src/domains/media/ai/door.py": "98ef2ef199eb95784a6407e2e61a624c4436a7e9311d3ec469af4a85e184faf5",
+    "apps/api/src/domains/media/ai/llm.py": "9f6917782b4778eef79dbbfec57f751b11087df0054bd8b4c087000b07752bde",
+    "apps/api/src/infrastructure/utils/shared_flight.py": "8a8da5fd6ccee2e8a1ad2156e61265a7a928fe9561eb94a5357e23af08346a3f",
+    "apps/api/src/domains/agents/context/decorators.py": "c7510401e922b9e4e32835729994cbb86e96804d5c09d682431542d8459b7c70",
+    "apps/web/src/components/media/MediaPage.tsx": "d99652af6549205e5ec62efb89d0c6ac62b153e1ffe9eafe02bb131c112459a8",
+    "apps/web/src/components/media/use-watchlist-writer.ts": "3f612b9ead251ce9749caa1db4ca9c0e3ff1390c02a1aa1a77f60c2609ebd368",
+    "apps/web/src/lib/media/url-state.ts": "12d01c2db2bd9613ac94785a8adfd413d2ad085bb1b26f8c0615241eb059e58a",
+    "apps/web/src/components/dashboard/cards/MediaCard.tsx": "fbdf3bd68cf48e832bdf006a6b9a1e414e11cc387113d7cbed691540ebb34a7f"
+  }
+}

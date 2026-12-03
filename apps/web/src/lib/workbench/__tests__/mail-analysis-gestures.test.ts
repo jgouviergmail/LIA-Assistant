@@ -261,7 +261,7 @@ describe('a change opens the listed record where it lives, its mail offered as i
       proposalGesture(proposal('reminder_update', { record: reminder }), ROW, english)
     ).toEqual({
       kind: 'open',
-      href: expect.stringMatching(/^\/en\/.*reminders/),
+      href: '/en/dashboard/tools/reminders',
       record: { kind: 'reminder', container: '', id: 'r-1' },
       source: SOURCE,
     });

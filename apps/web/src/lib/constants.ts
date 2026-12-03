@@ -424,6 +424,22 @@ export const VOICE_MODE_ENABLED_KEY = 'voice_mode_enabled';
  * an account's meeting, hence its place in the SEC-035 purge registry.
  */
 export const MEETING_RECORDER_STATE_KEY = 'lia_meeting_recorder';
+/** News command identities only; no article or question text is stored in the browser. */
+export const NEWS_COMMANDS_STORAGE_KEY = 'lia_news_commands';
+export const NEWS_COMMANDS_MAX = 512;
+export const NEWS_JOB_POLL_MS = 2500;
+export const NEWS_JOB_POLL_LIMIT = 48;
+/** A burst of hints is one look at the feed: the page waits this long after the last one. */
+export const NEWS_FEED_SETTLE_MS = 600;
+/**
+ * The News records a page shows are read again at most once in this span, however many
+ * hints arrive (ADR-402 amendment (k)): the first hint of a quiet moment is read at once,
+ * the others make one read at the span's end. Each re-read asks four or five records, and
+ * the account's read budget is shared by every tab and by the person's own reads: at this
+ * span, two open News pages re-reading through a source's whole backlog use less than half
+ * of it.
+ */
+export const NEWS_SIGNAL_SPACING_MS = 10_000;
 
 /**
  * Segment upload retry delays (ms). The LAST value repeats for as long as the
@@ -457,6 +473,9 @@ export const MEETING_DEFAULT_SILENCE_PROMPT_MINUTES = 10;
  * account inherits harmfully on a shared browser profile.
  */
 export const EYES_WIDGET_PREFS_KEY = 'lia_eyes_widget_prefs';
+
+/** Shared by browser preferences and the demonstrator's first-visit default. */
+export const LIA_GENDER_COOKIE = 'lia_gender';
 
 /**
  * LocalStorage key persisting the shortcuts dock's display preferences

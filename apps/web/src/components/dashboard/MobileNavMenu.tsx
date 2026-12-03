@@ -29,7 +29,8 @@
  * the radio's « Start / Stop the radio » beside it: the actions are a list, in
  * the order the header shows its controls.
  *
- * A group of the row (owner, 2026-11-21: « Dévelop. personnel ») is ONE entry
+ * A group of the row (owner, 2026-11-21; three rubrics since 2026-12-01:
+ * « S'informer », « Documenter », « S'entraîner ») is ONE entry
  * here, at the place the row gives it, opening its members as a sub-menu: the
  * group exists so that the menu stays short. The sub-menu unfolds IN PLACE,
  * under its entry, never beside it: a side sub-menu has no room on a phone,

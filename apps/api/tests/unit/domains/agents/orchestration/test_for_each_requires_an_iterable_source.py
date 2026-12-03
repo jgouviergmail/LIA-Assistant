@@ -26,38 +26,39 @@ from __future__ import annotations
 
 import pytest
 
+from src.domains.agents.browser.catalogue_manifests import browser_task_catalogue_manifest
+from src.domains.agents.emails.catalogue_manifests import send_email_catalogue_manifest
+from src.domains.agents.google_contacts.catalogue_manifests import get_contacts_catalogue_manifest
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
 from src.domains.agents.orchestration.semantic_validator import (
     SemanticIssueType,
     validate_for_each_patterns,
 )
+from src.domains.agents.registry import AgentRegistry
+from src.domains.agents.routes.catalogue_manifests import get_route_catalogue_manifest
+from src.domains.agents.web_search.catalogue_manifests import unified_web_search_catalogue_manifest
 
 pytestmark = pytest.mark.unit
 
 
-@pytest.fixture(autouse=True, scope="module")
-def _catalogue_loaded() -> None:
-    """Populate the GLOBAL registry, as the lifespan does at boot.
+@pytest.fixture(autouse=True)
+def _catalogue_loaded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Read production output declarations without inheriting another test's registry.
 
-    The rule reads manifests through ``get_global_registry`` (same seam as
-    ``tool_is_mutation``). Left empty, every tool looks unknown and the
-    conservative branch fires — which would make this suite measure the fallback
-    instead of the rule.
-
-    IDEMPOTENT on purpose. The registry is global to the PROCESS, and
-    ``register_agent_manifest`` raises ``AgentManifestAlreadyRegistered`` on a
-    second registration. Under ``pytest-xdist`` the worker that runs this module
-    may already have run another test that initialised the same registry, so the
-    unconditional call raised at SETUP — an intermittent error that depends
-    purely on how the workers were partitioned, and therefore reappears whenever
-    the suite's size changes.
+    Agent presence cannot prove catalogue completeness: a preceding test can
+    register tools alone. A fresh registry avoids duplicate registration and
+    preserves the global singleton when this test ends.
     """
-    from src.domains.agents.registry.agent_registry import get_global_registry
-    from src.domains.agents.registry.catalogue_loader import initialize_catalogue
-
-    registry = get_global_registry()
-    if not registry.list_agent_manifests():
-        initialize_catalogue(registry)
+    registry = AgentRegistry()
+    for manifest in (
+        browser_task_catalogue_manifest,
+        send_email_catalogue_manifest,
+        get_contacts_catalogue_manifest,
+        unified_web_search_catalogue_manifest,
+        get_route_catalogue_manifest,
+    ):
+        registry.register_tool_manifest(manifest)
+    monkeypatch.setattr("src.domains.agents.registry.agent_registry._global_registry", registry)
 
 
 def _step(step_id: str, tool_name: str) -> ExecutionStep:

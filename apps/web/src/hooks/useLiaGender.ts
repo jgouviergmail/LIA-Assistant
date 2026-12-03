@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTheme } from 'next-themes';
+import { LIA_GENDER_COOKIE } from '@/lib/constants';
 
-const LIA_GENDER_COOKIE = 'lia_gender';
 const LIA_GENDER_CHANGE_EVENT = 'lia-gender-change';
 
 /**

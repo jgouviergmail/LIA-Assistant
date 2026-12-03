@@ -144,6 +144,7 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
         WORKSPACE_DOCS_TOOL_MANIFESTS,
         get_files_catalogue_manifest,  # Unified (v2.0)
     )
+    from src.domains.agents.drive.delete_manifest import delete_file_catalogue_manifest
     from src.domains.agents.drive.organize_manifest import manage_files_catalogue_manifest
     from src.domains.agents.drive.share_manifest import share_file_catalogue_manifest
     from src.domains.agents.emails.catalogue_manifests import (
@@ -339,6 +340,7 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
     # Register LOT 9 tool manifests (Google Drive, Tasks) - Unified v2.0
     # (calendar + workspace docs families registered in the family loop above)
     registry.register_tool_manifest(get_files_catalogue_manifest)  # Unified
+    registry.register_tool_manifest(delete_file_catalogue_manifest)
     registry.register_tool_manifest(manage_files_catalogue_manifest)
     registry.register_tool_manifest(share_file_catalogue_manifest)
 

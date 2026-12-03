@@ -17,12 +17,15 @@ It stays a PREFERENCE, deliberately: a visitor can switch it off, and an
 operator can close the instance-level gate for everybody. This only decides
 where a brand-new account starts.
 
+New visitors also start in automatic execution mode: the router chooses the
+engine for each request, while a later manual selection stays their preference.
+
 Created: 2026-08-07 (live-demonstrator programme, owner arbitration)
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import structlog
@@ -38,9 +41,11 @@ logger = structlog.get_logger(__name__)
 #: Where a demonstrator account starts, and nothing else. Adding an entry is a
 #: decision about what a visitor sees on their first screen — the same
 #: doctrine as ``DEMO_SETTING_DEFAULTS`` for the instance.
-DEMO_ACCOUNT_PREFERENCES: dict[str, Any] = {
+DEMO_ACCOUNT_PREFERENCES: dict[str, bool | str] = {
     # Showing the reasoning IS the demonstration: routing, plan, tokens spent.
     "debug_panel_enabled": True,
+    # Let the router choose the engine for each new visitor's request.
+    "execution_mode": "auto",
 }
 
 

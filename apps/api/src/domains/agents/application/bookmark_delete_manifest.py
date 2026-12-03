@@ -28,7 +28,7 @@ BOOKMARK_DELETE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_saved_answers",
-    tool_category="system",
+    tool_category="delete",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["delete saved answer", "remove bookmark", "forget saved reply"],

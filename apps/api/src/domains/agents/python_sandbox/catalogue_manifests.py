@@ -25,6 +25,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 _DESCRIPTION = (
     "**Tool: run_python_tool** - Write a short Python script, run it in a fresh "
@@ -76,6 +77,9 @@ run_python_catalogue_manifest = ToolManifest(
                 "Python source. Reads its input from stdin as JSON; prints its result "
                 "to stdout. Reaches only the hosts declared in `hosts`."
             ),
+            semantic_disposition=SemanticDisposition(
+                "control", "Python source the sandbox runs; never an identifier"
+            ),
         ),
         ParameterSchema(
             name="purpose",
@@ -86,6 +90,16 @@ run_python_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="hosts",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Requested sandbox egress hostname checked by the network authorization policy",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=(
@@ -101,6 +115,10 @@ run_python_catalogue_manifest = ToolManifest(
                     kind="max_length", value=settings.python_sandbox_max_hosts_per_run
                 )
             ],
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "Network hosts the run may reach, each decided by the sandbox egress policy",
+            ),
         ),
     ],
     outputs=[
@@ -117,12 +135,20 @@ run_python_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
         OutputFieldSchema(
-            path="hosts", type="array", description="The hosts a network run could reach."
+            path="hosts",
+            type="array",
+            description="The hosts a network run could reach.",
+            semantic_disposition=SemanticDisposition(
+                "description", "The hosts the run reached, each with its decision"
+            ),
         ),
         OutputFieldSchema(
             path="turn_data_shared",
             type="boolean",
             description="Whether the turn's collected data reached the script on stdin.",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the turn's data reached the script"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=400, est_tokens_out=300, est_latency_ms=1500),

@@ -15,6 +15,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel
 
 from src.core.constants import WORKBENCH_EVENT_REMINDER_MAX_MINUTES
 from src.domains.agents.calendar.catalogue_manifests import (
@@ -30,6 +32,7 @@ from src.domains.agents.calendar.event_options import (
     readable_changes,
     readable_options,
 )
+from src.domains.agents.draft_source import capture_source_destination, capture_source_target
 from src.domains.agents.drafts.models import EventDraftInput, EventUpdateDraftInput
 from src.domains.agents.tools.base import _current_runtime
 from src.domains.agents.tools.calendar_draft_execution import (
@@ -43,9 +46,30 @@ from src.domains.agents.tools.calendar_tools import (
     update_event_tool,
 )
 from src.domains.connectors.clients.calendar_options import NO_REMINDER, EventOptions
-from tests.helpers.runtime_context import make_tool_runtime
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.runtime_context import make_contextless_tool_runtime
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def isolate_owner_preferences(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preferences are external to these bounds/options transport tests."""
+    monkeypatch.setattr(
+        "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
+        AsyncMock(return_value="calendar@example.org"),
+    )
+
+
+def _bound(client: object) -> dict[str, object]:
+    return {
+        "calendar_id": "calendar@example.org",
+        "source_target": capture_source_target(
+            client, ConnectorType.GOOGLE_CALENDAR, item_id="e1", container_id="calendar@example.org"
+        ).model_dump(mode="json"),
+    }
+
 
 USER = uuid4()
 _MEETING: dict[str, Any] = {
@@ -146,7 +170,10 @@ class TestTheContractIsPublishedToBothReaders:
             p for p in update_event_catalogue_manifest.parameters if p.name == "add_conference"
         )
         assert parameter.description == ADD_CONFERENCE_UPDATE_DESCRIPTION
-        schema = update_event_tool.tool_call_schema.model_json_schema()
+        assert isinstance(update_event_tool, BaseTool)
+        model = update_event_tool.tool_call_schema
+        assert isinstance(model, type) and issubclass(model, BaseModel)
+        schema = model.model_json_schema()
         assert schema["properties"]["add_conference"]["description"] == (
             ADD_CONFERENCE_UPDATE_DESCRIPTION
         )
@@ -178,7 +205,7 @@ class TestTheDraftCarriesThem:
 class TestTheToolsPrepareThem:
     async def _prepare(self, tool: Any, client: Any, **arguments: Any) -> dict[str, Any]:
         token = _current_runtime.set(
-            make_tool_runtime(user_id=uuid4(), thread_id="t", store=MagicMock())
+            make_contextless_tool_runtime(configurable={"thread_id": "t"}, store=MagicMock())
         )
         try:
             return dict(await tool.execute_api_call(client, USER, **arguments))
@@ -186,7 +213,12 @@ class TestTheToolsPrepareThem:
             _current_runtime.reset(token)
 
     def _client(self) -> Any:
-        client = MagicMock()
+        client = MagicMock(
+            connector_type=ConnectorType.GOOGLE_CALENDAR,
+            close=AsyncMock(),
+            credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+            get_event=AsyncMock(return_value={"id": "e1"}),
+        )
         client.get_event = AsyncMock(return_value=dict(_MEETING))
         return client
 
@@ -224,7 +256,7 @@ class TestTheToolsPrepareThem:
             UpdateEventDraftTool(),
             self._client(),
             event_id="e1",
-            calendar_id="primary",
+            calendar_id="calendar@example.org",
             timezone="UTC",
             reminder_minutes=15,
             private=False,
@@ -247,7 +279,7 @@ class TestTheToolsPrepareThem:
             UpdateEventDraftTool(),
             client,
             event_id="e1",
-            calendar_id="primary",
+            calendar_id="calendar@example.org",
             timezone="UTC",
             add_conference=True,
         )
@@ -285,16 +317,17 @@ class TestTheToolsPrepareThem:
 
 @contextmanager
 def _the_client(method: str, answer: dict[str, Any]) -> Iterator[Any]:
-    client = MagicMock()
+    client = MagicMock(
+        connector_type=ConnectorType.GOOGLE_CALENDAR,
+        close=AsyncMock(),
+        credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+        get_event=AsyncMock(return_value={"id": "e1"}),
+    )
     setattr(client, method, AsyncMock(return_value=answer))
     with (
         patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
-            new=AsyncMock(return_value=(client, MagicMock())),
-        ),
-        patch(
-            "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-            new=AsyncMock(return_value="primary"),
+            new=AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
         ),
     ):
         yield client
@@ -311,7 +344,17 @@ class TestTheExecutorsGiveThem:
     async def test_a_new_event_reaches_the_client_with_them(self) -> None:
         with _the_client("create_event", {"id": "e1"}) as client:
             await execute_event_draft(
-                {**self._NEW, "reminder_minutes": 30, "busy": False}, USER, MagicMock()
+                {
+                    **self._NEW,
+                    "calendar_id": "calendar@example.org",
+                    "source_target": capture_source_destination(
+                        client, ConnectorType.GOOGLE_CALENDAR, container_id="calendar@example.org"
+                    ).model_dump(mode="json"),
+                    "reminder_minutes": 30,
+                    "busy": False,
+                },
+                USER,
+                MagicMock(),
             )
 
         assert client.create_event.call_args.kwargs["options"] == EventOptions(
@@ -320,7 +363,17 @@ class TestTheExecutorsGiveThem:
 
     async def test_an_event_nobody_said_anything_of_keeps_the_providers_default(self) -> None:
         with _the_client("create_event", {"id": "e1"}) as client:
-            await execute_event_draft(dict(self._NEW), USER, MagicMock())
+            await execute_event_draft(
+                {
+                    **self._NEW,
+                    "calendar_id": "calendar@example.org",
+                    "source_target": capture_source_destination(
+                        client, ConnectorType.GOOGLE_CALENDAR, container_id="calendar@example.org"
+                    ).model_dump(mode="json"),
+                },
+                USER,
+                MagicMock(),
+            )
 
         assert client.create_event.call_args.kwargs["options"] is None
 
@@ -329,6 +382,7 @@ class TestTheExecutorsGiveThem:
             await execute_event_update_draft(
                 {
                     "event_id": "e1",
+                    **_bound(client),
                     "timezone": "UTC",
                     "private": True,
                     "add_conference": True,
@@ -342,13 +396,17 @@ class TestTheExecutorsGiveThem:
         assert kwargs["add_conference"] is True
 
     async def test_only_a_link_the_provider_returned_is_claimed(self) -> None:
-        with _the_client("update_event", {"id": "e1", "hangoutLink": "https://meet/x"}):
+        with _the_client("update_event", {"id": "e1", "hangoutLink": "https://meet/x"}) as client:
             done = await execute_event_update_draft(
-                {"event_id": "e1", "timezone": "UTC", "add_conference": True}, USER, MagicMock()
+                {"event_id": "e1", **_bound(client), "timezone": "UTC", "add_conference": True},
+                USER,
+                MagicMock(),
             )
-        with _the_client("update_event", {"id": "e1"}):
+        with _the_client("update_event", {"id": "e1"}) as client:
             none = await execute_event_update_draft(
-                {"event_id": "e1", "timezone": "UTC", "add_conference": True}, USER, MagicMock()
+                {"event_id": "e1", **_bound(client), "timezone": "UTC", "add_conference": True},
+                USER,
+                MagicMock(),
             )
 
         assert done["conference_link"] == "https://meet/x"

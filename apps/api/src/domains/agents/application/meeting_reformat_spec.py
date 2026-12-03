@@ -42,7 +42,7 @@ MEETING_REFORMAT_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_meetings",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     display=DisplayMetadata(emoji="🎙️", i18n_key="reformat_lia_meeting_report", category="tool"),

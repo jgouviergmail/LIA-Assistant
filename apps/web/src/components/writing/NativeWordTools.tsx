@@ -97,6 +97,10 @@ export function NativeWordTools({
           paragraph={state.paragraph}
           onFormat={patch => void run(port => port.format(patch))}
           onParagraph={patch => void run(port => port.paragraph(patch))}
+          link={{
+            current: state.link,
+            onLink: (href, text) => void run(port => port.link(href, text)),
+          }}
           tools={
             <WordDocumentTools
               lng={lng}

@@ -169,3 +169,57 @@ for hours, with its runbook and its evidence recipe for the self-diagnosis
 - Technical description: [MAIL_ANALYSIS.md](../technical/MAIL_ANALYSIS.md)
 - The Tools: [WORKBENCH.md](../technical/WORKBENCH.md), [TOOL_ASSISTS.md](../technical/TOOL_ASSISTS.md)
 - Bench: `apps/api/scripts/mail_analysis/corpus.py` (rule, acceptance, measured rounds)
+
+## Amendment 2026-12-03 — a mail leaves the analysis by the act that moved it
+
+- **One door, told by every act (owner request: « deleting a mail in the Tools must remove it
+  from the analysed mails »).** Until now only the panel's own « trash » told the analysis
+  (`POST /items/left`, posted by the browser after the move); a mail trashed, deleted for good,
+  archived, moved or reported as spam from the Tools' mailbox, or by the assistant, stayed in the
+  panel until the next read of the inbox. Every act on the mailbox now tells the analysis what
+  left the inbox and what came back, through ONE shared port (`domains/shared/inbox_moves.py`,
+  `note_inbox_moves`): the Tools' `move_messages` and `delete_forever`
+  (`workbench/mail_acts.py`), the assistant's confirmed trash (`email_draft_execution.py`) and
+  its organise tool (`email_organize_tools.py`, every action but the star). The analysis
+  installs itself as the listener when its routes are mounted
+  (`install_inbox_listener(apply_inbox_moves)`, `mail_analysis/inbox_moves.py`): `workbench`
+  and `agents` never import `mail_analysis`, and with the analysis unmounted nothing listens.
+- **What a move says.** A mail moved anywhere but the inbox leaves (`mark_left`, by its OLD id:
+  Graph and IMAP give a moved message a new one); a mail moved to the inbox comes back
+  (`bring_back`, by the id the move gave it, its old one where the provider names none), its
+  analysis kept and billed again by nothing — where that id is the one its row holds: Gmail's
+  ids hold, while Graph and IMAP give a mail brought back yet another id, so the analysis
+  meets a new mail there, as its next read of the inbox always did (a match by `Message-ID`
+  would need the rows to keep it: left out of this change). The rows
+  are the mailbox read now's (the provider and the account its client read), never another
+  account's. A listener that fails is logged (`inbox_moves_not_noted`) and never fails the act:
+  the sweep's read of the inbox (`sync.py`) stays the net.
+- **A read never undoes an act it did not see.** A read lists the inbox, then reads its rows:
+  a mail the person moved out in between is still in its listing while its row is already
+  marked left, and the read gave it back — in the panel again until the next read. A read now
+  gives back only the rows left no later than the instant it started
+  (`bring_back(..., left_by=now)`); a read started after the act still gives back a mail it
+  finds in the inbox.
+- **`POST /items/left` is withdrawn**, its last caller gone: the panel's trash goes through the
+  Tools' door like any other, then reads the panel again; the mailbox list reads the panel again
+  after each of its acts (`MailTool`, `refresh({ unasked: true })`).
+- **A bill's amount is read past its tracking links.** Measured on the owner's Bouygues Telecom
+  bill (2026-12-03, development, the real mail): the body written by `html_to_text` carried each
+  link as `text [link](url)`, and the tracking addresses filled the 600 tokens the sort reads
+  (`MAIL_ANALYSIS_BODY_TOKENS`) — the amount, at character 1 638, was cut away, and the sort
+  answered no amount. What a model reads of a mail now writes a link as its host (`link_hosts`,
+  the html-text door, [ADR-287](ADR-287-Email-Content-First-Detail-Levels-Digests-And-Neutral-Message.md)
+  amendment 2026-12-03): that bill reads in 2 166 characters, its amount inside the read. A mail
+  analysed before keeps its judgement (one paid judgement per mail, §2); « analyse again »
+  serves a failed row only.
+
+Guards: `tests/unit/domains/shared/test_inbox_moves.py`, `tests/unit/domains/workbench/test_mail_acts.py`
+(`TestTheInboxIsTold`), `tests/unit/domains/agents/tools/test_email_organize_tools.py`,
+`test_email_draft_sources.py`, `tests/unit/domains/mail_analysis/test_router.py` (the listener
+installed with the routes, no `/items/left`), `test_sort.py::test_a_bill_s_amount_is_read_past_its_tracking_links`,
+on PostgreSQL `tests/integration/domains/mail_analysis/test_service_pg.py` (a mail moved out
+leaves the panel, its analysis kept, then comes back; another account's row untouched) and
+`test_sync_pg.py::test_a_mail_moved_out_while_the_inbox_was_listed_is_not_given_back_by_that_read`,
+and the
+hermetic journey `e2e/smoke/mail-analysis.spec.ts` (a mail deleted from the list leaves the
+analysed mails at once, 1440 and 390 px).

@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain_core.messages import ToolMessage
+from langchain_core.tools import StructuredTool
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from src.core.field_names import FIELD_ERROR_CODE
@@ -25,6 +26,7 @@ from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.nodes.react_call_execution import _process
 from src.domains.agents.orchestration import parallel_executor as pe
 from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
+from src.domains.agents.registry.catalogue import CostProfile, PermissionProfile, ToolManifest
 from src.domains.agents.tools.base import APIKeyConnectorTool, ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -93,10 +95,14 @@ class TestThePipelineCarriesTheCode:
     """Formatter → executor → step result → completed_steps → directive entry."""
 
     async def test_the_18_13_turn_reaches_the_directive_typed(self) -> None:
-        async def _tool(**_: Any) -> UnifiedToolOutput:
+        async def _tool() -> UnifiedToolOutput:
             return _category_failure()
 
-        tool = SimpleNamespace(coroutine=_tool, args_schema=None, name="get_emails_tool")
+        tool = StructuredTool.from_function(
+            coroutine=_tool,
+            name="get_emails_tool",
+            description="Read a controlled connector failure.",
+        )
         registry = SimpleNamespace(get_tool=lambda _name: tool)
         with (
             patch.object(pe.ToolRegistry, "get_instance", return_value=registry),
@@ -114,7 +120,22 @@ class TestThePipelineCarriesTheCode:
             parameters={},
         )
         with (
-            patch.object(pe, "_get_tool_manifest_for_step", return_value=(None, None)),
+            patch.object(
+                pe,
+                "_get_tool_manifest_for_step",
+                return_value=(
+                    ToolManifest(
+                        name="get_emails_tool",
+                        agent="email_agent",
+                        description="Read a controlled connector failure.",
+                        parameters=[],
+                        outputs=[],
+                        cost=CostProfile(),
+                        permissions=PermissionProfile(),
+                    ),
+                    None,
+                ),
+            ),
             patch.object(pe, "_execute_tool", new=AsyncMock(return_value=executed)),
         ):
             step_result = await pe._execute_tool_step(

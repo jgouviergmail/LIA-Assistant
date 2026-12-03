@@ -35,6 +35,7 @@ from src.core.constants import (
 from src.core.recurrence import RecurrenceSpec
 from src.domains.connectors.clients.calendar_answers import EventAnswer
 from src.domains.connectors.clients.calendar_options import NO_REMINDER
+from src.domains.connectors.clients.calendar_targets import EventScope as EventScope
 from src.domains.shared.schemas import TimezoneValidatorMixin
 from src.domains.workbench.calendar_times import ends_after
 from src.domains.workbench.ids import ProviderId
@@ -265,10 +266,6 @@ class EventsWindow(BaseModel):
 OptionalReminder = Annotated[
     int | None, Field(ge=NO_REMINDER, le=WORKBENCH_EVENT_REMINDER_MAX_MINUTES)
 ]
-
-
-#: How far a change reaches: an occurrence alone, or the whole series.
-EventScope = Literal["occurrence", "series"]
 
 
 class _Timed(TimezoneValidatorMixin, BaseModel):

@@ -87,8 +87,8 @@ async def get_person_overview_tool(
         "says it (Marie, Marie Dupont, or a nickname already resolved).",
     ],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    user_timezone: str = "UTC",
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = "UTC",
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """360° overview of ONE person, across the CRM and the connected accounts.
 

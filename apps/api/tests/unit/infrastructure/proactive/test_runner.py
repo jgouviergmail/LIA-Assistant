@@ -953,6 +953,8 @@ class TestTheSuccessPathIsAccountedAndRecorded:
         assert claimed[0]["user_id"] == user.id
         assert claimed[0]["task_type"] == "interest"
         assert claimed[0]["delivered"] is True
+        # A sweep is LIA's own idea, like the run's decision it bills.
+        assert claimed[0]["source"] == "proactive"
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("live_event", [False, True], ids=["nothing", "sse-only"])

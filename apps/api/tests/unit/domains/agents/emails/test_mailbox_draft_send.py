@@ -26,6 +26,8 @@ from src.domains.connectors.clients.mailbox_drafts import (
     MailboxDraftNotFoundError,
     ensure_draft_revision,
 )
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = [pytest.mark.unit]
 
@@ -47,7 +49,10 @@ LIVE: dict[str, Any] = {
 
 @pytest.fixture
 def client() -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(
+        connector_type=ConnectorType.GOOGLE_GMAIL,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+    )
     client.get_draft = AsyncMock(return_value=dict(LIVE))
     client.update_draft = AsyncMock(side_effect=lambda handle, **_: dict(LIVE))
     client.send_draft = AsyncMock(
@@ -123,7 +128,10 @@ class TestTheConfirmation:
 
 
 async def _execute(content: dict[str, Any], client: AsyncMock) -> dict[str, Any]:
-    with patch(f"{SEND}.resolve_client_for_category", AsyncMock(return_value=(client, None))):
+    with patch(
+        f"{SEND}.resolve_client_for_category",
+        AsyncMock(return_value=(client, client.connector_type)),
+    ):
         return await execute_mailbox_draft_send_draft(content, uuid4(), deps=object())
 
 

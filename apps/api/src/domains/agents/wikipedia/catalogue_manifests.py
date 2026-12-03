@@ -16,6 +16,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # Shared Parameters
@@ -39,6 +46,7 @@ _search_desc = (
 )
 search_wikipedia_catalogue_manifest = ToolManifest(
     name="search_wikipedia_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="wikipedia_agent",
     description=_search_desc,
@@ -56,6 +64,7 @@ search_wikipedia_catalogue_manifest = ToolManifest(
             required=True,
             description="Search terms",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="max_results",
@@ -65,11 +74,17 @@ search_wikipedia_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=WIKIPEDIA_TOOL_DEFAULT_MAX_RESULTS)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         _LANG_PARAM,
     ],
     outputs=[
-        OutputFieldSchema(path="wikipedias", type="array", description="Found articles"),
+        OutputFieldSchema(
+            path="wikipedias",
+            type="array",
+            description="Found articles",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="wikipedias[].title", type="string", description="Title", semantic_type="Text"
         ),
@@ -106,6 +121,7 @@ _summary_desc = (
 )
 get_wikipedia_summary_catalogue_manifest = ToolManifest(
     name="get_wikipedia_summary_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="wikipedia_agent",
     description=_summary_desc,
@@ -131,7 +147,12 @@ get_wikipedia_summary_catalogue_manifest = ToolManifest(
     outputs=[
         # Registry-backed: the article hangs off the `wikipedias` context key,
         # never the top level. `thumbnail` was advertised but never produced.
-        OutputFieldSchema(path="wikipedias", type="array", description="Article summary entry"),
+        OutputFieldSchema(
+            path="wikipedias",
+            type="array",
+            description="Article summary entry",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="wikipedias[].title", type="string", description="Title", semantic_type="Text"
         ),
@@ -141,7 +162,12 @@ get_wikipedia_summary_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="wikipedias[].url", type="string", description="URL", semantic_type="URL"
         ),
-        OutputFieldSchema(path="wikipedias[].page_id", type="integer", description="Page ID"),
+        OutputFieldSchema(
+            path="wikipedias[].page_id",
+            type="integer",
+            description="Page ID",
+            semantic_type="wikipedia_page_id",
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=500, est_cost_usd=0.001, est_latency_ms=400),
     permissions=PermissionProfile(
@@ -167,6 +193,7 @@ _article_desc = (
 )
 get_wikipedia_article_catalogue_manifest = ToolManifest(
     name="get_wikipedia_article_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="wikipedia_agent",
     description=_article_desc,
@@ -191,6 +218,7 @@ get_wikipedia_article_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Include section headers (def: True)",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="max_length",
@@ -198,11 +226,19 @@ get_wikipedia_article_catalogue_manifest = ToolManifest(
             required=False,
             description="Char limit (def: 10000)",
             constraints=[ParameterConstraint(kind="maximum", value=50000)],
+            semantic_disposition=SemanticDisposition(
+                "control", "Upper bound on the characters the read returns"
+            ),
         ),
         _LANG_PARAM,
     ],
     outputs=[
-        OutputFieldSchema(path="wikipedias", type="array", description="Article entry"),
+        OutputFieldSchema(
+            path="wikipedias",
+            type="array",
+            description="Article entry",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="wikipedias[].title", type="string", description="Title", semantic_type="Text"
         ),
@@ -212,12 +248,22 @@ get_wikipedia_article_catalogue_manifest = ToolManifest(
             description="Full text",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="wikipedias[].sections", type="array", description="Headers"),
+        OutputFieldSchema(
+            path="wikipedias[].sections",
+            type="array",
+            description="Headers",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="wikipedias[].url", type="string", description="URL", semantic_type="URL"
         ),
         OutputFieldSchema(
-            path="wikipedias[].content_length", type="integer", description="Characters"
+            path="wikipedias[].content_length",
+            type="integer",
+            description="Characters",
+            semantic_disposition=SemanticDisposition(
+                "description", "Length of the article's text, in characters"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=3000, est_cost_usd=0.005, est_latency_ms=800),
@@ -242,6 +288,7 @@ _related_desc = (
 )
 get_wikipedia_related_catalogue_manifest = ToolManifest(
     name="get_wikipedia_related_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="wikipedia_agent",
     description=_related_desc,
@@ -261,13 +308,19 @@ get_wikipedia_related_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=WIKIPEDIA_TOOL_DEFAULT_MAX_RESULTS)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         _LANG_PARAM,
     ],
     outputs=[
         # Each related article is its own `wikipedias` entry; the source article
         # it was derived from is carried per entry, not at the top level.
-        OutputFieldSchema(path="wikipedias", type="array", description="Linked articles"),
+        OutputFieldSchema(
+            path="wikipedias",
+            type="array",
+            description="Linked articles",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="wikipedias[].title",
             type="string",

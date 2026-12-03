@@ -80,6 +80,9 @@ async def dispatch_assignment_notices(db: AsyncSession, notices: list[Assignment
             target_id=str(notice.ticket_id),
             metadata=notice.metadata,
             run_id=event_run_id(notice.event_id),
+            # No flag gates it (nobody follows a ticket they do not know they hold):
+            # told unasked, it reads under LIA's initiative.
+            source="proactive",
             occurrence=WorkboardEvent.ASSIGNED.value,
         )
         delivered = delivered and reported

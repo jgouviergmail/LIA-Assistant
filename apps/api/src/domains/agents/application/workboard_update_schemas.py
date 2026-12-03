@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import (
@@ -16,26 +17,40 @@ from pydantic import (
 )
 
 from src.domains.agents.application.draft_models import ApplicationActionDraftContent
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import BEHAVIOUR_SWITCH
 from src.domains.workboard.answers import Answer
 from src.domains.workboard.schemas import MoveRequest, TicketUpdate
+
+#: The ticket an update acts on: its UUID, the identity a listing or a read returns.
+_TICKET_ID = Field(json_schema_extra={"x-semantic-type": "ticket_id"})
+_DROP = SemanticDisposition("control", "A drag-and-drop move: column, place and lane")
 
 
 class WorkboardMoveInput(MoveRequest):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    position: StrictInt = Field(ge=0)
-    clear_category: StrictBool = False
+    position: StrictInt = Field(
+        ge=0,
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": "control",
+                "reason": "Where the ticket lands within its column",
+            }
+        },
+    )
+    clear_category: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
 
 
 class WorkboardUpdateInput(TicketUpdate):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    ticket_id: UUID
-    clear_start_at: StrictBool = False
-    clear_due_at: StrictBool = False
-    clear_category: StrictBool = False
-    follow: StrictBool | None = None
-    close_when_met: StrictBool | None = None
-    move: WorkboardMoveInput | None = None
-    run_now: StrictBool = False
+    ticket_id: Annotated[UUID, _TICKET_ID]
+    clear_start_at: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
+    clear_due_at: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
+    clear_category: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
+    follow: Annotated[StrictBool | None, BEHAVIOUR_SWITCH] = None
+    close_when_met: Annotated[StrictBool | None, BEHAVIOUR_SWITCH] = None
+    move: Annotated[WorkboardMoveInput | None, _DROP] = None
+    run_now: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
 
     @field_validator("start_at", "due_at")
     @classmethod

@@ -4,7 +4,7 @@
 
 **Versión**: 3.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.0.0
+**Aplicación**: LIA v6.1.0
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Casi todo el código lo escribió una IA. Mi trabajo consistió en dirigirla: un
 | Indicador | Valor |
 | --- | --- |
 | Código escrito por una IA, dirigida, encuadrada y controlada | **≈ 100 %** |
-| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.409.638** |
-| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **99.148** |
-| Decisiones de arquitectura documentadas (ADR) | **399** |
-| Versiones entregadas a ritmo regular | **299** |
+| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.466.454** |
+| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **103.567** |
+| Decisiones de arquitectura documentadas (ADR) | **400** |
+| Versiones entregadas a ritmo regular | **300** |
 | Idiomas, con una paridad verificada automáticamente | **6** |
 | Auditoría técnica sobre 24 perímetros | **7,9/10** |
 
@@ -29,7 +29,7 @@ Lo que saco en claro: el desarrollo asistido por IA ya se puede industrializar. 
 
 Apliqué la misma disciplina al producto. Cuando LIA confía una pequeña decisión a un modelo, por ejemplo elegir un recorrido o un formato, limita las opciones posibles, mide lo que cuesta y conserva la autoridad para comprobar y confirmar el resultado. Estas decisiones son opcionales, y la confianza de un modelo nunca se convierte en un permiso.
 
-Las funciones pensadas para el largo plazo también dejan ver sus límites. Una decisión se puede recuperar en el acta completa de una reunión. Un saber hacer reutilizable se puede transmitir a una persona de confianza: una capacidad compartida llega desactivada, sin las credenciales de quien la envía. LIA puede evaluar un correo, pero esa evaluación sigue siendo un indicio y no demuestra que el correo sea seguro. Puede situar en un mismo mapa los lugares que propone; abrir ese mapa interactivo sigue siendo decisión de la persona, y su coste se muestra. Un lugar elegido en el mapa ofrece sus detalles y una ruta, facturada una sola vez y contabilizada. En Redacción, una propuesta de LIA se refiere a la revisión que leyó y llega como control de cambios que solo la aceptación de la persona escribe; un ensayo o una sesión de idiomas, en cambio, no alimenta ni la memoria ni los diarios.
+Las funciones pensadas para el largo plazo también dejan ver sus límites. Una decisión se puede recuperar en el acta completa de una reunión. Un saber hacer reutilizable se puede transmitir a una persona de confianza: una capacidad compartida llega desactivada, sin las credenciales de quien la envía. LIA puede evaluar un correo, pero esa evaluación sigue siendo un indicio y no demuestra que el correo sea seguro. Puede situar en un mismo mapa los lugares que propone; abrir ese mapa interactivo sigue siendo decisión de la persona, y su coste se muestra. Un lugar elegido en el mapa ofrece sus detalles y una ruta, facturada una sola vez y contabilizada. En Redacción, una propuesta de LIA se refiere a la revisión que leyó y llega como control de cambios que solo la aceptación de la persona escribe; en News, un veredicto sobre los hechos de un artículo no dice más que sus fuentes; un ensayo o una sesión de idiomas, en cambio, no alimenta ni la memoria ni los diarios.
 
 LIA también puede abrir por su cuenta una conversación personal, pero solo en las horas, a partir de las fuentes y sobre los temas que la persona ha permitido. Muestra por qué escribe, en qué contexto se apoya y cuánto cuesta, y cuatro reacciones permiten responderle. Los SMS que reenvía un teléfono se suman a un archivo privado, que la asistente solo lee con un consentimiento aparte.
 
@@ -64,7 +64,7 @@ El mundo compartido le da a la asistente lugares: una biblioteca para el conocim
 
 También quería que un asistente dejara espacio para hacer las cosas uno mismo. Herramientas utiliza los mismos servicios conectados, pero un gesto a mano no llama a ningún modelo ni se registra como un acto de LIA; lo que un clic le pide sigue siendo una propuesta, registrada y facturada a quien la pidió. Delegar y mantener el control pueden compartir interfaz si queda claro quién decidió, quién actuó y qué se aprobó.
 
-Estas son tres decisiones estructurantes, entre las 399 documentadas.
+Estas son tres decisiones estructurantes, entre las 400 documentadas.
 
 La primera trata de la **soberanía**: no quería ninguna dependencia irreversible de un proveedor. Los modelos de IA (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity y modelos locales con Ollama) pasan todos por una misma abstracción, de modo que cada uso puede cambiar de proveedor con un simple cambio de configuración, comparando costes. En cuanto a los servicios, Google, Apple y Microsoft son intercambiables en cada categoría, ya se trate del correo, de la agenda o de los contactos. El autoalojamiento da el control del servidor: los datos de la cuenta se guardan en la instancia y las credenciales de los conectores están cifradas. Aun así, los servicios remotos que la persona elige reciben los datos útiles para su parte de la petición.
 

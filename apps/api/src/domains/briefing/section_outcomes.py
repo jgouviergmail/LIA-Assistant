@@ -42,9 +42,13 @@ from src.domains.briefing.cache_keys import (
 )
 from src.domains.briefing.card_content import _has_content
 from src.domains.briefing.classification import expire_cached_annotations
-from src.domains.briefing.constants import ERROR_CODE_INTERNAL, SECTION_GENERATION_TTL_SECONDS
+from src.domains.briefing.constants import (
+    ERROR_CODE_INTERNAL,
+    SECTION_GENERATION_TTL_SECONDS,
+    SECTIONS_REQUIRING_CURRENT_OWNERSHIP,
+)
 from src.domains.briefing.exceptions import ConnectorAccessError, ConnectorNotConfiguredError
-from src.domains.briefing.schemas import CardSection, CardStatus
+from src.domains.briefing.schemas import CardSection, CardStatus, MediaData
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.observability.metrics_briefing import (
     briefing_section_attempt_markers_total,
@@ -165,14 +169,17 @@ async def persist_live_outcome(
     """
     if ttl <= 0:
         return section, ORIGIN_LIVE
-    if section.status in _CACHEABLE:
+    can_reuse_old = name not in SECTIONS_REQUIRING_CURRENT_OWNERSHIP
+    if section.status in _CACHEABLE and (generation is not None or can_reuse_old):
         await _write_fenced(name, section, keys=keys, ttl=ttl, generation=generation)
     if section.status is CardStatus.OK and section.data is not None:
-        await _write_last_good(keys.last_good, section)
+        if can_reuse_old:
+            await _write_last_good(keys.last_good, section)
         return section, ORIGIN_LIVE
     if section.status is not CardStatus.ERROR:
         return section, ORIGIN_LIVE
-    section = await _attach_stale(keys.last_good, section)
+    if can_reuse_old:
+        section = await _attach_stale(keys.last_good, section)
     await _write_marker(keys.marker, section)
     return section, ORIGIN_STALE if section.data is not None else ORIGIN_LIVE
 
@@ -293,7 +300,18 @@ async def read_section(key: str) -> CardSection | None:
             return None
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
-        return expire_cached_annotations(CardSection.model_validate_json(raw))
+        section = expire_cached_annotations(CardSection.model_validate_json(raw))
+        if isinstance(section.data, MediaData):
+            data = section.data.model_copy(
+                update={"stream": section.data.stream.at(datetime.now(UTC))}
+            )
+            status = (
+                CardStatus.OK
+                if section.status is CardStatus.EMPTY and _has_content(data)
+                else section.status
+            )
+            section = section.model_copy(update={"data": data, "status": status})
+        return section
     except Exception as exc:  # noqa: BLE001 - the cache is best-effort
         logger.debug("briefing_cache_read_failed", key=key, error_type=type(exc).__name__)
         return None

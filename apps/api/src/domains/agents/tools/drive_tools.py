@@ -37,13 +37,24 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import BaseModel
 
 from src.core.config import settings
+from src.core.field_names import FIELD_ERROR_CODE, FIELD_SUCCESS
 from src.core.i18n import get_locale_for_language
 from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES
 from src.domains.agents.context import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.draft_source import (
+    SOURCE_TARGET_FIELD,
+    SourceTarget,
+    SourceTargetChangedError,
+    confirmed_source_target,
+)
+from src.domains.agents.registry.read_reuse import READ_REFRESH_DESCRIPTION
 from src.domains.agents.tools.base import ConnectorTool
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import capture_preview_source
+from src.domains.agents.tools.drive_draft_source import preview_file_id
 from src.domains.agents.tools.drive_file_reading import preview_fields
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -52,6 +63,8 @@ from src.domains.agents.tools.validation_helpers import (
     validate_positive_int_or_default,
 )
 from src.domains.connectors.clients.google_drive_client import GoogleDriveClient
+from src.domains.connectors.clients.lifetime import owned_client
+from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOneDriveClient
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
@@ -330,78 +343,6 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 _search_files_tool_instance = SearchFilesTool()
 
 
-@connector_tool(
-    name="search_files",
-    agent_name=AGENT_FILE,
-    context_domain=CONTEXT_DOMAIN_FILES,
-    category="read",
-)
-async def search_files_tool(
-    query: Annotated[str, "Search query for file names or content"],
-    max_results: Annotated[
-        int, "Maximum number of results (default settings.drive_tool_default_max_results, max 100)"
-    ] = settings.drive_tool_default_max_results,
-    mime_type: Annotated[str | None, "Filter by MIME type (e.g., 'application/pdf')"] = None,
-    folder_id: Annotated[str | None, "Search within specific folder ID"] = None,
-    content_type: Annotated[
-        str,
-        "Filter content type: 'files_only' (default, excludes folders), 'folders_only' (only folders), 'all' (both)",
-    ] = "files_only",
-    fields: Annotated[
-        list[str] | None,
-        "List of file fields to return for optimization (optional). Example: ['name', 'mimeType', 'modifiedTime']. If omitted, returns default search fields.",
-    ] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Search files in Google Drive by name or content.
-
-    **Content Type Filtering:**
-    - content_type="files_only" (default): Returns only files, excludes folders
-    - content_type="folders_only": Returns only folders
-    - content_type="all": Returns both files and folders
-
-    Supports various MIME types:
-    - application/pdf - PDF documents
-    - application/vnd.google-apps.document - Google Docs
-    - application/vnd.google-apps.spreadsheet - Google Sheets
-    - application/vnd.google-apps.presentation - Google Slides
-    - image/* - Images
-    - video/* - Videos
-
-    **Field Projection (optimization):**
-    - If fields is specified, only those fields are returned (reduces latency and tokens)
-    - "name" is always included to ensure file names are displayed
-    - Available fields: id, name, mimeType, modifiedTime, size, owners, webViewLink, etc.
-
-    Args:
-        query: Search query (file name, content text, or both)
-        max_results: Maximum number of files to return (default from settings, max 100)
-        mime_type: Optional MIME type filter
-        folder_id: Optional folder ID to search within
-        content_type: Filter by content type (files_only, folders_only, all)
-        fields: List of fields to return (optional, for optimization)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with matching files metadata (id, name, type, size, modified date)
-
-    Examples:
-        - search_files("annual report") - Search files by name (excludes folders)
-        - search_files("Documents", content_type="folders_only") - Search folders only
-        - search_files("budget 2025", mime_type="application/vnd.google-apps.spreadsheet")
-    """
-    return await _search_files_tool_instance.execute(
-        runtime=runtime,
-        query=query,
-        max_results=max_results,
-        mime_type=mime_type,
-        folder_id=folder_id,
-        content_type=content_type,
-        fields=fields,
-    )
-
-
 # ============================================================================
 # TOOL 2: LIST FILES
 # ============================================================================
@@ -539,58 +480,6 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
 
 _list_files_tool_instance = ListFilesTool()
-
-
-@connector_tool(
-    name="list_files",
-    agent_name=AGENT_FILE,
-    context_domain=CONTEXT_DOMAIN_FILES,
-    category="read",
-)
-async def list_files_tool(
-    folder_id: Annotated[str | None, "Folder ID to list files from (default: root)"] = None,
-    max_results: Annotated[
-        int, "Maximum number of results (default settings.drive_tool_default_max_results)"
-    ] = settings.drive_tool_default_max_results,
-    content_type: Annotated[
-        str,
-        "Filter content type: 'files_only' (default, excludes folders), 'folders_only' (only folders), 'all' (both)",
-    ] = "files_only",
-    fields: Annotated[
-        list[str] | None,
-        "List of file fields to return for optimization (optional). If omitted, returns default list fields.",
-    ] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    List files in Google Drive folder.
-
-    **Content Type Filtering:**
-    - content_type="files_only" (default): Returns only files, excludes folders
-    - content_type="folders_only": Returns only folders
-    - content_type="all": Returns both files and folders
-
-    **Field Projection (optimization):**
-    - If fields is specified, only those fields are returned (reduces latency and tokens)
-    - "name" is always included to ensure file names are displayed
-
-    Args:
-        folder_id: Folder ID to list (default: root folder)
-        max_results: Maximum files to return (default from settings)
-        content_type: Filter by content type (files_only, folders_only, all)
-        fields: List of fields to return (optional, for optimization)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with files in the folder and metadata
-    """
-    return await _list_files_tool_instance.execute(
-        runtime=runtime,
-        folder_id=folder_id,
-        max_results=max_results,
-        content_type=content_type,
-        fields=fields,
-    )
 
 
 # ============================================================================
@@ -982,60 +871,6 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 _get_file_details_tool_instance = GetFileDetailsTool()
 
 
-@connector_tool(
-    name="get_file_details",
-    agent_name=AGENT_FILE,
-    context_domain=CONTEXT_DOMAIN_FILES,
-    category="read",
-)
-async def get_file_details_tool(
-    file_id: Annotated[str | None, "Google Drive file ID to retrieve (single mode)"] = None,
-    file_ids: Annotated[
-        list[str] | None,
-        "List of Google Drive file IDs to retrieve (batch mode for multi-ordinal queries)",
-    ] = None,
-    include_content: Annotated[bool, "Include file content (default True)"] = True,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Get full file details and metadata from Google Drive.
-
-    Supports both single and batch modes:
-    - Single: file_id="abc123" → fetch one file
-    - Batch: file_ids=["abc123", "def456"] → fetch multiple files in parallel
-
-    MULTI-ORDINAL FIX (2026-01-01): Added batch mode for multi-reference queries.
-    Example: "details of 1 and 2" → file_ids=["id1", "id2"]
-
-    Returns comprehensive file information including:
-    - File metadata (name, size, mimeType, owners, etc.)
-    - File content (for text-based files)
-    - Folder contents (if file_id points to a folder, single mode only)
-
-    Consistent with other domains:
-    - contacts: get_contact_details_tool
-    - emails: get_email_details_tool
-    - calendar: get_event_details_tool
-    - tasks: get_task_details_tool
-    - drive: get_file_details_tool (this tool)
-
-    Args:
-        file_id: Google Drive file ID for single mode
-        file_ids: List of Google Drive file IDs for batch mode
-        include_content: Whether to include file content (default True)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with full file details including metadata and optionally content
-    """
-    return await _get_file_details_tool_instance.execute(
-        runtime=runtime,
-        file_id=file_id,
-        file_ids=file_ids,
-        include_content=include_content,
-    )
-
-
 # ============================================================================
 # TOOL 4: DELETE FILE (with HITL confirmation)
 # ============================================================================
@@ -1059,7 +894,7 @@ class DeleteFileDraftTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
     async def execute_api_call(
         self,
-        client: GoogleDriveClient,
+        client: GoogleDriveClient | MicrosoftOneDriveClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -1072,6 +907,8 @@ class DeleteFileDraftTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
         # Fetch file metadata to show user what will be deleted
         metadata = await client.get_file_metadata(file_id)
+        file_id = preview_file_id(metadata, file_id)
+        target = capture_preview_source(client, item_id=file_id)
 
         logger.info(
             "delete_file_draft_prepared",
@@ -1081,6 +918,7 @@ class DeleteFileDraftTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
         return {
             "file_id": file_id,
+            SOURCE_TARGET_FIELD: target.model_dump(mode="json"),
             "name": metadata.get("name"),
             "mime_type": metadata.get("mimeType"),
             "size": metadata.get("size"),
@@ -1098,6 +936,7 @@ class DeleteFileDraftTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         # create_file_delete_draft returns UnifiedToolOutput directly
         return create_file_delete_draft(
             file_id=result["file_id"],
+            source_target=SourceTarget.model_validate(result[SOURCE_TARGET_FIELD]),
             file={
                 "name": result.get("name"),
                 "mime_type": result.get("mime_type"),
@@ -1118,20 +957,19 @@ _delete_file_draft_tool_instance = DeleteFileDraftTool()
     category="write",
 )
 async def delete_file_tool(
-    file_id: Annotated[str, "Google Drive file ID to delete (required)"],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
+    file_id: Annotated[str, "File ID to move to the active drive's trash (required)"],
+    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
 ) -> UnifiedToolOutput:
     """
-    Delete a file from Google Drive (with user confirmation).
+    Move a file to the active Google Drive or OneDrive trash after confirmation.
 
     IMPORTANT: This tool creates a DRAFT that requires user confirmation.
     The file is NOT deleted until the user confirms via HITL.
 
-    This is a destructive operation that cannot be undone.
-    Files are permanently deleted, not moved to trash.
+    The provider keeps it in its trash/recycle bin; this never deletes permanently.
 
     Args:
-        file_id: Google Drive file ID to delete (required)
+        file_id: File ID from the active drive (required).
         runtime: Tool runtime (injected)
 
     Returns:
@@ -1154,29 +992,45 @@ async def execute_file_delete_draft(
     deps: Any,
 ) -> dict[str, Any]:
     """
-    Execute a file delete draft: actually delete the file.
+    Move the previewed file to trash after its source and approval are checked.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    The registered executor is invoked by the confirmed-draft dispatcher.
     """
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
-    client, _resolved_type = await resolve_client_for_category("files", user_id, deps)
-    await client.delete_file(draft_content["file_id"])
+    client, resolved_type = await resolve_client_for_category("files", user_id, deps)
+    async with owned_client(client):
+        try:
+            target = confirmed_source_target(
+                draft_content, client, resolved_type, item_id=draft_content.get("file_id")
+            )
+        except SourceTargetChangedError:
+            return {
+                FIELD_SUCCESS: False,
+                FIELD_ERROR_CODE: ToolErrorCode.STALE_STATE.value,
+                "message": "The file source changed or is unverified; read it again before confirming.",
+            }
+        if await client.delete_file(target.item_id) is not True:
+            return {
+                FIELD_SUCCESS: False,
+                FIELD_ERROR_CODE: ToolErrorCode.EXTERNAL_API_ERROR.value,
+                "message": "The provider did not confirm that the file was moved to trash.",
+            }
 
-    file_data = draft_content.get("file", {})
-    name = file_data.get("name", "")
+        file_data = draft_content.get("file", {})
+        name = file_data.get("name", "")
 
-    logger.info(
-        "file_delete_draft_executed",
-        user_id=str(user_id),
-        file_id=draft_content["file_id"],
-    )
+        logger.info(
+            "file_delete_draft_executed",
+            user_id=str(user_id),
+            file_id=draft_content["file_id"],
+        )
 
-    return {
-        "success": True,
-        "file_id": draft_content["file_id"],
-        "message": APIMessages.file_deleted_successfully(name),
-    }
+        return {
+            "success": True,
+            "file_id": draft_content["file_id"],
+            "message": APIMessages.file_deleted_successfully(name),
+        }
 
 
 # ============================================================================
@@ -1198,7 +1052,7 @@ async def get_files_tool(
     folder_id: str | None = None,
     max_results: int | None = None,
     include_content: bool = False,
-    force_refresh: bool = False,
+    force_refresh: Annotated[bool, READ_REFRESH_DESCRIPTION] = False,
     content_type: Annotated[
         str,
         "Filter content type: 'files_only' (default), 'folders_only' (only folders/directories), 'all' (both)",
@@ -1214,11 +1068,11 @@ async def get_files_tool(
     ] = "name_only",
 ) -> UnifiedToolOutput:
     """
-    Get Drive files with full details - unified search, list and retrieval.
+    Get Drive file metadata through search, list or direct retrieval.
 
     Architecture Simplification (2026-01):
     - Replaces search_files_tool + list_files_tool + get_file_details_tool
-    - Always returns FULL file details (name, type, size, content)
+    - Search and list return metadata; direct retrieval can include a text preview
     - Supports query mode (search) OR ID mode (direct fetch) OR list mode
 
     **Content Type Filtering:**
@@ -1233,7 +1087,7 @@ async def get_files_tool(
     - mime_type="application/vnd.google-apps.spreadsheet": Google Sheets
 
     Modes:
-    - Query mode: get_files_tool(query="report") → search + return full details
+    - Query mode: get_files_tool(query="report") → search + return metadata
     - MIME filter: get_files_tool(mime_type="application/pdf") → all PDF files
     - ID mode: get_files_tool(file_id="abc123") → fetch specific file
     - Batch mode: get_files_tool(file_ids=["abc", "def"]) → fetch multiple
@@ -1247,8 +1101,8 @@ async def get_files_tool(
         file_ids: Multiple file IDs for batch fetch.
         folder_id: Folder ID to list contents.
         max_results: Maximum results (default 10, max 50).
-        include_content: Include file content (default False).
-        force_refresh: Bypass cache (default False).
+        include_content: Include a text preview in ID/batch mode only (default False).
+        force_refresh: Bypass this ReAct turn's read reuse (default False).
         content_type: Filter by content type (files_only, folders_only, all).
         mime_type: Filter by MIME type (e.g., 'application/pdf' for PDFs).
         search_mode: Search scope - 'name_only' (default) or 'full_text'.
@@ -1267,7 +1121,7 @@ async def get_files_tool(
             force_refresh=force_refresh,
         )
     elif query or mime_type:
-        # Query/MIME filter mode: search + full details
+        # Query/MIME filter mode: search metadata.
         return await _search_files_tool_instance.execute(
             runtime=runtime,
             query=query,

@@ -1,8 +1,9 @@
 """Telephony call orchestration — ``TelephonyService.initiate_call`` (spec P3.4).
 
 Called by ``execute_phone_call_draft`` once the user confirms the PHONE_CALL
-draft. It re-checks the capability (connector active), enforces one active call
-per user (F12 partial unique index, atomic), pre-fetches free/busy, creates the
+draft. Every dial kind freshly checks the platform capability before reading
+the active connector, enforces one active call per user (F12 partial unique
+index, atomic), pre-fetches free/busy, creates the
 ``dialing`` row with the callee number encrypted, then dials via the user's
 vendor agent and persists the conversation id for webhook reconciliation.
 
@@ -35,6 +36,8 @@ from src.core.time_utils import format_datetime_for_display
 from src.core.user_display import resolve_user_display_name
 from src.core.vendor_refusal import VOICE_VENDOR_FAILURES, VoiceVendorRefusal
 from src.domains.connectors.service import ConnectorService
+from src.domains.feature_switches.admission import require_capabilities_fresh_owned
+from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.personalities.service import PersonalityService
 from src.domains.shared.consultation_surfaces import record_surface_consultations
 from src.domains.telephony.agent_prompt import build_agent_config
@@ -129,10 +132,10 @@ _AVAILABILITY_SECTION = "availability"
 
 
 class TelephonyExecutionError(Exception):
-    """Raised by the draft executor to surface a localized, non-crashing failure.
+    """Raised by the draft executor for a call that was not placed.
 
-    The draft-executor framework catches this and renders ``str(self)`` as the
-    (already localized) user-facing message — no traceback reaches the user.
+    The framework records a failure and renders its deterministic refusal card;
+    exception text and tracebacks never become the card's message.
     """
 
 
@@ -166,7 +169,7 @@ class _PreparedAgent:
 
 
 class TelephonyService:
-    """Places outbound calls for a confirmed PHONE_CALL draft."""
+    """Places admitted outbound calls under the callee's native mandate."""
 
     def __init__(self, db: AsyncSession, *, vendor_of: VendorResolver | None = None) -> None:
         self.db = db
@@ -567,7 +570,12 @@ class TelephonyService:
 
         Returns:
             InitiateCallResult with the terminal status and the call id.
+
+        Raises:
+            CapabilityAdmissionError: Telephony was withdrawn or its live
+                authority could not be read; no connector or vendor was reached.
         """
+        await require_capabilities_fresh_owned((PlatformCapability.TELEPHONY,))
         if kind is not CallKind.SELF or (call_mode == "delegated" and delegation_tool_id is None):
             call_mode = "direct"
         mandate = mandate_for(kind, mode=call_mode)

@@ -23,6 +23,9 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+)
 from src.domains.interactive_pages.schemas import PageMode
 
 #: The modes, in the model's words. A test holds it equal to ``PageMode``.
@@ -107,6 +110,7 @@ generate_interactive_page_catalogue_manifest = ToolManifest(
             required=False,
             description=PAGE_MODE_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=[mode.value for mode in PageMode])],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="source_data",

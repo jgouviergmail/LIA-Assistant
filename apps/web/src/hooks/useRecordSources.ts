@@ -15,13 +15,14 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import apiClient from '@/lib/api-client';
-import type {
-  MailSourceRef,
-  MailWayBack,
-  RecordRef,
-  RecordSource,
-  RecordSourceAct,
-  RecordSourceKind,
+import {
+  noteSourceKept,
+  type MailSourceRef,
+  type MailWayBack,
+  type RecordRef,
+  type RecordSource,
+  type RecordSourceAct,
+  type RecordSourceKind,
 } from '@/lib/workbench/record-sources';
 
 const PATH = '/workbench/record-sources';
@@ -46,6 +47,8 @@ export function useKeepRecordSource(lng: Language): KeepRecordSource {
           act,
           message_id: source.message_id,
         });
+        // The page listing that mail reads its marks again (the mailbox's rows, 2026-12-02).
+        noteSourceKept(source.message_id);
         return true;
       } catch {
         toast.warning(t('workbench.sources.not_kept'));

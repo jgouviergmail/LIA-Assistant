@@ -1,7 +1,7 @@
 """Tonight for me (lot H): the section's picks, a model writing only their reasons.
 
 The picks are the section's own (``domains/media/tonight.py``, which the home card reads too):
-three broadcasts of tonight's prime time and the best-rated film showing, chosen by rule.
+TV, cinema and fresh cached Stream offers, chosen by rule.
 
 The model writes ONE reason per pick from the picks' facts alone. Only what it wrote is kept —
 for the account, its country, its TV day, its language and the facts it was handed (``digest``)
@@ -37,13 +37,16 @@ from src.domains.media.ai.door import (
     NoUsableAnswer,
     media_ai_click,
 )
-from src.domains.media.ai.facts import broadcast_lines, digest, film_lines
+from src.domains.media.ai.facts import broadcast_lines, digest, film_lines, stream_lines
 from src.domains.media.ai.llm import ask_media_slot
 from src.domains.media.ai.schemas import TonightAnswer, TonightBroadcastPick, TonightFilmPick
 from src.domains.media.ai.works import served_country
 from src.domains.media.schemas import GuideState
+from src.domains.media.stream_detail_models import WorkDetail
+from src.domains.media.stream_preferences import StreamPreferenceValues
 from src.domains.media.tonight import TonightPicks, read_tonight
 from src.domains.media.tv_windows import evening_bounds
+from src.domains.media.works import WorkRef
 
 TONIGHT_PROMPT: Final = "media_tonight"
 
@@ -70,6 +73,7 @@ def answer_of(picks: TonightPicks) -> TonightAnswer:
         ],
         cinema_state=picks.cinema_state,
         film=TonightFilmPick(film=picks.film) if picks.film is not None else None,
+        stream=picks.stream,
     )
 
 
@@ -88,6 +92,10 @@ def picks_block(answer: TonightAnswer, zone: ZoneInfo, film_genres: Sequence[str
         number = len(answer.broadcasts) + 1
         lines = film_lines(answer.film.film, genres=film_genres)
         blocks.append("\n".join([f"Pick {number} (cinema, showing now):", *lines]))
+    for pick in answer.stream.picks:
+        number = len(blocks) + 1
+        lines = stream_lines(WorkDetail(work=pick.work))
+        blocks.append("\n".join([f"Pick {number} (Stream, {pick.source}):", *lines]))
     return "\n\n".join(blocks)
 
 
@@ -117,7 +125,16 @@ def with_reasons(answer: TonightAnswer, reasons: TonightReasons) -> TonightAnswe
     film = answer.film
     if film is not None:
         film = film.model_copy(update={"reason": said.get(len(broadcasts) + 1)})
-    return answer.model_copy(update={"broadcasts": broadcasts, "film": film})
+    first_stream = len(broadcasts) + int(film is not None) + 1
+    stream = answer.stream.model_copy(
+        update={
+            "picks": tuple(
+                pick.model_copy(update={"reason": said.get(number)})
+                for number, pick in enumerate(answer.stream.picks, start=first_stream)
+            )
+        }
+    )
+    return answer.model_copy(update={"broadcasts": broadcasts, "film": film, "stream": stream})
 
 
 def gives_a_reason(answer: TonightAnswer) -> bool:
@@ -125,6 +142,7 @@ def gives_a_reason(answer: TonightAnswer) -> bool:
     reasons = [pick.reason for pick in answer.broadcasts]
     if answer.film is not None:
         reasons.append(answer.film.reason)
+    reasons.extend(pick.reason for pick in answer.stream.picks)
     return any(reasons)
 
 
@@ -135,6 +153,8 @@ async def tonight_for_me(
     code: str,
     favorites: Sequence[str],
     now: datetime,
+    stream_preferences: StreamPreferenceValues | None = None,
+    kept_refs: Sequence[WorkRef] = (),
 ) -> Answered[TonightAnswer]:
     """Tonight's picks and why each is worth the evening.
 
@@ -144,6 +164,8 @@ async def tonight_for_me(
         code: The country the picks are for.
         favorites: The person's favourite channels (source ids), in their order.
         now: The present.
+        stream_preferences: Stored Stream choices, detached from their session.
+        kept_refs: Typed watchlist identities, never inferred from a title.
 
     Returns:
         The picks, their reasons, and what they cost now; no model is asked when there is
@@ -151,13 +173,24 @@ async def tonight_for_me(
     """
     async with media_ai_click(MediaAIFeature.TONIGHT) as click:
         zone = served_country(code)
-        picks = await read_tonight(
-            code=code, zone=zone, favorites=favorites, language=language, now=now
+        # The evening the home card reads too, filed as it files it (``briefing:media``).
+        picks = await click.read(
+            read_tonight(
+                code=code,
+                zone=zone,
+                favorites=favorites,
+                language=language,
+                now=now,
+                stream_preferences=stream_preferences,
+                kept_refs=kept_refs,
+            ),
+            "tonight",
         )
         answer = answer_of(picks)
-        if not answer.broadcasts and answer.film is None:
+        if not answer.broadcasts and answer.film is None and not answer.stream.picks:
             return click.without_a_model(answer)
         block = picks_block(answer, zone, picks.film_genres)
+        prompt = render_tonight_prompt(block, language)
         # Tonight's TV day in the country, whatever the guide's state (a guide not read yet
         # dates itself in UTC): what the picks are of. They stop being worth keeping when its
         # evening ends, at 01:00: past it, tonight is the next evening, another key.
@@ -166,7 +199,7 @@ async def tonight_for_me(
         held_for = max(MEDIA_AI_HELD_MIN_SECONDS, int((evening_ends - now).total_seconds()))
 
         async def reasons(run: MediaAIRun) -> TonightReasons:
-            said = await ask_media_slot(run, render_tonight_prompt(block, language), TonightReasons)
+            said = await ask_media_slot(run, prompt, TonightReasons)
             if not gives_a_reason(with_reasons(answer, said)):
                 raise NoUsableAnswer
             return said
@@ -178,7 +211,7 @@ async def tonight_for_me(
             work=reasons,
             kept=Kept(
                 f"{MEDIA_AI_TONIGHT_PREFIX}:{user_id}:{code}:{day.isoformat()}:"
-                f"{language}:{digest(block)}",
+                f"{language}:{digest(prompt)}",
                 TonightReasons,
                 held_for,
             ),

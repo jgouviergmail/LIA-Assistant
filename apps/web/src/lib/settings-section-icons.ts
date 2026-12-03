@@ -23,6 +23,7 @@
 
 import {
   CloudLightning,
+  Newspaper,
   ALargeSmall,
   Activity,
   AudioLines,
@@ -123,6 +124,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
   avatar: ScanFace,
   radio: RadioSet,
   media: Clapperboard,
+  news: Newspaper,
   'image-generation': ImageIcon,
   documents: FileText,
   'generated-assets': FolderOpen,

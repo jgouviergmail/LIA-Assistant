@@ -20,53 +20,74 @@ the two traps that would silently turn it into a no-op:
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
+from src.domains.agents.registry.catalogue import (
+    CostProfile,
+    OutputFieldSchema,
+    ParameterSchema,
+    PermissionProfile,
+    ToolCategory,
+    ToolManifest,
+)
 from src.domains.agents.services.catalogue.closure import (
     MAX_CLOSURE_ROUNDS,
     resolve_closure_additions,
 )
 
 
-class _Param:
+class _Param(ParameterSchema):
     def __init__(self, name: str, semantic_type: str | None, required: bool) -> None:
-        self.name = name
-        self.semantic_type = semantic_type
-        self.required = required
+        super().__init__(name, "string", required, "Required input", semantic_type=semantic_type)
 
 
-class _Output:
+class _Output(OutputFieldSchema):
     def __init__(self, path: str, semantic_type: str | None) -> None:
-        self.path = path
-        self.semantic_type = semantic_type
+        super().__init__(path, "string", "Produced value", semantic_type=semantic_type)
 
 
-class _Manifest:
-    """Minimal stand-in carrying only what the closure reads."""
+class _Manifest(ToolManifest):
+    """Real manifest fields, including the execution policy the closure requires."""
 
     def __init__(
         self,
         name: str,
         agent: str,
-        tool_category: str,
+        tool_category: ToolCategory,
         params: list[_Param] | None = None,
         outputs: list[_Output] | None = None,
     ) -> None:
-        self.name = name
-        self.agent = agent
-        self.tool_category = tool_category
-        self.parameters = params or []
-        self.outputs = outputs or []
+        super().__init__(
+            name=name,
+            agent=agent,
+            tool_category=tool_category,
+            parameters=list(params or []),
+            outputs=list(outputs or []),
+            description="Source closure oracle",
+            cost=CostProfile(),
+            permissions=PermissionProfile(),
+            mutation_policy="read" if tool_category == "search" else "confirm",
+        )
 
 
-def _read(name: str, agent: str = "email_agent", **kw: Any) -> _Manifest:
-    return _Manifest(name, agent, "search", **kw)
+def _read(
+    name: str,
+    agent: str = "email_agent",
+    *,
+    params: list[_Param] | None = None,
+    outputs: list[_Output] | None = None,
+) -> _Manifest:
+    return _Manifest(name, agent, "search", params=params, outputs=outputs)
 
 
-def _mutation(name: str, agent: str = "email_agent", **kw: Any) -> _Manifest:
-    return _Manifest(name, agent, "send", **kw)
+def _mutation(
+    name: str,
+    agent: str = "email_agent",
+    *,
+    params: list[_Param] | None = None,
+    outputs: list[_Output] | None = None,
+) -> _Manifest:
+    return _Manifest(name, agent, "send", params=params, outputs=outputs)
 
 
 # The real shapes, reduced to the fields that matter.

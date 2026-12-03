@@ -53,6 +53,7 @@ from src.domains.media.schemas import TvAiringResponse, TvBroadcastResponse, TvC
 from src.domains.media.tv_airings import FilmAirings, GuideAirings
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.watchlist import WatchlistFull
+from src.domains.media.works import WatchlistScope
 from tests.helpers.runtime_context import make_tool_runtime
 
 pytestmark = pytest.mark.unit
@@ -138,8 +139,12 @@ class _Shelf:
                 undecided_from=None if exact else COVERED,
             )
         )
-        self.find_kept = AsyncMock(side_effect=lambda _db, _user, tmdb_id: _held(rows, tmdb_id))
-        self.keep_film = AsyncMock(side_effect=lambda _db, _user, snapshot: _kept(snapshot.tmdb_id))
+        self.find_kept = AsyncMock(
+            side_effect=lambda _db, _user, tmdb_id, *, scope: _held(rows, tmdb_id)
+        )
+        self.keep_film = AsyncMock(
+            side_effect=lambda _db, _user, snapshot, *, scope: _kept(snapshot.tmdb_id)
+        )
         self.drop_film = AsyncMock(return_value=True)
         self.read_film_detail = (
             AsyncMock(side_effect=detail)
@@ -154,7 +159,6 @@ class _Shelf:
             get_db_context=_a_session,
             load_preferences=self.load_preferences,
             read_page=self.read_page,
-            airings_of=self.airings_of,
             find_kept=self.find_kept,
             keep_film=self.keep_film,
             drop_film=self.drop_film,
@@ -181,25 +185,45 @@ async def _update(
 
 
 class TestTheList:
-    async def test_each_film_says_where_to_see_it_on_its_guide_s_clock(self) -> None:
+    async def test_cinema_records_say_nothing_about_tv_and_read_no_guide(self) -> None:
         shelf = _Shelf([_kept(7), _kept(8)], airings={7: FilmAirings([_airing()], total=3)})
-
-        output = await _read(shelf, language="de")
-
-        assert shelf.airings_of.await_args.args == ("DE", [7, 8])
-        assert shelf.airings_of.await_args.kwargs == {"limit": 1}
-        first, second = output.structured_data["films"]
-        assert first["next_airing"]["channel"] == "Arte"
-        assert (first["next_airing"]["start_local"], first["next_airing"]["zone"]) == (
-            "20:55",
-            "Europe/Berlin",
-        )
-        assert first["airings_total"] == 3
-        # Read, and aired nowhere: exactly none.
-        assert (second["next_airing"], second["airings_total"]) == (None, 0)
-        assert first["kept"] is True and first["poster_url"]
+        with patch(
+            "src.domains.media.tv_airings.airings_of",
+            side_effect=AssertionError("unexpected TV read"),
+        ):
+            output = await _read(shelf, language="de")
+        assert output.success
+        assert output.structured_data["scope"] == "cinema"
+        assert "TV" not in output.message
+        assert "tv_guide_until" not in output.structured_data
+        for film in output.structured_data["films"]:
+            assert "next_airing" not in film and "airings_total" not in film
+            assert film["kept"] and film["poster_url"]
         assert set(output.registry_updates) == {"film_7", "film_8"}
         assert all(item.type is RegistryItemType.FILM for item in output.registry_updates.values())
+
+    @pytest.mark.parametrize("scope", ["cinema", "stream"])
+    async def test_both_tools_pass_the_requested_list_to_every_persistence_door(
+        self, scope: WatchlistScope
+    ) -> None:
+        shelf = _Shelf(detail=_detail(9))
+        with shelf.patches():
+            read = await tools.get_watchlist_tool.coroutine(scope=scope, runtime=_runtime())
+            kept = await tools.update_watchlist_tool.coroutine(
+                tmdb_id=9, keep=True, scope=scope, runtime=_runtime()
+            )
+            dropped = await tools.update_watchlist_tool.coroutine(
+                tmdb_id=9, keep=False, scope=scope, runtime=_runtime()
+            )
+        assert read.success and kept.success and dropped.success
+        for door in (shelf.read_page, shelf.find_kept, shelf.keep_film, shelf.drop_film):
+            assert door.await_args.kwargs["scope"] == scope
+        assert (
+            read.structured_data["scope"]
+            == kept.structured_data["scope"]
+            == dropped.structured_data["scope"]
+            == scope
+        )
 
     async def test_the_whole_list_is_read_bounded_by_its_ceiling(self) -> None:
         shelf = _Shelf([_kept(7), _kept(8)])
@@ -207,40 +231,14 @@ class TestTheList:
         output = await _read(shelf)
 
         # « Is it on my list? » is never a « no » for a film kept long ago.
-        assert shelf.read_page.await_args.kwargs == {"offset": 0, "limit": MEDIA_WATCHLIST_MAX}
+        assert shelf.read_page.await_args.kwargs == {
+            "offset": 0,
+            "limit": MEDIA_WATCHLIST_MAX,
+            "scope": "cinema",
+        }
         assert output.structured_data["total"] == 2
         assert "truncated" not in output.structured_data
         assert "2 films on the watch list" in output.message
-
-    async def test_it_says_where_its_guide_s_days_end_on_the_guide_s_clock(self) -> None:
-        output = await _read(_Shelf([_kept(8)]))
-
-        assert output.structured_data["tv_guide_until"] == "2026-12-04T00:00:00+01:00"
-        assert output.structured_data["films"][0]["airings_total"] == 0
-
-    async def test_a_guide_still_identifying_its_films_gives_no_count(self) -> None:
-        shelf = _Shelf(
-            [_kept(7), _kept(8)], airings={7: FilmAirings([_airing()], total=None)}, exact=False
-        )
-
-        output = await _read(shelf)
-
-        found, unknown = output.structured_data["films"]
-        assert found["next_airing"] is not None and found["airings_total"] is None
-        assert (unknown["next_airing"], unknown["airings_total"]) == (None, None)
-        assert "still identifying" in output.message
-
-    async def test_a_guide_that_could_not_be_read_is_not_known_never_nowhere(self) -> None:
-        shelf = _Shelf([_kept(7)])
-        shelf.airings_of.return_value = None
-
-        output = await _read(shelf)
-
-        [film] = output.structured_data["films"]
-        assert output.success
-        assert (film["next_airing"], film["airings_total"]) == (None, None)
-        assert output.structured_data["tv_guide_until"] is None
-        assert "not known" in output.message
 
     async def test_an_empty_list_says_so_and_reads_no_guide(self) -> None:
         shelf = _Shelf()
@@ -308,7 +306,7 @@ class TestKeepingAFilm:
         output = await _update(_Shelf(detail=_detail(9)), 9, keep=True)
 
         film = output.structured_data["film"]
-        assert (film["next_airing"], film["airings_total"]) == (None, None)
+        assert "next_airing" not in film and "airings_total" not in film
 
     async def test_a_full_list_is_refused_with_its_ceiling(self) -> None:
         shelf = _Shelf(detail=_detail(9))
@@ -366,7 +364,7 @@ class TestTakingAFilmOut:
         output = await _update(shelf, 7, keep=False)
 
         assert output.success and said in output.message
-        assert output.structured_data == {"film": {"tmdb_id": 7}, "kept": False}
+        assert output.structured_data == {"film": {"tmdb_id": 7}, "kept": False, "scope": "cinema"}
         shelf.read_film_detail.assert_not_awaited()
 
 

@@ -12,6 +12,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    FREE_QUERY,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # UNIFIED WEB SEARCH
@@ -75,11 +80,26 @@ unified_web_search_catalogue_manifest = ToolManifest(
     ],
     parameters=[
         ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            description="Bypass the unified search cache for this query.",
+            schema={
+                "type": "boolean",
+                "default": False,
+                "x-semantic-disposition": {
+                    "category": "control",
+                    "reason": "Explicit cache bypass for the requested search",
+                },
+            },
+        ),
+        ParameterSchema(
             name="query",
             type="string",
             required=True,
             description="Search query or question",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="recency",
@@ -100,7 +120,14 @@ unified_web_search_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="query", type="string", description="Search query"),
+        OutputFieldSchema(
+            path="query",
+            type="string",
+            description="Search query",
+            semantic_disposition=SemanticDisposition(
+                "description", "The query as the search ran it"
+            ),
+        ),
         OutputFieldSchema(
             path="synthesis",
             type="string",
@@ -112,6 +139,7 @@ unified_web_search_catalogue_manifest = ToolManifest(
             path="results",
             type="array",
             description="Brave Search web results",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="results[].title", type="string", description="Result title", semantic_type="Text"
@@ -122,12 +150,18 @@ unified_web_search_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="results[].snippet", type="string", description="Description", semantic_type="Text"
         ),
-        OutputFieldSchema(path="results[].source", type="string", description="Source name"),
+        OutputFieldSchema(
+            path="results[].source",
+            type="string",
+            description="Source name",
+            semantic_disposition=SemanticDisposition("description", "Which engine gave the result"),
+        ),
         OutputFieldSchema(
             path="wikipedia",
             type="object",
             nullable=True,
             description="Wikipedia article info",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="wikipedia.title", type="string", description="Article title", semantic_type="Text"
@@ -145,23 +179,31 @@ unified_web_search_catalogue_manifest = ToolManifest(
             path="sources",
             type="array",
             description="All configured sources",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="sources_used",
             type="array",
             description="Sources that returned results",
+            semantic_disposition=SemanticDisposition(
+                "description", "The engines the search reached"
+            ),
         ),
         OutputFieldSchema(
             path="related_questions",
             type="array",
             nullable=True,
             description="Related questions from Perplexity",
+            semantic_disposition=SemanticDisposition(
+                "description", "Questions the engines relate to the query"
+            ),
         ),
         OutputFieldSchema(
             path="citations",
             type="array",
             nullable=True,
             description="Citation URLs from Perplexity",
+            semantic_disposition=RESULT_COLLECTION,
         ),
     ],
     cost=CostProfile(

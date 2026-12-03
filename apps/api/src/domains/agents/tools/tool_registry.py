@@ -432,9 +432,12 @@ _FLAG_GATED_TOOL_MODULES: tuple[tuple[str, str, str], ...] = (
     # Health Metrics (v1.17.2): seven tools owned by the unified health_agent.
     ("health_metrics_enabled", "src.domains.agents.tools.health_tools", "health_tools"),
     ("sms_enabled", "src.domains.agents.tools.sms_tools", "sms_tools"),
+    ("news_enabled", "src.domains.agents.tools.news_tools", "news_tools"),
     # The Media section (lot F): the TV guide's and the cinema's tools, under its flag.
     ("media_enabled", "src.domains.agents.tools.media_tools", "media_tools"),
     ("media_enabled", "src.domains.agents.tools.media_watchlist_tools", "media_watchlist_tools"),
+    ("media_enabled", "src.domains.agents.tools.stream_tools", "stream_tools"),
+    ("media_enabled", "src.domains.agents.tools.series_tools", "series_tools"),
     # The inbox analysis read for the assistant (L10b), under its router's flag.
     (
         "mail_analysis_enabled",

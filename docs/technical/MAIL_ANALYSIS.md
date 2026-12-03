@@ -32,12 +32,13 @@ flowchart LR
 | `vocabulary.py` | The two axes a model answers (`MailNature`, `MailPriority`), the six categories shown (`MailCategory`), the row's statuses (`MailAnalysisStatus`), the needs, the proposals, the money's vocabulary. |
 | `sync.py`, `inbox.py` | One read of the mailbox: the inbox's ids since the start line, the new mails read at the metadata level, each given its row (due, set aside, answered already, classed by a rule); a mail that left the inbox leaves the panel. |
 | `executor.py` | One run of a person: the due rows claimed, each mail read whole, sorted, then briefed where it applies, settled from an explicit result. |
-| `sort.py`, `brief.py`, `brief_block.py`, `mail_block.py`, `thread.py`, `context.py` | What each call is sent: the mail, the earlier messages of its conversation, the reader's own records the mail may concern, what is known of its sender — every third-party word wrapped as external content. |
+| `sort.py`, `brief.py`, `brief_block.py`, `mail_block.py`, `thread.py`, `context.py` | What each call is sent: the mail, the earlier messages of its conversation, the reader's own records the mail may concern, what is known of its sender — every third-party word wrapped as external content, a link written as its host (`link_hosts`: a tracking address never fills the read, ADR-399 amendment 2026-12-03). |
 | `rules.py`, `items.py`, `proposals.py`, `appointment.py` | The rules no model enforces: the category derived at reading (`displayed_category`, `pressing`), the money kept only where the mail writes it, a start that cannot be refused, the creations a mail brings, a proposal kept only on a listed record. |
 | `record.py`, `privacy.py` | What a row keeps, encrypted and versioned; a sender found again through a keyed digest of its address. |
 | `source.py` | Which mailbox a row belongs to (the provider and the account its client read), and the ONE opening of the person's mailbox (`opening`): a grant the provider revoked, raised by the connectors' door when the token is freshened, is named « your connection expired » like the door's other refusals. |
 | `panel.py` | The panel's reading (`read_panel`, `read_marks`): every visible row judged at that reading, counted whole, paged, the page's reply states asked of the one door. |
 | `service.py` | The person's acts by hand: the switches, a mail removed, a category given (for its sender too), the whole inbox, stop and resume. |
+| `inbox_moves.py` | The listener of the shared inbox-moves port, installed with the routes: a mail an act moved out of the inbox leaves the panel (by its old id), a mail brought back returns with its analysis where its id held (Gmail; Graph and IMAP give it a new one). |
 | `spend.py` | What an analysed mail cost lately and what the analysis cost today, read from the billing ledger. |
 | `availability.py` | Whether the instance offers the analysis now (the deployment's ceiling and the operator's switch) and whether a person turned theirs on. |
 
@@ -100,6 +101,11 @@ Nothing here is an act of LIA's: each gesture is the person's own, through the T
   person saves the event, and the guest can be removed before. Never the reader themselves,
   nor a mailbox whose address says it reads no answer (`no-reply`, `ne-pas-repondre`…, read
   as whole words: « bruno.reply » is a person).
+- **A mail deleted or moved anywhere** — the panel's trash, the mailbox list's trash, delete
+  for good, archive, move or spam, the assistant's confirmed delete or organise — leaves the
+  panel at once, told by the act itself; brought back to the inbox, it returns with its
+  analysis where its id held (Gmail) — Outlook and IMAP give a moved mail a new id, a new
+  mail to the analysis (ADR-399 amendment 2026-12-03).
 - **A read that was refused** is said in two lines above the rows: what happened (the mailbox
   could not be read), then why, in the refusal's own sentence.
 
@@ -113,7 +119,7 @@ Nothing here is an act of LIA's: each gesture is the person's own, through the T
 | `POST /read` | Ask a read of the mailbox now. |
 | `GET /whole-inbox`, `POST /whole-inbox` | What analysing the whole inbox would take (count, price), then the request. |
 | `POST /stop`, `POST /resume` | Stop the analysis under way, resume it. |
-| `POST /items/dismiss`, `POST /items/left` | Remove mails from the analysis; say mails put in the trash left the inbox. |
+| `POST /items/dismiss` | Remove mails from the analysis (« dealt with »). A mail that leaves the inbox is told by the act that moved it, through the shared inbox-moves port (`domains/shared/inbox_moves.py`, ADR-399 amendment 2026-12-03); no route of its own. |
 | `POST /items/{row_id}/retry` | Analyse again a mail whose analysis failed. |
 | `PUT /items/{row_id}/category` | Give a mail a category, for its sender too when asked. |
 | `GET /rules`, `DELETE /rules/{rule_id}` | The categories given to senders; forget one. |
@@ -130,6 +136,14 @@ a retry, a resume) — the record stays readable.
   `agents/emails/inbox_analysis_manifest.py`) reads the panel's own reading, at most
   `MAIL_ANALYSIS_TOOL_MAX_ROWS` rows, the cut said, the mail's words as external content; it
   is offered to an account whose analysis is on (`agents/emails/inbox_analysis_availability.py`).
+  Its manifest publishes the leaves the projection writes, each with its meaning (native
+  semantics lot 5c): `thread_id` is the conversation `get_emails_tool` names; `deadline` is a
+  civil day (`Date`), the mail's own whatever the person's zone; an appointment is either an
+  instant on the person's wall (`appointment.start`, an event start) or a whole day
+  (`appointment.day`), never one read as the other; `bill.amount` is the total as the mail
+  writes it, beside the `bill.currency` the mail states and absent when it states none;
+  no `answered` is not « unanswered ». Proven by
+  `tests/unit/domains/agents/emails/test_inbox_analysis_contract.py`.
 - **The settings** (`apps/web/src/components/settings/MailAnalysisSettings.tsx`, section
   `mail-analysis`) are the one door to the person's switches
   (`components/workbench/mail/analysis/AnalysisSettingsForm.tsx`): the panel's own
@@ -187,8 +201,9 @@ and scoped to its owner. The person's rows are purged with the account and expor
 
 ## Tests and bench
 
-- Unit: `apps/api/tests/unit/domains/mail_analysis/`, the tool
-  `tests/unit/domains/agents/tools/test_mail_analysis_tools.py`.
+- Unit: `apps/api/tests/unit/domains/mail_analysis/`, the tool and its published contract
+  `tests/unit/domains/agents/tools/test_mail_analysis_tools.py`,
+  `tests/unit/domains/agents/emails/test_inbox_analysis_contract.py`.
 - PostgreSQL: `apps/api/tests/integration/domains/mail_analysis/` (claims with two actors, the
   lifecycle of a row, the panel, the assistant's reading).
 - Browser: `apps/web/e2e/smoke/mail-analysis.spec.ts` (the panel above the mailbox, and the

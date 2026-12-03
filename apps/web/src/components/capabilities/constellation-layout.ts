@@ -75,6 +75,7 @@ export const CAPABILITY_ORDER: readonly { key: string; ring: 'inner' | 'outer' }
   { key: 'skills', ring: 'outer' },
   { key: 'plugins', ring: 'outer' },
   { key: 'mcp_servers', ring: 'outer' },
+  { key: 'news', ring: 'outer' },
 ];
 
 /** Percentage radii — the map is rendered in a square, unit-free box. */

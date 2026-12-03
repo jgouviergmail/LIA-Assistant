@@ -71,7 +71,20 @@ MAILBOX_DRAFT_ID = SemanticType(
 )
 
 
-ALL_RESOURCE_HANDLE_TYPES: tuple[SemanticType, ...] = (AUTOMATION_ID, MAILBOX_DRAFT_ID)
+NEWS_ARTICLE_REFERENCE = SemanticType(
+    name="news_article_reference",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description="Immutable News article/revision or saved-copy handle produced by the owned News search.",
+    source_domains=["news_article"],
+    used_in_tools=["search_news_tool", "get_news_article_tool"],
+)
+
+ALL_RESOURCE_HANDLE_TYPES: tuple[SemanticType, ...] = (
+    AUTOMATION_ID,
+    MAILBOX_DRAFT_ID,
+    NEWS_ARTICLE_REFERENCE,
+)
 
 
 def load_resource_handle_types(registry: TypeRegistry) -> None:

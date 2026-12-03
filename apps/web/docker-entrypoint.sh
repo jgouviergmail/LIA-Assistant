@@ -13,17 +13,10 @@ if [ -d "/monorepo/apps/web/node_modules" ]; then
   chown -R node:node /monorepo/apps/web/node_modules
 fi
 
-# The app volume survives image rebuilds, but its pnpm links target the image's
-# root node_modules. A marker alone cannot prove those links are still valid.
+# The app volume survives recreation, but its links target root node_modules.
+# Check every direct dependency against the mounted workspace lock, not two samples.
 dependencies_ready() {
-  su-exec node node -e '
-    const app = "/monorepo/apps/web";
-    const expected = require(app + "/package.json").dependencies.next;
-    const installed = require(app + "/node_modules/next/package.json").version;
-    require.resolve(app + "/node_modules/next/dist/bin/next");
-    require.resolve(app + "/node_modules/pdfjs-dist/package.json");
-    if (installed !== expected) process.exit(1);
-  ' >/dev/null 2>&1
+  su-exec node node /monorepo/apps/web/scripts/check-installed-lockfile.mjs
 }
 
 dependency_error() {
@@ -33,10 +26,10 @@ dependency_error() {
 }
 
 if [ ! -f "/monorepo/apps/web/node_modules/.pnpm-workspace-state-v1.json" ] || ! dependencies_ready; then
-  echo "Installing development dependencies from the image lockfile..."
-  # Keep installation deterministic. A host manifest newer than this image
-  # requires rebuilding, rather than silently rewriting the image lockfile.
-  if ! CI=true su-exec node pnpm install --filter @lia-assistant/web... --frozen-lockfile; then
+  echo "Installing development dependencies from the workspace lockfile..."
+  # Compose mounts the workspace inputs read-only. Installation can repair the
+  # disposable dependency tree, never rewrite the person's manifests or lockfile.
+  if ! (cd /monorepo && CI=true su-exec node pnpm install --filter @lia-assistant/web... --frozen-lockfile --store-dir /monorepo/.pnpm-store); then
     dependency_error
   fi
   if ! dependencies_ready; then

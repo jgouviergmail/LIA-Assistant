@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.constants import CAPABILITY_DISABLED_ERROR_CODE
 from src.core.exceptions import AuthorizationError
+from src.domains.feature_switches.errors import CapabilityAdmissionError
 from src.domains.feature_switches.registry import (
     CAPABILITY_SPECS,
     PlatformCapability,
@@ -41,23 +42,40 @@ from src.domains.system_settings.registry import decode_bool
 logger = structlog.get_logger(__name__)
 
 
-async def require_capability_fresh(db: AsyncSession, capability: PlatformCapability) -> None:
-    """Management reads and confirmed writes refuse on unavailable operator authority."""
+async def _read_capability_fresh(
+    db: AsyncSession, capability: PlatformCapability, *, with_revision: bool
+) -> int:
+    """One authority check, selecting only the fields its caller needs."""
     spec = CAPABILITY_SPECS[capability]
     if not bool(getattr(settings, spec.env_flag, False)):
-        raise AuthorizationError(
-            detail={"error_code": "CAPABILITY_DISABLED", "capability": capability.value}
-        )
+        raise CapabilityAdmissionError("CAPABILITY_DISABLED", capability)
     try:
-        raw: str | None = await db.scalar(
-            select(SystemSetting.value).where(SystemSetting.key == spec.setting_key)
-        )
+        revision = 0
+        if with_revision:
+            row = await db.scalar(
+                select(SystemSetting).where(SystemSetting.key == spec.setting_key)
+            )
+            raw = row.value if row is not None else None
+            revision = row.revision if row is not None else 0
+        else:
+            raw = await db.scalar(
+                select(SystemSetting.value).where(SystemSetting.key == spec.setting_key)
+            )
     except SQLAlchemyError as exc:
-        raise AuthorizationError(detail={"error_code": "SERVICE_UNAVAILABLE"}) from exc
+        raise CapabilityAdmissionError("SERVICE_UNAVAILABLE") from exc
     if raw is not None and not decode_bool(raw):
-        raise AuthorizationError(
-            detail={"error_code": "CAPABILITY_DISABLED", "capability": capability.value}
-        )
+        raise CapabilityAdmissionError("CAPABILITY_DISABLED", capability)
+    return revision
+
+
+async def require_capability_fresh(db: AsyncSession, capability: PlatformCapability) -> None:
+    """Management reads and confirmed writes refuse on unavailable operator authority."""
+    await _read_capability_fresh(db, capability, with_revision=False)
+
+
+async def read_capability_revision_fresh(db: AsyncSession, capability: PlatformCapability) -> int:
+    """Read value and generation together when a caller must retain source provenance."""
+    return await _read_capability_fresh(db, capability, with_revision=True)
 
 
 def require_capability(

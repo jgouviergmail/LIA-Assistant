@@ -5,7 +5,11 @@
  * not on screen yet (another page) keeps its own place rather than vanish. A
  * due day is told against the ACCOUNT's today — its zone, not the browser's —
  * and a count is exact or absent (ADR-185): what is left to do is counted
- * only when the whole list is on screen.
+ * only when the whole list is on screen. A view across the lists draws a
+ * completion on its way at once, in the task's place — its next read moves the
+ * task, or takes it away —, and keeps what is done apart from what is still to
+ * do: a done task is never late, today's or coming up — it is done (owner,
+ * 2026-12-02).
  */
 import { getIntlLocale, type Language } from '@/i18n/settings';
 
@@ -40,10 +44,10 @@ export function taskView(raw: string | null): WorkbenchTaskView | null {
   return NAMED_TASK_VIEWS.find(view => view === raw) ?? null;
 }
 
-/** The stretches of the timeline, in time order. */
-const TIMELINE_PARTS = ['overdue', 'today', 'upcoming'] as const;
+/** The stretches of the timeline, in time order: what has no day comes last. */
+const TIMELINE_PARTS = ['overdue', 'today', 'upcoming', 'undated'] as const;
 
-/** One stretch of the timeline, named as the view that shows it alone. */
+/** One stretch of the timeline: the three named as the view that shows them alone, and the undated. */
 export type TimelinePart = (typeof TIMELINE_PARTS)[number];
 
 /** A stretch of the timeline and the tasks that fall in it. */
@@ -52,21 +56,50 @@ export interface TimelineSection {
   tasks: ViewTask[];
 }
 
-function timelinePart(due: string, today: string): TimelinePart {
+function timelinePart(due: string | null, today: string): TimelinePart {
+  if (due === null) return 'undated';
   if (due < today) return 'overdue';
   return due === today ? 'today' : 'upcoming';
 }
 
 /**
- * @param tasks - What the timeline gathers, in the server's order.
+ * @param tasks - What is still to do of what the timeline gathers, in the server's order.
  * @param today - Today in the account's zone (`dayIn`).
  * @returns Its stretches that hold something, in time order, each task once.
  */
 export function timelineSections(tasks: readonly ViewTask[], today: string): TimelineSection[] {
   return TIMELINE_PARTS.map(part => ({
     part,
-    tasks: tasks.filter(task => task.due !== null && timelinePart(task.due, today) === part),
+    tasks: tasks.filter(task => timelinePart(task.due, today) === part),
   })).filter(section => section.tasks.length > 0);
+}
+
+/** What names a task of a view: two lists may hold the same id. */
+export function viewTaskKey(task: Pick<ViewTask, 'id' | 'list_id'>): string {
+  return `${task.list_id}:${task.id}`;
+}
+
+/**
+ * @param task - A task of the view, as the server read it.
+ * @param marks - The completions ticked and not yet read back, by `viewTaskKey`.
+ * @returns Whether the view shows it done: a tick on its way at once, in the task's place —
+ *   where the task stands is the read's, which the view's next read changes.
+ */
+export function markedDone(task: ViewTask, marks: ReadonlyMap<string, boolean>): boolean {
+  return marks.get(viewTaskKey(task)) ?? task.completed;
+}
+
+/** What is left to do of `tasks`, as the view shows them. */
+export function leftToDo(tasks: readonly ViewTask[], marks: ReadonlyMap<string, boolean>): number {
+  return tasks.filter(task => !markedDone(task, marks)).length;
+}
+
+/** What is still to do and what is done, apart, each in the order given. */
+export function splitDone(tasks: readonly ViewTask[]): { toDo: ViewTask[]; done: ViewTask[] } {
+  return {
+    toDo: tasks.filter(task => !task.completed),
+    done: tasks.filter(task => task.completed),
+  };
 }
 
 /** The tasks a task sits among: its parent's, or the top level. */

@@ -15,7 +15,7 @@ time stamped ``Z`` on its way to Google — is invisible there.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -26,11 +26,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.domains.agents.calendar.event_times import timed_bounds, updated_bounds
+from src.domains.agents.draft_source import capture_source_destination, capture_source_target
 from src.domains.agents.tools.calendar_draft_execution import (
     execute_event_draft,
     execute_event_update_draft,
 )
 from src.domains.connectors.active_client import ActiveClient
+from src.domains.connectors.clients.calendar_targets import canonical_calendar_target
 from src.domains.connectors.clients.event_bounds import EventBounds, bounds_of, change_of
 from src.domains.connectors.models import ConnectorType
 from src.domains.workbench import calendar_service
@@ -166,20 +168,15 @@ def _door(client: Any, kind: ConnectorType) -> Any:
     return patch.object(calendar_service, "open_tool_client", opened)
 
 
-@contextlib.contextmanager
-def _resolved(client: Any, kind: ConnectorType) -> Iterator[None]:
-    """A confirmed draft finding ``client`` as the account's calendar."""
-    with (
-        patch(
+@contextlib.asynccontextmanager
+async def _resolved(name: str, held: CalendarProvider) -> AsyncIterator[None]:
+    """The executor owns its client; the oracle's client retains its separate transport."""
+    async with connected(name, USER, held=held) as (client, provider):
+        with patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
-            AsyncMock(return_value=(client, kind)),
-        ),
-        patch(
-            "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-            AsyncMock(return_value="primary"),
-        ),
-    ):
-        yield
+            AsyncMock(return_value=(client, provider.kind)),
+        ):
+            yield
 
 
 def _screen(edge: Mapping[str, Any]) -> datetime | date:
@@ -196,7 +193,7 @@ async def _is_when_it_was_meant(
     """The event is the hour that was meant: at its provider, and read back for the screen."""
     assert provider.refused == []
     assert provider.held(event_id) == (meant.starts, meant.ends)
-    read = await client.get_event(event_id, "primary")
+    read = await client.get_event(event_id, provider.calendar_id)
     assert (_screen(read["start"]), _screen(read["end"])) == (meant.starts, meant.ends)
 
 
@@ -263,7 +260,7 @@ class TestFromAConfirmedDraft:
 
     async def test_a_new_event_starts_when_it_was_meant(self, provider: str, meant: _Meant) -> None:
         start, end = timed_bounds(f"{meant.start}:00", f"{meant.end}:00", meant.zone)
-        draft = {
+        draft: dict[str, object] = {
             "summary": "Visit",
             "start_datetime": start,
             "end_datetime": end,
@@ -271,7 +268,14 @@ class TestFromAConfirmedDraft:
         }
 
         async with connected(provider, USER) as (client, held):
-            with _resolved(client, held.kind):
+            calendar_id = await canonical_calendar_target(client, held.kind, "primary")
+            draft.update(
+                calendar_id=calendar_id,
+                source_target=capture_source_destination(
+                    client, held.kind, container_id=calendar_id
+                ).model_dump(mode="json"),
+            )
+            async with _resolved(provider, held):
                 done = await execute_event_draft(draft, USER, MagicMock())
 
             await _is_when_it_was_meant(client, held, str(done["event_id"]), meant)
@@ -281,20 +285,26 @@ class TestFromAConfirmedDraft:
     ) -> None:
         async with connected(provider, USER) as (client, held):
             event_id = await _an_event(client, meant.zone)
-            current = await client.get_event(event_id, "primary")
+            calendar_id = await canonical_calendar_target(client, held.kind, "primary")
+            current = await client.get_event(event_id, calendar_id)
             start, end, all_day = updated_bounds(
                 f"{meant.start}:00", f"{meant.end}:00", meant.zone, None, current
             )
             draft = {
                 "event_id": event_id,
+                "calendar_id": calendar_id,
+                "source_target": capture_source_target(
+                    client, held.kind, item_id=event_id, container_id=calendar_id
+                ).model_dump(mode="json"),
                 "start_datetime": start,
                 "end_datetime": end,
                 "timezone": meant.zone,
                 "all_day": all_day,
             }
 
-            with _resolved(client, held.kind):
-                await execute_event_update_draft(draft, USER, MagicMock())
+            async with _resolved(provider, held):
+                done = await execute_event_update_draft(draft, USER, MagicMock())
+            assert done["success"] is True
 
             await _is_when_it_was_meant(client, held, event_id, meant)
 
@@ -324,7 +334,7 @@ async def test_an_offset_the_model_got_wrong_is_still_the_persons_own_hour() -> 
     """The model wrote « Z » for a Paris morning: the hour it names is the person's."""
     meant = _an_hour("Europe/Paris", "2026-11-27T09:30", _utc(2026, 11, 27, 8, 30))
     start, end = timed_bounds("2026-11-27T09:30:00Z", "2026-11-27T10:30:00Z", meant.zone)
-    draft = {
+    draft: dict[str, object] = {
         "summary": "Visit",
         "start_datetime": start,
         "end_datetime": end,
@@ -332,7 +342,14 @@ async def test_an_offset_the_model_got_wrong_is_still_the_persons_own_hour() -> 
     }
 
     async with connected("google", USER) as (client, held):
-        with _resolved(client, held.kind):
+        calendar_id = await canonical_calendar_target(client, held.kind, "primary")
+        draft.update(
+            calendar_id=calendar_id,
+            source_target=capture_source_destination(
+                client, held.kind, container_id=calendar_id
+            ).model_dump(mode="json"),
+        )
+        async with _resolved("google", held):
             done = await execute_event_draft(draft, USER, MagicMock())
 
         await _is_when_it_was_meant(client, held, str(done["event_id"]), meant)
@@ -492,8 +509,17 @@ class TestAWholeSeries:
 
         async with connected("google", USER) as (client, provider):
             google = self._held(provider)
-            with _resolved(client, google.kind):
-                await execute_event_update_draft(draft, USER, MagicMock())
+            calendar_id = await canonical_calendar_target(client, google.kind, "primary")
+            current = await client.get_event("occurrence", calendar_id)
+            draft.update(
+                calendar_id=calendar_id,
+                source_target=capture_source_target(
+                    client, google.kind, item_id=str(current["id"]), container_id=calendar_id
+                ).model_dump(mode="json"),
+            )
+            async with _resolved("google", google):
+                done = await execute_event_update_draft(draft, USER, MagicMock())
+            assert done["success"] is True
 
             assert google.refused == []
             assert google.held("series") == self._MOVED

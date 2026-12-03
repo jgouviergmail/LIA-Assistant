@@ -1,0 +1,35 @@
+{
+  "application_tools_enabled": true,
+  "boot_declarations": [
+    "activate_skill_tool",
+    "import_user_skill",
+    "read_skill_resource",
+    "run_skill_command",
+    "run_skill_script"
+  ],
+  "boot_instances": [],
+  "pipeline_scored": [
+    "activate_skill_tool",
+    "import_user_skill",
+    "read_skill_resource",
+    "run_skill_command",
+    "run_skill_script"
+  ],
+  "pipeline_unscored": [
+    "activate_skill_tool",
+    "import_user_skill",
+    "read_skill_resource",
+    "run_skill_command",
+    "run_skill_script"
+  ],
+  "react_bound": [],
+  "resolved_instances": [],
+  "skills_enabled": false,
+  "turn_catalogue": [
+    "activate_skill_tool",
+    "import_user_skill",
+    "read_skill_resource",
+    "run_skill_command",
+    "run_skill_script"
+  ]
+}

@@ -24,11 +24,18 @@ from src.core.llm_config_helper import (
 )
 from src.core.prompt_layout import single_call_messages
 from src.core.token_budget import count_external_tokens
+from src.domains.feature_switches.guard import require_capability
+from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.media.ai.door import MediaAIRun
-from src.domains.media.ai.errors import MEDIA_AI_TOO_LARGE, refuse
+from src.domains.media.ai.errors import MEDIA_AI_REQUEST_CONFLICT, MEDIA_AI_TOO_LARGE, refuse
+from src.domains.media.ai.request_context import current_request
+from src.domains.media.ai.requests import stamp_request_facts
 from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.output_schema import OutputSchema
 from src.infrastructure.llm.structured_output import get_structured_output
+
+_MEDIA = require_capability(PlatformCapability.MEDIA)
+_AI = require_capability(PlatformCapability.MEDIA_AI)
 
 
 def fits_the_slot(slot: str, rendered_prompt: str, schema: type[OutputSchema]) -> bool:
@@ -44,8 +51,13 @@ def fits_the_slot(slot: str, rendered_prompt: str, schema: type[OutputSchema]) -
     """
     schema_text = json.dumps(schema.model_json_schema(), ensure_ascii=False)
     needed = count_external_tokens(rendered_prompt) + count_external_tokens(schema_text)
-    needed += get_llm_config_for_agent(settings, slot).max_tokens + MEDIA_AI_PROMPT_OVERHEAD_TOKENS
-    return needed <= get_effective_context_window_for_slot(slot)
+    execution = current_request()
+    config = execution.owner.config.llm if execution else get_llm_config_for_agent(settings, slot)
+    window = (
+        execution.owner.config.window if execution else get_effective_context_window_for_slot(slot)
+    )
+    needed += config.max_tokens + MEDIA_AI_PROMPT_OVERHEAD_TOKENS
+    return needed <= window
 
 
 async def ask_media_slot[T: OutputSchema](
@@ -66,10 +78,25 @@ async def ask_media_slot[T: OutputSchema](
         StructuredOutputError: No usable answer came; the door tells it.
         UsageLimitExceededError: A ceiling closed; the door tells it.
     """
+    execution = current_request()
+    if execution and (
+        execution.owner.user_id != run.user_id or execution.owner.config.slot != run.slot
+    ):
+        refuse(MEDIA_AI_REQUEST_CONFLICT)
     if not fits_the_slot(run.slot, rendered_prompt, schema):
         refuse(MEDIA_AI_TOO_LARGE)
-    llm = get_llm(run.slot, config_override=short_answer_config(run.slot))
-    provider = get_llm_config_for_agent(settings, run.slot).provider
+    await _MEDIA()
+    await _AI()
+    configuration = execution.owner.config.llm if execution else short_answer_config(run.slot)
+    llm = get_llm(run.slot, config_override=configuration)
+    provider = configuration.provider
+    if execution:
+        await stamp_request_facts(
+            execution.owner,
+            rendered_prompt,
+            json.dumps(schema.model_json_schema(), ensure_ascii=False, sort_keys=True),
+        )
+        execution.sent = True
     return await get_structured_output(
         llm,
         single_call_messages(rendered_prompt),

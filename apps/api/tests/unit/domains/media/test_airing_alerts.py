@@ -472,6 +472,24 @@ class TestTellingTheDueAirings:
         assert f"({airing_url(evening, PARIS)})" in sent["content"]
         assert _count(media_airing_alerts_total, "delivered") == delivered + 1
 
+    async def test_the_alert_is_told_as_the_person_s_own_instruction(
+        self, told: dict[str, Any]
+    ) -> None:
+        """They turned the alert on: the notification is their routine's act, filed beside
+        the tick's reading of the guide and its decision (both ``scheduled``), never in
+        « LIA's own initiative »."""
+        evening = _airing(_at(PARIS, 21, minute=10))
+
+        await tell_due(
+            _person(_film()),
+            _read({7: [evening]}),
+            now=_told_from(evening.broadcast.start_at),
+            run_id="media_airing_alerts_run",
+        )
+
+        [sent] = told["sent"]
+        assert sent["source"] == "scheduled"
+
     async def test_the_lead_is_the_instance_s(self, told: dict[str, Any]) -> None:
         inside = _film(tmdb_id=7)
         beyond = _film(tmdb_id=8)

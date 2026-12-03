@@ -18,6 +18,21 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
 )
 from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    DISPLAY_LABEL,
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
+
+#: One identity for a space document: found by a search excerpt, read whole by its reader.
+KNOWLEDGE_DOCUMENT_ID = "knowledge_document_id"
+#: Where a read window starts or the next one does, in characters of one document.
+_WINDOW_OFFSET = SemanticDisposition(
+    "control", "Character position of a window within the same document's whole text"
+)
 
 # =============================================================================
 # Agent Manifest: document_agent
@@ -69,6 +84,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
                 "Semantic search query in the USER'S language (documents are "
                 "stored as written — do not translate)."
             ),
+            semantic_disposition=FREE_QUERY,
             constraints=[
                 ParameterConstraint(kind="min_length", value=2),
                 ParameterConstraint(kind="max_length", value=300),
@@ -79,6 +95,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
             type="integer",
             required=False,
             description="Max excerpts to return (1-10, default 5)",
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
@@ -86,6 +103,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
             path="documents",
             type="array",
             description="Excerpts: content, space, filename, score",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="documents[].content",
@@ -101,6 +119,7 @@ search_user_documents_catalogue_manifest = ToolManifest(
             path="count",
             type="integer",
             description="Number of excerpts returned",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="documents[].filename",
@@ -114,14 +133,21 @@ search_user_documents_catalogue_manifest = ToolManifest(
             type="string",
             description="Knowledge-space display name",
             nullable=True,
+            semantic_disposition=DISPLAY_LABEL,
         ),
         OutputFieldSchema(
-            path="documents[].score", type="number", description="Hybrid retrieval relevance score"
+            path="documents[].score",
+            type="number",
+            description="Hybrid retrieval relevance score",
+            semantic_disposition=SemanticDisposition(
+                "description", "Relevance rank of the excerpt in this search, not a measure"
+            ),
         ),
         OutputFieldSchema(
             path="documents[].document_id",
             type="string",
             description="The document the excerpt comes from: read_user_document_tool reads it whole",
+            semantic_type=KNOWLEDGE_DOCUMENT_ID,
         ),
     ],
     cost=CostProfile(
@@ -178,6 +204,7 @@ read_user_document_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="The document_id a search_user_documents_tool excerpt returned",
+            semantic_type=KNOWLEDGE_DOCUMENT_ID,
         ),
         ParameterSchema(
             name="offset",
@@ -185,6 +212,7 @@ read_user_document_catalogue_manifest = ToolManifest(
             required=False,
             description=READ_OFFSET_DESCRIPTION,
             constraints=[ParameterConstraint(kind="minimum", value=0)],
+            semantic_disposition=_WINDOW_OFFSET,
         ),
     ],
     outputs=[
@@ -200,15 +228,26 @@ read_user_document_catalogue_manifest = ToolManifest(
             description="Original document filename",
             semantic_type="file_name",
         ),
-        OutputFieldSchema(path="space", type="string", description="Knowledge-space name"),
         OutputFieldSchema(
-            path="total_chars", type="integer", description="Length of the whole text"
+            path="space",
+            type="string",
+            description="Knowledge-space name",
+            semantic_disposition=DISPLAY_LABEL,
+        ),
+        OutputFieldSchema(
+            path="total_chars",
+            type="integer",
+            description="Length of the whole text",
+            semantic_disposition=SemanticDisposition(
+                "description", "Length of the document's whole text, in characters"
+            ),
         ),
         OutputFieldSchema(
             path="next_offset",
             type="integer",
             description="Where the next window starts; null once the end is read",
             nullable=True,
+            semantic_disposition=_WINDOW_OFFSET,
         ),
     ],
     cost=CostProfile(

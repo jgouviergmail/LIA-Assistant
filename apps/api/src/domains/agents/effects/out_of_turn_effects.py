@@ -29,6 +29,11 @@ two-stage shape rather than writing a finished row:
 
 Best-effort in full: the register must never cost the person their
 notification.
+
+A notification's authorship is its CALLER's (``effects/source.py``): a sweep is
+LIA's own idea, while an alert the person turned on — an airing, a weather rule —
+is their instruction, deferred, and its notification is filed beside its run's
+reading and decision (2026-12-03: every notification was filed ``proactive``).
 """
 
 from __future__ import annotations
@@ -46,6 +51,7 @@ from src.domains.shared.action_sink import (
     USER_ACTION_CAPABILITIES,
     install_action_recorder,
 )
+from src.domains.shared.proactive_sink import NotificationAuthorship
 
 logger = structlog.get_logger(__name__)
 
@@ -76,7 +82,7 @@ USER_ACTION_POLICY: str = "confirm"
 
 @dataclass
 class ProactiveEffect:
-    """A claimed act of LIA's own, waiting to be told how it went.
+    """A claimed out-of-turn act of LIA's, waiting to be told how it went.
 
     Attributes:
         delivered: Set by the caller from the act's explicit result (a dispatch
@@ -94,6 +100,7 @@ async def proactive_notification_effect(
     user_id: uuid.UUID,
     run_id: str,
     task_type: str,
+    source: NotificationAuthorship,
     occurrence: str | None = None,
 ) -> AsyncIterator[ProactiveEffect]:
     """Claim the right to notify, then close the row from the dispatch result.
@@ -104,6 +111,10 @@ async def proactive_notification_effect(
             its decision row so the three registers join.
         task_type: Which sweep decided to write — a bounded value
             (``heartbeat``, ``interest``…), never user text.
+        source: Who set the act in motion, declared by the call site and the
+            same as its run's other rows: ``proactive`` for a sweep LIA decided,
+            ``scheduled`` for an alert the person turned on. No default — one
+            is how every alert came to read as LIA's own initiative.
         occurrence: Which of the run's notifications this is, when a run
             speaks more than once — a workboard run says it started, then
             that it finished, or that it waits (ADR-276). None for a sweep
@@ -116,6 +127,7 @@ async def proactive_notification_effect(
     ticket = await _claim_proactive(
         user_id=user_id,
         run_id=run_id,
+        source=source,
         capability=NOTIFICATION_CAPABILITY,
         # One claim per sweep AND per thing said: a retry of the same run
         # must not add a second « LIA notified you » to the person's
@@ -153,10 +165,14 @@ async def proactive_discussion_effect(
         The effect, whose ``delivered`` the caller sets once the opening is
         committed.
     """
+    from src.domains.agents.effects.models import EffectSource
+
     effect = ProactiveEffect()
     ticket = await _claim_proactive(
         user_id=user_id,
         run_id=run_id,
+        # Nobody asked: opening a discussion is LIA's own decision (ADR-358).
+        source=EffectSource.PROACTIVE.value,
         capability=DISCUSSION_CAPABILITY,
         idempotency_key=f"{run_id}:discussion",
         arguments={},
@@ -190,15 +206,17 @@ async def _claim_proactive(
     *,
     user_id: uuid.UUID,
     run_id: str,
+    source: str,
     capability: str,
     idempotency_key: str,
     arguments: dict[str, Any],
 ) -> object | None:
-    """Take the right to act of LIA's own initiative, in its own committed transaction.
+    """Take the right to act out of turn, in its own committed transaction.
 
     Args:
         user_id: Whose register it lands in.
         run_id: The run's correlation key.
+        source: Who set the act in motion, as the caller declared it.
         capability: The bounded name the act is recorded under.
         idempotency_key: What makes a retry the same row.
         arguments: Bounded values the label reads.
@@ -208,12 +226,10 @@ async def _claim_proactive(
         then happens unrecorded rather than not at all.
     """
     try:
-        from src.domains.agents.effects.models import EffectSource
-
         return await _claim_effect(
             user_id=user_id,
             run_id=run_id,
-            source=EffectSource.PROACTIVE.value,
+            source=source,
             capability=capability,
             policy=NOTIFICATION_POLICY,
             idempotency_key=idempotency_key,

@@ -19,6 +19,12 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
 )
 from src.domains.agents.registry.recurrence_parameters import recurrence_parameters
+from src.domains.agents.registry.value_dispositions import (
+    CONFIRMATION_ENVELOPE,
+    EXACT_COUNT,
+    OUTCOME_FLAG,
+    RESULT_COLLECTION,
+)
 from src.domains.scheduled_actions.recurrence_limits import routine_recurrence_limits
 
 # =============================================================================
@@ -104,6 +110,7 @@ create_scheduled_action_catalogue_manifest = ToolManifest(
             path="success",
             type="boolean",
             description="Whether the draft was created",
+            semantic_disposition=OUTCOME_FLAG,
         ),
         OutputFieldSchema(
             path="message",
@@ -167,6 +174,7 @@ list_scheduled_actions_catalogue_manifest = ToolManifest(
             path="automations",
             type="array",
             description="Automations: id, title, schedule, is_enabled, status",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         # The ONLY source of a valid action_id (a UUID nobody can dictate).
         # Declared so the catalogue closure can pull this tool in whenever
@@ -201,6 +209,7 @@ list_scheduled_actions_catalogue_manifest = ToolManifest(
             path="count",
             type="integer",
             description="Number of automations",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(
@@ -260,6 +269,7 @@ toggle_scheduled_action_catalogue_manifest = ToolManifest(
             path="draft",
             type="object",
             description="Pending exact human confirmation; no state change yet",
+            semantic_disposition=CONFIRMATION_ENVELOPE,
         )
     ],
     cost=CostProfile(

@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 # is one line of data, and the taxonomy-coherence test reads THIS mapping
 # instead of restating it.
 FLAG_GATED_DOMAINS: Final[dict[str, str]] = {
+    "news_article": "news_enabled",
     "sms": "sms_enabled",
     "setting": "application_tools_enabled",
     "telephony": "telephony_enabled",  # ADR-127
@@ -43,6 +44,7 @@ FLAG_GATED_DOMAINS: Final[dict[str, str]] = {
     # The Media section (lot F): the TV guide and the cinema, under ONE mount flag.
     "broadcast": "media_enabled",
     "film": "media_enabled",
+    "series": "media_enabled",
 }
 
 

@@ -12,7 +12,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from langchain_core.tools import BaseTool
 
+from src.domains.agents.draft_source import capture_source_target
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drive.share_manifest import (
     FILE_SHARE_ROLES,
@@ -25,6 +27,8 @@ from src.domains.agents.tools.file_share_tools import (
     execute_file_share_draft,
     share_file_tool,
 )
+from src.domains.connectors.models import ConnectorType
+from tests.helpers.draft_sources import source_client, source_content
 
 pytestmark = pytest.mark.unit
 
@@ -33,7 +37,8 @@ TOOLS = "src.domains.agents.tools.file_share_tools"
 
 
 def _client(**answers: Any) -> Any:
-    client = MagicMock(
+    client = source_client(
+        ConnectorType.GOOGLE_DRIVE,
         get_file_metadata=AsyncMock(return_value={"id": "f1", "name": "Report.pdf"}),
         share_with=AsyncMock(return_value=None),
     )
@@ -54,6 +59,7 @@ class TestTheContract:
         assert tuple(role.constraints[0].value) == FILE_SHARE_ROLES
 
     def test_manifest_and_schema_read_one_wording(self) -> None:
+        assert isinstance(share_file_tool, BaseTool)
         schema = share_file_tool.tool_call_schema.model_json_schema()
         assert schema["properties"]["role"]["description"] == SHARE_ROLE_DESCRIPTION
 
@@ -69,6 +75,9 @@ class TestTheDraft:
             "email": "ana@x.org",
             "role": "writer",
             "name": "Report.pdf",
+            "source_target": capture_source_target(
+                client, ConnectorType.GOOGLE_DRIVE, item_id="f1"
+            ),
         }
         client.share_with.assert_not_awaited()
 
@@ -108,10 +117,12 @@ class TestTheExecution:
     async def _execute(self, client: Any, card: dict[str, Any]) -> dict[str, Any]:
         with patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
-            AsyncMock(return_value=(client, None)),
+            AsyncMock(return_value=(client, client.connector_type)),
         ) as resolved:
-            answer = await execute_file_share_draft(card, USER, MagicMock())
-        assert resolved.await_args.args[0] == "files"
+            answer = await execute_file_share_draft(
+                source_content(client, card, item_id="f1"), USER, MagicMock()
+            )
+        assert resolved.await_args is not None and resolved.await_args.args[0] == "files"
         return answer
 
     async def test_it_acts_from_what_the_card_read(self) -> None:

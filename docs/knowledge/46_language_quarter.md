@@ -4,7 +4,7 @@
 
 The Language Quarter lets you **practise a foreign language in conversation**: buying a train ticket, ordering at the café, asking the pharmacist for advice, chatting at the pub. LIA plays your partner, a coach corrects **your words**, and what you learn stays in your **notebook**, which brings it back for review at the right moment.
 
-**🗺️ Where:** the **Language Quarter** page, in the **Personal growth** section of the application's menu, and in **LIA World**, where the quarter is a small town with its shops and its residents. If your instance does not offer it, an administrator switches it on; when new sessions are switched off there, your sessions and your notebook can still be read.
+**🗺️ Where:** the **Language Quarter** page, in the **Practise** section of the application's menu, and in **LIA World**, where the quarter is a small town with its shops and its residents. If your instance does not offer it, an administrator switches it on; when new sessions are switched off there, your sessions and your notebook can still be read.
 
 **🎬 It is fiction:** your partner is played by an AI; no message is sent to anyone.
 

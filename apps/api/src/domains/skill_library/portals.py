@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from typing import Any, Final, Protocol
 from urllib.parse import urlencode
 
-import httpx
 import structlog
 
 from src.core.config import settings
@@ -25,6 +24,7 @@ from src.domains.skill_library import cache
 from src.domains.skill_library.errors import RATE_LIMITED, UNREACHABLE, LibraryRefusal
 from src.domains.skill_library.github import valid_repository
 from src.domains.skill_library.http import FetchOutcome, fetch
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 logger = structlog.get_logger(__name__)
 
@@ -73,11 +73,11 @@ class Portal(Protocol):
     """What the library asks of a portal."""
 
     async def search(
-        self, client: httpx.AsyncClient, query: str, limit: int
+        self, client: PinnedAsyncClient, query: str, limit: int
     ) -> list[PortalEntry]: ...
 
     async def audit(
-        self, client: httpx.AsyncClient, repository: str, skill_ids: list[str]
+        self, client: PinnedAsyncClient, repository: str, skill_ids: list[str]
     ) -> dict[str, list[AuditVerdict]] | None: ...
 
 
@@ -141,7 +141,7 @@ def blocking_risk(verdicts: list[AuditVerdict], level: str) -> str | None:
 class SkillsShPortal:
     """skills.sh: an anonymous search route and the CLI's audit service."""
 
-    async def search(self, client: httpx.AsyncClient, query: str, limit: int) -> list[PortalEntry]:
+    async def search(self, client: PinnedAsyncClient, query: str, limit: int) -> list[PortalEntry]:
         """The portal's answer to ``query`` (cached briefly, shared by every account).
 
         Raises:
@@ -168,7 +168,7 @@ class SkillsShPortal:
         return entries[:limit]
 
     async def audit(
-        self, client: httpx.AsyncClient, repository: str, skill_ids: list[str]
+        self, client: PinnedAsyncClient, repository: str, skill_ids: list[str]
     ) -> dict[str, list[AuditVerdict]] | None:
         """The audits of ``skill_ids`` in ``repository``; None when none could be read.
 

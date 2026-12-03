@@ -260,6 +260,22 @@ pages Favoris et Fichiers générés ouvre le chat sur `?attach=<type>:<id>` : l
 composeur demande la copie, le paramètre quitte l'adresse à l'arrivée, et un
 lien rejoué ne peut que joindre une autre copie — jamais envoyer.
 
+### `POST /api/v1/workbench/files/to-chat` (2026-12-03)
+
+Joint un fichier du stockage de la personne (Google Drive ou OneDrive, l'outil Fichiers) comme
+une COPIE `origin = upload`, demandée par le « + » du composeur. Le fichier est lu en entier par
+le téléchargement des Outils (`download_file` : un transfert à la fois, `download_max_bytes`, un
+document Google dans son premier format d'export, les refus du stockage dans ses mots), puis
+seulement une session s'ouvre pour le déposer dans la discussion où la personne écrit
+(`AttachmentService.upload`, `resolve_conversation_source`) : aucune transaction pendant la
+réponse du stockage (ADR-304). La porte d'envoi décide sur les octets (type, taille :
+`415`/`413`) et la route répond l'`AttachmentUploadResponse` d'un envoi. Elle porte la garde
+`attachments` en plus de celle des Outils : ce qu'elle fabrique est un envoi (ADR-280). Le
+composeur liste par `GET /api/v1/workbench/files` (dossier, recherche, page suivante à la
+demande) ; un fichier que le chat ne lit pas est listé avec sa raison, jamais coché
+([ADR-295](../architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), amendement
+2026-12-03).
+
 ### `GET /api/v1/attachments/{attachment_id}`
 
 Telecharge le fichier original.

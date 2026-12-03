@@ -333,8 +333,9 @@ describe('creating', () => {
 });
 
 describe('the generic editor is reused, not copied', () => {
+  // The screen's code: the board the settings and the Tools both mount.
   const SOURCE = readFileSync(
-    join(process.cwd(), 'src/components/settings/RemindersSettings.tsx'),
+    join(process.cwd(), 'src/components/reminders/RemindersBoard.tsx'),
     'utf8'
   );
 

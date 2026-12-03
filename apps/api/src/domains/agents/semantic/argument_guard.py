@@ -1,10 +1,10 @@
 """One door between a tool call and its guarded arguments, in both execution modes.
 
-The deterministic person-name rule (``param_guard.check_semantic_params``)
-decides first; only a call it lets through reaches the optional value-kind
-judgment (``jev_value_kind.judge_guarded_values``), which may add a refusal and
-never lifts one. The pipeline's parallel executor and the ReAct loop call this
-function alone, so a refusal is counted and logged the same way in both.
+Explicitly selected situated sources are checked first, followed by the
+deterministic person-name rule (``param_guard.check_semantic_params``). Only a
+call both admit reaches the optional value-kind judgment, which may add a
+refusal and never lifts one. Pipeline and ReAct call this function alone, so
+a refusal is counted and logged the same way in both.
 """
 
 from collections.abc import Collection, Mapping
@@ -14,6 +14,10 @@ from langchain_core.runnables import RunnableConfig
 
 from src.domains.agents.semantic.jev_value_kind import judge_guarded_values
 from src.domains.agents.semantic.param_guard import SemanticParamViolation, check_semantic_params
+from src.domains.agents.semantic.source_freshness import (
+    fresh_binding_scope,
+    selected_source_violation,
+)
 from src.domains.agents.semantic.value_bindings import binding_scope_from_config
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import semantic_param_guard_blocks_total
@@ -43,16 +47,20 @@ async def guard_tool_arguments(
     Returns:
         The first violation, or None when the call may proceed.
     """
-    scope = binding_scope_from_config(config)
+    scope = await fresh_binding_scope(config, binding_scope_from_config(config))
     bindings, account, sources = scope
-    violation = check_semantic_params(
-        tool_name,
-        args,
-        person_names,
-        value_bindings=bindings,
-        account_id=account,
-        known_sources=sources,
-    ) or await judge_guarded_values(tool_name, args, request=request, scope=scope)
+    violation = (
+        selected_source_violation(tool_name, args, config, scope)
+        or check_semantic_params(
+            tool_name,
+            args,
+            person_names,
+            value_bindings=bindings,
+            account_id=account,
+            known_sources=sources,
+        )
+        or await judge_guarded_values(tool_name, args, request=request, scope=scope)
+    )
     if violation is None:
         return None
     semantic_param_guard_blocks_total.labels(

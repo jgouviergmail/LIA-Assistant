@@ -637,3 +637,61 @@ Evidence: the native settings/capability/provisioning unit suite, actual
 PostgreSQL concurrent first writers, absent/present fence conflicts, off/on and
 rollback, plus virgin migration replay and explicit parent downgrade/upgrade.
 No deployed database or provider behavior was changed or qualified by these tests.
+
+## Amendment 2026-11-29 — capability-owned binding groups
+
+A capability sharing an agent with unrelated tools declares its
+`CapabilitySpec.binding_units`. The existing turn catalogue filter removes the
+manifests belonging to those groups, beside the declared agents and individual
+tools. Skills use their existing `skills` binding unit: disabling them must not
+remove `local_query_engine_tool` from their shared query agent. The boot
+completeness check rejects an unknown declared group when its deployment is
+enabled. Both engines consume the filtered turn snapshot.
+
+The bulk capability reader retains the deployment ceiling if the settings
+store fails, matching the single-capability reader. An unavailable operator
+switch keeps the existing deployment-permitted fallback; it cannot offer a
+capability the deployment forbids. The catalogue is rebuilt per turn, so a
+subsequent off/on transition does not mutate an earlier snapshot.
+
+Local reproductions and adversarial review are recorded in the
+[semantic implementation record](../superpowers/plans/2026-11-29-native-semantic-implementation.md).
+
+## Amendment 2026-11-29 — native admission after catalogue binding
+
+Offering a tool and admitting its next invocation are separate decisions. A
+retained Pipeline or ReAct callable must obey an administrator's subsequent
+withdrawal. `capabilities_for_tool` derives ownership from the same agent,
+individual-tool and binding-group declarations used by catalogue filtering.
+The registered invocation door checks these native owners after run authority,
+before activity, proof invalidation or the callable body.
+
+`require_capabilities_fresh_owned` owns one short transaction. It acquires the
+existing shared setting fences in canonical order, reads PostgreSQL through
+`require_capability_fresh`, and commits/closes before external work. A stale
+positive Redis value cannot grant admission. An absent setting retains the
+declared default; a malformed/disabled value refuses. Entry, lock, read and
+commit failures cannot become permission. Cancellation remains cancellation.
+Calls with no declared owner add no authority transaction.
+
+The native telephony service uses this same door before connector retrieval for
+third-party, self and verification calls. A confirmed draft has a ledger name,
+not a fabricated tool manifest: its actual service remains the authority.
+Generic `tool_call` drafts replay the registered gate. Existing successful
+ledger replay is not a new invocation and does not pretend to perform an effect.
+
+The generic invocation preserves its result type and exception identity.
+`CapabilityAdmissionError` is adapted at the tool or draft result boundary to
+`CAPABILITY_DISABLED` or `DEPENDENCY_ERROR`; the existing deterministic cards
+translate those codes in every supported language. No exception text is copied
+into these results. Administration reports native invocation enforcement as
+internal-service enforcement as well as catalogue filtering.
+
+This is admission, not instantaneous cancellation of an already admitted
+provider request. No database lock is held across that request. Capability
+revision provenance for older semantic observations is a separate qualification
+in the semantic plan; a passing off/on invocation test does not prove it.
+
+Hermetic engine/draft tests and real PostgreSQL ordering, off/on and transaction
+release evidence are kept in the semantic implementation record above. No paid
+model call or provider effect is added by this check.

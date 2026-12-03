@@ -10,9 +10,9 @@ withholds:
 1. the global catalogue, minus the administrator's MCP servers the person
    disabled, plus the person's own MCP tools (``build_request_tool_manifests``);
 2. minus the tools of a capability an administrator switched off — those its
-   spec names (``CapabilitySpec.agents`` / ``tools``); the ReAct loop used to
+   spec names (``CapabilitySpec.agents`` / ``tools`` / ``binding_units``); the ReAct loop used to
    bind them while only the pipeline planner dropped them. A switch that closes
-   its routes alone (workboard, peers, MCP, skills) names none;
+   its routes alone (workboard, peers, MCP) names none;
 3. minus the tools no connector of the account would run (RC2.1), the SMS tools whose
    live conditions do not hold, and the inbox analysis' reading while the person's analysis
    is off (``emails/inbox_analysis_availability``);

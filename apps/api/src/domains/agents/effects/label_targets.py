@@ -17,7 +17,7 @@ reads what its own executor published.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Final
@@ -93,7 +93,12 @@ def _name_of(carrier: Mapping[str, Any]) -> str | None:
     return None
 
 
-def item_title(identifier: object, *, field: str | None = None) -> str | None:
+def item_title(
+    identifier: object,
+    *,
+    field: str | None = None,
+    matches: Callable[[Mapping[str, object]], bool] | None = None,
+) -> str | None:
     """The words a published item designated by a provider id was shown with.
 
     Args:
@@ -103,6 +108,7 @@ def item_title(identifier: object, *, field: str | None = None) -> str | None:
             field, a bare number would name whichever item of another kind
             carries it. Looked up in each item and in what the item holds
             inside. Without it, only a string is an id, read on the item alone.
+        matches: Optional namespace predicate applied to the carrier of a matched id.
 
     Returns:
         The item's subject, title, summary or name; None when nothing
@@ -118,6 +124,8 @@ def item_title(identifier: object, *, field: str | None = None) -> str | None:
             continue
         for carrier in _carriers(payload, inside=field is not None):
             if all(carrier.get(id_field) != identifier for id_field in id_fields):
+                continue
+            if matches is not None and not matches(carrier):
                 continue
             if (name := _name_of(carrier)) is not None:
                 return name

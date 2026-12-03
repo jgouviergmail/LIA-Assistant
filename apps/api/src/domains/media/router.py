@@ -22,6 +22,7 @@ from src.core.constants import (
     MEDIA_CINEMA_OFFSET_MAX,
     MEDIA_CINEMA_PAGE_DEFAULT,
     MEDIA_CINEMA_PAGE_MAX,
+    MEDIA_FILM_SEARCH_MAX_CHARS,
     MEDIA_IMAGE_CACHE_SECONDS,
     MEDIA_TMDB_ID_MAX,
     MEDIA_TV_FILTER_VALUES_MAX,
@@ -33,7 +34,6 @@ from src.core.constants import (
     MEDIA_WATCHLIST_MAX,
     MEDIA_WATCHLIST_PAGE_MAX,
     RATE_LIMIT_MEDIA_IMAGES_PER_MINUTE,
-    RATE_LIMIT_MEDIA_READS_PER_MINUTE,
 )
 from src.core.exceptions import (
     raise_external_service_fetch_error,
@@ -44,15 +44,15 @@ from src.core.exceptions import (
 from src.core.i18n import normalize_language
 from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.connectors.clients.tmdb_client import TmdbError
-from src.domains.feature_switches.guard import capability_dependencies
-from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
+from src.domains.media.api_access import MEDIA_ABILITY, rate_limit_reads
 from src.domains.media.cinema import FilmDetail
-from src.domains.media.cinema_api import detail_response, read_cinema_page
+from src.domains.media.cinema_api import detail_response, film_response, read_cinema_page
 from src.domains.media.cinema_origins import CinemaOrigin
 from src.domains.media.cinema_service import (
     CinemaUnavailable,
     read_film_detail,
     read_genres,
+    search_films,
 )
 from src.domains.media.countries import country
 from src.domains.media.errors import raise_watchlist_full
@@ -68,6 +68,7 @@ from src.domains.media.preferences import (
     effective_country,
     effective_views,
     load_preferences,
+    prepare_stream_genres,
     read_preferences,
     update_preferences,
 )
@@ -75,6 +76,7 @@ from src.domains.media.schemas import (
     CinemaFilmDetailResponse,
     CinemaGenreResponse,
     CinemaPageResponse,
+    CinemaSearchResponse,
     FilmAiringsResponse,
     ImageVariant,
     MediaPreferencesResponse,
@@ -86,7 +88,8 @@ from src.domains.media.schemas import (
     WatchlistItemResponse,
     WatchlistResponse,
 )
-from src.domains.media.tv_airings import GuideAirings, airings_of, film_airings
+from src.domains.media.stream_router import router as stream_router
+from src.domains.media.tv_airings import airings_of, film_airings
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_guide import (
     GuideQuery,
@@ -97,6 +100,7 @@ from src.domains.media.tv_guide import (
 )
 from src.domains.media.tv_ingestion import note_guide_read, refresh_tv_source
 from src.domains.media.tv_windows import TimeSlice, within_reach
+from src.domains.media.usage_today import router as usage_router
 from src.domains.media.views import CinemaView, TvView
 from src.domains.media.watchlist import (
     WatchlistFull,
@@ -108,14 +112,18 @@ from src.domains.media.watchlist import (
     read_page,
     snapshot_of,
 )
+from src.domains.media.worklist_router import router as worklist_router
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.rate_limiting.user_limiter import create_user_rate_limiter
 
 router = APIRouter(prefix="/media", tags=["Media"])
+router.include_router(stream_router)
+router.include_router(worklist_router)
+router.include_router(usage_router)
 
 #: The operator's switch, on every route that IS the ability.
-_ABILITY = capability_dependencies(PlatformCapability.MEDIA)
+_ABILITY = MEDIA_ABILITY
 
 CountryQuery = Annotated[
     str | None,
@@ -126,11 +134,6 @@ CountryQuery = Annotated[
     ),
 ]
 
-rate_limit_reads = create_user_rate_limiter(
-    action="media_read",
-    max_calls=RATE_LIMIT_MEDIA_READS_PER_MINUTE,
-    authenticate=get_current_active_session_for_stream,
-)
 rate_limit_images = create_user_rate_limiter(
     action="media_image",
     max_calls=RATE_LIMIT_MEDIA_IMAGES_PER_MINUTE,
@@ -321,6 +324,42 @@ async def get_cinema(
 
 
 @router.get(
+    "/cinema/search",
+    response_model=CinemaSearchResponse,
+    summary="Search movie titles, including films outside the theatrical selection",
+    dependencies=_READ,
+)
+async def search_cinema(
+    q: str = Query(min_length=1, max_length=MEDIA_FILM_SEARCH_MAX_CHARS, pattern=r"\S"),
+    country_code: CountryQuery = None,
+    user: User = Depends(get_current_active_session_for_stream),
+) -> CinemaSearchResponse:
+    """Read the existing cached title-search door after releasing the preferences session.
+
+    Raises:
+        NotFoundError: The requested country is unsupported.
+        ExternalServiceError: The provider is unavailable or not configured.
+    """
+    code, _ = await _reader(user, country_code)
+    if country(code) is None:
+        raise_not_found_or_unauthorized("media_country")
+    try:
+        found = await search_films(
+            q.strip(), country_code=code, language=normalize_language(user.language)
+        )
+    except CinemaUnavailable as unavailable:
+        raise_service_not_set_up("tmdb", unavailable.reason)
+    except TmdbError as error:
+        _tmdb_failed(error)
+    return CinemaSearchResponse(
+        country=code,
+        items=[film_response(film) for film in found.films],
+        total=found.total,
+        truncated=found.total > len(found.films),
+    )
+
+
+@router.get(
     "/cinema/films/{tmdb_id}",
     response_model=CinemaFilmDetailResponse,
     summary="One film, whole",
@@ -482,8 +521,16 @@ async def patch_preferences(
     user: User = Depends(get_current_active_session_for_stream),
 ) -> MediaPreferencesResponse:
     """Change what the request carries; ``country: null`` follows the language again."""
+    try:
+        known_genres = await prepare_stream_genres(change, normalize_language(user.language))
+    except CinemaUnavailable as unavailable:
+        raise_service_not_set_up("tmdb", unavailable.reason)
+    except TmdbError as error:
+        _tmdb_failed(error)
     async with get_db_context() as db:
-        return await update_preferences(db, user.id, user.language, change)
+        return await update_preferences(
+            db, user.id, user.language, change, known_stream_genres=known_genres
+        )
 
 
 @router.get(
@@ -502,25 +549,16 @@ async def get_watchlist(
     ),
     user: User = Depends(get_current_active_session_for_stream),
 ) -> WatchlistResponse:
-    """A page of the list, newest first, each film with its next broadcast in the guide.
-
-    The record: readable whatever the switch; where to see a film is the section's
-    ability, read only while it is on (ADR-280).
-    """
+    """A page of Cinema records, readable without a provider or the TV guide."""
     code, _preferences = await _reader(user, None)
     async with get_db_context() as db:
         rows, total = await read_page(db, user.id, offset=offset, limit=limit)
-    read: GuideAirings | None = None
-    if rows and await is_capability_enabled(PlatformCapability.MEDIA):
-        read = await airings_of(code, [row.tmdb_id for row in rows], limit=1)
     return WatchlistResponse(
-        items=[item_response(row, film_airings(read, row.tmdb_id)) for row in rows],
+        items=[item_response(row) for row in rows],
         total=total,
         offset=offset,
         limit=limit,
         country=code,
-        zone=place.zone if (place := country(code)) is not None else None,
-        covered_until=read.covered_until if read else None,
     )
 
 

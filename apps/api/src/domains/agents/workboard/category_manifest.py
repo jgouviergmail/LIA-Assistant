@@ -28,6 +28,8 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import EXACT_COUNT, RESULT_COLLECTION
 
 #: Said wherever a model could be tempted to create a category by naming one.
 MANAGED_ON_THE_BOARD = (
@@ -90,6 +92,9 @@ def category_name_parameter(description: str) -> ParameterSchema:
                 kind="max_length", value=settings.workboard_category_name_max_chars
             ),
         ],
+        semantic_disposition=SemanticDisposition(
+            "control", "One of the user's board categories by its exact name, resolved by the tool"
+        ),
     )
 
 
@@ -143,7 +148,10 @@ list_ticket_categories_catalogue_manifest = ToolManifest(
             semantic_type="Text",
         ),
         OutputFieldSchema(
-            path="categories", type="array", description="Every category on the user's board"
+            path="categories",
+            type="array",
+            description="Every category on the user's board",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="categories[].name",
@@ -155,11 +163,15 @@ list_ticket_categories_catalogue_manifest = ToolManifest(
             path="categories[].mine",
             type="boolean",
             description="Whether it is the user's own — only those can take one of their tickets",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the category is the reader's own board lane"
+            ),
         ),
         OutputFieldSchema(
             path="categories[].tickets",
             type="integer",
             description="EXACT number of tickets filed under it, over the whole board",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="unfiled_tickets",
@@ -169,6 +181,7 @@ list_ticket_categories_catalogue_manifest = ToolManifest(
                 "EXACT number of tickets filed under no category; absent when the "
                 "board has no category at all"
             ),
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(est_tokens_in=20, est_tokens_out=120, est_cost_usd=0.0001, est_latency_ms=100),

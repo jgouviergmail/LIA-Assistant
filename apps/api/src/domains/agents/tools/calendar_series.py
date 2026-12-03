@@ -12,22 +12,70 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Final
+from uuid import UUID
 
 from src.core.recurrence import (
     RecurrenceError,
     describe_calendar,
     recurrence_from_parameters,
 )
+from src.domains.agents.calendar.draft_target import resolve_preview_calendar
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.agents.tools.draft_source_preview import require_preview_record
+from src.domains.agents.tools.exceptions import ToolValidationError
 from src.domains.agents.tools.mailbox_draft_base import refusal
+from src.domains.connectors.clients.calendar_targets import (
+    CalendarTargetUnresolvedError,
+    require_safe_event_target,
+)
 from src.domains.connectors.clients.event_recurrence import (
     EventStartOutsideSeriesError,
     RecurrenceNotHeldError,
     anchored_spec,
+    require_safe_series_edit,
 )
+from src.domains.connectors.clients.protocols import CalendarClientProtocol
+from src.domains.connectors.models import ConnectorType
 
 #: A time the rule never reads: the event has its own.
 _ANY_TIME: Final = ["12:00"]
+
+
+async def prepare_calendar_preview(
+    client: CalendarClientProtocol, owner: UUID, provider: ConnectorType, requested: str | None
+) -> str:
+    """Translate a connector's alias refusal at the tool boundary."""
+    try:
+        return await resolve_preview_calendar(client, owner, provider, requested)
+    except CalendarTargetUnresolvedError as error:
+        raise ToolValidationError(str(error), field="calendar_id") from error
+
+
+def require_safe_preview(
+    event_id: str,
+    provider: ConnectorType,
+    event: Mapping[str, object],
+    scope: object,
+    *,
+    changes: Mapping[str, object] | None = None,
+) -> None:
+    """Translate the shared target refusal before any confirmation card is created."""
+    require_preview_record(event, "id", event_id)
+    try:
+        require_safe_event_target(provider, event, scope)
+        if scope == "series":
+            source = changes or {}
+            require_safe_series_edit(
+                event,
+                changes_schedule=changes_event_bounds(source) or bool(source.get("recurrence")),
+            )
+    except RecurrenceNotHeldError as error:
+        raise ToolValidationError(str(error), field="scope") from error
+
+
+def changes_event_bounds(source: Mapping[str, object]) -> bool:
+    """One reading of the requested bounds, before preview fills unchanged dates."""
+    return bool(source.get("start_datetime") or source.get("end_datetime"))
 
 
 def _first_day(start: str) -> date:

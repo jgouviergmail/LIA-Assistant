@@ -266,7 +266,10 @@ function laterLines(
   const sender = message.sender ? addressLabel(message.sender) : '';
   const subject = message.subject || t('workbench.mail.no_subject');
   return [
-    remindLine(t, t('workbench.assist.remind.words.mail', { sender, subject }), bridges.remind),
+    // Set from this mail, the reminder keeps it as its source: its row shows the mark.
+    remindLine(t, t('workbench.assist.remind.words.mail', { sender, subject }), words =>
+      bridges.remind(words, { message_id: message.id })
+    ),
     ...watchLine(context, watch),
     ...confideLine(t, subject, mailBrief(context, sender, subject), bridges.confide),
     readyLine(t, 'mail', { sender, subject }, bridges.ask),

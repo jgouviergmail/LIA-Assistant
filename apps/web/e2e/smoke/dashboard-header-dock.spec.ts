@@ -1,3 +1,4 @@
+import { EVERY_DESTINATION } from '../fixtures/dashboard-features';
 /**
  * The header row under a mouse (owner request, 2026-11-26): the pointed icon is
  * shown large with its title under it, its neighbours a little less, and the
@@ -32,13 +33,14 @@ import { awaitStyledPage, prepareTheme } from './overflow-report';
 // The suite runs with reduced motion; the wave is what this spec measures.
 test.use({ contextOptions: { reducedMotion: 'no-preference' }, deviceScaleFactor: 2 });
 
-/** The widest row an instance draws (15 icons): every switched destination offered. */
+/** The complete row an instance draws: every switched destination offered. */
 const FULL_ROW: MockRoute = {
   url: '**/api/v1/config',
   json: {
     ...appConfig,
     features: {
       ...appConfig.features,
+      ...EVERY_DESTINATION,
       workboard_enabled: true,
       meetings_enabled: true,
       radio_enabled: true,
@@ -199,7 +201,8 @@ test.describe('dashboard header: the row under a mouse', () => {
     }, testInfo) => {
       await prepareTheme(page, theme);
       const rest = await openRow(page);
-      expect(rest.icons.length).toBe(15);
+      // Eight destinations and three rubrics (owner, 2026-12-02).
+      expect(rest.icons.length).toBe(11);
       expect(rest.icons.every(icon => !icon.touched)).toBe(true);
       expect(rest.title.opacity).toBe(0);
       await page.screenshot({
@@ -302,8 +305,8 @@ test.describe('dashboard header: the row under a mouse', () => {
     expect(named).toEqual(rest.icons.map(icon => icon.name));
   });
 
-  // 1064 px: the narrowest width the row is drawn at (owner, 2026-11-26).
-  for (const width of [1064, 1280, 1536]) {
+  // 1184 px: the narrowest width the row is drawn at (complete-row proof, 2026-12-01).
+  for (const width of [1184, 1280, 1536]) {
     test(`the wave reaches neither the logo nor the controls at ${width} px`, async ({ page }) => {
       // Forty-eight pointer positions, each read once the row rests: 56 to 66 s on an idle
       // runner, 84 s under load and past the default 90 s at 1536 px (CI, 2026-11-29, frames
@@ -435,10 +438,10 @@ test.describe('dashboard header: the row under a mouse', () => {
 
   test('stands the wave down while the menu of the group is open', async ({ page }, testInfo) => {
     const rest = await openRow(page);
-    const group = rest.icons.find(icon => icon.name === 'Dévelop. personnel');
+    const group = rest.icons.find(icon => icon.name === 'S’entraîner');
     if (!group) throw new Error('the row has no group');
     await page.mouse.move(middle(group.box), group.box.top + 18, { steps: 8 });
-    expect((await settledRow(page)).title.text).toBe('Dévelop. personnel');
+    expect((await settledRow(page)).title.text).toBe('S’entraîner');
 
     await page.mouse.click(middle(group.box), group.box.top + 18);
     await expect(page.getByRole('menu')).toBeVisible();

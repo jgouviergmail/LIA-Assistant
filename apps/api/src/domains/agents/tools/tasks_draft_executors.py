@@ -1,4 +1,4 @@
-"""What a confirmed task draft does (LOT 5.4) — moved verbatim out of tasks_tools.py.
+"""What a confirmed task draft does (LOT 5.4) — extracted from tasks_tools.py.
 
 The three executors a confirmed create, update or delete draft runs, and the two
 helpers only they read. Their own module since ADR-369 L6: ``tasks_tools.py`` is
@@ -15,6 +15,8 @@ import structlog
 from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.tools.exceptions import ConnectorNotEnabledError
 from src.domains.agents.tools.task_extras import details_of
+from src.domains.agents.tools.task_source import confirmed_task_list
+from src.domains.connectors.clients.lifetime import owned_client
 
 logger = structlog.get_logger(__name__)
 
@@ -122,38 +124,39 @@ async def execute_task_draft(
     from src.core.time_utils import normalize_to_rfc3339
 
     client = await _resolve_tasks_client(user_id, deps)
+    async with owned_client(client):
+        task_list_id = confirmed_task_list(draft_content, client, create=True)
 
-    # Normalize due date to RFC 3339 format required by Google Tasks API
-    # Planner may output "2026-01-27" but API requires "2026-01-27T00:00:00Z"
-    due_rfc3339 = normalize_to_rfc3339(draft_content.get("due"))
+        # Normalize due date to RFC 3339 format required by Google Tasks API
+        # Planner may output "2026-01-27" but API requires "2026-01-27T00:00:00Z"
+        due_rfc3339 = normalize_to_rfc3339(draft_content.get("due"))
 
-    result = await client.create_task(
-        task_list_id=draft_content.get("task_list_id", "@default"),
-        title=draft_content["title"],
-        notes=draft_content.get("notes"),
-        due=due_rfc3339,
-        details=details_of(draft_content),
-        steps=tuple(draft_content.get("steps") or ()),
-    )
+        result = await client.create_task(
+            task_list_id=task_list_id,
+            title=draft_content["title"],
+            notes=draft_content.get("notes"),
+            due=due_rfc3339,
+            details=details_of(draft_content),
+            steps=tuple(draft_content.get("steps") or ()),
+        )
 
-    task_id = result.get("id")
-    html_link = _build_task_url(task_id)
+        task_id = result.get("id")
+        html_link = _build_task_url(task_id)
 
-    logger.info(
-        "task_draft_executed",
-        user_id=str(user_id),
-        task_id=task_id,
-        html_link=html_link,
-    )
+        logger.info(
+            "task_draft_executed",
+            user_id=str(user_id),
+            task_id=task_id,
+        )
 
-    return {
-        "success": True,
-        "task_id": task_id,
-        "html_link": html_link,
-        "title": draft_content["title"],
-        "task_list_id": draft_content.get("task_list_id", "@default"),
-        "message": APIMessages.task_created_successfully(draft_content["title"]),
-    }
+        return {
+            "success": True,
+            "task_id": task_id,
+            "html_link": html_link,
+            "title": draft_content["title"],
+            "task_list_id": task_list_id,
+            "message": APIMessages.task_created_successfully(draft_content["title"]),
+        }
 
 
 async def execute_task_update_draft(
@@ -170,40 +173,42 @@ async def execute_task_update_draft(
     from src.core.time_utils import normalize_to_rfc3339
 
     client = await _resolve_tasks_client(user_id, deps)
+    async with owned_client(client):
+        task_list_id = confirmed_task_list(draft_content, client, create=False)
 
-    # Normalize due date to RFC 3339 format required by Google Tasks API
-    due_rfc3339 = normalize_to_rfc3339(draft_content.get("due"))
+        # Normalize due date to RFC 3339 format required by Google Tasks API
+        due_rfc3339 = normalize_to_rfc3339(draft_content.get("due"))
 
-    result = await client.update_task(
-        task_list_id=draft_content.get("task_list_id", "@default"),
-        task_id=draft_content["task_id"],
-        title=draft_content.get("title"),
-        notes=draft_content.get("notes"),
-        due=due_rfc3339,
-        status=draft_content.get("status"),
-        clear_due=bool(draft_content.get("clear_due", False)),
-        details=details_of(draft_content),
-    )
+        result = await client.update_task(
+            task_list_id=task_list_id,
+            task_id=draft_content["task_id"],
+            title=draft_content.get("title"),
+            notes=draft_content.get("notes"),
+            due=due_rfc3339,
+            status=draft_content.get("status"),
+            clear_due=bool(draft_content.get("clear_due", False)),
+            details=details_of(draft_content),
+        )
 
-    title = result.get("title", draft_content.get("title", ""))
-    task_id = draft_content["task_id"]
-    html_link = _build_task_url(task_id)
+        title = result.get("title", draft_content.get("title", ""))
+        task_id = draft_content["task_id"]
+        html_link = _build_task_url(task_id)
 
-    logger.info(
-        "task_update_draft_executed",
-        user_id=str(user_id),
-        task_id=task_id,
-        html_link=html_link,
-    )
+        logger.info(
+            "task_update_draft_executed",
+            user_id=str(user_id),
+            task_id=task_id,
+            html_link=html_link,
+        )
 
-    return {
-        "success": True,
-        "task_id": task_id,
-        "html_link": html_link,
-        "title": title,
-        "task_list_id": draft_content.get("task_list_id", "@default"),
-        "message": APIMessages.task_updated_successfully(title),
-    }
+        return {
+            "success": True,
+            "task_id": task_id,
+            "html_link": html_link,
+            "title": title,
+            "task_list_id": task_list_id,
+            "message": APIMessages.task_updated_successfully(title),
+        }
 
 
 async def execute_task_delete_draft(
@@ -218,23 +223,25 @@ async def execute_task_delete_draft(
     Supports both Google Tasks and Microsoft To Do via dynamic provider resolution.
     """
     client = await _resolve_tasks_client(user_id, deps)
+    async with owned_client(client):
+        task_list_id = confirmed_task_list(draft_content, client, create=False)
 
-    await client.delete_task(
-        task_list_id=draft_content.get("task_list_id", "@default"),
-        task_id=draft_content["task_id"],
-    )
+        await client.delete_task(
+            task_list_id=task_list_id,
+            task_id=draft_content["task_id"],
+        )
 
-    title = draft_content.get("title", "")
+        title = draft_content.get("title", "")
 
-    logger.info(
-        "task_delete_draft_executed",
-        user_id=str(user_id),
-        task_id=draft_content["task_id"],
-    )
+        logger.info(
+            "task_delete_draft_executed",
+            user_id=str(user_id),
+            task_id=draft_content["task_id"],
+        )
 
-    return {
-        "success": True,
-        "task_id": draft_content["task_id"],
-        "title": title,
-        "message": APIMessages.task_deleted_successfully(title),
-    }
+        return {
+            "success": True,
+            "task_id": draft_content["task_id"],
+            "title": title,
+            "message": APIMessages.task_deleted_successfully(title),
+        }

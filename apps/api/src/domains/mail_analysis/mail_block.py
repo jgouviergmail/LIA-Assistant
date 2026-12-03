@@ -30,6 +30,7 @@ from src.core.constants import (
 from src.core.external_content import wrap_external_content
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.text_paging import text_head, text_tail, within_budget
+from src.domains.connectors.clients.normalizers.html_text import link_hosts
 from src.domains.mail_analysis.rules import Addressing, trim_words
 from src.domains.mail_analysis.sources import Section
 
@@ -113,6 +114,10 @@ def mail_for_model(
 ) -> MailForModel:
     """A mail as its client normalised it (``EmailMessage``), for a model.
 
+    Its links are reduced to where they lead (``link_hosts``): a mailing's tracking addresses
+    would otherwise fill the body's budget and leave out the very line that states an amount
+    or a date (measured 2026-12-03 on a phone bill).
+
     Args:
         raw: The message, read whole.
         message_id: Its provider id.
@@ -130,7 +135,7 @@ def mail_for_model(
         subject=str(raw.get("subject") or ""),
         to=str(raw.get("to") or ""),
         cc=str(raw.get("cc") or ""),
-        body=str(raw.get("body") or ""),
+        body=link_hosts(str(raw.get("body") or "")),
         attachments=tuple(attachments),
         document=document,
     )

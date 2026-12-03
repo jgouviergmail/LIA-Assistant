@@ -14,6 +14,7 @@ import type {
   CinemaGenre,
   CinemaCut,
   CinemaPage,
+  CinemaSearch,
   CinemaView,
   FilmAirings,
   MediaPreferences,
@@ -25,8 +26,6 @@ import type {
   TvGuide,
   TvView,
   Watchlist,
-  WatchlistIds,
-  WatchlistItem,
 } from '@/types/media';
 
 /** What a guide read asks; `view: null` is the person's default view. */
@@ -123,6 +122,14 @@ export function useCinemaPage(
   });
 }
 
+export function useCinemaTitleSearch(query: string, enabled: boolean) {
+  return useApiQuery<CinemaSearch>('/media/cinema/search', {
+    componentName: 'MediaCinemaSearch',
+    enabled: enabled && Boolean(query.trim()),
+    params: { q: query.trim() },
+  });
+}
+
 export function useFilmDetail(tmdbId: number | null) {
   return useApiQuery<CinemaFilmDetail>(`/media/cinema/films/${tmdbId ?? 0}`, {
     componentName: 'MediaFilmDetail',
@@ -173,23 +180,4 @@ export function useWatchlist(offset: number, version: number, enabled = true) {
     params: { offset: offset > 0 ? offset : undefined, limit: WATCHLIST_PAGE_SIZE },
     refreshOn: [version],
   });
-}
-
-/** Every film kept: what each « To watch » says. */
-export function useWatchlistIds(enabled = true) {
-  return useApiQuery<WatchlistIds>('/media/watchlist/ids', {
-    componentName: 'MediaWatchlistIds',
-    enabled,
-  });
-}
-
-export function useKeepFilm() {
-  return useApiMutation<undefined, WatchlistItem>({
-    method: 'PUT',
-    componentName: 'MediaWatchlist',
-  });
-}
-
-export function useDropFilm() {
-  return useApiMutation<undefined, void>({ method: 'DELETE', componentName: 'MediaWatchlist' });
 }

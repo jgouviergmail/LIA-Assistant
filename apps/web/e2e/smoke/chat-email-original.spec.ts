@@ -17,7 +17,8 @@ import type {
 } from '../../src/lib/workbench/types';
 import { test, expect, waitForHydration, loadedChatRoutes, type MockRoute } from '../fixtures';
 import { appConfig } from '../fixtures/dashboard-shell';
-import { expectNoOverflow } from './overflow-report';
+import { keepShot } from '../fixtures/evidence';
+import { expectNoOverflow, prepareTheme } from './overflow-report';
 
 const TOKEN = 'opaque.signed-mail-source';
 const MESSAGE_ID = 'envelope-message-1';
@@ -61,6 +62,7 @@ interface MailWords {
       show_text: string;
       show_original: string;
       html_failed: string;
+      show_images: string;
     };
   };
 }
@@ -89,7 +91,8 @@ function routes(
   reads: Read[],
   journey: Journey,
   answer: 'layout' | 'failure',
-  offered = true
+  offered = true,
+  original: MailHtml = ORIGINAL
 ): MockRoute[] {
   return [
     ...loadedChatRoutes(),
@@ -133,7 +136,7 @@ function routes(
         if (url.pathname.endsWith('/html')) {
           await route.fulfill(
             answer === 'layout'
-              ? { json: ORIGINAL }
+              ? { json: original }
               : { status: 500, json: { detail: { code: 'provider_unavailable' } } }
           );
         } else {
@@ -234,3 +237,78 @@ test('with the Tools switched off, the card asks nothing', async ({
   await expect(page.getByTitle(words('en').html_frame_title)).toHaveCount(0);
   expect(reads).toHaveLength(0);
 });
+
+/**
+ * Owner, 2026-12-02: « Show images » on a mail card, as on the Tools' reader — the same view.
+ * Nothing from elsewhere loads before the click; after it, the frame's own policy lets HTTPS
+ * images in, for this message alone.
+ */
+for (const sample of [
+  { lng: 'en', width: 1280, theme: 'light' },
+  { lng: 'fr', width: 390, theme: 'dark' },
+] as const) {
+  test(`a mail card offers its remote images as the Tools do — ${sample.lng} ${sample.width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const said = words(sample.lng);
+    const reads: Read[] = [];
+    const journey: Journey = { opened: true };
+    const fetched: string[] = [];
+    await prepareTheme(page, sample.theme);
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await authenticate({ language: sample.lng, response_display_mode: 'html_cards' });
+    await mockApi(
+      routes(reads, journey, 'layout', true, {
+        html: `<table style="width:100%"><tr><td><img src="https://img.example.test/banner.png" alt="Banner" width="320" height="80"><h1>Board meeting</h1><p>${TEXT}</p></td></tr></table>`,
+        truncated: false,
+      })
+    );
+    await page.route('https://img.example.test/**', async route => {
+      fetched.push(route.request().url());
+      await route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(PIXEL.split(',')[1], 'base64'),
+      });
+    });
+    await page.goto(`/${sample.lng}/dashboard/chat`);
+    await waitForHydration(page);
+
+    await page.locator('summary', { hasText: 'More' }).click();
+    const frame = page.getByTitle(said.html_frame_title);
+    await expect(frame).toBeVisible();
+    const images = page.getByRole('button', { name: said.show_images });
+    await expect(images).toBeVisible();
+    expect(await frame.getAttribute('srcdoc')).toContain('img-src data:"');
+    expect(fetched).toEqual([]);
+    // Brought into view, the offer is what a pointer at its middle reaches: nothing of the chat
+    // (its header stands over the top of the thread) covers it once the thread has settled.
+    // A person's wheel first, on the card's edge beside the mail's frame: the thread stops
+    // following its end.
+    const edge = await page.locator('.lia-card.lia-email').first().boundingBox();
+    expect(edge).not.toBeNull();
+    await page.mouse.move((edge?.x ?? 0) + 4, 400);
+    await page.mouse.wheel(0, -1);
+    await images.evaluate(button => button.scrollIntoView({ block: 'center' }));
+    await expect
+      .poll(() =>
+        images.evaluate(button => {
+          const box = button.getBoundingClientRect();
+          const reached = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2
+          );
+          return reached !== null && button.contains(reached);
+        })
+      )
+      .toBe(true);
+    await keepShot(page, `chat-mail-images-offered-${sample.width}-${sample.theme}.png`);
+
+    await images.click();
+    await expect.poll(() => frame.getAttribute('srcdoc')).toContain('img-src https: data:');
+    await expect.poll(() => fetched.length).toBeGreaterThan(0);
+    await expectNoOverflow(page, `mail images ${sample.lng} ${sample.width}px`);
+    await keepShot(page, `chat-mail-images-shown-${sample.width}-${sample.theme}.png`);
+  });
+}

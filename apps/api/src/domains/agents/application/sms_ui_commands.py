@@ -35,6 +35,7 @@ from src.domains.agents.application.sms_actions import (
 )
 from src.domains.agents.application.sms_execution import execute_sms_action
 from src.domains.agents.effects.digest import args_digest, draft_digest
+from src.domains.agents.effects.labels import build_effect_label
 from src.domains.agents.effects.repository import EffectLedgerRepository
 from src.domains.agents.effects.schemas import ClaimRequest
 from src.domains.agents.effects.scope import EffectScope, effect_scope
@@ -148,6 +149,11 @@ async def _claim_ui(
             approval_kind=scope.approval_kind,
             approval_ref=scope.approval_ref,
             draft_digest=scope.draft_digest,
+            # The register names the operation a person performed in the settings,
+            # never the executor's technical name (reported 2026-12-03).
+            label=build_effect_label(
+                "draft:application_action", {"draft": draft.model_dump(mode="json")}
+            ),
         )
     )
     if not effect.claimed or effect.claim_token is None:

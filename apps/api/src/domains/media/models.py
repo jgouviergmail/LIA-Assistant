@@ -30,6 +30,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -58,8 +59,10 @@ from src.core.constants import (
     MEDIA_TV_TITLE_MAX_CHARS,
     MEDIA_TV_URL_MAX_CHARS,
 )
+from src.domains.media.stream_models import StreamView
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WatchlistScope, WorkKind
 from src.infrastructure.database.models import Base, TimestampMixin, UUIDMixin
 
 
@@ -243,10 +246,21 @@ class MediaPreferences(TimestampMixin, Base):
 
     The alert's lead and hours and the reminder's lead are the person's OWN when set, the
     instance's while NULL (``preferences.effective_*``). Their preferred genres are lists:
-    the guide's vocabulary for TV, TMDB ids for the cinema.
+    the guide's vocabulary for TV, TMDB ids for the cinema. Stream retains separate
+    movie/TV genre namespaces and preferred brands, never inferred subscriptions.
     """
 
     __tablename__ = "media_preferences"
+    __table_args__ = (
+        CheckConstraint(
+            "stream_view IN ('all', 'recent', 'best_rated', 'gems')",
+            name="ck_media_preferences_stream_view",
+        ),
+        CheckConstraint(
+            "stream_kind IS NULL OR stream_kind IN ('movie', 'tv')",
+            name="ck_media_preferences_stream_kind",
+        ),
+    )
 
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -280,25 +294,55 @@ class MediaPreferences(TimestampMixin, Base):
     favorite_cinema_genres: Mapped[list[int]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    stream_view: Mapped[StreamView] = mapped_column(
+        String(16), default="all", server_default="all", nullable=False
+    )
+    stream_kind: Mapped[WorkKind | None] = mapped_column(String(5))
+    favorite_stream_platforms: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    favorite_stream_movie_genres: Mapped[list[int]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    favorite_stream_tv_genres: Mapped[list[int]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
 
 
 class MediaWatchlistItem(UUIDMixin, TimestampMixin, Base):
-    """A film a person keeps to watch: their own, purged and exported with them (lot G).
+    """A film or series a person keeps: their own, purged and exported with the account.
 
-    The film's snapshot (title, original title, release date, poster path) is read from
+    The work's snapshot (title, original title, release date, poster path) is read from
     TMDB when it is kept, so the list shows without TMDB; ``created_at`` is when it was
     kept. ``alerted_airing_at`` is the start of the last airing the airing alert announced
-    (lot I): a film is announced at most once a TV day, claimed by moving it forward, never
-    back.
+    (lot I): only films are eligible, at most once a TV day, claimed by moving it forward,
+    never back.
     """
 
     __tablename__ = "media_watchlist"
-    __table_args__ = (UniqueConstraint("user_id", "tmdb_id", name="uq_media_watchlist_film"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "scope", "kind", "tmdb_id", name="uq_media_watchlist_work"),
+        CheckConstraint("kind IN ('movie', 'tv')", name="ck_media_watchlist_kind"),
+        CheckConstraint(
+            "scope = 'stream' OR (scope = 'cinema' AND kind = 'movie')",
+            name="ck_media_watchlist_scope",
+        ),
+        Index(
+            "ix_media_watchlist_owner_kind_order", "user_id", "scope", "kind", "created_at", "id"
+        ),
+        Index("ix_media_watchlist_owner_order", "user_id", "scope", "created_at", "id"),
+    )
 
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     tmdb_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[WorkKind] = mapped_column(
+        String(5), default="movie", server_default="movie", nullable=False
+    )
+    scope: Mapped[WatchlistScope] = mapped_column(
+        String(6), default="cinema", server_default="cinema", nullable=False
+    )
     title: Mapped[str] = mapped_column(String(MEDIA_CINEMA_TEXT_MAX_CHARS), nullable=False)
     original_title: Mapped[str | None] = mapped_column(String(MEDIA_CINEMA_TEXT_MAX_CHARS))
     release_date: Mapped[date | None] = mapped_column(Date)

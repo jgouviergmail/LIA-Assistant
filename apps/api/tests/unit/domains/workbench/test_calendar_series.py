@@ -46,7 +46,15 @@ ZONE = "Europe/Paris"
 MONDAY = date(2027, 1, 4)
 
 
-def _door(client: Any, kind: ConnectorType = GOOGLE) -> Any:
+def _door(client: MagicMock, kind: ConnectorType = GOOGLE) -> Any:
+    if not isinstance(getattr(client, "list_calendars", None), AsyncMock):
+        concrete = (
+            "https://calendar.example.invalid/default/" if kind == CARDDAV else "default-calendar"
+        )
+        client.list_calendars = AsyncMock(
+            return_value={"items": [{"id": concrete, "summary": "Calendar", "primary": True}]}
+        )
+
     @contextlib.asynccontextmanager
     async def opened(tool: Any, user_id: Any, container: Any = None) -> AsyncIterator[ActiveClient]:
         yield ActiveClient(client=client, connector_type=kind, preferred_name=None)

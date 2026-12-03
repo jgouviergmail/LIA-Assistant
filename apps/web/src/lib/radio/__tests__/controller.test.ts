@@ -158,6 +158,10 @@ class FakeAudio implements RadioAudio {
   endSegment(): void {
     this.ended();
   }
+
+  cutSegment(): void {
+    this.played.push('cut');
+  }
 }
 
 function player(api = new FakeApi()) {
@@ -1008,5 +1012,104 @@ describe('RadioController — the music between two programmes', () => {
     await settle();
     expect(timeouts.map(timeout => timeout.cleared)).toEqual([true]);
     expect(audio.played).not.toContain('blob:2');
+  });
+});
+
+describe('RadioController — the next programme, now', () => {
+  it('cuts the programme on air for the next ready one, with no rest between them', async () => {
+    const { api, audio, controller, revoked, timeouts } = player();
+    const both = session({ segment_gap_s: 5, segments: [segment(1), segment(2)] });
+    api.startAnswer = Promise.resolve(both);
+    api.reportAnswer = () => Promise.resolve(both);
+    await controller.start();
+    await settle();
+    expect(controller.view()).toMatchObject({ current: { seq: 1 }, skippable: true });
+
+    await controller.skip();
+    await settle();
+    expect(audio.played.slice(-3)).toEqual(['cut', 'music:news', 'blob:2']);
+    expect(revoked).toContain('blob:1');
+    expect(timeouts).toEqual([]); // the rest is for a programme played out, not a skipped one
+    expect(controller.view()).toMatchObject({ status: 'playing', current: { seq: 2 } });
+  });
+
+  it('tells the server the programme was left behind, and fills the gap with the music', async () => {
+    const { api, audio, controller, tick } = player();
+    api.startAnswer = Promise.resolve(session({ segments: [segment(1)] }));
+    await controller.start();
+    await settle();
+
+    await controller.skip();
+    await settle();
+    const afterCut = audio.played.slice(audio.played.indexOf('cut'));
+    expect(afterCut[1]).toBe('music:calm'); // the music, back up at once
+    expect(afterCut.filter(entry => entry.startsWith('blob:'))).toEqual([]);
+    expect(controller.view()).toMatchObject({ status: 'waiting', current: null, skippable: false });
+    // Past it: the server files it as heard, so no later session airs it again.
+    expect(api.reports.at(-1)).toMatchObject({ seq: 2, position_s: 0, playing: false });
+
+    api.reportAnswer = () => Promise.resolve(session({ segments: [segment(1), segment(2)] }));
+    tick();
+    await settle();
+    expect(controller.view().current?.seq).toBe(2);
+    expect(api.fetched).toEqual([1, 2]); // the skipped programme is never fetched again
+  });
+
+  it('is offered only while a programme plays: never paused, between two, nor over a flash', async () => {
+    const { api, audio, controller, tick } = player();
+    expect(controller.view().skippable).toBe(false);
+    api.startAnswer = Promise.resolve(session());
+    await controller.start();
+    expect(controller.view()).toMatchObject({ status: 'waiting', skippable: false });
+
+    api.reportAnswer = () => Promise.resolve(session({ segments: [segment(1)] }));
+    tick();
+    await settle();
+    expect(controller.view()).toMatchObject({ status: 'playing', skippable: true });
+
+    controller.pause();
+    expect(controller.view().skippable).toBe(false);
+    await controller.skip();
+    expect(audio.played).not.toContain('cut');
+    await controller.resume();
+    expect(controller.view().skippable).toBe(true);
+
+    api.reportAnswer = () => Promise.resolve(session({ segments: [segment(1)], flash: flash() }));
+    tick();
+    await settle();
+    expect(controller.view()).toMatchObject({ current: { seq: 100_001 }, skippable: false });
+    await controller.skip(); // a news flash airs to its end
+    expect(audio.played).not.toContain('cut');
+
+    audio.endSegment();
+    await settle();
+    expect(controller.view()).toMatchObject({ current: { seq: 1 }, skippable: true });
+  });
+
+  it('publishes the skip once the programme an advance aired is on air', async () => {
+    const { api, controller, views } = player();
+    // No report ever answers: only the advance settling can tell the banner.
+    api.reportAnswer = () => deferred<RadioSessionState>().promise;
+    api.startAnswer = Promise.resolve(session({ segments: [segment(1)] }));
+    await controller.start();
+    await settle();
+    expect(views.at(-1)).toMatchObject({ status: 'playing', current: { seq: 1 }, skippable: true });
+  });
+
+  it('airs nothing after a stop that follows a skip', async () => {
+    const { api, audio, controller } = player();
+    const slow = deferred<Blob>();
+    api.audio.set(2, slow.promise);
+    api.startAnswer = Promise.resolve(session({ segments: [segment(1), segment(2)] }));
+    await controller.start();
+    await settle();
+
+    const skipping = controller.skip();
+    await controller.stop();
+    slow.resolve(new Blob(['late']));
+    await skipping;
+    await settle();
+    expect(audio.played).not.toContain('blob:2');
+    expect(controller.view()).toMatchObject({ status: 'ended', skippable: false });
   });
 });

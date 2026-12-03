@@ -26,11 +26,7 @@ import pytest
 from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
 from src.domains.agents.registry.semantic_inventory import collect_static_manifests
 from src.domains.agents.semantic.expansion_service import get_expansion_service
-
-# Pseudo-domains used in source_domains that are not functional domains in
-# DOMAIN_REGISTRY. "agents" marks internal/orchestration-level types
-# (confidence_score, markdown_text, language_code).
-ALLOWED_PSEUDO_DOMAINS: frozenset[str] = frozenset({"agents"})
+from src.domains.agents.semantic.registry_integrity import INTERNAL_SOURCE_DOMAINS
 
 # related_domains declared in the taxonomy that no semantic type bridge
 # justifies (in either direction). These are legitimate PRODUCT adjacencies
@@ -134,7 +130,7 @@ class TestRegistryReferencesRealTools:
         )
 
     def test_source_domains_exist_in_domain_registry(self, registry: Any) -> None:
-        valid = set(DOMAIN_REGISTRY) | ALLOWED_PSEUDO_DOMAINS
+        valid = set(DOMAIN_REGISTRY) | INTERNAL_SOURCE_DOMAINS
         unknown: list[str] = []
         for type_def in registry.get_all():
             for domain in type_def.source_domains:

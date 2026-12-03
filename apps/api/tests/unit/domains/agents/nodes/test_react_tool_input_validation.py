@@ -68,8 +68,8 @@ async def test_invalid_arguments_return_a_typed_refusal_without_running(
 @pytest.mark.parametrize(
     ("original", "args", "issue"),
     [
-        (send_email_to_me_tool, {"body_text_placeholder": "invented"}, "body_text_placeholder"),
-        (get_tasks_tool, {"force_refresh": True}, "force_refresh"),
+        (send_email_to_me_tool, {"body_text_placeholder": "invented"}, "extra_forbidden"),
+        (get_tasks_tool, {"force_refresh": True}, "extra_forbidden"),
         (local_query_engine_tool, {"query": "SELECT private data"}, "query"),
     ],
 )
@@ -297,3 +297,22 @@ async def test_an_extra_argument_is_refused_for_an_inferred_schema_too() -> None
     assert result.success is False
     assert result.error_code == ToolErrorCode.INVALID_INPUT
     assert effects == []
+
+
+def test_a_raised_tool_failure_reaches_the_loop_without_its_exception_text() -> None:
+    """A provider's or a body's exception text may quote the person's data (ADR-317)."""
+    from langchain_core.messages import ToolCall
+    from structlog.testing import capture_logs
+
+    from src.domains.agents.models import create_initial_state
+    from src.domains.agents.nodes.react_call_execution import _failure
+
+    secret = "PRIVATE_PROVIDER_ANSWER"
+    call = ToolCall(name="get_tasks_tool", args={}, id="call-private", type="tool_call")
+    with capture_logs() as logs:
+        state = create_initial_state(uuid4(), session_id="fixture", run_id="fixture")
+        executed = _failure(call, ValueError(secret), state)
+    assert executed.message.status == "error"
+    assert secret not in str(executed.message.content)
+    assert "INTERNAL_ERROR" in str(executed.message.content)
+    assert secret not in str(logs)

@@ -148,6 +148,10 @@ for (const width of [390, 1280]) {
     await expect(rows.first().getByText(messages[0].body, { exact: true })).toBeVisible();
     await expect(rows.first().getByText(/09:59/)).toBeVisible();
     await expect(card.getByRole('link', { name: 'Ouvrir Mes SMS' })).toHaveCount(0);
+    // Its icon opens the SMS page (owner, 2026-12-02); French is written without a prefix.
+    await expect(
+      card.getByRole('link', { name: 'Ouvrir la page SMS', exact: true })
+    ).toHaveAttribute('href', '/dashboard/sms');
     await expect(card.locator('img[src="x"]')).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('sms-home.png') });
     await expectNoOverflow(page, `sms-home-${width}`);

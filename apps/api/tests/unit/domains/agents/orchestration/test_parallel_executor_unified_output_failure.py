@@ -32,6 +32,8 @@ import pytest
 
 from src.core.field_names import FIELD_ERROR_CODE
 from src.domains.agents.orchestration import parallel_executor as pe
+from src.domains.agents.orchestration.step_results import ToolExecutionResult
+from src.domains.agents.registry.catalogue import CostProfile, PermissionProfile, ToolManifest
 from src.domains.agents.tools.output import StandardToolOutput, UnifiedToolOutput
 
 _FAILURE_MESSAGE = "The message exceeds 2000 characters."
@@ -48,7 +50,7 @@ def _registry_returning(tool: Any) -> MagicMock:
     return registry
 
 
-async def _run_execute_tool(output: Any) -> pe.ToolExecutionResult:
+async def _run_execute_tool(output: Any) -> ToolExecutionResult:
     """Run _execute_tool against a stub tool returning the given output."""
 
     async def _coroutine(**kwargs: Any) -> Any:
@@ -163,6 +165,7 @@ class TestUnifiedOutputSuccessUnchanged:
         )
 
         assert result.result["success"] is True
+        assert result.registry_updates is not None
         assert "contact_abc" in result.registry_updates
 
     async def test_action_success_stays_success(self) -> None:
@@ -216,7 +219,7 @@ class TestStepResultErrorCodeTolerance:
             description="fake",
             parameters={},
         )
-        tool_result = pe.ToolExecutionResult(
+        tool_result = ToolExecutionResult(
             result={
                 "success": False,
                 "error": _FAILURE_MESSAGE,
@@ -225,7 +228,22 @@ class TestStepResultErrorCodeTolerance:
             }
         )
         with (
-            patch.object(pe, "_get_tool_manifest_for_step", return_value=(None, None)),
+            patch.object(
+                pe,
+                "_get_tool_manifest_for_step",
+                return_value=(
+                    ToolManifest(
+                        name="fake_tool",
+                        agent="peer_agent",
+                        description="Error-code reader probe.",
+                        parameters=[],
+                        outputs=[],
+                        cost=CostProfile(),
+                        permissions=PermissionProfile(),
+                    ),
+                    None,
+                ),
+            ),
             patch.object(pe, "_execute_tool", new=AsyncMock(return_value=tool_result)),
         ):
             return await _execute_tool_step(
@@ -266,7 +284,8 @@ class TestADeclaredFailureHandsOnItsItems:
             RegistryItemMeta,
             RegistryItemType,
         )
-        from src.domains.agents.orchestration.parallel_executor import StepResult, StepType
+        from src.domains.agents.orchestration.parallel_executor import StepResult
+        from src.domains.agents.orchestration.plan_schemas import StepType
         from src.domains.agents.tools.common import ToolErrorCode
 
         item = RegistryItem(

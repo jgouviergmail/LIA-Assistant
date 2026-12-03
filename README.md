@@ -223,7 +223,7 @@ Every capability below is documented in an architecture decision record (ADR) or
 | [Talk to it](#talk-to-it)                          | Chat, voice, live sessions, radio and a companion that feels present   |
 | [Connect your world](#connect-your-world)          | Your accounts, documents, home, health, tools and skills               |
 | [Act, under your control](#act-under-your-control) | Orchestration, approvals, calls, creation, browser work and tickets    |
-| [Write and watch](#write-and-watch)                | Writing with tracked proposals, the TV guide and the cinema            |
+| [Write, read and watch](#write-read-and-watch)     | Writing with tracked proposals, News in your language, TV, cinema and Stream |
 | [Anticipate](#anticipate)                          | Timely suggestions, routines, reminders and a daily briefing           |
 | [Remember](#remember)                              | Memory, journals, knowledge, meetings, people and saved work           |
 | [Trust it](#trust-it)                              | Records, spending limits, authentication, data protection and controls |
@@ -247,7 +247,7 @@ Every capability below is documented in an architecture decision record (ADR) or
 
 #### Knowledge spaces
 
-- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 637 questions cover every feature a person can use, in six languages.
+- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 647 questions cover every feature a person can use, in six languages.
 - Scanned PDFs, photos of pages and Word files of pasted scans are read by OCR, their cost shown on the document; a document that cannot be indexed says why in your language.
 - Search spaces by their name or a file's, sort them by name, recency, file count or activity, and keep favourites in their own group, right after Meetings in the menu: a favourite changes the list, never what retrieval reads.
 - Any indexed document, paused space or not, attaches to a chat message as a copy from the composer's « + » ([ADR-295](docs/architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), [GUIDE_RAG_SPACES](docs/guides/GUIDE_RAG_SPACES.md), [ADR-055](docs/architecture/ADR-055-RAG-Spaces-Architecture.md), [ADR-058](docs/architecture/ADR-058-System-RAG-Spaces.md)).
@@ -414,9 +414,9 @@ A ticket has a lifecycle, a holder and a result ([ADR-276](docs/architecture/ADR
 </details>
 
 <details>
-<summary><strong>Write and watch — tracked proposals, the TV guide and the cinema</strong></summary>
+<summary><strong>Write, read and watch — tracked proposals, News, TV, cinema and Stream</strong></summary>
 
-### Write and watch
+### Write, read and watch
 
 #### Writing, where LIA proposes and you decide
 
@@ -441,20 +441,58 @@ whose interface is AGPL and whose DOCX engine is a separately licensed proprieta
 fetched at install time and never modified. See [Writing](docs/technical/WRITING_WORKSPACE.md)
 and [ADR-398](docs/architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md).
 
-#### Media: tonight's TV and the films in cinemas
+#### News, in your language
 
-Your country's TV guide and the films in cinemas, in your language, on one page.
+Follow the sources you choose — RSS, Atom, JSON Feed, a feed found from a site's address, or a
+page that lists articles — and read every article in your language. Words already in it stay as
+the publisher wrote them and cost nothing; the rest is translated, and a translation that is
+missing or partial says so.
+
+- **Your feed, your way:** **Latest**, **My topics**, **Saved** and **My categories**; filters by
+  reading state, period, source, topic, category and language; a page as long as you want, as a
+  **List**, **Cards** or, on a wide screen, a composed **Magazine**. A saved article is your own
+  copy, its translations included.
+- **LIA reads with you:** **The essentials** of the last 24 hours, the events several sources tell
+  to **Compare**, **Sum up** for the page shown; on an article, **In brief**, **Explain** (three
+  angles of web research, the model's own knowledge kept apart and labelled) and **Ask a
+  question**. Every answer quotes its passages, checked against the text.
+- **Check the facts:** an article's testable claims, each searched in two to four of twenty-four
+  declared reference sources, the closest pages read, and a verdict the code holds to its
+  evidence — a primary source or two independent ones before anything is called confirmed or false.
+- **Categories, and advertising set aside:** a JEV decision files each article under fourteen
+  categories; **Set advertising aside** keeps sponsored content away from every reader of the feed
+  and says how many articles it set aside.
+- **What it cost today:** a folding block gives each AI function's calls, tokens and cost of the
+  day, with its switch beside it, under a daily News allowance you set.
+
+Every paid act is claimed before it is sent and never replayed after an unknown outcome. See the
+[user guide](docs/guides/GUIDE_NEWS.md), [News](docs/technical/NEWS.md) and
+[ADR-402](docs/architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md).
+
+#### Media: TV, cinema and Stream
+
+Your country's TV guide, films in cinemas and a streaming selection, in your language, on one page.
 
 - **The TV guide:** **Live**, **Evening** (prime time and late evening), **Day** and **Grid**,
   filtered by favourite channels, genres and moment of the day, with a sheet for every programme.
 - **The cinema:** films now showing and coming soon from TMDB, filtered by genre and by country
   or region of origin, with synopsis, cast and trailer.
+- **Stream:** the platforms of your country with their logos, **Recent releases**, **Top rated**
+  and **Hidden gems**, filters by platform, format, genre and origin, and a platform chosen under
+  **All** browsed through its whole catalogue, page by page, its offers verified as you go.
+  Subscription, free, rental and purchase offers stay separate; favourite platforms are
+  preferences, not a declaration of subscriptions.
 - **Three acts:** **Remind me** before a programme starts, **Add to my calendar**, and **To watch**:
   LIA can tell you when a film of your list airs, once per TV day and within your own hours.
+  Cinema and Stream keep independent personal lists, including for the same film. Stream
+  supports films and series; the Cinema list displays saved films without TV commentary.
 - **In the chat and on the home page:** ask what is on tonight; the **Tonight on screen** card reads
   the same guide, and four AI buttons run only when you click them.
+  A prepared Stream selection can add one film and one series. Reloading a paid AI answer
+  reads its retained receipt; an uncertain outcome never triggers an automatic new call, and the
+  foot of the page says what the section's AI cost today.
 
-Guides come from XMLTV sources declared per country; the cinema needs the instance's TMDB key.
+Guides come from XMLTV sources declared per country; Cinema and Stream use the instance's TMDB key.
 See [Media](docs/technical/MEDIA.md) and
 [ADR-401](docs/architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md).
 
@@ -917,7 +955,7 @@ Browse the views that interest you; open any image at full resolution.
 </p>
 
 <p align="center">
-  <a href="docs/assets/screenshot-lia-world.jpg"><img src="docs/assets/screenshot-lia-world.jpg" alt="LIA World — isometric campus, LIA companion, private home and rooms leading to native functions" width="1000" /></a>
+  <a href="apps/web/public/screenshots/proof/lia-world.jpg"><img src="apps/web/public/screenshots/proof/lia-world.jpg" alt="LIA World — isometric campus, LIA companion, private home and rooms leading to native functions" width="1000" /></a>
   <br /><em>LIA World — a shared campus and a private place for your assistant.</em>
 </p>
 
@@ -1300,8 +1338,8 @@ A panel embedded in the chat, organised into six groups; an empty section shows 
 
 ### Observability
 
-- **Prometheus**: 706 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
-- **Grafana**: 33 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
+- **Prometheus**: 714 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
+- **Grafana**: 34 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
 - **Linked signals, a pipeline that watches itself**: a log line opens its trace, a trace its logs and metrics, a latency point its exemplar; Loki, Alloy, Tempo and Grafana are scraped on closed keep-lists and `LogsNotDelivered` fires when lines go missing; every dashboard opens on seven days (logs and traces on four hours) behind one shared menu — [ADR-333](docs/architecture/ADR-333-Linked-Signals-And-A-Pipeline-That-Watches-Itself.md).
 - **Probes**: liveness (`GET /health`) split from readiness (`GET /ready`, 503 unless PostgreSQL **and** Redis answer) — [ADR-115](docs/architecture/ADR-115-Liveness-Readiness-Probes.md).
 - **Alerting**: a vital core (service, database and Redis down, disk, OOM, 5xx rate, SSE latency, backup failure, public-endpoint and TLS probes, chain self-monitoring) evaluated by Prometheus, emailed by a dedicated Alertmanager, unit-tested with `promtool`, every alert linking its runbook. The latency alert observes only turns a person waits for, and only over enough of them for a p95 to mean something; the operator's daily report opens on the alerts that fired, the incidents still open and the container restarts, each source named when it cannot be read. One Alertmanager template drops what is not configured, every severity reaches the team receivers it announces, deduplicated, and the routing matrix runs against the production image's real entrypoint — [ADR-119](docs/architecture/ADR-119-Alerting-Reactivation-Minimal-Core.md).
@@ -1498,8 +1536,8 @@ task test:e2e                      # Playwright + axe journeys (hermetic, mocked
 
 | Metric                  | Value                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Backend tests           | 73,749 collected over `tests/`, across 4,765 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-11-29)    |
-| Frontend tests (vitest) | 25,399 across 1,843 files (`vitest list`, 2026-11-29), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
+| Backend tests           | 77,496 collected over `tests/`, across 5,013 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-12-03)    |
+| Frontend tests (vitest) | 26,071 across 1,901 files (`vitest list`, 2026-12-03), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
 | Coverage floor          | 88% enforced in CI on the backend — a shrink-only ratchet, never lowered; frontend thresholds per glob                       |
 | Technical audit         | Method, evidence and open findings — [full public report & protocol](docs/audit/README.md)                                   |
 
@@ -1605,7 +1643,7 @@ Instrumentation and caching are in place — per-node message windowing, LLM con
 
 ### Architecture Decision Records
 
-399 ADR files (ADR-001 through ADR-401 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
+400 ADR files (ADR-001 through ADR-402 — ADR-008 has no separate file and ADR-349 remains reserved) record every major architectural decision with its context, the alternatives and, increasingly, the production measurement that motivated it. Three to start with, and [the full index](docs/architecture/ADR_INDEX.md):
 
 - [ADR-070: ReAct Execution Mode](docs/architecture/ADR-070-ReAct-Execution-Mode.md) — why two execution modes rather than one
 - [ADR-263: Execution Authority Chain and Effect Register](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md) — how every act is claimed, closed and recorded
@@ -1626,12 +1664,12 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 <a id="built-by-an-ai-directed-by-a-human"></a>
 
-|                                |                                          |                                        |                                                      |
-| ------------------------------ | ---------------------------------------- | -------------------------------------- | ---------------------------------------------------- |
-| **72** backend domain packages | **1,409,638** source lines (excl. tests) | **99,148** inventoried automated tests | **399** ADRs                                         |
-| **299** versions shipped       | **6 languages**, parity enforced in CI   | **706** Prometheus metrics             | [Technical audit and protocol](docs/audit/README.md) |
+|                                |                                          |                                         |                                                      |
+| ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
+| **72** backend domain packages | **1,466,454** source lines (excl. tests) | **103,567** inventoried automated tests | **400** ADRs                                         |
+| **300** versions shipped       | **6 languages**, parity enforced in CI   | **714** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
-Source-line figure: 1,409,638 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-11-28). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+Source-line figure: 1,466,454 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-03). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
 
 - **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
 - **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
@@ -1639,10 +1677,10 @@ Source-line figure: 1,409,638 physical lines in Python, TypeScript, JavaScript a
 </details>
 
 <details>
-<summary><strong>Latest release — Spaces of your own</strong></summary>
+<summary><strong>Latest release — The news in your language</strong></summary>
 
 <p align="center">
-  <strong>Version 6.0.0</strong> — <strong>Spaces of your own: write, watch, rehearse, learn and focus.</strong> Writing turns LIA's suggestions into tracked changes you accept or dismiss, Media brings your country's TV guide and the cinema in your language, and the Theatre, the Language Quarter and Focus help you rehearse a conversation, practise a language and give one task your full attention. Your inbox is read once per mail, weather alerts follow your own rules, and an SMS can leave from your own iPhone — 28 November 2026.
+  <strong>Version 6.1.0</strong> — <strong>The news in your language, and streaming at a glance.</strong> News follows the sources you choose and shows every article in your language, with LIA to sum up the day, explain a subject, check an article's facts and set advertising aside; on a wide screen, a magazine composes the page. Media gains Stream, your country's platforms with their whole catalogues, and both say what their AI cost today. The header gathers its destinations in three rubrics, Reminders and SMS join the Tools, and a file of your storage reaches the chat and Writing — 3 December 2026.
 </p>
 
 [Full changelog](CHANGELOG.md)

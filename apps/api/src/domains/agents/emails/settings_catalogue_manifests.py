@@ -15,6 +15,14 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    FREE_QUERY,
+    OUTCOME_FLAG,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # 1. GET GMAIL SETTINGS
@@ -30,6 +38,7 @@ _get_mailbox_settings_desc = (
 
 get_mailbox_settings_catalogue_manifest = ToolManifest(
     name="get_mailbox_settings_tool",
+    tool_category="search",
     agent="email_agent",
     description=_get_mailbox_settings_desc,
     semantic_keywords=[
@@ -43,7 +52,12 @@ get_mailbox_settings_catalogue_manifest = ToolManifest(
     ],
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="vacation_responder", type="object", description="Auto-reply state"),
+        OutputFieldSchema(
+            path="vacation_responder",
+            type="object",
+            description="Auto-reply state",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="vacation_responder.body",
             type="string",
@@ -51,12 +65,37 @@ get_mailbox_settings_catalogue_manifest = ToolManifest(
             semantic_type="email_body",
         ),
         OutputFieldSchema(
-            path="vacation_responder.enabled", type="boolean", description="Auto-reply on/off"
+            path="vacation_responder.enabled",
+            type="boolean",
+            description="Auto-reply on/off",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the vacation responder is on"
+            ),
         ),
-        OutputFieldSchema(path="filters", type="array", description="Filters or Outlook rules"),
-        OutputFieldSchema(path="filters[].id", type="string", description="Filter id"),
-        OutputFieldSchema(path="filter_count", type="integer", description="Exact filter count"),
-        OutputFieldSchema(path="send_as", type="array", description="Send-as aliases"),
+        OutputFieldSchema(
+            path="filters",
+            type="array",
+            description="Filters or Outlook rules",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="filters[].id",
+            type="string",
+            description="Filter id",
+            semantic_type="email_filter_id",
+        ),
+        OutputFieldSchema(
+            path="filter_count",
+            type="integer",
+            description="Exact filter count",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="send_as",
+            type="array",
+            description="Send-as aliases",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="send_as[].email",
             type="string",
@@ -69,7 +108,12 @@ get_mailbox_settings_catalogue_manifest = ToolManifest(
             description="Alias display name, possibly a team or organization",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="send_as_count", type="integer", description="Exact alias count"),
+        OutputFieldSchema(
+            path="send_as_count",
+            type="integer",
+            description="Exact alias count",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=200, est_cost_usd=0.002, est_latency_ms=600),
     permissions=PermissionProfile(
@@ -122,6 +166,7 @@ set_vacation_responder_catalogue_manifest = ToolManifest(
             type="boolean",
             required=True,
             description="True to turn the auto-reply on, False to turn it off",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="subject",
@@ -154,8 +199,17 @@ set_vacation_responder_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="enabled", type="boolean", description="Auto-reply on/off"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="enabled",
+            type="boolean",
+            description="Auto-reply on/off",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the vacation responder is on"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=80, est_cost_usd=0.005, est_latency_ms=600),
     permissions=PermissionProfile(
@@ -194,6 +248,7 @@ _create_filter_desc = (
 
 create_email_filter_catalogue_manifest = ToolManifest(
     name="create_email_filter_tool",
+    tool_category="create",
     mutation_policy="draft",
     agent="email_agent",
     description=_create_filter_desc,
@@ -210,18 +265,26 @@ create_email_filter_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description="Match mail from this sender (address or domain)",
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "Sender criterion the filter matches: an address or a name, as the mailbox accepts",
+            ),
         ),
         ParameterSchema(
             name="subject_contains",
             type="string",
             required=False,
             description="Match mail whose subject contains this text",
+            semantic_disposition=SemanticDisposition(
+                "control", "Words the filter matches in a subject; never an identifier"
+            ),
         ),
         ParameterSchema(
             name="query",
             type="string",
             required=False,
             description="Gmail query criteria (e.g. 'has:attachment larger:5M'), Gmail only",
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="label_name",
@@ -235,17 +298,26 @@ create_email_filter_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Skip the inbox for matching mail",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="mark_as_read",
             type="boolean",
             required=False,
             description="Mark matching mail as read",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="filter_id", type="string", description="Created filter id"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="filter_id",
+            type="string",
+            description="Created filter id",
+            semantic_type="email_filter_id",
+        ),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=80, est_cost_usd=0.005, est_latency_ms=700),
     permissions=PermissionProfile(
@@ -282,6 +354,7 @@ _delete_filter_desc = (
 
 delete_email_filter_catalogue_manifest = ToolManifest(
     name="delete_email_filter_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="email_agent",
     description=_delete_filter_desc,
@@ -297,11 +370,21 @@ delete_email_filter_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="The filter's id, read from get_mailbox_settings_tool",
+            semantic_type="email_filter_id",
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="filter_id", type="string", description="Deleted filter id"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="filter_id",
+            type="string",
+            description="Deleted filter id",
+            semantic_disposition=SemanticDisposition(
+                "description", "The filter just deleted; it no longer exists to act on"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=120, est_tokens_out=80, est_cost_usd=0.003, est_latency_ms=700),
     permissions=PermissionProfile(

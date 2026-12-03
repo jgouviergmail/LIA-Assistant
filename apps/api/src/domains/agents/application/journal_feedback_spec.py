@@ -47,7 +47,7 @@ JOURNAL_FEEDBACK_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     mutation_policy="draft",
-    tool_category="system",
+    tool_category="update",
     binding_unit="lia_journals",
     initiative_eligible=False,
     semantic_keywords=["correct my portrait", "portrait feedback", "my portrait is inaccurate"],

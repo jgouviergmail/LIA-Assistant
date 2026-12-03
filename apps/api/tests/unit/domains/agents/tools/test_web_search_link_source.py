@@ -15,6 +15,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from langchain_core.tools import StructuredTool
 
 from src.domains.agents.constants import (
     WEB_SEARCH_SOURCE_BRAVE,
@@ -24,6 +25,7 @@ from src.domains.agents.constants import (
 )
 from src.domains.agents.tools import web_search_output as rendering
 from src.domains.agents.tools import web_search_tools as module
+from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.web_search_output import (
     UnifiedWebSearchOutput,
     WebSearchResult,
@@ -280,6 +282,29 @@ async def test_a_search_every_source_answered_is_kept_and_says_no_failure(
     assert output.success and all(part in output.message for part in _PARTS.values())
     assert "did not answer" not in output.message
     assert output.metadata["sources_failed"] == [] and len(_SearchCache.kept) == 1
+
+
+@pytest.mark.parametrize("force_refresh", [False, True])
+async def test_published_refresh_controls_the_real_search_cache_door(
+    monkeypatch: pytest.MonkeyPatch, force_refresh: bool
+) -> None:
+    _wire_tool(monkeypatch, frozenset())
+    cached = UnifiedToolOutput.data_success(message="Retained search")
+    reads: list[bool] = []
+
+    async def kept(*args: object) -> UnifiedToolOutput:
+        reads.append(True)
+        return cached
+
+    monkeypatch.setattr(module, "_kept_search", kept)
+    tool = module.unified_web_search_tool
+    assert isinstance(tool, StructuredTool) and tool.coroutine is not None
+    output = await tool.coroutine(
+        query="q", runtime=make_tool_runtime(), force_refresh=force_refresh
+    )
+    assert (output is cached) is not force_refresh
+    assert reads == ([] if force_refresh else [True])
+    assert len(_SearchCache.kept) == int(force_refresh)
 
 
 @pytest.mark.parametrize("source", list(_PARTS))

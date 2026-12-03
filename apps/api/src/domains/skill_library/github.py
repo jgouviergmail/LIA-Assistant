@@ -28,8 +28,6 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 from urllib.parse import quote, urlparse
 
-import httpx
-
 from src.core.config import settings
 from src.core.constants import (
     SKILL_LIBRARY_GITHUB_API_URL,
@@ -46,6 +44,7 @@ from src.domains.skill_library.errors import (
     LibraryRefusal,
 )
 from src.domains.skill_library.http import Fetched, FetchOutcome, fetch
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 #: The origin key stored with an installed skill.
 ORIGIN_GITHUB: Final = "github"
@@ -185,7 +184,7 @@ def _api_headers() -> dict[str, str]:
     return headers
 
 
-async def resolve_commit(client: httpx.AsyncClient, repository: str, ref: str) -> str:
+async def resolve_commit(client: PinnedAsyncClient, repository: str, ref: str) -> str:
     """The commit ``ref`` points at now (cached briefly: a branch moves).
 
     Raises:
@@ -211,7 +210,7 @@ async def resolve_commit(client: httpx.AsyncClient, repository: str, ref: str) -
     return sha
 
 
-async def read_tree(client: httpx.AsyncClient, repository: str, tree_ish: str) -> dict[str, Any]:
+async def read_tree(client: PinnedAsyncClient, repository: str, tree_ish: str) -> dict[str, Any]:
     """The recursive listing at a commit or a tree SHA (immutable: cached for the day).
 
     Raises:
@@ -309,7 +308,7 @@ def blob_sha(data: bytes) -> str:
 
 
 async def read_file(
-    client: httpx.AsyncClient, repository: str, commit_sha: str, full_path: str, sha: str
+    client: PinnedAsyncClient, repository: str, commit_sha: str, full_path: str, sha: str
 ) -> bytes:
     """One file at a commit, verified against the blob SHA the listing gave.
 

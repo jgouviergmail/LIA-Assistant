@@ -51,13 +51,34 @@ def test_every_act_of_the_panel_is_charged_to_the_tools_write_window() -> None:
     assert uncharged == []
 
 
-def test_removing_and_leaving_are_acts_on_a_selection() -> None:
+def test_removing_is_an_act_on_a_selection() -> None:
     routes = _routes()
 
-    for path in ("/mail-analysis/items/dismiss", "/mail-analysis/items/left"):
-        assert charged_selection in _calls(routes[("POST", path)]), path
+    assert charged_selection in _calls(routes[("POST", "/mail-analysis/items/dismiss")])
     assert ("POST", "/mail-analysis/items/{row_id}/dismiss") not in routes
+
+
+def test_a_mail_leaving_the_inbox_has_no_door_of_its_own() -> None:
+    # One fact, one door (2026-12-03): the act that moves a mail says it on the shared seam
+    # (``shared/inbox_moves``), the panel's own trash included; the analysis listens there.
+    routes = _routes()
+
+    assert ("POST", "/mail-analysis/items/left") not in routes
     assert ("POST", "/mail-analysis/items/{row_id}/left") not in routes
+
+
+def test_mounting_the_routes_installs_the_listener() -> None:
+    import importlib
+
+    from src.domains.mail_analysis import router as router_module
+    from src.domains.mail_analysis.inbox_moves import apply_inbox_moves
+    from src.domains.shared import inbox_moves
+
+    # The seam starts mute in a unit test: importing the routes is what installs it.
+    assert inbox_moves._listener is None
+    importlib.reload(router_module)
+
+    assert inbox_moves._listener is apply_inbox_moves
 
 
 def test_the_reads_that_open_the_mailbox_are_charged_to_the_read_window() -> None:

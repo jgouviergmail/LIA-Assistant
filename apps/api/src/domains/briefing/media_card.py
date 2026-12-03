@@ -30,9 +30,10 @@ from src.domains.feature_switches.registry import PlatformCapability, is_capabil
 from src.domains.media.countries import country
 from src.domains.media.preferences import effective_country, load_preferences
 from src.domains.media.schemas import GuideState
+from src.domains.media.stream_preferences import StreamPreferenceValues
 from src.domains.media.tonight import kept_tonight, read_tonight
 from src.domains.media.tv_airings import airings_of
-from src.domains.media.watchlist import kept_ids
+from src.domains.media.watchlist import kept_work_refs
 from src.infrastructure.database.session import get_db_context
 
 logger = structlog.get_logger(__name__)
@@ -57,7 +58,8 @@ async def fetch_media(*, user_id: UUID, language: str) -> MediaData:
     lang = normalize_language(language)
     async with get_db_context() as db:
         preferences = await load_preferences(db, user_id)
-        kept = await kept_ids(db, user_id)
+        kept_refs = await kept_work_refs(db, user_id)
+    kept = [ref.tmdb_id for ref in kept_refs if ref.kind == "movie"]
     code = effective_country(preferences, lang)
     place = country(code)
     if place is None:
@@ -67,7 +69,19 @@ async def fetch_media(*, user_id: UUID, language: str) -> MediaData:
     zone = ZoneInfo(place.zone)
     now = now_utc()
     favorites = list(preferences.favorite_channels) if preferences is not None else []
-    picks = await read_tonight(code=code, zone=zone, favorites=favorites, language=lang, now=now)
+    picks = await read_tonight(
+        code=code,
+        zone=zone,
+        favorites=favorites,
+        language=lang,
+        now=now,
+        kept_refs=kept_refs,
+        stream_preferences=(
+            StreamPreferenceValues.model_validate(preferences, from_attributes=True)
+            if preferences
+            else StreamPreferenceValues()
+        ),
+    )
     # Asked even when nothing is kept: the door notes the read that keeps the guide refreshed.
     airings = kept_tonight(await airings_of(code, kept), kept=bool(kept), zone=zone, now=now)
     return MediaData(
@@ -86,6 +100,7 @@ async def fetch_media(*, user_id: UUID, language: str) -> MediaData:
         kept=airings.airings,
         kept_found=airings.found,
         kept_exact=airings.exact,
+        stream=picks.stream,
     )
 
 

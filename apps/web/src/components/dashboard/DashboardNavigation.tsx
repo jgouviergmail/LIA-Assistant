@@ -115,13 +115,20 @@ function workboardDestination(
   };
 }
 
-/** Preserve anchors, keyboard/modifier semantics and the ordinary route outside an embedded host. */
+/**
+ * Preserve anchors, keyboard/modifier semantics and the ordinary route outside an embedded host.
+ *
+ * A link that leaves an embedded host says so: a glyph after its words and a sentence for a
+ * screen reader. `departureClassName` places the glyph where a link with no words keeps it (an
+ * icon's corner), the sentence unchanged.
+ */
 export function DashboardLink({
   href,
   children,
   onClick,
+  departureClassName = 'ml-1 inline size-3 shrink-0',
   ...props
-}: Omit<ComponentProps<typeof Link>, 'href'> & { href: string }) {
+}: Omit<ComponentProps<typeof Link>, 'href'> & { href: string; departureClassName?: string }) {
   const navigation = useDashboardNavigation();
   const { t } = useTranslation();
   const destination = dashboardDestination(href);
@@ -141,7 +148,7 @@ export function DashboardLink({
       {children}
       {departure && (
         <>
-          <ExternalLink className="ml-1 inline size-3 shrink-0" aria-hidden="true" />
+          <ExternalLink className={departureClassName} aria-hidden="true" />
           <span className="sr-only">{t('world.dashboard.leaves_world')}</span>
         </>
       )}

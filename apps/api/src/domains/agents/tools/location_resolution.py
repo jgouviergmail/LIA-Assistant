@@ -32,9 +32,30 @@ from src.domains.agents.context.runtime_context import (
     tool_user_id_str,
 )
 from src.domains.agents.tools.runtime_helpers import parse_user_id
+from src.domains.agents.utils.i18n_location import LocationType, detect_location_type
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+def location_request(runtime: object, language: str | None = None) -> str:
+    """Read location intent from the server's turn, retaining it through a confirmation.
+
+    Args:
+        runtime: Injected tool runtime; absent on a contextless voice lookup.
+        language: Account language used by the shared location phrase classifier.
+
+    Returns:
+        The latest location clarification, otherwise the opening request on resume.
+        Explicit location parameters remain the resolver's higher-priority selector.
+    """
+    context = getattr(runtime, "context", None)
+    if not isinstance(context, LiaRuntimeContext):
+        return ""
+    current = context.user_message
+    if detect_location_type(current, language or context.language) != LocationType.NONE:
+        return current
+    return context.turn_request or current
 
 
 class ResolvedLocation(NamedTuple):
@@ -389,6 +410,7 @@ async def resolve_location(
 
 
 __all__ = [
+    "location_request",
     "ResolvedLocation",
     "get_browser_geolocation",
     "get_user_home_location",

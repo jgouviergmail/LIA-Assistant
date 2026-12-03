@@ -352,6 +352,11 @@ export const ICON_GROUPS = [
   ['TreePine', null, 'pine-tree-flat'],
   ['UserRoundCheck', 'person_available', null],
   ['Wine', null, 'champagne-party-alcohol-flat'],
+  // The header's three sound controls (owner, 2026-12-02): the radio's line glyph, the
+  // meeting recorder at rest, and the voices' one trigger.
+  ['BoomBox', null, null],
+  ['CassetteTape', null, null],
+  ['Speech', null, null],
 ];
 
 /** Geometry carries the interaction/state: do not replace it with a related noun. */
@@ -384,22 +389,27 @@ export const EXACT_CONTROL_REASONS = {
 };
 
 /**
- * Objects no pinned collection draws, Lucide included. The line style keeps the
- * Lucide glyph the application already showed; each colored style receives a
- * drawing of the object itself, authored outright in lia-special-artwork.mjs.
- * The Lucide name stays free for the other meanings its glyph carries.
+ * Objects neither colored collection draws. Each colored style receives a drawing
+ * of the object itself, authored outright in lia-special-artwork.mjs; the line
+ * style shows the Lucide glyph the concept names, the nearest object Lucide draws.
+ * A Lucide name whose glyph carries other meanings stays free for them.
  */
 export const LIA_CONCEPTS = {
   RadioSet: {
-    lucide: 'Radio',
+    lucide: 'BoomBox',
     family: 'communication',
     reason:
-      'The radio is shown as the set itself wherever it is named. Lucide draws a broadcast, which also marks the live and signal controls; neither color collection draws a radio.',
+      'The radio is shown as a set wherever it is named: a portable set drawn outright in color, since neither color collection draws one, and the boombox in line. The broadcast glyph named Radio marks the live and signal controls, never the radio.',
   },
 };
 
 /** Per-pack reasons for visually rejected substitutions and meaningful states. */
 export const NATIVE_ABSENCE_REASONS = [
+  [
+    'CassetteTape',
+    'flex',
+    'The cassette artwork reads as a face at navigation sizes: its reels fill the shell and no label separates them from it.',
+  ],
   [
     'Copy',
     'flex',

@@ -50,9 +50,10 @@ TaskImportance = Literal["low", "normal", "high"]
 TaskRepeat = Literal["daily", "weekly", "monthly", "yearly"]
 #: What the screen reads: a pattern it has no word for stays ``custom``, and untouched.
 TaskRepeatRead = Literal["daily", "weekly", "monthly", "yearly", "custom"]
-#: A view across the lists, decided in the account's day: one stretch of days, the three
-#: together (``timeline``: what is late, today's and the days ahead), or every open task,
-#: dated or not (``all``, which the screen draws as a list of its own).
+#: A view across the lists, decided in the account's day: one stretch of days (``today``,
+#: ``overdue``: every day before it, ``upcoming``: every day after it, however far), or every
+#: task whatever its day, dated or not: in time order (``timeline``, which the screen cuts into
+#: what is late, today's, ahead and undated) or as one list (``all``, drawn among the lists).
 TaskView = Literal["today", "overdue", "upcoming", "timeline", "all"]
 
 
@@ -122,6 +123,10 @@ class TaskViewQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     view: TaskView = Field(description="What it gathers, in the account's day.")
+    show_completed: bool = Field(
+        default=False,
+        description="Gather the done tasks of the view's days too, beside what is still to do.",
+    )
 
 
 class DueTask(BaseModel):
@@ -144,7 +149,7 @@ class DueTasks(BaseModel):
 
 
 class ViewTask(BaseModel):
-    """One open task of any list, as a view across the lists draws it."""
+    """One task of any list, as a view across the lists draws it."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -154,12 +159,16 @@ class ViewTask(BaseModel):
     due: date | None = Field(
         description="The day it is due, in the account's calendar; None without one."
     )
+    completed: bool = Field(description="Whether it is done (only when the done ones are asked).")
 
 
 class ViewTasks(BaseModel):
     """What a view across the lists gathers, from every list."""
 
-    tasks: list[ViewTask] = Field(description="Those read: the earliest first, the undated last.")
+    tasks: list[ViewTask] = Field(
+        description="Those read, still to do and, when asked, done: the earliest first, the "
+        "undated last."
+    )
     truncated: bool = Field(description="Whether a list, or lists, were read in part.")
     failed: list[str] = Field(description="The lists that could not be read.")
 

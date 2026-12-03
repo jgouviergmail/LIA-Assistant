@@ -67,15 +67,15 @@ class TestSemanticTypeInitialization:
         assert semantic_type.category == TypeCategory.IDENTITY
         assert semantic_type.uri is None
         assert semantic_type.parent is None
-        assert semantic_type.children == []
+        assert semantic_type.children == ()
         assert semantic_type.description == ""
-        assert semantic_type.examples == []
+        assert semantic_type.examples == ()
         assert semantic_type.properties == {}
-        assert semantic_type.related_types == []
-        assert semantic_type.source_domains == []
-        assert semantic_type.used_in_tools == []
+        assert semantic_type.related_types == ()
+        assert semantic_type.source_domains == ()
+        assert semantic_type.used_in_tools == ()
         assert semantic_type.format_pattern is None
-        assert semantic_type.validation_rules == []
+        assert semantic_type.validation_rules == ()
 
     def test_full_initialization(self):
         """Test creation with all fields."""
@@ -222,7 +222,7 @@ class TestSemanticTypeToDict:
         exported = semantic_type.to_dict()
         exported["source_domains"].clear()
         exported["properties"]["email"] = "contact_id"
-        assert semantic_type.source_domains == ["contact"]
+        assert semantic_type.source_domains == ("contact",)
         assert semantic_type.properties == {"email": "email_address"}
 
 

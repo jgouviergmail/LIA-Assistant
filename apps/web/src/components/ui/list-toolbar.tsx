@@ -135,22 +135,25 @@ export function ListChoice<T extends string>({
  * default; an ordering is not one.
  *
  * Closed means unmounted (`Disclosure`), which costs nothing here: every
- * control is controlled by the list above it. From `sm` up nothing changes.
+ * control is controlled by the list above it. Dense toolbars can keep that fold at every width.
  */
 export function ListFilters({
   active,
   surface,
+  collapse = 'mobile',
   children,
 }: {
   /** The narrowings in force, already translated, in control order. */
   active: readonly string[];
   /** `nested` when the toolbar already sits on a card. */
   surface?: DisclosureProps['surface'];
+  /** Dense forms should leave the first content in view on desktop too. */
+  collapse?: 'mobile' | 'always';
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const folded = useMediaQuery(LIST_FILTERS_FOLD);
-  if (!folded) return <>{children}</>;
+  if (!folded && collapse !== 'always') return <>{children}</>;
   return (
     <Disclosure
       icon={Filter}

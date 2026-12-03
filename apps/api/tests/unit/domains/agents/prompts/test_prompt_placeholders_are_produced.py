@@ -62,6 +62,8 @@ LOADED_INDIRECTLY: dict[str, str] = {}
 #: declared, source-relative, and read by the same AST walk — a wrong path or a
 #: renderer that stopped producing a key fails the build.
 RENDERED_BY: dict[str, tuple[str, ...]] = {
+    # News reads the shared prompt store without importing the agent domain.
+    "news_translation_prompt": ("domains/news/translation/planning.py",),
     # The name is a constant of ``briefing/constants.py``; ``briefing/llm.py`` formats.
     "briefing_greeting_prompt": ("domains/briefing/llm.py",),
     # The name is a constant of ``interactive_pages/prompts.py``; the service formats.

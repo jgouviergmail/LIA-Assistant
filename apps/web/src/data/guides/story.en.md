@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Date**: 2026-11-14
-**Application**: LIA v6.0.0
+**Application**: LIA v6.1.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Nearly all of the code was written by an AI. My job was to direct it: a written 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some seventy backend domain packages | **1,409,638** |
-| Automated tests inventoried, in suites matched to commits and to releases | **99,148** |
-| Documented architecture decisions (ADR) | **399** |
-| Versions shipped at a steady pace | **299** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,466,454** |
+| Automated tests inventoried, in suites matched to commits and to releases | **103,567** |
+| Documented architecture decisions (ADR) | **400** |
+| Versions shipped at a steady pace | **300** |
 | Languages, with parity checked automatically | **6** |
 | Technical audit across 24 areas | **7.9/10** |
 
@@ -29,7 +29,7 @@ What I take from it: AI-assisted development can already be industrialized. What
 
 I applied the same discipline to the product. Sometimes LIA hands a small decision to a model, such as choosing a route or a format. When she does, she limits the possible choices, measures what that costs and keeps the authority to check and confirm the result. These decisions are optional, and a model's confidence never becomes a permission.
 
-The features built for long-term use show their limits too. A decision can be found again in the full minutes of a meeting. Reusable know-how can be passed on to a trusted person: a shared capability arrives switched off, without the sender's credentials. LIA can assess an email, but that assessment remains a clue and does not prove the email is safe. She can show the places she suggests together on one map; opening that interactive map remains the person's choice, and its cost is shown. A place picked on the map gives its details and a route, billed once and counted. In Writing, a proposal from LIA concerns the revision she read and arrives as tracked changes that only the person's acceptance writes; a rehearsal or a language session, for its part, feeds neither memory nor journals.
+The features built for long-term use show their limits too. A decision can be found again in the full minutes of a meeting. Reusable know-how can be passed on to a trusted person: a shared capability arrives switched off, without the sender's credentials. LIA can assess an email, but that assessment remains a clue and does not prove the email is safe. She can show the places she suggests together on one map; opening that interactive map remains the person's choice, and its cost is shown. A place picked on the map gives its details and a route, billed once and counted. In Writing, a proposal from LIA concerns the revision she read and arrives as tracked changes that only the person's acceptance writes; in News, a verdict on an article's facts says no more than its sources; a rehearsal or a language session, for its part, feeds neither memory nor journals.
 
 LIA can also open a personal discussion on her own, but only at the hours, from the sources and on the topics the person has allowed. She shows why she is writing, what context she relies on and what it costs, and four reactions let the person answer. SMS messages relayed by a phone go into a private archive, which the assistant reads only with a separate consent.
 
@@ -64,7 +64,7 @@ The shared world gives the assistant places: a library for knowledge, a multimed
 
 I also wanted using an assistant to leave room for doing things yourself. The Tools workspace uses the same connected services, but a gesture by hand there calls no model and is not recorded as LIA’s act; what a click asks of it stays a proposal, traced and billed to whoever asked. Delegation and direct control can share an interface while keeping clear who decided, who acted and what was approved.
 
-Here are three structural decisions, among the 399 documented.
+Here are three structural decisions, among the 400 documented.
 
 The first is about **sovereignty**: I did not want any irreversible dependency on a vendor. The AI models (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity and local models through Ollama) all go through the same abstraction, so each use can switch provider through configuration alone, with costs compared. On the services side, Google, Apple and Microsoft are interchangeable in each category, whether mail, calendar or contacts. Self-hosting gives control of the server: account data is stored on the instance and connector credentials are encrypted. The remote services the person chooses still receive the data they need for their part of the request.
 

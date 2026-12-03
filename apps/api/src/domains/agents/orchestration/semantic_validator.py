@@ -62,9 +62,11 @@ from .plan_predicates import (
     detect_placeholder_contacts,
     plan_covers_domain,
     plan_writes_without_write_intent,
-    tool_is_mutation,
+    tool_has_known_write,
+    tool_has_unknown_effect,
 )
 from .plan_predicates import plan_contains_mutation as plan_contains_mutation
+from .plan_predicates import tool_is_mutation as tool_is_mutation
 from .plan_schemas import ExecutionPlan
 
 # Validation domain models extracted to validation_models.py (file-size
@@ -229,11 +231,16 @@ def should_trigger_semantic_validation(
         if is_mutation_intent or has_cardinality_risk:
             return True, f"multi_domain_expected_but_single_step:{expected_domains}"
 
+    # An unknown effect requires review, but proves neither a write nor a read.
+    # Do this before intent mismatch and every well-formed/read-only exemption.
+    if any(tool_has_unknown_effect(step.tool_name or "") for step in plan.steps):
+        return True, "unknown_tool_effect"
+
     # CRITICAL: Detect intent-plan mismatch for single-step plans
     # If LLM detected mutation intent but plan has NO mutation tool → incomplete plan
     if is_mutation_intent and len(plan.steps) == 1:
         single_tool_name = plan.steps[0].tool_name or ""
-        if not tool_is_mutation(single_tool_name):
+        if not tool_has_known_write(single_tool_name):
             return True, f"mutation_intent_but_no_mutation_tool:{single_tool_name}"
 
     # Single-step MUTATIONS are validated: the only step writes real data, and a
@@ -243,7 +250,7 @@ def should_trigger_semantic_validation(
     # through). Read-only single steps stay trivial: a wrong read is harmless
     # and spurious clarification loops on reads are worse than the miss.
     if len(plan.steps) <= 1:
-        if plan.steps and tool_is_mutation(plan.steps[0].tool_name or ""):
+        if plan.steps and tool_has_known_write(plan.steps[0].tool_name or ""):
             return True, "single_step_mutation"
         return False, "single_step_trivial"
 
@@ -261,7 +268,7 @@ def should_trigger_semantic_validation(
         # Check if last step is a mutation
         if i == len(plan.steps) - 1:
             tool_name = step.tool_name or ""
-            mutation_at_end = tool_is_mutation(tool_name)
+            mutation_at_end = tool_has_known_write(tool_name)
 
     if len(plan.steps) >= 2 and has_step_references and mutation_at_end:
         # Well-formed cross-domain mutation plan → skip validation
@@ -277,7 +284,7 @@ def should_trigger_semantic_validation(
         return True, f"multi_domain:{','.join(sorted(plan_domains))}"
 
     # 2. Any mutation tool in plan (risky operation)
-    plan_has_mutation = any(tool_is_mutation(step.tool_name or "") for step in plan.steps)
+    plan_has_mutation = any(tool_has_known_write(step.tool_name or "") for step in plan.steps)
     if plan_has_mutation:
         return True, "mutation_detected"
 

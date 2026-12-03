@@ -28,7 +28,7 @@ DOCUMENT_UPLOAD_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_knowledge_spaces",
-    tool_category="system",
+    tool_category="create",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["import my document", "upload a local file to my knowledge space"],

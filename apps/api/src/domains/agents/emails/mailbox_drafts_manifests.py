@@ -14,6 +14,7 @@ The handle every draft tool takes is ``mailbox_draft_id``.
 from src.core.config import settings
 from src.core.constants import GOOGLE_GMAIL_SCOPES
 from src.core.field_names import FIELD_MAILBOX_DRAFT_ID, FIELD_QUERY
+from src.domains.agents.emails._mailbox_draft_parameters import _recipients, _text_param
 from src.domains.agents.emails.catalogue_manifests import (
     DICTATED_WORDS,
     MAIL_FILE_PARAMETERS,
@@ -32,6 +33,22 @@ from src.domains.agents.registry.catalogue import (
     ParameterSchema,
     PermissionProfile,
     ToolManifest,
+)
+from src.domains.agents.registry.output_declarations import (
+    collection_output,
+    count_output,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    CONTENT_TEXT,
+    CUT_FLAG,
+    FREE_QUERY,
+    PAGE_CURSOR,
+    PARTIAL_FAILURES,
+    PROVIDER_ESTIMATE,
+    RESULT_BOUND,
+    WRITING_INSTRUCTION,
 )
 
 MAILBOX_DRAFT_ID_TYPE = "mailbox_draft_id"
@@ -69,6 +86,7 @@ _list_desc = (
 
 list_mailbox_drafts_catalogue_manifest = ToolManifest(
     name="list_mailbox_drafts_tool",
+    tool_category="search",
     agent="email_agent",
     description=_list_desc,
     concurrency_safe=True,
@@ -91,6 +109,7 @@ list_mailbox_drafts_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description="to:/cc:/subject: or words to narrow the drafts (optional)",
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="max_results",
@@ -101,12 +120,14 @@ list_mailbox_drafts_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.emails_tool_default_max_results),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="page_token",
             type="string",
             required=False,
             description="next_page_token of a previous page, to continue the listing",
+            semantic_disposition=PAGE_CURSOR,
         ),
     ],
     outputs=[
@@ -126,6 +147,10 @@ list_mailbox_drafts_catalogue_manifest = ToolManifest(
             path="emails[].id",
             type="string",
             description="The draft's current message id (never a message to reply to)",
+            semantic_disposition=SemanticDisposition(
+                "description",
+                "The draft's provider message id; never a mail to reply to or a draft to send",
+            ),
         ),
         OutputFieldSchema(
             path="emails[].to", type="string", description="Recipients", semantic_type="Text"
@@ -146,6 +171,9 @@ list_mailbox_drafts_catalogue_manifest = ToolManifest(
             path="emails[].quotes_history",
             type="boolean",
             description="Whether a message is quoted below the person's words",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the draft quotes its conversation's history"
+            ),
         ),
         OutputFieldSchema(
             path="emails[].date_formatted",
@@ -153,12 +181,13 @@ list_mailbox_drafts_catalogue_manifest = ToolManifest(
             description="Last saved, in the user timezone and language",
             semantic_type="formatted_time",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Drafts in this page"),
+        count_output("count", "Drafts in this page"),
         OutputFieldSchema(
             path="result_size_estimate",
             type="integer",
             nullable=True,
             description="The provider's total, as stated (absent when it states none)",
+            semantic_disposition=PROVIDER_ESTIMATE,
         ),
     ],
     cost=CostProfile(est_tokens_in=120, est_tokens_out=600, est_cost_usd=0.002, est_latency_ms=900),
@@ -200,6 +229,14 @@ _DRAFT_COST = CostProfile(
     est_tokens_in=150, est_tokens_out=300, est_cost_usd=0.002, est_latency_ms=1200
 )
 
+#: Recipients a saved draft holds: it is sent through its own door, never re-addressed.
+_DRAFT_RECIPIENTS = SemanticDisposition(
+    "description", "Recipients the draft holds; the draft is sent through its own door"
+)
+_QUOTES_HISTORY = SemanticDisposition(
+    "description", "Whether the draft quotes its conversation's history"
+)
+
 #: What every draft-saving tool returns: the saved draft, its handle first.
 _SAVED_DRAFT_OUTPUTS = [
     OutputFieldSchema(
@@ -211,33 +248,32 @@ _SAVED_DRAFT_OUTPUTS = [
         description="The draft's handle in the mailbox",
         semantic_type=MAILBOX_DRAFT_ID_TYPE,
     ),
-    OutputFieldSchema(path="emails[].to", type="string", description="Recipients"),
-    OutputFieldSchema(path="emails[].subject", type="string", description="Subject"),
-    OutputFieldSchema(path="emails[].body", type="string", description="The person's own words"),
+    OutputFieldSchema(
+        path="emails[].to",
+        type="string",
+        description="Recipients",
+        semantic_disposition=_DRAFT_RECIPIENTS,
+    ),
+    OutputFieldSchema(
+        path="emails[].subject",
+        type="string",
+        description="Subject",
+        semantic_disposition=CONTENT_TEXT,
+    ),
+    OutputFieldSchema(
+        path="emails[].body",
+        type="string",
+        description="The person's own words",
+        semantic_disposition=CONTENT_TEXT,
+    ),
     OutputFieldSchema(
         path="emails[].quotes_history",
         type="boolean",
         description="Whether a message is quoted below the person's words",
+        semantic_disposition=_QUOTES_HISTORY,
     ),
 ]
 _SAVED_DRAFT_EXAMPLES = [f"emails[0].{FIELD_MAILBOX_DRAFT_ID}", "emails[0].subject"]
-
-
-def _text_param(name: str, description: str, *, required: bool = False) -> ParameterSchema:
-    """A free-text parameter."""
-    return ParameterSchema(name=name, type="string", required=required, description=description)
-
-
-def _recipients(name: str, description: str, *, required: bool = False) -> ParameterSchema:
-    """Recipients typed like send_email_tool's: a contacts step may feed them, and the
-    tool resolves a contact NAME itself."""
-    return ParameterSchema(
-        name=name,
-        type="string",
-        required=required,
-        description=description,
-        semantic_type="email_address",
-    )
 
 
 _RECEIVED_MESSAGE = ParameterSchema(
@@ -250,6 +286,7 @@ _RECEIVED_MESSAGE = ParameterSchema(
 
 create_mailbox_draft_catalogue_manifest = ToolManifest(
     name="create_mailbox_draft_tool",
+    tool_category="create",
     agent="email_agent",
     description=(
         "**Tool: create_mailbox_draft_tool** - Save a NEW draft in the person's own mailbox. "
@@ -274,12 +311,18 @@ create_mailbox_draft_catalogue_manifest = ToolManifest(
     ],
     parameters=[
         _recipients("to", "Recipient(s): addresses or contact names (optional)"),
-        _text_param("subject", "Subject (optional)"),
-        _text_param("body", NEW_MAIL_BODY_DESCRIPTION),
-        _text_param("content_instruction", NEW_MAIL_INSTRUCTION_DESCRIPTION),
+        _text_param("subject", "Subject (optional)", CONTENT_TEXT),
+        _text_param("body", NEW_MAIL_BODY_DESCRIPTION, CONTENT_TEXT),
+        _text_param("content_instruction", NEW_MAIL_INSTRUCTION_DESCRIPTION, WRITING_INSTRUCTION),
         _recipients("cc", "Copies (optional)"),
         _recipients("bcc", "Blind copies (optional)"),
-        ParameterSchema(name="is_html", type="boolean", required=False, description="HTML body"),
+        ParameterSchema(
+            name="is_html",
+            type="boolean",
+            required=False,
+            description="HTML body",
+            semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
         *MAIL_FILE_PARAMETERS,
     ],
     outputs=_SAVED_DRAFT_OUTPUTS,
@@ -296,6 +339,7 @@ create_mailbox_draft_catalogue_manifest = ToolManifest(
 
 create_mailbox_reply_draft_catalogue_manifest = ToolManifest(
     name="create_mailbox_reply_draft_tool",
+    tool_category="create",
     agent="email_agent",
     description=(
         "**Tool: create_mailbox_reply_draft_tool** - Save the REPLY to a received e-mail as a "
@@ -320,10 +364,14 @@ create_mailbox_reply_draft_catalogue_manifest = ToolManifest(
     ],
     parameters=[
         _RECEIVED_MESSAGE,
-        _text_param("body", REPLY_BODY_DESCRIPTION),
-        _text_param("content_instruction", REPLY_INSTRUCTION_DESCRIPTION),
+        _text_param("body", REPLY_BODY_DESCRIPTION, CONTENT_TEXT),
+        _text_param("content_instruction", REPLY_INSTRUCTION_DESCRIPTION, WRITING_INSTRUCTION),
         ParameterSchema(
-            name="reply_all", type="boolean", required=False, description="Answer every recipient"
+            name="reply_all",
+            type="boolean",
+            required=False,
+            description="Answer every recipient",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         _recipients("to", "Who it reaches instead of the sender (optional)"),
         _recipients("cc", "Copies instead of those it would keep (optional)"),
@@ -343,6 +391,7 @@ create_mailbox_reply_draft_catalogue_manifest = ToolManifest(
 
 create_mailbox_forward_draft_catalogue_manifest = ToolManifest(
     name="create_mailbox_forward_draft_tool",
+    tool_category="create",
     agent="email_agent",
     description=(
         "**Tool: create_mailbox_forward_draft_tool** - Save the FORWARD of a received e-mail as "
@@ -362,7 +411,7 @@ create_mailbox_forward_draft_catalogue_manifest = ToolManifest(
     parameters=[
         _RECEIVED_MESSAGE,
         _recipients("to", "Recipient(s): addresses or contact names", required=True),
-        _text_param("body", "A note above the forwarded e-mail (optional)"),
+        _text_param("body", "A note above the forwarded e-mail (optional)", CONTENT_TEXT),
         _recipients("cc", "Copies (optional)"),
         *MAIL_FILE_PARAMETERS,
     ],
@@ -388,6 +437,7 @@ _EXISTING_DRAFT = ParameterSchema(
 
 update_mailbox_draft_catalogue_manifest = ToolManifest(
     name="update_mailbox_draft_tool",
+    tool_category="update",
     agent="email_agent",
     description=(
         "**Tool: update_mailbox_draft_tool** - Edit a draft of the person's mailbox. Sends "
@@ -416,9 +466,9 @@ update_mailbox_draft_catalogue_manifest = ToolManifest(
         _recipients("to", "New recipient(s)"),
         _recipients("cc", "New copies"),
         _recipients("bcc", "New blind copies"),
-        _text_param("subject", "New subject"),
-        _text_param("body", UPDATE_BODY_DESCRIPTION),
-        _text_param("instructions", UPDATE_INSTRUCTIONS_DESCRIPTION),
+        _text_param("subject", "New subject", CONTENT_TEXT),
+        _text_param("body", UPDATE_BODY_DESCRIPTION, CONTENT_TEXT),
+        _text_param("instructions", UPDATE_INSTRUCTIONS_DESCRIPTION, WRITING_INSTRUCTION),
     ],
     outputs=_SAVED_DRAFT_OUTPUTS,
     cost=_DRAFT_COST,
@@ -434,6 +484,7 @@ update_mailbox_draft_catalogue_manifest = ToolManifest(
 
 delete_mailbox_drafts_catalogue_manifest = ToolManifest(
     name="delete_mailbox_drafts_tool",
+    tool_category="delete",
     agent="email_agent",
     description=(
         "**Tool: delete_mailbox_drafts_tool** - Move drafts of the person's mailbox to its "
@@ -461,12 +512,16 @@ delete_mailbox_drafts_catalogue_manifest = ToolManifest(
     parameters=[
         ParameterSchema(
             name="mailbox_draft_ids",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": MAILBOX_DRAFT_ID_TYPE},
+            },
             type="array",
             required=False,
             description="The drafts' handles",
             semantic_type=MAILBOX_DRAFT_ID_TYPE,
         ),
-        _text_param(FIELD_QUERY, "Or a search among the drafts"),
+        _text_param(FIELD_QUERY, "Or a search among the drafts", FREE_QUERY),
         ParameterSchema(
             name="max_results",
             type="integer",
@@ -476,16 +531,29 @@ delete_mailbox_drafts_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.email_drafts_bulk_max),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
-            name="all_drafts", type="boolean", required=False, description="Or every draft"
+            name="all_drafts",
+            type="boolean",
+            required=False,
+            description="Or every draft",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="emails", type="array", description="The drafts trashed"),
-        OutputFieldSchema(path="failed", type="array", description="Drafts not trashed, and why"),
+        collection_output("emails", "The drafts trashed"),
         OutputFieldSchema(
-            path="more_remaining", type="boolean", description="Whether drafts remain"
+            path="failed",
+            type="array",
+            description="Drafts not trashed, and why",
+            semantic_disposition=PARTIAL_FAILURES,
+        ),
+        OutputFieldSchema(
+            path="more_remaining",
+            type="boolean",
+            description="Whether drafts remain",
+            semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=150, est_cost_usd=0.0, est_latency_ms=1500),
@@ -505,6 +573,7 @@ delete_mailbox_drafts_catalogue_manifest = ToolManifest(
 
 send_mailbox_draft_catalogue_manifest = ToolManifest(
     name="send_mailbox_draft_tool",
+    tool_category="send",
     agent="email_agent",
     description=(
         "**Tool: send_mailbox_draft_tool** - SEND a draft of the person's mailbox. "
@@ -524,8 +593,16 @@ send_mailbox_draft_catalogue_manifest = ToolManifest(
     ],
     parameters=[_EXISTING_DRAFT],
     outputs=[
-        # Untyped on purpose: Outlook and iCloud name no sent message.
-        OutputFieldSchema(path="message_id", type="string", description="The sent message"),
+        # Untyped on purpose: Outlook and iCloud name no sent message, and a mail of one's
+        # own is never offered as a message to answer (test_mailbox_drafts_manifests).
+        OutputFieldSchema(
+            path="message_id",
+            type="string",
+            description="The sent message",
+            semantic_disposition=SemanticDisposition(
+                "description", "The sent mail where the provider names it; never a mail to answer"
+            ),
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=150, est_tokens_out=100, est_cost_usd=0.002, est_latency_ms=1000

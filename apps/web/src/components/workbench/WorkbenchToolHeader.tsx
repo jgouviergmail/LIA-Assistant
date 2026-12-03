@@ -40,6 +40,40 @@ export interface WorkbenchToolHeaderProps {
   children?: ReactNode;
 }
 
+/**
+ * The heading of ANY page of the section — a connector tool or a section such as the SMS:
+ * its one h1, read by the outline and the ear, and its actions at the end of the rail's row.
+ * Opening the page moves focus to that heading.
+ */
+export function WorkbenchPageHeader({
+  title,
+  identity,
+  children,
+}: {
+  /** The page's name, already translated. */
+  title: string;
+  /** What the page is: the heading takes the focus again when it changes. */
+  identity: string;
+  /** The page's actions, drawn at the end of the row. */
+  children?: ReactNode;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const slot = useContext(WorkbenchActionsSlot);
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+  }, [identity]);
+
+  return (
+    <>
+      <h1 ref={heading} tabIndex={-1} className="sr-only">
+        {title}
+      </h1>
+      {slot ? createPortal(children, slot) : children}
+    </>
+  );
+}
+
 export function WorkbenchToolHeader({
   lng,
   tool,
@@ -48,14 +82,8 @@ export function WorkbenchToolHeader({
   children,
 }: WorkbenchToolHeaderProps) {
   const { t } = useTranslation(lng);
-  const heading = useRef<HTMLHeadingElement>(null);
   const { labelKey } = toolSpec(tool);
   const { refreshing, refresh } = useToolRefresh(onRefresh);
-  const slot = useContext(WorkbenchActionsSlot);
-
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [tool]);
 
   const actions = (onRefresh || children || shortcuts) && (
     <>
@@ -77,11 +105,8 @@ export function WorkbenchToolHeader({
   );
 
   return (
-    <>
-      <h1 ref={heading} tabIndex={-1} className="sr-only">
-        {t(labelKey)}
-      </h1>
-      {slot ? createPortal(actions, slot) : actions}
-    </>
+    <WorkbenchPageHeader title={t(labelKey)} identity={tool}>
+      {actions}
+    </WorkbenchPageHeader>
   );
 }

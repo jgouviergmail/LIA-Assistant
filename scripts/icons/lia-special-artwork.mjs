@@ -177,8 +177,61 @@ function brain(context) {
   );
 }
 
+/** Violet weights on a blue bar: filled, so that training reads at navigation sizes. */
+function dumbbell({ draw, gradient }) {
+  const weight = { fill: gradient('weight', '#E3C8FF', '#A06AD6'), stroke: '#6E43A6' };
+  return (
+    draw(4, { fill: 'none', stroke: '#2875B5', 'stroke-width': 2.4 }) +
+    draw(1, { fill: 'none', stroke: '#2875B5' }) +
+    draw(2, { fill: 'none', stroke: '#2875B5' }) +
+    draw(0, weight) +
+    draw(3, weight)
+  );
+}
+
+/**
+ * A blue notebook with violet rings, written with an amber pen. The cover is closed
+ * under the pen: a filled object has no gap for a line to pass through.
+ */
+function notebookPen({ draw, gradient }) {
+  return (
+    `<rect x="4" y="2" width="16" height="20" rx="2" fill="${gradient('cover', '#C8EEFF', '#55A8EB')}" stroke="#2875B5"/>` +
+    [1, 2, 3, 4].map(index => draw(index, { fill: 'none', stroke: '#8854BA' })).join('') +
+    draw(5, { fill: gradient('pen', '#FFE199', '#F8C86A'), stroke: '#D28A2C' })
+  );
+}
+
+/**
+ * An amber cassette with violet reels over a pale label: the meeting recorder at
+ * rest. Recording, the control shows the recording dot instead (Disc).
+ */
+function cassetteTape({ draw, gradient }) {
+  const reel = { fill: gradient('reel', '#D9B4FF', '#8854BA'), stroke: '#6E43A6' };
+  return (
+    draw(0, { fill: gradient('shell', '#FFE199', '#F8C86A'), stroke: '#D28A2C' }) +
+    '<rect x="5" y="7" width="14" height="6.2" rx="1.5" fill="#F9F6FC" stroke="none"/>' +
+    draw(2, { fill: 'none', stroke: '#6E43A6' }) +
+    draw(1, reel) +
+    draw(3, reel) +
+    draw(4, { fill: gradient('guard', '#C8EEFF', '#55A8EB'), stroke: '#2875B5' })
+  );
+}
+
+/** A violet head that speaks: its voice leaves in a blue wave, then an amber one. */
+function speech({ draw, gradient }) {
+  return (
+    draw(0, { fill: gradient('head', '#E3C8FF', '#A06AD6'), stroke: '#6E43A6' }) +
+    draw(2, { fill: 'none', stroke: '#2875B5', 'stroke-width': 2.2 }) +
+    draw(1, { fill: 'none', stroke: '#D28A2C', 'stroke-width': 2.2 })
+  );
+}
+
 const OBJECT_RENDERERS = {
   Brain: brain,
+  CassetteTape: cassetteTape,
+  Dumbbell: dumbbell,
+  NotebookPen: notebookPen,
+  Speech: speech,
   CloudSun: cloudSun,
   Leaf: leaf,
   Star: stateShape,

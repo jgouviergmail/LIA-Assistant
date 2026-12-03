@@ -6,6 +6,9 @@ import { logger } from '@/lib/logger';
 /** A value naming a request, compared by its JSON form. */
 export type RequestIdentityPart = string | number | boolean | null | undefined;
 
+/** Cancellation/supersession is not a failed read; callers must preserve that distinction. */
+export type QueryReadOutcome = 'accepted' | 'cancelled' | 'skipped' | 'failed';
+
 export interface UseApiQueryOptions<T> {
   /** Component name for logging */
   componentName: string;
@@ -17,6 +20,8 @@ export interface UseApiQueryOptions<T> {
   autoFetch?: boolean;
   /** Request parameters */
   params?: Record<string, QueryParamValue>;
+  /** Passive search whose private inputs must travel in a body. Never use for an act. */
+  read?: { method: 'POST'; body: object };
   /** Additional request config */
   config?: RequestConfig;
   /** Callback on success */
@@ -62,6 +67,8 @@ export interface UseApiQueryResult<T> {
   refetch: () => Promise<void>;
   /** Whether an authenticated reread applied a current response. */
   refetchVerified: () => Promise<boolean>;
+  /** Explicit outcome for a consumer that reports failures rather than checking publication. */
+  refetchOutcome: () => Promise<QueryReadOutcome>;
   /** Accept a successful external server response, superseding reads and errors. */
   acceptData: (data: T | undefined) => boolean;
   /** Apply a server-confirmed partial update, superseding older reads and errors. */
@@ -192,6 +199,7 @@ export function useApiQuery<T = unknown>(
     enabled = true,
     autoFetch = true,
     params,
+    read,
     config,
     onSuccess,
     onError,
@@ -229,18 +237,21 @@ export function useApiQuery<T = unknown>(
   // infinite loops when callers pass inline objects
   const paramsKey = JSON.stringify(params);
   const configKey = JSON.stringify(config);
+  const readKey = JSON.stringify(read);
   const callerSignal = config?.signal;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- paramsKey is the JSON identity of params
   const stableParams = useMemo(() => params, [paramsKey]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- signal has identity; the other options have JSON identity
   const stableConfig = useMemo(() => config, [configKey, callerSignal]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- readKey is the whole passive request identity
+  const stableRead = useMemo(() => read, [readKey]);
   // What the current request reads — never how it is cancelled (a signal) nor
   // when it is re-read (`refreshOn`).
-  const requestKey = JSON.stringify([endpoint, paramsKey ?? null, configKey ?? null, deps]);
+  const requestKey = JSON.stringify([endpoint, paramsKey ?? null, configKey ?? null, readKey ?? null, deps]);
 
   const fetchData = useCallback(
-    async (lifetime: AbortSignal): Promise<boolean> => {
-      if (!enabled || lifetime.aborted) return false;
+    async (lifetime: AbortSignal): Promise<QueryReadOutcome> => {
+      if (!enabled || lifetime.aborted) return 'skipped';
 
       activeRequest.current?.abort();
       const request = new AbortController();
@@ -253,30 +264,33 @@ export function useApiQuery<T = unknown>(
       setSent(requestKey);
 
       try {
-        const response = await apiClient.get<T>(endpoint, {
+        const requestConfig = {
           params: stableParams,
           ...stableConfig,
           signal,
-        });
+        };
+        const response = stableRead
+          ? await apiClient.post<T>(endpoint, stableRead.body, requestConfig)
+          : await apiClient.get<T>(endpoint, requestConfig);
 
-        if (signal.aborted) return false;
+        if (signal.aborted) return 'cancelled';
         setData(response);
         setAnswered(requestKey);
         setFailure(null);
         onSuccessRef.current?.(response);
-        return true;
+        return 'accepted';
       } catch (err) {
         const error = err as Error;
 
         // Don't set error for aborted requests
         if (signal.aborted || error.name === 'AbortError') {
-          return false;
+          return 'cancelled';
         }
 
         const errorObj = reportQueryFailure(error, componentName, stableParams);
         setFailure({ request: requestKey, error: errorObj });
         onErrorRef.current?.(errorObj);
-        return false;
+        return 'failed';
       } finally {
         // An old request's completion must not hide a newer request's spinner.
         if (activeRequest.current === request) {
@@ -285,7 +299,7 @@ export function useApiQuery<T = unknown>(
         }
       }
     },
-    [endpoint, componentName, enabled, stableParams, stableConfig, requestKey]
+    [endpoint, componentName, enabled, stableParams, stableConfig, stableRead, requestKey]
   );
 
   const activeEffect = useRef<{
@@ -316,12 +330,16 @@ export function useApiQuery<T = unknown>(
 
   // A mutation may retain this callback across a navigation or an unmount.
   // It must not restart the old query or cancel the new screen's read.
-  const refetchVerified = useCallback(() => {
+  const refetchOutcome = useCallback((): Promise<QueryReadOutcome> => {
     const effect = activeEffect.current;
     return effect?.read === fetchData
       ? fetchData(effect.controller.signal)
-      : Promise.resolve(false);
+      : Promise.resolve('skipped');
   }, [fetchData]);
+  const refetchVerified = useCallback(
+    async () => (await refetchOutcome()) === 'accepted',
+    [refetchOutcome]
+  );
   const refetch = useCallback(async () => {
     await refetchVerified();
   }, [refetchVerified]);
@@ -358,6 +376,7 @@ export function useApiQuery<T = unknown>(
     ...presented({ enabled, autoFetch, reading, requestKey, answered, sent, failure }),
     refetch,
     refetchVerified,
+    refetchOutcome,
     acceptData,
     acceptUpdate,
     setData,

@@ -1,5 +1,7 @@
 # Architecture LangGraph - LIA
 
+La collecte, la traduction et les aides éditoriales [News](technical/NEWS.md) sont orchestrées hors du graphe. Pipeline et ReAct partagent seulement les outils de lecture passive `news_article`, leurs références immuables et leur garde de contexte. Aucun nouvel état de conversation ne duplique les travaux News.
+
 **Version**: 6.1 (v6.0 + revue de cohérence 2026-07-11 : section HITL réalignée sur le contrat ADR-106/092, approval gate documenté pass-through)
 **Date**: 2026-07-11 (base 2026-04-07)
 **Status**: Production
@@ -79,6 +81,12 @@ graph TD
 ---
 
 ## 1b. ReAct Execution Mode (ADR-070)
+
+Les outils Media (`broadcast`, `film`, `series`) empruntent ces mêmes chemins : catalogue
+du tour, manifeste, exécution et rendu des données. `WORK_VOCABULARY` conserve l'identité
+typée des films et séries jusqu'au contexte sérialisé et à la réponse des deux moteurs.
+Stream n'ajoute aucun nœud, état LangGraph ou slot d'agent. Le bouton IA de la page passe
+par une porte indépendante avec reçu durable, décrite dans [Media](technical/MEDIA.md).
 
 Alternative path when `execution_mode == "react"`: the router routes to `react_setup` instead of `planner`. The turn's state carries the ENGINE: the person chose ReAct, or the automatic mode resolved the turn to the loop ([ADR-390](architecture/ADR-390-The-Automatic-Mode-Chooses-The-Engine-Per-Request.md), `services/engine_resolution.py`).
 

@@ -686,6 +686,12 @@ class SpreadsheetsProtocol(Protocol):
 
     async def get_spreadsheet(self, spreadsheet_id: str) -> dict[str, Any]: ...
 
+    async def sheet_identity(
+        self, spreadsheet_id: str, sheet: str, *, metadata: Mapping[str, object] | None = None
+    ) -> str:
+        """The native tab ID for this exact title, freshly read when metadata is absent."""
+        ...
+
     async def read_rows(
         self, spreadsheet_id: str, sheet: str, max_rows: int
     ) -> list[list[Any]]: ...

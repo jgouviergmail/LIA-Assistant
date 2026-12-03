@@ -313,6 +313,24 @@ class TestTheSpendIsAccounted:
         assert doors["structured"].await_args.kwargs["config"] is None
 
 
+class TestTheBodyIsReadForItsWords:
+    """A digest says no address: a link is read for where it leads (``link_hosts``), so a
+    mailing's tracking addresses never spend the budget its words need (owner report
+    2026-12-03: a phone bill's amount fell out of the read behind them)."""
+
+    async def test_a_link_reaches_the_model_as_its_host(
+        self, redis: _FakeRedis, doors: dict
+    ) -> None:
+        tracking = "https://3fzy.adj.st/factures?adj_t=bie49u4&utm_campaign=" + "x" * 800
+        email = {**_email(1), "body": f"Votre facture [link]({tracking})\n\nMontant : 17,9€."}
+
+        await EmailDigestService().digest_many(user_id=USER, emails=[email], language="fr")
+
+        prompt = doors["structured"].await_args.args[1][0].content
+        assert "Votre facture [link](3fzy.adj.st)" in prompt and "Montant : 17,9€." in prompt
+        assert "utm_campaign" not in prompt
+
+
 class TestTheOutputCapIsTheSlots:
     """The digest has a slot of its own: its ``max_tokens`` — seeded from
     ``EMAIL_DIGEST_MAX_OUTPUT_TOKENS`` and edited by the admin — is the cap.

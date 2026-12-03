@@ -67,7 +67,9 @@ from src.domains.agents.media.payloads import (
     resolve_channels,
 )
 from src.domains.agents.media.tool_support import (
+    asked_country,
     cinema_failure,
+    film_offers,
     rejected_input,
     run_language,
 )
@@ -105,7 +107,6 @@ from src.domains.media.cinema_service import (
     read_genres,
     search_films,
 )
-from src.domains.media.countries import MEDIA_COUNTRIES
 from src.domains.media.countries import country as served_country
 from src.domains.media.models import MediaPreferences
 from src.domains.media.preferences import effective_country, effective_views, load_preferences
@@ -118,6 +119,7 @@ from src.domains.media.schemas import (
     TvChannelScheduleResponse,
     TvGuideResponse,
 )
+from src.domains.media.stream_offers import peek_availability
 from src.domains.media.tv_airings import airings_of, film_airings
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_guide import GuideQuery, guide_snapshot, read_channels, read_guide
@@ -126,11 +128,11 @@ from src.domains.media.tv_ingestion import note_guide_read, refresh_tv_source
 from src.domains.media.tv_sources import tv_source
 from src.domains.media.tv_windows import TimeSlice, reachable_days
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkRef
 from src.infrastructure.async_utils import safe_fire_and_forget
 from src.infrastructure.database.session import get_db_context
 
 _RuntimeArg = Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg]
-_SERVED_CODES = ", ".join(sorted(MEDIA_COUNTRIES))
 
 
 # --- the person -----------------------------------------------------------------------
@@ -144,12 +146,9 @@ async def _person_country(
     A country asked for is one the section serves, or the call is refused naming those
     it serves: « UK » or « France » never reaches a guide under another code.
     """
-    code = asked.strip().upper() if asked else None
-    if code is not None and code not in MEDIA_COUNTRIES:
-        return rejected_input(
-            f"country is not one this section serves: give one of {_SERVED_CODES}, "
-            "or omit it for the person's own."
-        )
+    code = asked_country(asked)
+    if isinstance(code, UnifiedToolOutput):
+        return code
     async with get_db_context() as db:
         preferences = await load_preferences(db, user_id)
     return code or effective_country(preferences, language), preferences
@@ -651,7 +650,20 @@ async def search_films_tool(
     kept = found.films[
         : _clamped(limit, MEDIA_TOOL_FILM_SEARCH_DEFAULT, MEDIA_TOOL_FILM_SEARCH_MAX)
     ]
-    films = [film_payload(film_response(film)) for film in kept]
+    films = []
+    for film in kept:
+        # A title result causes no per-item provider fan-out. The detail door can refresh
+        # an absent offer; an already fresh observation retains its original deadline.
+        offers = await peek_availability(WorkRef(kind="movie", tmdb_id=film.tmdb_id), country=code)
+        films.append(
+            {
+                **film_payload(film_response(film)),
+                "kind": "movie",
+                "availability": offers.model_dump(mode="json") if offers else None,
+                "availability_source": "used" if offers else "not_requested",
+                "country": code,
+            }
+        )
     return _films_answer(films, found.total, "search_films_tool", {})
 
 
@@ -708,7 +720,11 @@ async def get_film_details_tool(
         return cinema_failure(exc, "get_film_details_tool")
     if detail is None:
         return rejected_input("TMDB knows no such film.", ToolErrorCode.NOT_FOUND)
-    payload = {**film_detail_payload(detail_response(detail)), **on_tv}
+    payload = {
+        **film_detail_payload(detail_response(detail)),
+        **on_tv,
+        **await film_offers(tmdb_id, code),
+    }
     # TMDB's words are data: the header names none of them (ADR-347).
     return UnifiedToolOutput.data_success(
         message="One film read whole." + airings_note(payload.get("airings_total"), payload),

@@ -673,7 +673,9 @@ and words (vendor pages re-read 2026-10-17): ElevenLabs v3/v4 audio tags
 (`[whispers]`, a pause as `…` — they refuse SSML), every earlier ElevenLabs
 model the SSML pause alone (`<break time="0.5s" />`), Fish Audio S2 models
 (`[happy]`, `[worried]`, `[break]`), Fish Audio `s1` (a fixed set in
-parentheses, `(happy)`), Fish Audio `drama-3` (`[…]`), Gemini 3.8 point-in-time
+parentheses, `(happy)`), Fish Audio `drama-3` (`[…]`), Fish Audio `s3-pro`
+(none yet: its model card, read 2026-12-02, documents the S2 cues, and none was
+measured there), Gemini 3.8 point-in-time
 vocal tags inline (`<laugh>`) and a sustained delivery as the request's `style`
 (`CueDialect.styles`: each sentence of a comment is its own request, so the
 sentence opened by `[warm]` is sent with `style="warm"`, Google's own form for
@@ -728,8 +730,9 @@ Two kinds of text, two rules:
   words, removes angle tags for an engine that performs `<…>` (a comparison
   such as `3 < 5` stays) and reads a parenthesis as its words for one that
   performs `(…)` — the syntax an engine reads is the syntax of its spellings
-  plus what its vendor documents beyond them (`CueDialect.reads`; `drama-3`'s
-  paired `<whisper>…</whisper>` tags). A vendor control marker
+  plus what its vendor documents beyond them (`CueDialect.reads`; the paired
+  `<whisper>…</whisper>` tags of `drama-3` and `s3-pro`, which spells no cue
+  but whose seven tags a text could otherwise carry to it). A vendor control marker
   (`<|speaker:N|>`) is removed from every text, written or literal: only LIA's
   dialogue composer writes one. A third party's headline can never make the
   voice whisper, nor hand its line to another voice.

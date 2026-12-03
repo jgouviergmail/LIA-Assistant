@@ -13,14 +13,14 @@ Target: PanicFilteringStrategy in
 
 from __future__ import annotations
 
+from collections.abc import Generator
 from contextvars import copy_context
-from dataclasses import dataclass, field
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
 from src.core.context import panic_mode_used
+from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.services.catalogue.strategies.panic_filtering import (
     PanicFilteringStrategy,
 )
@@ -28,39 +28,18 @@ from src.domains.agents.services.smart_catalogue_service import (
     CatalogueMetrics,
     FilteredCatalogue,
 )
-from tests.unit.domains.agents.services.catalogue.conftest import wire_placement_domain
+from tests.unit.domains.agents.services.catalogue.conftest import (
+    make_catalogue_intelligence,
+    make_catalogue_manifest,
+    wire_placement_domain,
+)
 
 # =============================================================================
 # Fixtures & Helpers
 # =============================================================================
 
 
-@dataclass
-class MockManifest:
-    """Minimal manifest for testing."""
-
-    name: str
-    agent: str = ""
-    description: str = ""
-    parameters: list[Any] = field(default_factory=list)
-    outputs: list[Any] = field(default_factory=list)
-    semantic_keywords: list[str] | None = None
-    serves_domains: list[str] = field(default_factory=list)
-    """Mirrors the real ToolManifest field: catalogue filtering reads it to
-    decide reachability, so a double without it bypasses that rule."""
-
-
-@dataclass
-class MockIntelligence:
-    """Minimal QueryIntelligence for testing."""
-
-    domains: list[str] = field(default_factory=lambda: ["contact"])
-    immediate_intent: str = "search"
-    is_mutation_intent: bool = False
-    for_each_detected: bool = False
-
-
-def _build_mock_service(manifests: list[MockManifest]) -> MagicMock:
+def _build_mock_service(manifests: list[ToolManifest]) -> MagicMock:
     """Build a mock SmartCatalogueService with given manifests."""
     from src.core.context import request_tool_manifests_ctx
 
@@ -72,30 +51,20 @@ def _build_mock_service(manifests: list[MockManifest]) -> MagicMock:
     service._metrics = CatalogueMetrics()
     service.TOKEN_ESTIMATES = {"search": 200, "update": 250, "delete": 200, "utility": 150}
 
-    def extract_domain(manifest: MockManifest) -> str:
+    def extract_domain(manifest: ToolManifest) -> str:
         return manifest.agent.replace("_agent", "") if manifest.agent else "unknown"
 
-    def get_tool_category(name: str) -> str:
-        if "search" in name or "get_" in name:
-            return "search"
-        if "delete" in name:
-            return "delete"
-        if "update" in name:
-            return "update"
-        return "utility"
-
-    def manifest_to_dict(manifest: MockManifest) -> dict:
+    def manifest_to_dict(manifest: ToolManifest) -> dict[str, str]:
         return {"name": manifest.name, "description": manifest.description}
 
     service._extract_domain = extract_domain
     wire_placement_domain(service)
-    service._get_tool_category = get_tool_category
     service._manifest_to_dict = manifest_to_dict
     return service
 
 
 @pytest.fixture(autouse=True)
-def _reset_panic_mode():
+def _reset_panic_mode() -> Generator[None]:
     """Reset ContextVar before and after each test."""
     panic_mode_used.set(False)
     yield
@@ -113,15 +82,15 @@ class TestPanicModeNoThreshold:
     def test_panic_mode_returns_tools_with_very_low_scores(self) -> None:
         """All tools must be returned even when scores are far below threshold."""
         manifests = [
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="search_contacts_tool", agent="contact_agent"),
-            MockManifest(name="get_contact_details_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="search_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_contact_details_tool", agent="contact_agent"),
         ]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
 
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         # Scores far below threshold (0.15) - should NOT be filtered in panic mode
         tool_selection_result = {
@@ -145,13 +114,13 @@ class TestPanicModeNoThreshold:
     def test_panic_mode_returns_tools_with_zero_scores(self) -> None:
         """Tools with score=0 must still be included in panic mode."""
         manifests = [
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
         ]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
 
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
         tool_selection_result = {"all_scores": {"get_contacts_tool": 0.0}}
 
         result = strategy.filter(intelligence, tool_selection_result)
@@ -162,13 +131,13 @@ class TestPanicModeNoThreshold:
     def test_panic_mode_returns_tools_without_scores(self) -> None:
         """Tools without any scores must still be included in panic mode."""
         manifests = [
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
         ]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
 
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         result = strategy.filter(intelligence, tool_selection_result=None)
 
@@ -178,15 +147,15 @@ class TestPanicModeNoThreshold:
     def test_panic_mode_multi_domain(self) -> None:
         """Panic mode must include tools from ALL detected domains."""
         manifests = [
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="get_events_tool", agent="event_agent"),
-            MockManifest(name="get_emails_tool", agent="email_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_events_tool", agent="event_agent"),
+            make_catalogue_manifest(name="get_emails_tool", agent="email_agent"),
         ]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
 
-        intelligence = MockIntelligence(domains=["contact", "event", "email"])
+        intelligence = make_catalogue_intelligence(domains=["contact", "event", "email"])
 
         result = strategy.filter(intelligence)
 
@@ -204,10 +173,12 @@ class TestPanicSeatsByRelevance:
         from src.domains.agents.services.catalogue.strategies import panic_filtering
 
         manifests = [
-            MockManifest(name="get_current_weather_tool", agent="weather_agent"),
-            MockManifest(name="get_weather_forecast_tool", agent="weather_agent"),
-            MockManifest(name="create_reminder_tool", agent="reminder_agent"),
-            MockManifest(name="list_reminders_tool", agent="reminder_agent"),
+            make_catalogue_manifest(name="get_current_weather_tool", agent="weather_agent"),
+            make_catalogue_manifest(name="get_weather_forecast_tool", agent="weather_agent"),
+            make_catalogue_manifest(
+                name="create_reminder_tool", agent="reminder_agent", category="create"
+            ),
+            make_catalogue_manifest(name="list_reminders_tool", agent="reminder_agent"),
         ]
         strategy = PanicFilteringStrategy(
             service=_build_mock_service(manifests), normal_strategy=MagicMock()
@@ -215,7 +186,7 @@ class TestPanicSeatsByRelevance:
         monkeypatch.setattr(panic_filtering, "_panic_max_tools", lambda: 2)
 
         result = strategy.filter(
-            MockIntelligence(domains=["weather", "reminder"]),
+            make_catalogue_intelligence(domains=["weather", "reminder"]),
             {
                 "all_scores": {
                     "get_current_weather_tool": 0.2,
@@ -245,7 +216,7 @@ class TestPanicModeContextVar:
         service = _build_mock_service([])
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence()
+        intelligence = make_catalogue_intelligence()
 
         # Initially not used
         assert strategy.can_handle(intelligence, panic_mode=True) is True
@@ -259,17 +230,17 @@ class TestPanicModeContextVar:
         service = _build_mock_service([])
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence()
+        intelligence = make_catalogue_intelligence()
 
         assert strategy.can_handle(intelligence, panic_mode=False) is False
 
     def test_filter_sets_contextvar(self) -> None:
         """filter() must set panic_mode_used ContextVar to True."""
-        manifests = [MockManifest(name="tool1", agent="contact_agent")]
+        manifests = [make_catalogue_manifest(name="tool1", agent="contact_agent")]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         assert panic_mode_used.get() is False
         strategy.filter(intelligence)
@@ -287,7 +258,7 @@ class TestPanicModeContextVar:
             categories_included=[],
         )
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence()
+        intelligence = make_catalogue_intelligence()
 
         # Pre-set ContextVar
         panic_mode_used.set(True)
@@ -297,11 +268,11 @@ class TestPanicModeContextVar:
 
     def test_contextvar_isolation_between_contexts(self) -> None:
         """Different contextvars contexts should have independent panic mode state."""
-        manifests = [MockManifest(name="tool1", agent="contact_agent")]
+        manifests = [make_catalogue_manifest(name="tool1", agent="contact_agent")]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         # Use panic mode in current context
         strategy.filter(intelligence)
@@ -332,7 +303,7 @@ class TestPanicModeOneTimeOnly:
 
     def test_second_call_falls_back_to_normal(self) -> None:
         """Second panic mode call should fall back to normal strategy."""
-        manifests = [MockManifest(name="tool1", agent="contact_agent")]
+        manifests = [make_catalogue_manifest(name="tool1", agent="contact_agent")]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         normal_strategy.filter.return_value = FilteredCatalogue(
@@ -343,7 +314,7 @@ class TestPanicModeOneTimeOnly:
             categories_included=["search"],
         )
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         # First call: panic mode
         result1 = strategy.filter(intelligence)
@@ -355,11 +326,11 @@ class TestPanicModeOneTimeOnly:
 
     def test_metrics_set_on_panic(self) -> None:
         """Panic mode must set metrics flag."""
-        manifests = [MockManifest(name="tool1", agent="contact_agent")]
+        manifests = [make_catalogue_manifest(name="tool1", agent="contact_agent")]
         service = _build_mock_service(manifests)
         normal_strategy = MagicMock()
         strategy = PanicFilteringStrategy(service=service, normal_strategy=normal_strategy)
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         strategy.filter(intelligence)
 

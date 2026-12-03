@@ -28,7 +28,7 @@ PERSONAL_MCP_OAUTH_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_personal_mcp",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["authorize personal MCP server", "connect MCP OAuth"],

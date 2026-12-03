@@ -47,6 +47,8 @@ _LOCALES = _WEB / "locales"
 #: the settings root. The route is declared here so that « the page IS the
 #: destination » is a fact a test holds, not a comment.
 NODES_LIVING_ON_A_PAGE = {
+    # The News star opens its reading surface; configuration has its own settings entry.
+    "news": "/dashboard/news",
     # ADR-269 puts the debrief switch on the Relations page, where the result
     # is shown. The node used to point at « open loops », which is what it
     # counted — the same mislabelling, seen from the other end — and then at

@@ -31,6 +31,7 @@ from src.core.constants import (
     BRIEFING_MAX_BIRTHDAYS_ITEMS_DEFAULT,
     BRIEFING_MAX_DOCUMENTS_ITEMS_DEFAULT,
     BRIEFING_MAX_MAILS_ITEMS_DEFAULT,
+    BRIEFING_MAX_NEWS_ITEMS_DEFAULT,
     BRIEFING_MAX_OPEN_LOOPS_ITEMS_DEFAULT,
     BRIEFING_MAX_REMINDERS_ITEMS_DEFAULT,
     BRIEFING_MAX_SMS_ITEMS_DEFAULT,
@@ -47,6 +48,13 @@ from src.core.constants import (
 
 class BriefingSettings(BaseSettings):
     """Env-overridable content limits for the Today briefing widgets."""
+
+    briefing_max_news_items: int = Field(
+        default=BRIEFING_MAX_NEWS_ITEMS_DEFAULT,
+        ge=1,
+        le=10,
+        description="Ready localized titles shown on News; counts still cover the whole local feed.",
+    )
 
     briefing_max_agenda_items: int = Field(
         default=BRIEFING_MAX_AGENDA_ITEMS_DEFAULT,
@@ -121,7 +129,10 @@ class BriefingSettings(BaseSettings):
         default=BRIEFING_MAX_TASKS_ITEMS_DEFAULT,
         ge=1,
         le=20,
-        description="Max pending/overdue tasks on the tasks card.",
+        description=(
+            "Max OVERDUE tasks on the tasks card; what is due today or within the horizon "
+            "is never cut, the overdue left out are counted."
+        ),
     )
     briefing_tasks_horizon_days: int = Field(
         default=BRIEFING_TASKS_HORIZON_DAYS_DEFAULT,

@@ -72,7 +72,7 @@ interface MeetingRecorderProviderProps {
   lng: Language;
   /**
    * Whether the instance offers the meetings now (`meetingsAvailable`, the
-   * operator's switch included): off, nothing is mounted and nothing starts.
+   * operator's switch included): off, nothing starts and consumers read `null`.
    */
   enabled: boolean;
   children: ReactNode;
@@ -82,10 +82,12 @@ function RecorderShell({
   lng,
   children,
   ownerId,
+  enabled,
 }: {
   lng: Language;
   children: ReactNode;
   ownerId?: string;
+  enabled: boolean;
 }) {
   const { t } = useTranslation(lng);
   const router = useLocalizedRouter();
@@ -121,7 +123,7 @@ function RecorderShell({
     [origin, router, t]
   );
 
-  const recorder = useMeetingRecorder(onProcessed, ownerId);
+  const recorder = useMeetingRecorder(onProcessed, ownerId, enabled);
   const {
     phase,
     recording,
@@ -184,22 +186,31 @@ function RecorderShell({
 
   return (
     <MeetingRecorderContext.Provider
-      value={ownerId && recorder.ownerId !== ownerId ? null : contextValue}
+      value={!enabled || (ownerId && recorder.ownerId !== ownerId) ? null : contextValue}
     >
       {children}
     </MeetingRecorderContext.Provider>
   );
 }
 
+/**
+ * The recorder above the whole dashboard, mounted in the same shape whether
+ * the meetings are offered or not.
+ *
+ * `enabled` follows the configuration, which often answers after the first
+ * render: a tree that changed shape with it (a bare fragment, then the shell)
+ * remounted the header and the page under it once more, so every read, stream
+ * and the briefing's paid text read of the page ran twice (measured
+ * 2026-12-03). Only the account (`key`) starts a new recorder.
+ */
 export function MeetingRecorderProvider({
   lng,
   enabled,
   children,
   ownerId,
 }: MeetingRecorderProviderProps) {
-  if (!enabled) return <>{children}</>;
   return (
-    <RecorderShell key={ownerId} lng={lng} ownerId={ownerId}>
+    <RecorderShell key={ownerId} lng={lng} ownerId={ownerId} enabled={enabled}>
       {children}
     </RecorderShell>
   );

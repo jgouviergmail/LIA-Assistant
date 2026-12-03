@@ -39,7 +39,7 @@ from src.domains.media.ai.errors import MEDIA_AI_NOTHING_TO_TRANSLATE, refuse
 from src.domains.media.ai.facts import digest
 from src.domains.media.ai.llm import ask_media_slot
 from src.domains.media.ai.schemas import TranslationAnswer, WhyAnswer, WorkRequest
-from src.domains.media.ai.works import read_work
+from src.domains.media.ai.works import read_work, work_section
 
 WHY_PROMPT: Final = "media_why"
 TRANSLATE_PROMPT: Final = "media_translate"
@@ -100,11 +100,14 @@ async def why_watch(
         The brief, and what it cost now.
     """
     async with media_ai_click(MediaAIFeature.WHY) as click:
-        work = await read_work(reference, code=code, language=language, now=now)
+        work = await click.read(
+            read_work(reference, code=code, language=language, now=now), work_section(reference)
+        )
         facts = "\n".join(work.lines)
+        prompt = render_why_prompt(facts, language)
 
         async def brief(run: MediaAIRun) -> WhyAnswer:
-            answer = await ask_media_slot(run, render_why_prompt(facts, language), WorkBrief)
+            answer = await ask_media_slot(run, prompt, WorkBrief)
             return WhyAnswer(brief=clip_on_word(_words(answer.brief), MEDIA_AI_BRIEF_MAX_CHARS))
 
         return await click.ask(
@@ -113,7 +116,7 @@ async def why_watch(
             slot=MEDIA_CURATOR_LLM_TYPE,
             work=brief,
             kept=Kept(
-                f"{MEDIA_AI_WHY_PREFIX}:{language}:{digest(facts)}",
+                f"{MEDIA_AI_WHY_PREFIX}:{language}:{digest(code, reference.model_dump_json(exclude={'request_id'}), prompt)}",
                 WhyAnswer,
                 kept_for(work.ends_at, now),
             ),
@@ -140,14 +143,16 @@ async def translate_work(
             it is already in the reader's language (no model is asked).
     """
     async with media_ai_click(MediaAIFeature.TRANSLATE) as click:
-        work = await read_work(reference, code=code, language=language, now=now)
+        work = await click.read(
+            read_work(reference, code=code, language=language, now=now), work_section(reference)
+        )
         if not work.text or work.text_language in (None, iso_639_1_code(language)):
             refuse(MEDIA_AI_NOTHING_TO_TRANSLATE)
         text: str = work.text
         source: str = work.text_language or ""
+        prompt = render_translate_prompt(text, source, language)
 
         async def translated(run: MediaAIRun) -> TranslationAnswer:
-            prompt = render_translate_prompt(text, source, language)
             answer = await ask_media_slot(run, prompt, TranslatedText)
             words = answer.text.strip()
             if not words:
@@ -160,7 +165,7 @@ async def translate_work(
             slot=MEDIA_TRANSLATION_LLM_TYPE,
             work=translated,
             kept=Kept(
-                f"{MEDIA_AI_TRANSLATION_PREFIX}:{language}:{digest(text)}",
+                f"{MEDIA_AI_TRANSLATION_PREFIX}:{language}:{digest(code, reference.model_dump_json(exclude={'request_id'}), prompt)}",
                 TranslationAnswer,
                 kept_for(work.ends_at, now),
             ),

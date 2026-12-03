@@ -36,7 +36,13 @@ def _registry(tool_names: list[str]) -> MagicMock:
     instead of its tool name and the guard would look broken.
     """
     registry = MagicMock()
-    registry.list_tool_manifests.return_value = [SimpleNamespace(name=name) for name in tool_names]
+    registry.list_tool_manifests.return_value = [
+        SimpleNamespace(name=name, binding_unit=None) for name in tool_names
+    ] + [
+        SimpleNamespace(name=f"{unit}_member", binding_unit=unit)
+        for spec in CAPABILITY_SPECS.values()
+        for unit in spec.binding_units
+    ]
     return registry
 
 

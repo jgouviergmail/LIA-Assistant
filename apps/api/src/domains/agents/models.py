@@ -595,6 +595,10 @@ class MessagesState(TypedDict):
     semantic_value_bindings: list[dict[str, object]]
     semantic_source_observations: dict[str, dict[str, object]]
     semantic_source_valid_after: str | None
+    # Execution provenance accumulates with tool results, survives HITL, and
+    # resets centrally at turn start; it is never part of displayed registry cards.
+    semantic_source_revision: str | None
+    semantic_registry_proofs: dict[str, dict[str, object]]
     # ADR-310: the recovery passes of this turn, one record per pass — the id of
     # the draft's predecessor, the draft (removed from the thread) and its gaps.
     react_recovery_passes: list[dict[str, Any]]

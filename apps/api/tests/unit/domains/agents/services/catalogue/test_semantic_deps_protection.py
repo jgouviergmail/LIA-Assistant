@@ -17,49 +17,25 @@ and get_semantic_provider_tool_names() in
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src.domains.agents.analysis.query_intelligence import QueryIntelligence
+from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.services.catalogue.strategies.normal_filtering import (
     NormalFilteringStrategy,
 )
-from src.domains.agents.services.smart_catalogue_service import CatalogueMetrics
-from tests.unit.domains.agents.services.catalogue.conftest import wire_placement_domain
+from src.domains.agents.services.smart_catalogue_service import CatalogueMetrics, FilteredCatalogue
+from tests.unit.domains.agents.services.catalogue.conftest import (
+    make_catalogue_intelligence,
+    make_catalogue_manifest,
+    wire_placement_domain,
+)
 
 # =============================================================================
 # Fixtures & Helpers
 # =============================================================================
-
-
-@dataclass
-class MockManifest:
-    """Minimal manifest for testing."""
-
-    name: str
-    agent: str = ""
-    description: str = ""
-    parameters: list[Any] = field(default_factory=list)
-    outputs: list[Any] = field(default_factory=list)
-    semantic_keywords: list[str] | None = None
-    # Declared on every real ToolManifest; the catalogue closure reads it to
-    # tell a source apart from a mutation. A mock without it silently bypassed
-    # the boundary under test.
-    tool_category: str | None = None
-    # Mirrors the real ToolManifest field: catalogue filtering reads it to
-    # decide reachability, so a double without it bypasses that rule.
-    serves_domains: list[str] = field(default_factory=list)
-
-
-@dataclass
-class MockIntelligence:
-    """Minimal QueryIntelligence for testing."""
-
-    domains: list[str] = field(default_factory=lambda: ["contact"])
-    immediate_intent: str = "search"
-    is_mutation_intent: bool = False
-    for_each_detected: bool = False
 
 
 @dataclass
@@ -72,7 +48,7 @@ class MockToolFilter:
     include_context_tools: bool = False
 
 
-def _build_mock_service(manifests: list[MockManifest]) -> MagicMock:
+def _build_mock_service(manifests: list[ToolManifest]) -> MagicMock:
     """Build a mock SmartCatalogueService with given manifests."""
     from src.core.context import request_tool_manifests_ctx
 
@@ -96,19 +72,10 @@ def _build_mock_service(manifests: list[MockManifest]) -> MagicMock:
         "route": 3000,
     }
 
-    def extract_domain(manifest: MockManifest) -> str:
+    def extract_domain(manifest: ToolManifest) -> str:
         return manifest.agent.replace("_agent", "") if manifest.agent else "unknown"
 
-    def get_tool_category(name: str) -> str:
-        if "send" in name:
-            return "send"
-        if "create" in name:
-            return "create"
-        if "delete" in name:
-            return "delete"
-        return "search"
-
-    def manifest_to_dict(manifest: MockManifest) -> dict:
+    def manifest_to_dict(manifest: ToolManifest) -> dict[str, str]:
         return {"name": manifest.name, "description": manifest.description}
 
     def estimate_full_tokens(domains: list[str]) -> int:
@@ -116,18 +83,17 @@ def _build_mock_service(manifests: list[MockManifest]) -> MagicMock:
 
     service._extract_domain = extract_domain
     wire_placement_domain(service)
-    service._get_tool_category = get_tool_category
     service._manifest_to_dict = manifest_to_dict
     service._estimate_full_tokens = estimate_full_tokens
     return service
 
 
 def _run_filter(
-    manifests: list[MockManifest],
-    intelligence: MockIntelligence,
+    manifests: list[ToolManifest],
+    intelligence: QueryIntelligence,
     tool_scores: dict[str, float],
     semantic_providers: set[str] | None = None,
-):
+) -> FilteredCatalogue:
     """Run NormalFilteringStrategy.filter() with mocks."""
     service = _build_mock_service(manifests)
     strategy = NormalFilteringStrategy(service=service)
@@ -166,12 +132,16 @@ class TestSemanticDepsProtection:
     def test_provider_tool_protected_cross_domain(self) -> None:
         """get_contacts_tool should be protected for email+contact queries."""
         manifests = [
-            MockManifest(name="send_email_tool", agent="email_agent"),
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="create_contact_tool", agent="contact_agent"),
-            MockManifest(name="delete_contact_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="send_email_tool", agent="email_agent", category="send"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(
+                name="create_contact_tool", agent="contact_agent", category="create"
+            ),
+            make_catalogue_manifest(
+                name="delete_contact_tool", agent="contact_agent", category="delete"
+            ),
         ]
-        intelligence = MockIntelligence(domains=["email", "contact"])
+        intelligence = make_catalogue_intelligence(domains=["email", "contact"])
 
         # send_email high, ALL contact tools below threshold
         # Without semantic protection, domain coverage would protect create+delete (0.001)
@@ -199,12 +169,16 @@ class TestSemanticDepsProtection:
     def test_without_semantic_protection_provider_excluded(self) -> None:
         """Without semantic protection, get_contacts_tool would be excluded."""
         manifests = [
-            MockManifest(name="send_email_tool", agent="email_agent"),
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="create_contact_tool", agent="contact_agent"),
-            MockManifest(name="delete_contact_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="send_email_tool", agent="email_agent", category="send"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(
+                name="create_contact_tool", agent="contact_agent", category="create"
+            ),
+            make_catalogue_manifest(
+                name="delete_contact_tool", agent="contact_agent", category="delete"
+            ),
         ]
-        intelligence = MockIntelligence(domains=["email", "contact"])
+        intelligence = make_catalogue_intelligence(domains=["email", "contact"])
 
         # get_contacts has lowest score → NOT in top-2 → excluded
         tool_scores = {
@@ -229,10 +203,12 @@ class TestSemanticDepsProtection:
     def test_single_domain_no_semantic_deps(self) -> None:
         """Single domain should not trigger semantic dependency protection."""
         manifests = [
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="create_contact_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(
+                name="create_contact_tool", agent="contact_agent", category="create"
+            ),
         ]
-        intelligence = MockIntelligence(domains=["contact"])
+        intelligence = make_catalogue_intelligence(domains=["contact"])
 
         tool_scores = {
             "get_contacts_tool": 0.50,
@@ -254,12 +230,16 @@ class TestSemanticDepsProtection:
     def test_route_plus_contact_protects_contacts(self) -> None:
         """Route + contact query should protect get_contacts_tool."""
         manifests = [
-            MockManifest(name="get_route_tool", agent="route_agent"),
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="create_contact_tool", agent="contact_agent"),
-            MockManifest(name="delete_contact_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="get_route_tool", agent="route_agent"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(
+                name="create_contact_tool", agent="contact_agent", category="create"
+            ),
+            make_catalogue_manifest(
+                name="delete_contact_tool", agent="contact_agent", category="delete"
+            ),
         ]
-        intelligence = MockIntelligence(domains=["route", "contact"])
+        intelligence = make_catalogue_intelligence(domains=["route", "contact"])
 
         tool_scores = {
             "get_route_tool": 0.800,
@@ -281,13 +261,17 @@ class TestSemanticDepsProtection:
     def test_semantic_protection_combines_with_domain_coverage(self) -> None:
         """Semantic protection should combine with domain coverage (union)."""
         manifests = [
-            MockManifest(name="send_email_tool", agent="email_agent"),
-            MockManifest(name="reply_email_tool", agent="email_agent"),
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
-            MockManifest(name="create_contact_tool", agent="contact_agent"),
-            MockManifest(name="delete_contact_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="send_email_tool", agent="email_agent", category="send"),
+            make_catalogue_manifest(name="reply_email_tool", agent="email_agent", category="send"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(
+                name="create_contact_tool", agent="contact_agent", category="create"
+            ),
+            make_catalogue_manifest(
+                name="delete_contact_tool", agent="contact_agent", category="delete"
+            ),
         ]
-        intelligence = MockIntelligence(domains=["email", "contact"])
+        intelligence = make_catalogue_intelligence(domains=["email", "contact"])
 
         tool_scores = {
             "send_email_tool": 0.846,
@@ -314,10 +298,10 @@ class TestSemanticDepsProtection:
     def test_graceful_fallback_on_error(self) -> None:
         """If expansion service is unavailable, filtering should continue safely."""
         manifests = [
-            MockManifest(name="send_email_tool", agent="email_agent"),
-            MockManifest(name="get_contacts_tool", agent="contact_agent"),
+            make_catalogue_manifest(name="send_email_tool", agent="email_agent", category="send"),
+            make_catalogue_manifest(name="get_contacts_tool", agent="contact_agent"),
         ]
-        intelligence = MockIntelligence(domains=["email", "contact"])
+        intelligence = make_catalogue_intelligence(domains=["email", "contact"])
 
         tool_scores = {
             "send_email_tool": 0.846,

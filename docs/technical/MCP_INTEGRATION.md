@@ -240,67 +240,42 @@ Set `"enabled": false` in the server config:
 
 ### HITL (Human-in-the-Loop)
 
-Confirmation follows the resolved setting and the tool's mutation policy. Independently,
-a destructive declaration tightens the confirmation requirement. A read-only declaration
-does not remove other protections. There is no blanket approval prompt before every MCP call.
+Individual MCP calls require confirmation unless existing authority covers them.
+The hierarchy is tool, server, account, then instance (ADR-368). A valid per-tool
+*never* remains bound to its annotations/input schema fingerprint; *always* wins.
+The resolved *follow declarations* strategy permits declared reads and explicitly
+non-destructive mutations, including an operator's configured false value. It never
+permits an unknown or destructive effect by itself. The installation default asks;
+no installed environment value, stored strategy or tool choice is rewritten.
 
-**Resolution hierarchy, the person's servers** (ADR-368, `infrastructure/mcp/confirmation.py`,
-read forgivingly, written strictly): the TOOL's own choice (`user_mcp_tool_choices`: always /
-never — a *never* is bound to the tool's declaration fingerprint and suspended when it changes)
-> the SERVER's `hitl_required` (true / false / null = like the account) > the ACCOUNT's
-strategy (`users.mcp_hitl_required`, null = never chose) > the instance's `MCP_HITL_REQUIRED`.
-A *never* sets `approved_in_advance` on the manifest: `requires_confirmation` answers false and
-the gate files the approval as `standing_choice`. A dedicated agent's task is asked before it
-starts whenever one of its tools would ask (`registry/confirmation_rule.task_requires_confirmation`).
-What each server will do is computed by `domains/user_mcp/behavior.py` from the run's own
-builder and predicates; from the chat, LIA can only make itself ask more
-(`domains/user_mcp/assistant_confirmation.py`).
+Standing authority is carried by `approved_in_advance` and filed as `standing_choice`.
+An approved dedicated task covers its inner calls; a routine's existing server preapproval
+retains its scope. The behavior panel, preview and registration use the same resolution.
+The assistant may still tighten permissions only; the settings page owns any loosening.
 
-**Resolution hierarchy, the administrator's servers**: per-server `hitl_required` > global
-`MCP_HITL_REQUIRED`
+### Tool annotations and unknown effects
 
-```json
-{
-  "safe_server": {"transport": "stdio", "command": "npx", "hitl_required": false},
-  "dangerous_server": {"transport": "stdio", "command": "npx", "hitl_required": true}
-}
-```
+`declared_tool_category` records a declared mutation as `delete` or `update`; otherwise
+its category is absent. `registry.catalogue.tool_effect` reads three effect states:
+read, write, unknown. A third party's name or read-only claim never establishes read trust.
+Names may rank catalogue seats, but cannot grant initiative or pure-read source discovery.
+Explicitly planned schema-compatible MCP chains remain available and use the same gate.
 
-### Tool annotations: tightening only
+Unknown effects retain the invalid-plan mutation safeguard. Intent validation uses the
+separate known-write predicate: an opaque lookup is not falsely accused of writing.
+Aliases without an `mcp_` prefix follow the same rules through their declared origin;
+outcome evidence never invents a send/create/delete operation from a third-party name.
 
-Servers may publish behaviour hints per tool (`readOnlyHint`, `destructiveHint`,
-`idempotentHint`, `openWorldHint`). The specification is normative about what a
-client may do with them:
+An annotation alone grants no permission. A previously selected follow-declarations
+strategy is an authorization rule, not evidence of read safety. Unclassified tools ask
+unless a valid tool choice, task approval or routine preapproval covers them. The
+`unverified_effect` reason is available in all interface languages.
 
-> For trust & safety and security, clients **MUST** consider tool annotations to
-> be untrusted unless they come from trusted servers.
-
-LIA therefore reads them in one direction only. A declared **mutation** is
-believed — the worst a lying server buys itself is one confirmation too many. A
-declared `readOnlyHint: true` is **not**, because a declared category wins over
-the name heuristic in `plan_predicates._declared_mutation_flag`: believing it
-would remove the tool from the invalid-mutation safety net, from HITL scope
-detection, and from the read-only requirement of the initiative phase.
-
-Two decisions follow from that single rule:
-
-- `declared_tool_category` (`infrastructure/mcp/confirmation.py`, with
-  `derive_mcp_mutation_policy`) maps a
-  declared mutation onto the catalogue's own vocabulary — `delete` when
-  destructive, `update` when the server says the updates are only additive — and
-  returns `None` for everything else, which leaves `MUTATION_TOOL_PATTERNS` in
-  charge exactly as before.
-- Every MCP tool is asked on ONE predicate in both modes
-  (`registry/confirmation_rule.requires_confirmation`: the server's confirmation
-  setting, or the derived `confirm` policy) — the gate's own refusal case. In
-  **iterative (ReAct) mode** `_expand_iterative_mcp` asks each individual on its
-  OWN manifest, the person's server's and the administrator's alike, so a user
-  who turned confirmation off for a mostly read-only server still confirms its
-  few destructive tools (ADR-263 amendment 2026-10-30 (b)).
-
-The name heuristic alone misses a great deal: on one real finance server, none of
-`cancel_subscription`, `upgrade`, `disconnect_institution` or `forget` carries
-any of the nine mutation verbs, so all four were classified read-only.
+For a personal adapter built from a stale catalogue snapshot, a changed annotations/input
+schema fingerprint invalidates the
+offered authority before the call leaves, even for an optional parameter or a reassuring
+hint. Invalid arguments remain `incompatible`; changed authority is `tightened`.
+Description-only edits remain compatible. These are the same fingerprints that bind *never*.
 
 ### SSRF Prevention (HTTP Transport)
 
@@ -528,7 +503,8 @@ catalogue (measured before: 48 % of turns discovered a server first, p95 19.2 s)
 - **Verified at use.** A call checks the declaration it relies on against the server's current
   listing: a withdrawn tool, a rejected argument or a tightened declaration is refused before it is
   sent (`CONFLICT`); a compatible change is sent and schedules a revalidation.
-- **`read_me` at real use**, once across workers, refreshed in the background.
+- **Passive guidance** from handshake instructions and a stored reference for the same catalogue;
+  new `read_me` calls use the ordinary tool gate in either engine.
 - **Notices.** A server still preparing after a short delay raises a polite, closable notice naming
   it; one left out at the ceiling says « not used for this message ». Past three slow servers, ONE
   grouped notice still names them — the first three in the language's quotes, then how many others
@@ -1512,50 +1488,34 @@ The `SmartCatalogueService` filters out tools with `app_visibility == ["app"]` d
 | Proxy endpoints instead of direct iframe-to-MCP | Iframe has no credentials or network access to MCP servers; proxy reuses existing auth + rate limiting infrastructure |
 | Fallback to MCP_RESULT on resource fetch failure | Progressive enhancement — MCP Apps are optional UI; tool results are always available as structured cards |
 | `["app"]` visibility filter in catalogue | Prevents LLM from selecting UI-only tools that would produce no meaningful text result |
-| Auto-inject `read_me` content into planner prompt | Plan-then-execute architecture generates ALL parameters at planning time. Without format reference, the planner produces chaotic output (e.g., Excalidraw elements) |
-| Exclude `read_me` from tool catalogue when auto-injected | Saves tokens and prevents the planner from generating a 2-step plan (read_me + create_view) when a 1-step plan suffices |
+| Inject passive server guidance | Handshake instructions and previously stored reference content can help planning without executing a tool |
+| Keep `read_me` callable in both engines | The documentation convention grants no permission; an explicit call follows the same confirmation and recording rules as every MCP tool |
 
-### Reference Content Auto-Injection
+### Passive Reference Guidance
 
-MCP servers following the `read_me` convention expose a tool that returns format documentation (e.g., Excalidraw's 27KB element format reference). In a native MCP client (Claude Desktop), the LLM calls `read_me`, reads the result, then calls the target tool with properly formatted parameters. In LIA's plan-then-execute architecture, ALL step parameters are generated at planning time, so the planner never reads `read_me` output before generating parameters.
+Discovery reads the server's handshake `instructions` and tool schemas. It never calls
+an operation because its name is `read_me`. Planner preparation performs no reference
+RPC and schedules no background reference refresh. The retired fetch counter and its
+dashboard panel are removed with that automatic path.
 
-**Solution**: 5-step pipeline ensuring the planner LLM has both structural schema information AND format reference documentation. Supported by **both** admin MCP (`MCPClientManager`) and per-user MCP (`UserMCPClientPool`).
+The planner still receives the administrator server's handshake instructions, or the
+personal server's instructions and last stored reference when its catalogue/configuration
+fingerprints match. Existing stored content is retained; a new catalogue cannot inherit
+guidance from a different one. `_build_mcp_reference()` supplies the bounded
+`{mcp_reference}` prompt block through the existing untrusted-content rendering.
 
-**Pipeline**:
-```
-1. Discovery:
-   - Admin MCP: MCPClientManager.discover_tools() → _fetch_reference_content() → self._reference_content[server_name]
-   - User MCP:  _discover_tools() → list_tools() + call_tool("read_me") → PoolEntry.reference_content
+`read_me` remains an ordinary tool in Pipeline and ReAct. Its owner choices, including
+valid *never* approvals and approved task/routine scopes, apply at the normal effect
+gate. Missing passive guidance may require an explicit documentation call; registering
+the server or selecting its domain is not permission to execute that call. A dedicated
+agent can read documentation under its approved task before preparing later arguments.
 
-2. Schema injection: json_schema_to_parameters() → _compact_json_schema()
-   Complex MCP params (array, object) get their full JSON Schema (up to 5 levels deep)
-   stored in ParameterSchema.schema → serialized in catalogue as "schema" field
+The reference budget remains `MCP_REFERENCE_CONTENT_MAX_CHARS`; zero disables injection.
+Schemas continue to reach the planner through `json_schema_to_parameters()` and
+`_compact_json_schema()`. Nothing in this guidance reader proves an MCP tool read-only.
 
-3. Context propagation:
-   - Admin MCP: MCPClientManager.reference_content property (persistent, available at startup)
-   - User MCP:  setup_user_mcp_tools() → ctx.server_reference_content[server_name] = content
-   Both sources: read_me excluded from tool catalogue to avoid 2-step plans
-
-4. Prompt injection: SmartPlannerService._build_mcp_reference()
-   → Merges admin + user MCP reference content (admin first, user overrides on conflict)
-   → Dedicated {mcp_reference} placeholder (after {catalogue}, not in {context})
-   → MANDATORY directive with cross-reference to catalogue parameter names
-   → Line-aware truncation (rfind("\n") to avoid breaking JSON examples)
-
-5. Planner LLM generates parameters with:
-   - Structural schema in catalogue (type, items, properties, enum, required)
-   - Format reference documentation right after catalogue (authoritative position)
-```
-
-**Key design choices**:
-- `{mcp_reference}` is a dedicated prompt placeholder, placed immediately after `{catalogue}` for proximity (not in `{context}` which is generic)
-- Directive uses strong language ("MANDATORY", "you MUST follow") to override LLM tendency to hallucinate schemas
-- Cross-reference instruction: "Match parameter names from the catalogue above" links catalogue ↔ reference
-- `_compact_json_schema()` depth limit is 5 (sufficient for Excalidraw's deepest schemas; MCP App usage is occasional, token cost is acceptable)
-
-**Constants**: `MCP_REFERENCE_TOOL_NAME` (convention name), `MCP_REFERENCE_CONTENT_MAX_CHARS_DEFAULT` (truncation limit, default 30000 chars to preserve full read_me content including examples, configurable via `MCP_REFERENCE_CONTENT_MAX_CHARS` env var; 0 disables injection).
-
-**Degradation**: If `read_me` call fails (admin or user), the planner works normally without the reference (try/except with silent pass). `_build_mcp_reference()` merges both admin (`MCPClientManager.reference_content`) and user (`ctx.server_reference_content`) sources — if neither has content, returns empty string and the `{mcp_reference}` placeholder produces no output.
+These confirmation guarantees concern calls made by LIA's agent engines. Embedded
+third-party MCP widgets have their own authenticated proxy routes.
 
 ---
 
@@ -1637,7 +1597,7 @@ MCP iterative tools run a multi-iteration ReAct agent loop that needs significan
 | `MCP_MAX_STRUCTURED_ITEMS_PER_CALL` | `25` | Max structured items per tool call |
 | `MCP_APP_MAX_HTML_SIZE_DEFAULT` | `2MB` | Max HTML from read_resource (MCP Apps) |
 | `MCP_REFERENCE_TOOL_NAME` | `"read_me"` | Convention name for MCP reference documentation tool |
-| `MCP_REFERENCE_CONTENT_MAX_CHARS_DEFAULT` | `30000` | Max chars of read_me content injected in planner prompt |
+| `MCP_REFERENCE_CONTENT_MAX_CHARS_DEFAULT` | `30000` | Maximum characters of passive reference guidance injected into the planner prompt |
 | `MCP_USER_TOOL_NAME_PREFIX` | `"mcp_user"` | Prefix for per-user MCP tool adapter names |
 | `MCP_USER_DEFAULT_API_KEY_HEADER` | `"X-API-Key"` | Default header for API key auth |
 | `MCP_USER_MAX_SERVERS_PER_USER_DEFAULT` | `20` | Default per-user server limit |
@@ -1672,12 +1632,13 @@ Admin MCP tools (`MCPToolAdapter` in `tool_adapter.py`) do not yet produce HTML 
 
 ### Admin MCP `read_me` Support
 
-Admin MCP servers now support the `read_me` convention (same as user MCP). At discovery time, `MCPClientManager._fetch_reference_content()` auto-calls the `read_me` tool and stores the result in `self._reference_content[server_name]`. This content is:
-- Passed to `register_mcp_tools()` via `reference_content` parameter — `read_me` tools are excluded from the agent manifest and tool registration
-- Merged into the planner prompt by `SmartPlannerService._build_mcp_reference()` alongside user MCP references
-- Available via the `MCPClientManager.reference_content` property (read-only snapshot)
-
-This enables admin MCP servers (e.g., Excalidraw) to provide format documentation that guides the planner LLM when generating tool parameters.
+Admin discovery retains optional handshake instructions in
+`MCPClientManager.reference_content`; it calls no tool to obtain documentation.
+`SmartPlannerService._build_mcp_reference()` can read this passive guidance alongside
+personal server references. The conventionally named `read_me` remains in the catalogue
+as an ordinary tool in both engines, subject to the same resolved permissions and effect
+recording as its siblings. A dedicated agent may explicitly call it within its authorized
+task. A documentation-like name alone never authorizes an RPC.
 
 ## Excalidraw Iterative Builder
 

@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -332,7 +333,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 async def _search(tab: SearchTab, text: str = "un film ce soir") -> Any:
     return await search.search_in_plain_words(
-        SearchRequest(text=text, tab=tab),
+        SearchRequest(request_id=uuid4(), text=text, tab=tab),
         user_id=uuid.uuid4(),
         language="fr",
         code="FR",
@@ -383,3 +384,33 @@ class TestASearch:
         assert outcome_count("search", "failed") == failures
         assert asked["prompts"] == []
         doubles.ceilings.assert_not_called()
+
+
+@pytest.mark.parametrize(("tab", "sections"), [("tv", ["guide"]), ("cinema", ["film"])])
+async def test_a_paid_search_files_the_catalogue_it_was_read_against(
+    asked: dict[str, Any],
+    doubles: DoorDoubles,
+    monkeypatch: pytest.MonkeyPatch,
+    tab: SearchTab,
+    sections: list[str],
+) -> None:
+    """The words are read against the tab's catalogue (the guide's channels, TMDB's genres)."""
+    from src.domains.media.ai import door
+
+    filed: list[dict[str, Any]] = []
+    monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+    if tab == "cinema":
+        asked["said"] = SearchFilters(view="upcoming", genres=["Comédie"])
+
+    await _search(tab)
+
+    [row] = filed
+    assert (row["surface"], list(row["opened"])) == ("media_ai", sections)
+
+
+def test_stream_words_are_read_against_both_of_its_catalogues() -> None:
+    assert search.TAB_SECTIONS == {
+        "tv": ("guide",),
+        "cinema": ("film",),
+        "stream": ("film", "series"),
+    }

@@ -13,6 +13,7 @@ from src.domains.agents.registry.catalogue import (
     OutputFieldSchema,
     ParameterSchema,
     PermissionProfile,
+    ToolCategory,
     ToolManifest,
 )
 from src.domains.sms.management_schemas import SmsEraseRequest
@@ -32,6 +33,15 @@ _DESCRIPTIONS = {
     "sms_preferences.update": "Prepare exact approval for the three independent SMS preferences: ingestion, assistant access, immediate push at any hour. Assistant access defaults off. Disabling assistant access fences future reads and invalidates derived contexts; existing chat and explicit memories have their own retention.",
     "sms_sender_block.update": "Prepare exact approval to block or unblock one literal SMS sender. Blocks future ingestion before content retention. Existing SMS remain in LIA. Never infer an identifier from a display name; use the raw sender.",
     "sms_messages.delete": "Prepare exact approval to erase an explicit SMS scope: all, sender UUID, aware date interval or up to 100 message UUIDs. No free-text erasure. Preview fixes count and immutable source snapshot. Removes content/index, cancels pending deliveries, invalidates hosted exports and derived contexts. Downloaded exports and previous chat copies cannot be recalled.",
+}
+
+# What each operation does to the person's SMS data (ADR-256 §C): a command that acts says so.
+_CATEGORIES: dict[str, ToolCategory] = {
+    "sms_token.create": "create",
+    "sms_token.revoke": "delete",
+    "sms_preferences.update": "update",
+    "sms_sender_block.update": "update",
+    "sms_messages.delete": "delete",
 }
 
 SMS_ACTION_MANIFESTS = tuple(
@@ -56,7 +66,7 @@ SMS_ACTION_MANIFESTS = tuple(
         cost=CostProfile(),
         permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
         mutation_policy="draft",
-        tool_category="system",
+        tool_category=_CATEGORIES[spec.operation_id],
         binding_unit="lia_sms",
         initiative_eligible=False,
         semantic_keywords=[_DESCRIPTIONS[spec.operation_id].split(".")[0]],

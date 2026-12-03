@@ -170,19 +170,12 @@ def _films() -> list[dict[str, object]]:
         release_date=date(1945, 3, 9),
         poster_url="/api/v1/media/images/reference-poster-paradis",
         added_at=datetime(2026, 11, 1, 18, tzinfo=UTC),
-        next_airing=_airing(
-            "arte.fr",
-            "Arte",
-            datetime(2026, 11, 9, 19, 55, tzinfo=UTC),
-            "Les Enfants du paradis",
-        ),
-        airings_total=1,
     )
     return [
         film_payload(listed),
         on_tv,
         film_payload(unrated),
-        watchlist_film_payload(kept, zone=_GUIDE_ZONE, country="FR"),
+        watchlist_film_payload(kept),
     ]
 
 

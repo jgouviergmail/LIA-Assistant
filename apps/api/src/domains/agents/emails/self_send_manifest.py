@@ -18,6 +18,10 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
     UnattendedStandIn,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+)
 
 send_email_to_me_catalogue_manifest = ToolManifest(
     name="send_email_to_me_tool",
@@ -70,13 +74,23 @@ send_email_to_me_catalogue_manifest = ToolManifest(
             ),
             semantic_type="Text",
         ),
-        ParameterSchema(name="is_html", type="boolean", required=False, description="Is HTML body"),
+        ParameterSchema(
+            name="is_html",
+            type="boolean",
+            required=False,
+            description="Is HTML body",
+            semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
     ],
     outputs=[
         OutputFieldSchema(
             path="sent_to",
             type="string",
             description="mailbox (the connected mailbox) or account_email (LIA's relay)",
+            semantic_disposition=SemanticDisposition(
+                "description",
+                "The person's own address the mail went to; never a recipient to write to",
+            ),
         ),
         OutputFieldSchema(
             path="message_id",
@@ -104,7 +118,7 @@ send_email_to_me_catalogue_manifest = ToolManifest(
     ],
     reference_examples=["sent_to"],
     display=DisplayMetadata(emoji="📬", i18n_key="send_email_to_me", visible=True, category="tool"),
-    tool_category="create",
+    tool_category="send",
     version="1.0.0",
     updated_at=datetime.now(UTC),
 )

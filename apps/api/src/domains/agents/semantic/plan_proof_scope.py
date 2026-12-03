@@ -1,58 +1,205 @@
-"""Serializable proof invalidation, isolated to one pipeline execution plan."""
+"""Execution-local proof clocks for admitted or replayed effects and qualified reads."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
 
-from src.domains.agents.registry.catalogue import is_read_only_tool
+from src.core.content_source import ContentSourceIdentity, content_source_scope
+from src.core.tool_outcome import explicit_success
+from src.domains.agents.data_registry.cache_provenance import result_cache_status
+from src.domains.agents.data_registry.models import RegistryItem
+from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.manifest_semantics import available_manifest
-from src.domains.agents.semantic.value_bindings import SEMANTIC_SOURCE_VALID_AFTER_KEY
+from src.domains.agents.semantic.observation_clock import observation_bounds
+from src.domains.agents.semantic.proof_state import (
+    SEMANTIC_PROOF_CLOCK_KEY,
+    ProofClock,
+    SemanticReadProof,
+    proof_clock_from_config,
+)
+from src.domains.agents.semantic.proof_state import (
+    effective_registry_proofs as effective_registry_proofs,
+)
+from src.domains.agents.semantic.proof_state import (
+    effective_source_cutoff as effective_source_cutoff,
+)
+from src.domains.agents.semantic.proof_state import (
+    effective_source_revision as effective_source_revision,
+)
+from src.domains.agents.semantic.value_bindings import binding_account_from_config
 
-_CLOCK_KEY = "_semantic_plan_proof_clock"
+
+@dataclass
+class ProofWindow:
+    """An invocation's read window, owned by one executor and one account."""
+
+    clock: ProofClock
+    account_id: str
+    revision: str | None = None
+    read: bool = False
+    usable: bool = True
+    source_tool: str = ""
+    capability_revisions: dict[str, int] = field(default_factory=dict)
+    connector_sources: list[ContentSourceIdentity] = field(default_factory=list)
+    config: RunnableConfig = field(default_factory=RunnableConfig)
+
+    def begin_read(self) -> None:
+        if not self.read:
+            self.revision = self.clock["revision"]
+        self.read = True
+        self.end_read()
+
+    def end_read(self) -> None:
+        self.usable = (
+            self.usable and self.clock["active"] == 0 and self.revision == self.clock["revision"]
+        )
+
+    def proof(self) -> SemanticReadProof:
+        self.end_read()
+        return SemanticReadProof(
+            revision=self.revision,
+            usable=self.read and self.usable and bool(self.account_id),
+            account_id=self.account_id,
+            source_tool=self.source_tool,
+            observation_id=uuid4().hex,
+            capability_revisions=dict(self.capability_revisions),
+            connector_sources=list(self.connector_sources),
+        )
+
+
+_ACTIVE_WINDOW: ContextVar[ProofWindow | None] = ContextVar("semantic_proof_window", default=None)
+
+
+def active_proof_config() -> RunnableConfig | None:
+    """Expose the invocation owner's config without retaining another request's state."""
+    window = _ACTIVE_WINDOW.get()
+    return window.config if window is not None else None
 
 
 def plan_proof_config(config: RunnableConfig) -> RunnableConfig:
     """Copy request config and give only this plan a shared JSON-compatible clock."""
     configurable = dict(config.get("configurable") or {})
-    configurable[_CLOCK_KEY] = {"valid_after": effective_source_cutoff(config)}
+    configurable[SEMANTIC_PROOF_CLOCK_KEY] = ProofClock(
+        valid_after=effective_source_cutoff(config),
+        revision=effective_source_revision(config),
+        active=0,
+        proofs=effective_registry_proofs(config),
+    )
     return {**config, "configurable": configurable, "metadata": dict(config.get("metadata") or {})}
 
 
-def effective_source_cutoff(config: RunnableConfig) -> str | None:
-    """Read the latest plan-local mutation bound immediately before observation."""
-    configurable = config.get("configurable") or {}
-    clock = configurable.get(_CLOCK_KEY)
-    cutoff = (
-        clock.get("valid_after")
-        if isinstance(clock, dict)
-        else configurable.get(SEMANTIC_SOURCE_VALID_AFTER_KEY)
-    )
-    return cutoff if isinstance(cutoff, str) else None
+def record_registry_proofs(
+    window: ProofWindow,
+    registry: Mapping[str, object],
+    *,
+    result: object,
+    source_ids: Mapping[str, str] | None = None,
+) -> dict[str, dict[str, object]]:
+    """File provenance for projected ids while preserving card timestamps and payloads."""
+    observed = window.proof()
+    succeeded = explicit_success(result)
+    added: dict[str, dict[str, object]] = {}
+    for item_id, item in registry.items():
+        source_id = source_ids.get(item_id, "") if source_ids is not None else item_id
+        cache_status = result_cache_status(result, source_id)
+        usable = observed.usable and succeeded and bool(source_id) and cache_status != "invalid"
+        if observed.revision is not None and cache_status != "uncached":
+            usable = False
+        raw = item.model_dump(mode="python") if isinstance(item, RegistryItem) else item
+        meta = raw.get("meta") if isinstance(raw, dict) else None
+        bounds = observation_bounds(meta) if isinstance(meta, dict) else None
+        added[item_id] = observed.model_copy(
+            update={
+                "usable": usable and bounds is not None,
+                "observed_at": bounds[0] if bounds else None,
+                "expires_at": bounds[1] if bounds else None,
+            }
+        ).model_dump(mode="json")
+    window.clock["proofs"].update(added)
+    return added
 
 
-def mark_plan_mutation_attempt(config: RunnableConfig, tool_name: str) -> None:
-    """Advance only a plan's private clock just before a mutation is invoked.
-
-    Failed, timed-out or delegated invocations may have changed remote data,
-    so they invalidate older facts. A guard failure before invocation does not.
-    The shared request config and historical registry cards remain unchanged.
-    """
-    clock = (config.get("configurable") or {}).get(_CLOCK_KEY)
+def _changes_proof(tool_name: str, policy: str | None) -> bool:
     manifest = available_manifest(tool_name)
-    if not isinstance(clock, dict) or manifest is None:
-        return
-    if is_read_only_tool(manifest) and not manifest.delegates_execution:
-        return
+    if manifest is not None and manifest.delegates_execution:
+        return True
+    if policy in {"read", "draft"}:
+        return False
+    return not (policy is None and manifest is not None and is_pure_read_tool(manifest))
+
+
+def _advance_proof(clock: ProofClock) -> None:
+    """Withdraw previous proof independently of wall-clock precision or direction."""
+    clock["revision"] = uuid4().hex
     clock["valid_after"] = datetime.now(UTC).isoformat()
 
 
+def withdraw_replayed_effect_proof() -> None:
+    """A retained or uncertain ledger act cannot authorize the checkpoint's old reads.
+
+    Serving a claim executes nothing: only the proof revision advances, never the
+    active-work counter. The caller remains responsible for the claim's authority.
+    """
+    window = _ACTIVE_WINDOW.get()
+    if window is not None:
+        _advance_proof(window.clock)
+
+
 @contextmanager
-def plan_mutation_scope(config: RunnableConfig, tool_name: str) -> Iterator[None]:
-    """Reads completed during an in-flight write are stale after it returns or fails."""
-    mark_plan_mutation_attempt(config, tool_name)
+def plan_proof_scope(config: RunnableConfig) -> Iterator[ProofWindow]:
+    """Publish this execution's clock without declaring that an effect occurred."""
+    clock = proof_clock_from_config(config)
+    if clock is None:
+        config = plan_proof_config(config)
+        clock = proof_clock_from_config(config)
+    assert clock is not None
+    account_id = binding_account_from_config(config)
+    window = ProofWindow(clock, account_id or "", config=config)
+    token = _ACTIVE_WINDOW.set(window)
+    try:
+        with content_source_scope(window.connector_sources.append):
+            yield window
+    finally:
+        _ACTIVE_WINDOW.reset(token)
+
+
+@contextmanager
+def effect_proof_scope(
+    tool_name: str,
+    policy: str | None,
+    *,
+    capability_revisions: Mapping[str, int] | None = None,
+) -> Iterator[None]:
+    """Surround only admitted work, including failure, timeout and cancellation.
+
+    The invocation door calls this after authorization and deduplication. Draft
+    preparation keeps proof; the draft executor enters with policy ``confirm``.
+    Historical registry cards are never removed or rewritten.
+    """
+    window = _ACTIVE_WINDOW.get()
+    if window is None:
+        yield
+        return
+    clock = window.clock
+    if not _changes_proof(tool_name, policy):
+        if policy != "draft":
+            window.source_tool = tool_name
+            window.capability_revisions = dict(capability_revisions or {})
+            window.begin_read()
+        try:
+            yield
+        finally:
+            window.end_read()
+        return
+    clock["active"] += 1
+    _advance_proof(clock)
     try:
         yield
     finally:
-        mark_plan_mutation_attempt(config, tool_name)
+        clock["active"] -= 1
+        _advance_proof(clock)

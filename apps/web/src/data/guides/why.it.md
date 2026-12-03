@@ -4,7 +4,7 @@
 
 **Versione**: 7.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v6.0.0
+**Applicazione**: LIA v6.1.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -75,7 +75,7 @@ Il tuo telefono diventa anche un registratore di riunioni. Quando lo fermi, LIA 
 
 ### E ancora
 
-Una radio personale mescola la tua giornata a notizie con le loro fonti ([radio](/it/faq#faq-radio)), Media ti porta la TV della sera e il cinema, e spazi privati ti aiutano a provare, praticare una lingua o concentrarti.
+News riunisce le fonti scelte. La [radio](/it/faq#faq-radio) combina la tua giornata con notizie documentate. Media copre TV, cinema e streaming nel tuo paese. Spazi privati aiutano a provare, praticare una lingua e concentrarsi.
 
 Il tuo telefono, iPhone o Android, o qualsiasi sistema capace di inviare dati in JSON può anche trasmettere a LIA i tuoi SMS, il tuo numero di passi e la tua frequenza cardiaca, ciascuno tramite un token dedicato e revocabile. Gli SMS entrano in un archivio privato e cifrato che legge solo con un'autorizzazione a parte, senza mai conservare i codici di accesso. Le misurazioni sulla salute restano da te, dove le cancelli quando vuoi; il loro uso da parte dell'assistente è disattivato per impostazione predefinita e, se attivato, le trasmette solo un riassunto fattuale, senza alcuna diagnosi medica.
 

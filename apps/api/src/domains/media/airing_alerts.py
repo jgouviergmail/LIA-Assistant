@@ -274,6 +274,9 @@ async def tell_airing(
             target_id=str(film.id),
             metadata={"tmdb_id": film.tmdb_id},
             run_id=run_id,
+            # They turned the alert on: their instruction, deferred, like the tick's
+            # reading of the guide and its decision.
+            source="scheduled",
             occurrence=f"{film.id}:{start.isoformat()}",
         )
     media_airing_alerts_total.labels(outcome="delivered" if delivered else "failed").inc()

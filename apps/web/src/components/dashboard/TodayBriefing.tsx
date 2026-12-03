@@ -38,6 +38,7 @@ import { RemindersCard } from './cards/RemindersCard';
 import { WeatherCard } from './cards/WeatherCard';
 import { WorkboardCard } from './cards/WorkboardCard';
 import { MediaCard } from './cards/MediaCard';
+import { NewsCard } from './cards/NewsCard';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { CardSkeleton, CardsGridSkeleton, SynthesisSkeleton } from './BriefingSkeleton';
 import { BriefingTextRecovery } from './BriefingTextRecovery';
@@ -97,6 +98,7 @@ const CARD_RENDERERS: Record<
   documents: (c, p) => <DocumentsCard section={c.documents} {...p} />,
   workboard: (c, p) => <WorkboardCard section={c.workboard} {...p} />,
   media: (c, p) => <MediaCard section={c.media} {...p} />,
+  news: (c, p) => <NewsCard section={c.news} {...p} />,
 };
 
 /**

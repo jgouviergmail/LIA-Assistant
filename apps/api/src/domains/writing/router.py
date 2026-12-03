@@ -19,7 +19,19 @@ from src.core.session_dependencies import (
 from src.core.stored_file_response import attachment_disposition
 from src.domains.attachments.owned_copies import live_generated_file_source
 from src.domains.attachments.service import raise_attachment_not_found
+from src.domains.feature_switches.guard import capability_dependencies
+from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.rag_spaces.document_access import (
+    owned_document,
+    owned_document_path,
+    raise_document_file_missing,
+    raise_document_not_found,
+)
+from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.models import User
+from src.domains.workbench.files_service import download_file
+from src.domains.workbench.rate_limits import rate_limit_download
+from src.domains.workbench.schemas.files import DownloadQuery
 from src.domains.writing.assist_router import router as assist_router
 from src.domains.writing.errors import refuse
 from src.domains.writing.export_router import router as export_router
@@ -33,7 +45,9 @@ from src.domains.writing.schemas import (
     DocumentPage,
     DocumentView,
     DuplicateDocument,
+    ImportDriveFile,
     ImportGeneratedDocument,
+    ImportKnowledgeDocument,
     RestoreDocument,
     RevisionPage,
     SaveDocument,
@@ -118,6 +132,60 @@ async def import_generated_document(
     except FileNotFoundError:
         raise_attachment_not_found(command.attachment_id)
     return await _import_file(user.id, command.command_id, filename, raw)
+
+
+@router.post(
+    "/from-knowledge-document",
+    response_model=DocumentView,
+    # A read of a space: its switch must be on too (ADR-280).
+    dependencies=[*_source_dependencies, *capability_dependencies(PlatformCapability.RAG_SPACES)],
+)
+async def import_knowledge_document(
+    command: ImportKnowledgeDocument,
+    user: User = Depends(get_current_active_session_for_stream),
+) -> DocumentView:
+    """Open a private copy of a document of one of the person's spaces, active or not.
+
+    The space's stored original is read, never its extracted text, under the import's own
+    format and size rules (owner request 2026-12-03). 404 when the space or the document is
+    not the person's; 404 ``document_file_missing`` when its original is gone (ADR-395).
+    """
+    async with get_db_context() as db:
+        document = await owned_document(
+            RAGSpaceService(db), command.space_id, command.document_id, user.id
+        )
+        stored, filename = document.filename, document.original_filename
+    path = await asyncio.to_thread(owned_document_path, user.id, command.space_id, stored)
+    if path is None:
+        raise_document_not_found(command.document_id)
+    try:
+        raw = await asyncio.to_thread(_read_import_file, path)
+    except FileNotFoundError:
+        raise_document_file_missing(command.document_id)
+    return await _import_file(user.id, command.command_id, filename, raw)
+
+
+@router.post(
+    "/from-drive",
+    response_model=DocumentView,
+    # The Tools' door to the drive: their switch must be on too (ADR-280).
+    dependencies=[
+        *_source_dependencies,
+        Depends(rate_limit_download),
+        *capability_dependencies(PlatformCapability.WORKBENCH),
+    ],
+)
+async def import_drive_file(
+    command: ImportDriveFile,
+    user: User = Depends(get_current_active_session_for_stream),
+) -> DocumentView:
+    """Open a private copy of a file of the person's drive (owner request 2026-12-03).
+
+    Read through the Tools' own download — one transfer at a time, the published ceiling,
+    the drive's refusals in its words —, no session held while the drive answers (ADR-304).
+    """
+    got = await download_file(user.id, DownloadQuery(id=command.file_id))
+    return await _import_file(user.id, command.command_id, got.filename, got.data)
 
 
 def _import_byte_limit() -> int:

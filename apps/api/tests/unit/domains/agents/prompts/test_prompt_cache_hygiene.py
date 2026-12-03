@@ -163,7 +163,10 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     # line for every request, so the file never holds a list the code could outgrow.
     "media_tonight": frozenset({"reason_max_chars"}),
     "media_why": frozenset({"brief_max_chars"}),
-    "media_search": frozenset({"title_words_max_chars", "moments", "origins"}),
+    # Stream views and brands are registry vocabularies, identical across users and clicks.
+    "media_search": frozenset(
+        {"title_words_max_chars", "moments", "origins", "stream_views", "stream_platforms"}
+    ),
     # The lengths a contract check's notes and question are cut to: constants, the same for
     # every check of a deployment (ADR-184: the bound the verdict enforces is the one stated).
     "workboard_contract_judge_prompt": frozenset({"evidence_max_chars", "question_max_chars"}),

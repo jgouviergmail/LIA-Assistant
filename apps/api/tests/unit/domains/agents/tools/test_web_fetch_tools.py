@@ -22,6 +22,7 @@ import pytest
 
 from src.core.constants import WEB_FETCH_MAX_CONTENT_LENGTH
 from src.domains.agents.tools import web_fetch_tools as tool_module
+from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.web_fetch_tools import (
     _clean_html,
     _estimate_text_word_count,
@@ -528,15 +529,45 @@ def _install(monkeypatch: pytest.MonkeyPatch, web: _Web) -> None:
     monkeypatch.setattr(tool_module, "PinnedAsyncClient", factory)
 
 
-async def _fetch(url: str, **arguments: object) -> object:
+async def _fetch(url: str, **arguments: object) -> UnifiedToolOutput:
     from src.domains.agents.tools.web_fetch_tools import fetch_web_page_tool
 
-    return await fetch_web_page_tool.ainvoke({"url": url, "force_refresh": True, **arguments})
+    result: object = await fetch_web_page_tool.ainvoke(
+        {"url": url, "force_refresh": True, **arguments}
+    )
+    assert isinstance(result, UnifiedToolOutput)
+    return result
 
 
 @pytest.mark.usefixtures("web_fetch_boundaries", "public_dns")
 class TestFetchWebPageTool:
     """The whole tool, over a real client and a scripted web."""
+
+    @pytest.mark.parametrize("force_refresh", [False, True])
+    async def test_published_refresh_controls_the_real_page_cache_door(
+        self, monkeypatch: pytest.MonkeyPatch, force_refresh: bool
+    ) -> None:
+        class Hit:
+            from_cache = True
+            data = {"message": "Retained page", "structured_data": {"retained": True}}
+            cache_age_seconds = 1
+
+        class KeptPage:
+            def __init__(self, *_: object) -> None: ...
+
+            async def get_fetch(self, *_: object, **__: object) -> Hit:
+                return Hit()
+
+            async def set_fetch(self, *_: object, **__: object) -> None:
+                return None
+
+        monkeypatch.setattr(tool_module, "WebSearchCache", KeptPage)
+        web = _Web({"https://example.com/article": (200, SAMPLE_HTML)})
+        _install(monkeypatch, web)
+        result = await _fetch("https://example.com/article", force_refresh=force_refresh)
+        assert result.success is True
+        assert bool(web.requests) is force_refresh
+        assert (result.message == "Retained page") is not force_refresh
 
     async def test_successful_fetch(self, monkeypatch: pytest.MonkeyPatch) -> None:
         web = _Web({"https://example.com/article": (200, SAMPLE_HTML)})

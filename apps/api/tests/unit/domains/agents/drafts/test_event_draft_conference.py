@@ -15,10 +15,13 @@ from uuid import uuid4
 import pytest
 
 from src.core.i18n_drafts import get_draft_preview_labels
+from src.domains.agents.draft_source import capture_source_destination
 from src.domains.agents.drafts.card_spec import to_markdown_lines
 from src.domains.agents.drafts.models import EventDraftInput
-from src.domains.agents.drafts.preview_renderer import _render_event
+from src.domains.agents.drafts.preview_event import render_event as _render_event
 from src.domains.agents.tools.calendar_draft_execution import execute_event_draft
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = pytest.mark.unit
 
@@ -57,19 +60,29 @@ class TestPreviewShowsTheConference:
 
 class TestExecuteEventDraftPassesTheFlag:
     async def _execute(self, draft_content: dict[str, Any], create_result: dict[str, Any]) -> Any:
-        client = MagicMock()
+        client = MagicMock(
+            connector_type=ConnectorType.GOOGLE_CALENDAR,
+            close=AsyncMock(),
+            credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+        )
         client.create_event = AsyncMock(return_value=create_result)
         with (
             patch(
                 "src.domains.connectors.provider_resolver.resolve_client_for_category",
-                new=AsyncMock(return_value=(client, MagicMock())),
-            ),
-            patch(
-                "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-                new=AsyncMock(return_value="primary"),
+                new=AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
             ),
         ):
-            result = await execute_event_draft(draft_content, uuid4(), MagicMock())
+            result = await execute_event_draft(
+                {
+                    **draft_content,
+                    "calendar_id": "calendar@example.org",
+                    "source_target": capture_source_destination(
+                        client, ConnectorType.GOOGLE_CALENDAR, container_id="calendar@example.org"
+                    ).model_dump(mode="json"),
+                },
+                uuid4(),
+                MagicMock(),
+            )
         return client, result
 
     async def test_flag_reaches_the_client_call(self) -> None:

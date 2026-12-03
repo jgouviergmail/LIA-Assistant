@@ -12,6 +12,7 @@ from typing import Any
 import structlog
 
 from src.domains.connectors.clients.calendar_options import ical_options
+from src.domains.connectors.clients.event_recurrence import SERIES_SCHEDULE_EDITABLE
 from src.domains.connectors.clients.normalizers.calendar_occurrence import caldav_occurrence_fields
 
 logger = structlog.get_logger(__name__)
@@ -85,10 +86,31 @@ def normalize_vevent(event: Any) -> dict[str, Any]:
             uid=str(result["id"]),
             rule=_get_prop_value(vevent, "rrule"),
             original=_get_prop_value(vevent, "recurrence_id"),
+            recurring_resource=_is_recurring_resource(event.vobject_instance, vevent),
         )
     )
+    if _has_fixed_occurrences(event.vobject_instance, vevent):
+        result[SERIES_SCHEDULE_EDITABLE] = False
 
     return result
+
+
+def _is_recurring_resource(calendar: object, vevent: object) -> bool:
+    """Preserve resource identity even when explanatory recurrence text cannot be served."""
+    components = getattr(calendar, "vevent_list", [])
+    if isinstance(components, list) and len(components) > 1:
+        return True
+    return any(
+        hasattr(vevent, name) for name in ("rrule", "rdate", "exrule", "exdate", "recurrence_id")
+    )
+
+
+def _has_fixed_occurrences(calendar: object, vevent: object) -> bool:
+    """A master-only update cannot move separately dated occurrences or exceptions."""
+    components = getattr(calendar, "vevent_list", [])
+    return (isinstance(components, list) and len(components) > 1) or any(
+        hasattr(vevent, name) for name in ("rdate", "exdate", "exrule", "recurrence_id")
+    )
 
 
 def normalize_calendar(cal: Any, display_name: str | None) -> dict[str, Any]:

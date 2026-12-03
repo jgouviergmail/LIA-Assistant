@@ -129,7 +129,7 @@ describe('HomePage (cosmos landing)', () => {
     expect(screen.getByTestId('editorial-chapters')).toHaveAttribute('data-ghosts', 'true');
     expect(
       screen.getByTestId('transparency-section').querySelector('.cosmos-ghost')
-    ).toHaveTextContent('landing.cosmos.ghost.transparency');
+    ).toHaveAttribute('data-word', 'landing.cosmos.ghost.transparency');
 
     // The pinned day and the finale render live (not mocked).
     expect(screen.getByRole('heading', { name: 'landing.day.title' })).toBeInTheDocument();

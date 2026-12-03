@@ -243,6 +243,32 @@ JEV_GATES: Mapping[JevUsage, tuple[JevGate, ...]] = MappingProxyType(
                 ("named_in_text", "0.48"),
             )
         ),
+        # A condition HOLDS when p >= 1 - margin. Two corpora on jev-1.14.0 (2026-12-02),
+        # fourteen conditions per article in one request. A category at 0.30: 113 articles,
+        # recall 0.97 then 0.88 on the held-out corpus, precision 0.94 then 1.00 (at 0.40
+        # the held-out corpus admits two wrong labels). Advertising at 0.50: 24 of 24
+        # advertisements scored >= 0.71 and no editorial article above 0.03; the highest
+        # score read on a real feed of 78 articles was 0.39 (a buying guide).
+        JevUsage.NEWS_CATEGORIES: (
+            JevGate(
+                "category",
+                GateKind.MARGIN,
+                Decimal("0.30"),
+                Decimal("0.05"),
+                Decimal("0.50"),
+                GateScope.EACH,
+                r"(?!commercial)[a-z]+",
+            ),
+            JevGate(
+                "commercial",
+                GateKind.MARGIN,
+                Decimal("0.50"),
+                Decimal("0.05"),
+                Decimal("0.50"),
+                GateScope.EACH,
+                r"commercial",
+            ),
+        ),
     }
 )
 

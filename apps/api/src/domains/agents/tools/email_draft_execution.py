@@ -11,7 +11,10 @@ from uuid import UUID
 import structlog
 
 from src.core.i18n_api_messages import APIMessages
+from src.domains.agents.draft_source import confirmed_source_destination, confirmed_source_target
 from src.domains.agents.tools.email_files import files_to_send
+from src.domains.connectors.clients.lifetime import owned_client
+from src.domains.shared.inbox_moves import deleted_from, note_inbox_moves
 
 logger = structlog.get_logger(__name__)
 
@@ -45,33 +48,35 @@ async def execute_email_draft(
     # Get email client via dynamic provider resolution
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
-    client, _resolved_type = await resolve_client_for_category("email", user_id, deps)
+    client, resolved_type = await resolve_client_for_category("email", user_id, deps)
+    async with owned_client(client):
+        confirmed_source_destination(draft_content, client, resolved_type)
 
-    # Send email
-    result = await client.send_email(
-        to=draft_content["to"],
-        subject=draft_content["subject"],
-        body=draft_content["body"],
-        cc=draft_content.get("cc"),
-        bcc=draft_content.get("bcc"),
-        is_html=draft_content.get("is_html", False),
-        attachments=await files_to_send(draft_content, user_id, client),
-    )
+        # Send email
+        result = await client.send_email(
+            to=draft_content["to"],
+            subject=draft_content["subject"],
+            body=draft_content["body"],
+            cc=draft_content.get("cc"),
+            bcc=draft_content.get("bcc"),
+            is_html=draft_content.get("is_html", False),
+            attachments=await files_to_send(draft_content, user_id, client),
+        )
 
-    logger.info(
-        "email_draft_executed",
-        user_id=str(user_id),
-        message_id=result.get("id"),
-    )
+        logger.info(
+            "email_draft_executed",
+            user_id=str(user_id),
+            message_id=result.get("id"),
+        )
 
-    return {
-        "success": True,
-        "message_id": result.get("id"),
-        "thread_id": result.get("threadId"),
-        "to": draft_content["to"],
-        "subject": draft_content["subject"],
-        "message": APIMessages.email_sent_successfully(draft_content["to"]),
-    }
+        return {
+            "success": True,
+            "message_id": result.get("id"),
+            "thread_id": result.get("threadId"),
+            "to": draft_content["to"],
+            "subject": draft_content["subject"],
+            "message": APIMessages.email_sent_successfully(draft_content["to"]),
+        }
 
 
 async def execute_email_reply_draft(
@@ -88,17 +93,21 @@ async def execute_email_reply_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     async with draft_composition_scope(draft_content, user_id, deps, "reply"):
-        client, _resolved_type = await resolve_client_for_category("email", user_id, deps)
-        result = await client.reply_email(
-            message_id=draft_content["message_id"],
-            body=draft_content["body"],
-            reply_all=draft_content.get("reply_all", False),
-            # Whom the card showed (the clients' own rule, ADR-344), or whom the
-            # person put instead: Graph would otherwise address it by ITS rule.
-            to=draft_content.get("to"),
-            cc=draft_content.get("cc"),
-            attachments=await files_to_send(draft_content, user_id, client),
-        )
+        client, resolved_type = await resolve_client_for_category("email", user_id, deps)
+        async with owned_client(client):
+            confirmed_source_target(
+                draft_content, client, resolved_type, item_id=draft_content.get("message_id")
+            )
+            result = await client.reply_email(
+                message_id=draft_content["message_id"],
+                body=draft_content["body"],
+                reply_all=draft_content.get("reply_all", False),
+                # Whom the card showed (the clients' own rule, ADR-344), or whom the
+                # person put instead: Graph would otherwise address it by ITS rule.
+                to=draft_content.get("to"),
+                cc=draft_content.get("cc"),
+                attachments=await files_to_send(draft_content, user_id, client),
+            )
 
     logger.info(
         "email_reply_draft_executed",
@@ -131,14 +140,18 @@ async def execute_email_forward_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     async with draft_composition_scope(draft_content, user_id, deps, "forward"):
-        client, _resolved_type = await resolve_client_for_category("email", user_id, deps)
-        result = await client.forward_email(
-            message_id=draft_content["message_id"],
-            to=draft_content["to"],
-            body=draft_content.get("body"),
-            cc=draft_content.get("cc"),
-            attachments=await files_to_send(draft_content, user_id, client),
-        )
+        client, resolved_type = await resolve_client_for_category("email", user_id, deps)
+        async with owned_client(client):
+            confirmed_source_target(
+                draft_content, client, resolved_type, item_id=draft_content.get("message_id")
+            )
+            result = await client.forward_email(
+                message_id=draft_content["message_id"],
+                to=draft_content["to"],
+                body=draft_content.get("body"),
+                cc=draft_content.get("cc"),
+                attachments=await files_to_send(draft_content, user_id, client),
+            )
 
     logger.info(
         "email_forward_draft_executed",
@@ -171,8 +184,14 @@ async def execute_email_delete_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     async with draft_composition_scope(draft_content, user_id, deps, "delete_email"):
-        client, _resolved_type = await resolve_client_for_category("email", user_id, deps)
-        await client.trash_email(draft_content["message_id"])
+        client, resolved_type = await resolve_client_for_category("email", user_id, deps)
+        async with owned_client(client):
+            confirmed_source_target(
+                draft_content, client, resolved_type, item_id=draft_content.get("message_id")
+            )
+            await client.trash_email(draft_content["message_id"])
+        # Out of the inbox: the inbox analysis forgets it at once (2026-12-03).
+        await note_inbox_moves(deleted_from(user_id, client, [draft_content["message_id"]]))
 
     # Falsy subject → APIMessages renders its localized subject-less variant.
     subject = draft_content.get("subject") or None

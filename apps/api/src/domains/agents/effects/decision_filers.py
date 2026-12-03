@@ -43,6 +43,7 @@ _BRIEFING_ACT: Final[str] = "domains/briefing/act_decision.py"
 
 #: Each module opening an accounting, and the modules that file its run's row.
 DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
+    "infrastructure/scheduler/news_model.py": ("infrastructure/scheduler/news_decisions.py",),
     "domains/training/runner.py": ("domains/training/decision.py",),
     "domains/focus/runner.py": ("domains/focus/coach_register.py",),
     "domains/writing/assist_runner.py": ("domains/writing/assist_runner.py",),
@@ -93,6 +94,8 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     "infrastructure/llm/jev_runtime.py": (
         _OUT_OF_TURN_FUNNEL,
         "domains/meetings/native_spend.py",
+        # A News labelling pass: one run per account, filed once it was billed.
+        "infrastructure/scheduler/news_decisions.py",
     ),
     # The personal radio: a session, and each article translated on opening.
     "domains/radio/adapters.py": ("domains/radio/register.py",),

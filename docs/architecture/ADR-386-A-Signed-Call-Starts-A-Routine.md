@@ -131,6 +131,16 @@ job, signed by HMAC, deliveries coalesced), approved by the owner with wave 5.
   condition's ledger; a run whose reservation the recovery took from it (a run outliving its
   worst case) leaves its calls to the next tick.
 
+## Amendment 2026-11-30 — the calls are the run's context, never the owner's words
+
+The note naming the calls still follows the routine's instruction in what the model reads (§6),
+but the conversation now keeps the instruction alone: archived with the request, the calls'
+bodies showed in the chat as if the owner had written them. The engine publishes the words the
+conversation shows and the archive door stores those (`agents/api/trigger_note`, ADR-387
+amendment 2026-11-30, which found it on a watched page). The note is introduced by the line every
+trigger shares (`routine_trigger_lines`): the run is one of the routine's own, nothing needs
+setting up again.
+
 ## References
 
 - `apps/api/src/domains/scheduled_actions/webhooks.py` — keys, secrets, signatures, headers, the run's note

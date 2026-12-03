@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Date**: 2026-11-14
-**Application**: LIA v6.0.0
+**Application**: LIA v6.1.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -75,7 +75,7 @@ Your phone also becomes a meeting recorder. When you stop, LIA transcribes and w
 
 ### And more
 
-A personal radio blends your day with sourced news ([radio](/en/faq#faq-radio)), Media brings tonight's TV and cinema, and private spaces let you rehearse, practise a language or focus.
+News gathers your chosen sources. [Radio](/en/faq#faq-radio) blends your day with sourced news. Media covers TV, cinema and streaming in your country. Private spaces support rehearsal, language practice and focus.
 
 Your phone, iPhone or Android, or any system able to send data as JSON can also pass LIA your text messages, your step count and your heart rate, each through a dedicated, revocable token. The text messages join a private, encrypted archive that she reads only with a separate permission, never keeping access codes. The health measurements stay with you, where you erase them whenever you like; their use by the assistant is off by default and, when on, passes her only a factual summary, with no medical diagnosis at all.
 

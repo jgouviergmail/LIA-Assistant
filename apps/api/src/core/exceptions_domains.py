@@ -9,7 +9,7 @@ consumers keep importing from there (façade, no import change anywhere).
 ADR Reference: ADR-002 (Unified Error Handling), ADR-124 (rule #18 phase 2).
 """
 
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 
 from fastapi import status
 
@@ -441,7 +441,13 @@ def raise_usage_limit_exceeded(
 # ============================================================================
 
 
-def raise_private_refusal(code: str, status_code: int, *, log_event: str) -> NoReturn:
+def raise_private_refusal(
+    code: str,
+    status_code: int,
+    *,
+    log_event: str,
+    log_level: Literal["info", "warning"] = "warning",
+) -> NoReturn:
     """Refuse a private request with a closed code the browser translates.
 
     The response carries the code and never the person's words, and no
@@ -452,6 +458,8 @@ def raise_private_refusal(code: str, status_code: int, *, log_event: str) -> NoR
             ``detail.error_code``.
         status_code: HTTP status of the refusal.
         log_event: Structured event name the refusal is logged under.
+        log_level: ``info`` for an answer that states an ordinary fact (« this
+            article has no readable picture »), never for a refused request.
 
     Raises:
         BaseAPIException: Always.
@@ -459,6 +467,7 @@ def raise_private_refusal(code: str, status_code: int, *, log_event: str) -> NoR
     raise BaseAPIException(
         status_code=status_code,
         detail={"error_code": code},
+        log_level=log_level,
         error_code=code,
         log_event=log_event,
         headers={"Cache-Control": "private, no-store"},

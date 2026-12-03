@@ -45,7 +45,7 @@ HEALTH_TOKEN_REVOKE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     mutation_policy="draft",
-    tool_category="system",
+    tool_category="delete",
     binding_unit="lia_health_metrics",
     initiative_eligible=False,
     semantic_keywords=["revoke health ingestion token", "disable watch ingestion token"],

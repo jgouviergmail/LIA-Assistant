@@ -43,6 +43,7 @@ ApplicationResource = Literal[
     "generated_assets",
     "writing_style",
     "weather_alerts",
+    "news",
 ]
 
 GROUP_RESOURCES: dict[str, tuple[ApplicationResource, ...]] = {

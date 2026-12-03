@@ -32,7 +32,7 @@ Usage:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, Literal, get_args
@@ -44,7 +44,10 @@ from src.core.constants import (
     MCP_TOOL_NAME_PREFIX,
 )
 from src.domains.agents.context.schemas import ContextSaveMode
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.value_contracts import (
+    SemanticDisposition,
+    SemanticFieldRole,
+)
 
 # =============================================================================
 # Tool Category for Strategy-Based Filtering
@@ -116,11 +119,10 @@ POLICIES_REQUIRING_REASON: frozenset[str] = frozenset(
 )
 
 #: The ONLY category exempt from declaring a policy — and the exemption is
-#: measured, not comfortable. ``infer_tool_category`` assigns ``search`` only
-#: from an explicit ``get_*``/``search_*``/``list_*`` name, whereas
-#: ``"readonly"`` is its FALLBACK when no convention applies. That fallback is
-#: where the dangerous tools landed: ``claude_server_task_tool`` (drives the
-#: production server), ``run_python_tool`` (runs model-authored code) and
+#: measured, not comfortable. Native tools now declare their category; historically,
+#: ``search`` came from ``get_*``/``search_*``/``list_*`` names, while ``readonly``
+#: was the inference fallback. That fallback is where the dangerous tools landed:
+#: ``claude_server_task_tool`` (drives the production server), ``run_python_tool`` (runs model-authored code) and
 #: ``delegate_to_sub_agent_tool`` (a whole ReAct loop) are all declared
 #: read-only — deliberately, to keep the semantic validator from rerouting them
 #: (ADR-256 §C) — so exempting "read-only" would have exempted exactly them.
@@ -131,6 +133,45 @@ POLICY_EXEMPT_CATEGORIES: frozenset[str] = frozenset({"search"})
 #: Categories whose very name says the tool acts — declaring ``read`` there is
 #: a contradiction, not a decision.
 MUTATING_CATEGORIES: frozenset[str] = frozenset({"create", "update", "delete", "send"})
+
+#: A read of the person's data, from LIA (``search``) or from the outside world
+#: (``readonly``). Both are data reads. ``system`` is not one: it names LIA's
+#: own context tools.
+DATA_READ_CATEGORIES: frozenset[str] = frozenset({"search", "readonly"})
+
+# Why a tool may act without one of MUTATING_CATEGORIES: doctrine, shared like the
+# reasons below rather than retyped per tool.
+_REASON_OWN_CONTEXT: Final[str] = (
+    "Changes only LIA's own conversation context: no data of the person."
+)
+_REASON_VALIDATOR_LEAVES_IT: Final[str] = (
+    "Kept out of the semantic validator's mutation net on purpose (ADR-256 §C)."
+)
+_REASON_BROWSER_DOWNLOAD: Final[str] = "Starts a download in the person's browser: no data changes."
+_REASON_EXPORT_FILE: Final[str] = "Builds a file of the person's own records: no data changes."
+_REASON_CONNECTION_TEST: Final[str] = "Tests one connection: no data changes."
+
+#: The native tools that ACT under a category that is not one of MUTATING_CATEGORIES, each
+#: with why. Every other acting native tool declares the category of its act: a writer filed
+#: ``system`` reads as a read to the validator's mutation net, to the bulk-approval threshold
+#: and to the outcome evidence (ADR-256 §C; 47 application commands were, until 2026-11-30).
+ACTING_WITHOUT_MUTATING_CATEGORY: Final[Mapping[str, str]] = {
+    "set_current_item": _REASON_OWN_CONTEXT,
+    "activate_skill_tool": _REASON_OWN_CONTEXT,
+    "claude_server_task_tool": _REASON_VALIDATOR_LEAVES_IT,
+    "run_python_tool": _REASON_VALIDATOR_LEAVES_IT,
+    "download_lia_account_export_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_generated_asset_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_knowledge_archive_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_knowledge_document_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_meeting_pdf_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_saved_answer_tool": _REASON_BROWSER_DOWNLOAD,
+    "download_lia_skill_tool": _REASON_BROWSER_DOWNLOAD,
+    "export_lia_interests_tool": _REASON_EXPORT_FILE,
+    "export_lia_journals_tool": _REASON_EXPORT_FILE,
+    "export_lia_memories_tool": _REASON_EXPORT_FILE,
+    "test_lia_personal_mcp_connection_tool": _REASON_CONNECTION_TEST,
+}
 
 # Shared justifications for the policies that skip a confirmation. Factored
 # here because they are DOCTRINE, not per-tool data: the same sentence covers
@@ -359,6 +400,7 @@ class ParameterSchema:
     # silently disabling the reset.
     search_role: Literal["range_end"] | None = None
     semantic_role: SemanticFieldRole | None = None
+    semantic_disposition: SemanticDisposition | None = None
 
 
 # ============================================================================
@@ -405,6 +447,7 @@ class OutputFieldSchema:
     nullable: bool = False
     semantic_type: str | None = None  # Semantic type for cross-domain LLM reasoning
     semantic_role: SemanticFieldRole | None = None
+    semantic_disposition: SemanticDisposition | None = None
 
 
 # ============================================================================
@@ -701,14 +744,14 @@ class ToolManifest:
 
     # Tool Category for Strategy-Based Filtering
     # Used to filter tools based on user intent (action, detail, search, list)
-    # If None, category is inferred from tool name using infer_tool_category()
+    # Mandatory for natives (boot-checked); only third parties may infer from their name.
     tool_category: ToolCategory | None = None
 
     # ADR-263: the confirmation this tool owes before it acts. None on a
     # read-only tool (a read owes nothing); mandatory on every other NATIVE
     # tool, enforced at boot by assert_mutation_policy_completeness(). A
-    # third-party MCP tool never declares it — its policy is DERIVED from what
-    # the server declares (derive_mcp_mutation_policy), never asserted.
+    # third-party MCP tool never declares it: derive_mcp_mutation_policy sets
+    # ``confirm`` whatever its server declares, a hint granting no permission.
     mutation_policy: MutationPolicy | None = None
 
     # Mandatory for the policies that exempt a mutation from a confirmation
@@ -755,10 +798,9 @@ class ToolManifest:
     # An MCP task tool's ReAct shape, resolved once by its builder (spec 2026-10-30
     # D4): True hands the loop the server's individual tools, False keeps the task.
     react_expand: bool = False
-    # A personal MCP tool the person chose « never ask » for, whose declaration owes
-    # a confirmation (spec 2026-10-30 D6): the policy stays ``confirm`` and this fact
-    # approves it in advance — read by ``requires_confirmation`` and the effect gate
-    # (``effects/preapproval.py``) alone (guarded).
+    # Resolved MCP authority from a valid per-tool choice or the selected strategy.
+    # The policy stays ``confirm``; permission never establishes read trust.
+    # Read by ``requires_confirmation`` and the effect gate's preapproval seam.
     approved_in_advance: bool = False
 
     # The adapter supplies identity; a normalized domain never replaces a server key.
@@ -876,11 +918,8 @@ def infer_tool_category(tool_name: str) -> ToolCategory:
     likes, and the safe default is the right answer there — ADR-255 keeps the
     server's own annotations able to TIGHTEN this, never to loosen it.
 
-    For the NATIVE catalogue the fallback is a different matter: it invents an
-    intention rather than reading a convention, so
-    :func:`assert_tool_category_completeness` refuses to boot when a native
-    manifest would rely on it. See :func:`infer_tool_category_or_none` for the
-    distinction.
+    Native manifests never use name inference: the boot guard requires every
+    native tool to declare its category (ADR-256 amendment 2026-11-30 (c)).
 
     Args:
         tool_name: Tool name to analyse.
@@ -893,14 +932,12 @@ def infer_tool_category(tool_name: str) -> ToolCategory:
 
 def infer_tool_category_or_none(tool_name: str) -> ToolCategory | None:
     """
-    Infer tool category from tool name using naming conventions.
+    Infer a third-party tool category from its name using historical conventions.
 
     Returns ``None`` — rather than a safe-looking default — when no convention
-    applies. That is the whole point of this function: *guessing from a
-    convention is legitimate, inventing an intention is not* (ADR-184's
-    distinction, applied to tool safety in ADR-256). Measured on the native
-    catalogue before the guard existed: 17 manifests out of 96 landed on the
-    default, and four of them wrote data.
+    applies. Only third-party manifests may use this inference; natives declare
+    their categories. Historically, 17 native manifests out of 96 landed on the
+    default, and four of them wrote data (ADR-256).
 
     Convention-based inference (2026-01 unified architecture):
     - get_* → search (unified data retrieval with full details)
@@ -998,47 +1035,92 @@ def infer_tool_category_or_none(tool_name: str) -> ToolCategory | None:
     ):
         return "search"
 
-    # No convention applies. Saying so is the contribution: the caller decides
-    # whether to fall back (third-party names) or to refuse (native manifests).
+    # No convention applies to this third-party name; the caller owns the fallback.
     return None
 
 
+def is_third_party_tool(manifest: object) -> bool:
+    """Whether a manifest is a third-party (MCP) tool's rather than the native catalogue's.
+
+    Either mark suffices: the origin every MCP manifest builder stamps
+    (``mcp_origin``), or the ``mcp_`` prefix its adapters give a name. An
+    operator's alias may drop the prefix, and a builder call may omit the origin.
+    The prefix constant is "mcp", so the separator is spelled out: a native
+    ``mcpsomething_tool`` is no third party.
+
+    Args:
+        manifest: A tool manifest, or any object carrying its fields.
+
+    Returns:
+        True for a third-party (MCP) tool.
+    """
+    if getattr(manifest, "mcp_origin", None) is not None:
+        return True
+    return str(getattr(manifest, "name", "")).startswith(f"{MCP_TOOL_NAME_PREFIX}_")
+
+
+def _read_category_problems(native: Iterable[object]) -> list[str]:
+    """Find native read policies whose declared category is not a read.
+
+    Context tools may declare ``system``; no name convention decides what a
+    tool does. This mirrors the acting-policy rule (ADR-256).
+
+    Args:
+        native: Native manifests, with third-party tools already filtered out.
+
+    Returns:
+        Sorted descriptions of every inconsistent read declaration.
+    """
+    problems: list[str] = []
+    for manifest in native:
+        category = getattr(manifest, "tool_category", None)
+        if getattr(manifest, "mutation_policy", None) != "read" or category is None:
+            continue
+        name = str(getattr(manifest, "name", "<unnamed>"))
+        if category in DATA_READ_CATEGORIES or (name in SYSTEM_TOOL_NAMES and category == "system"):
+            continue
+        problems.append(f"{name}: declares read but its category is {category}")
+    return sorted(problems)
+
+
 def assert_tool_category_completeness(manifests: Iterable[Any]) -> None:
-    """Assert every NATIVE manifest declares or implies a safety category.
+    """Require every native category and consistency with a declared read policy.
 
-    Called from ``init_agent_registry`` right after ``initialize_catalogue`` —
-    not from ``run_failfast_validations``, which runs before any manifest is
-    registered and would therefore validate an empty registry and pass forever.
-    A unit test calls it over the loaded catalogue so CI catches it before boot
-    (ADR-085 pattern, same placement as ``assert_registry_completeness``).
-
-    Third-party MCP tools are exempt by construction: they are registered
-    dynamically, outside the catalogue this runs over, and ADR-255 already
-    governs what their own declaration may say.
+    Called from ``init_agent_registry`` after ``initialize_catalogue``, so the
+    guard reads the loaded manifests. A naming convention never substitutes
+    for a native declaration. Third-party tools are exempt through
+    :func:`is_third_party_tool`, including aliases with no ``mcp_`` prefix.
 
     Args:
         manifests: Tool manifests currently registered in the catalogue.
 
     Raises:
-        AssertionError: If any manifest has no ``tool_category`` and no naming
-            convention that implies one, listing the offending names.
+        AssertionError: Naming every missing category and every read policy
+            outside ``DATA_READ_CATEGORIES`` (or ``system`` for context tools).
     """
+    native = [manifest for manifest in manifests if not is_third_party_tool(manifest)]
     undeclared = sorted(
         str(getattr(m, "name", "<unnamed>"))
-        for m in manifests
+        for m in native
         if getattr(m, "tool_category", None) is None
-        and infer_tool_category_or_none(str(getattr(m, "name", ""))) is None
     )
+    inconsistent_reads = _read_category_problems(native)
+    problems: list[str] = []
     if undeclared:
-        names = ", ".join(undeclared)
-        raise AssertionError(
-            f"{len(undeclared)} tool manifest(s) declare no tool_category and follow "
-            f"no naming convention: {names}. The category decides whether the tool "
-            "counts as a mutation (semantic-validator safety net) and whether the "
-            "read-only initiative phase may run it — inferring 'readonly' there "
-            "invents an intention. Declare tool_category on the manifest; see "
+        problems.append(
+            f"{len(undeclared)} tool manifest(s) declare no tool_category: "
+            f"{', '.join(undeclared)}. Every native tool must declare its category; "
+            "a naming convention is not a declaration. See "
             "src/domains/agents/registry/catalogue.py."
         )
+    if inconsistent_reads:
+        problems.append(
+            f"{len(inconsistent_reads)} read category problem(s): "
+            f"{'; '.join(inconsistent_reads)}. A read policy requires search or readonly; "
+            "only SYSTEM_TOOL_NAMES may declare system instead."
+        )
+    if problems:
+        raise AssertionError(" ".join(problems))
 
 
 def _policy_contradiction_problems(name: str, policy: Any, hitl_required: bool) -> list[str]:
@@ -1087,6 +1169,16 @@ def _policy_declaration_problems(name: str, policy: Any, reason: Any, category: 
     problems: list[str] = []
     if policy == "read" and category in MUTATING_CATEGORIES:
         problems.append(f"{name}: declares read but its category ({category}) acts")
+    if (
+        policy in ACTING_POLICIES
+        and category not in MUTATING_CATEGORIES
+        and name not in ACTING_WITHOUT_MUTATING_CATEGORY
+    ):
+        problems.append(
+            f"{name}: acts ({policy}) but its category ({category}) does not say so; "
+            "declare the category of its act, or why it changes no data in "
+            "ACTING_WITHOUT_MUTATING_CATEGORY"
+        )
     if policy in POLICIES_REQUIRING_REASON and not str(reason or "").strip():
         problems.append(f"{name}: policy {policy} without a reason")
     return problems
@@ -1128,10 +1220,10 @@ def assert_mutation_policy_completeness(manifests: Iterable[Any]) -> None:
     ``run_failfast_validations``, which runs before any manifest is registered
     and would validate an empty registry and pass forever (ADR-085 placement).
 
-    Third-party MCP tools are exempt BY CONSTRUCTION: their policy is derived
-    from what the server declares (``derive_mcp_mutation_policy``), never
-    asserted, because a third party names and annotates its tools as it wants
-    (ADR-255). They are recognised by the ``mcp_`` prefix their adapters carry.
+    Third-party MCP tools are exempt BY CONSTRUCTION: their policy is ``confirm``
+    whatever they declare (``derive_mcp_mutation_policy``), never asserted,
+    because a third party names and annotates its tools as it wants (ADR-255).
+    They are recognised by :func:`is_third_party_tool`.
 
     Args:
         manifests: Tool manifests currently registered in the catalogue.
@@ -1142,10 +1234,7 @@ def assert_mutation_policy_completeness(manifests: Iterable[Any]) -> None:
     problems: list[str] = []
     for manifest in manifests:
         name = str(getattr(manifest, "name", "<unnamed>"))
-        # Same idiom as ``step_timeouts.py``: the prefix constant is "mcp", so
-        # the separator is spelled out — otherwise a native "mcpsomething_tool"
-        # would silently escape the guard.
-        if name.startswith(f"{MCP_TOOL_NAME_PREFIX}_"):
+        if is_third_party_tool(manifest):
             continue
         policy = getattr(manifest, "mutation_policy", None)
         hitl_required = bool(
@@ -1160,7 +1249,7 @@ def assert_mutation_policy_completeness(manifests: Iterable[Any]) -> None:
         # the catalogue holds, and a guard that raises on an odd shape reports
         # nothing at all.
         declared_category = getattr(manifest, "tool_category", None)
-        category = declared_category or infer_tool_category(name)
+        category = declared_category or "readonly"
         problems.extend(
             _policy_declaration_problems(
                 name,
@@ -1240,19 +1329,37 @@ def assert_pipeline_data_channel_completeness(manifests: Iterable[Any]) -> None:
         )
 
 
+def get_tool_category_or_none(manifest: ToolManifest) -> ToolCategory | None:
+    """Read a declared category, allowing name inference for third-party tools only.
+
+    A missing native declaration returns None and is refused at boot. Nothing
+    outside this module infers a category from a name (ADR-256).
+
+    Args:
+        manifest: Tool manifest.
+
+    Returns:
+        The declared category, a third-party name's category, or None.
+    """
+    if manifest.tool_category is not None:
+        return manifest.tool_category
+    if is_third_party_tool(manifest):
+        return infer_tool_category_or_none(manifest.name)
+    return None
+
+
 def get_tool_category(manifest: ToolManifest) -> ToolCategory:
     """
-    Get the tool category, using explicit value or inferring from name.
+    Read a category; only third-party manifests may infer it from their name.
 
     Args:
         manifest: Tool manifest
 
     Returns:
-        Tool category (explicit or inferred)
+        Declared or third-party inferred category, else ``"readonly"``. The boot
+        guard rejects native manifests with no declaration before they can run.
     """
-    if manifest.tool_category is not None:
-        return manifest.tool_category
-    return infer_tool_category(manifest.name)
+    return get_tool_category_or_none(manifest) or "readonly"
 
 
 def is_system_tool(tool_name: str) -> bool:
@@ -1271,8 +1378,9 @@ def is_initiative_eligible(manifest: ToolManifest) -> bool:
     read-only AND useful for proactive enrichment (not structural/utility tools).
 
     Resolution order:
-    1. Explicit ``manifest.initiative_eligible`` (if set) — highest priority
-    2. Category-based default: search/readonly → True, system → False
+    1. Pipeline execution and a known read effect are required.
+    2. Explicit ``manifest.initiative_eligible`` (if set).
+    3. Category-based default: search/readonly → True, system → False.
 
     Args:
         manifest: Tool manifest to check.
@@ -1293,12 +1401,30 @@ def is_initiative_eligible(manifest: ToolManifest) -> bool:
     # safe rather than lucky.
     if not manifest_allows_mode(manifest, EXECUTION_MODE_PIPELINE):
         return False
+    # Permission cannot make a write or an unknown effect safe for initiative.
+    if tool_effect(manifest) != "read":
+        return False
     # Explicit override takes priority
     if manifest.initiative_eligible is not None:
         return manifest.initiative_eligible
     # Auto-determine from category: system tools are never initiative-eligible
-    category = get_tool_category(manifest)
-    return category in ("search", "readonly")
+    return get_tool_category(manifest) in DATA_READ_CATEGORIES
+
+
+ToolEffect = Literal["read", "write", "unknown"]
+
+
+def tool_effect(manifest: ToolManifest) -> ToolEffect:
+    """Classify effects from owned declarations, never third-party spelling.
+
+    Third-party hints may declare a write, but cannot establish read trust.
+    Confirmation choices authorize execution; they do not change this fact.
+    """
+    if manifest.tool_category in MUTATING_CATEGORIES:
+        return "write"
+    if is_third_party_tool(manifest) or manifest.tool_category not in READ_ONLY_CATEGORIES:
+        return "unknown"
+    return "read"
 
 
 def is_read_only_tool(manifest: ToolManifest) -> bool:
@@ -1317,7 +1443,7 @@ def is_read_only_tool(manifest: ToolManifest) -> bool:
     Returns:
         True if the tool only reads data.
     """
-    return get_tool_category(manifest) in READ_ONLY_CATEGORIES
+    return tool_effect(manifest) == "read"
 
 
 # ============================================================================

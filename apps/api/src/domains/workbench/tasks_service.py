@@ -8,9 +8,10 @@ completion a boolean, a page says whether more exists. A create runs once per
 submission (``run_once``). A gesture the provider lacks — a subtask on To Do,
 an importance on Google — is refused before anything is sent: its client would
 drop it in silence. A view gathers what every list holds: for one stretch of the
-account's days, or every open task, dated or not; the lists are walked through the
-one door (``connectors/clients/task_lists``). Moving, renaming and thinning a list
-live in ``tasks_organize``.
+account's days — today, every day before it, every day after it, with no horizon —
+or every task, dated or not; the done ones too when the person asks for them. The
+lists are walked through the one door every reader uses (``connectors/clients/
+task_lists``). Moving, renaming and thinning a list live in ``tasks_organize``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from src.core.constants import WORKBENCH_DUE_TASKS_PAGES_MAX, WORKBENCH_TASK_UPCOMING_DAYS
+from src.core.constants import TASK_LISTS_READ_MAX, WORKBENCH_DUE_TASKS_PAGES_MAX
 from src.core.exceptions import BaseAPIException
 from src.core.time_utils import now_utc
 from src.domains.connectors.clients.protocols import TasksClientProtocol
@@ -29,6 +30,7 @@ from src.domains.connectors.clients.task_details import TaskDetails
 from src.domains.connectors.clients.task_lists import (
     TaskListing,
     TaskListRead,
+    list_every_task_list,
     read_task_lists,
 )
 from src.domains.connectors.models import ConnectorType
@@ -149,7 +151,7 @@ async def read_due_tasks(user_id: UUID, zone: ZoneInfo, query: DueTasksQuery) ->
     Raises:
         BaseAPIException: Every list failed: nothing can be drawn.
     """
-    read = await _read_across(user_id, zone, (query.start, query.end))
+    read = await _read_across(user_id, zone, (query.start, query.end), show_completed=False)
     return DueTasks(
         tasks=[
             DueTask(id=task.id, list_id=task.list_id, title=task.title, due=task.due)
@@ -162,12 +164,12 @@ async def read_due_tasks(user_id: UUID, zone: ZoneInfo, query: DueTasksQuery) ->
 
 
 async def read_task_view(user_id: UUID, zone: ZoneInfo, query: TaskViewQuery) -> ViewTasks:
-    """The open tasks of a view, every list asked, in the account's day.
+    """The tasks of a view, every list asked, in the account's day.
 
     Args:
         user_id: The account.
         zone: Its zone, which decides what today is.
-        query: The view.
+        query: The view, and whether its done tasks are asked too.
 
     Returns:
         What was read, the earliest first and the undated last; what could not be is said,
@@ -176,58 +178,97 @@ async def read_task_view(user_id: UUID, zone: ZoneInfo, query: TaskViewQuery) ->
     Raises:
         BaseAPIException: Every list failed: nothing can be shown.
     """
-    return await _read_across(user_id, zone, _view_days(query, now_utc().astimezone(zone).date()))
+    today = now_utc().astimezone(zone).date()
+    return await _read_across(
+        user_id, zone, _view_days(query, today), show_completed=query.show_completed
+    )
 
 
 def _view_days(query: TaskViewQuery, today: date) -> _Days:
-    """The days a view gathers: a late task may be as old as the person's oldest."""
-    if query.view == "all":
+    """The days a view gathers: a late task may be as old as the person's oldest, a coming one
+    as far ahead as their farthest (owner, 2026-12-02: no horizon)."""
+    if query.view in ("all", "timeline"):
         return None
     if query.view == "today":
         return today, today
-    yesterday = today - timedelta(days=1)
     if query.view == "overdue":
-        return date.min, yesterday
-    horizon = today + timedelta(days=WORKBENCH_TASK_UPCOMING_DAYS)
-    if query.view == "timeline":
-        # The three views together: what is late, today's and the days ahead.
-        return date.min, horizon
-    return today + timedelta(days=1), horizon
+        return date.min, today - timedelta(days=1)
+    return today + timedelta(days=1), date.max
 
 
-async def _read_across(user_id: UUID, zone: ZoneInfo, days: _Days) -> ViewTasks:
-    """What every list holds and is still to do, over some days or whatever its day."""
+def _listing(*, done: bool) -> TaskListing:
+    """What one walk asks of each list: what is still to do, or every task, the done ones and
+    those a provider hides from its own listing included (Google hides one done in its apps)."""
+    return TaskListing(
+        max_results=listing_page_size(),
+        pages_max=WORKBENCH_DUE_TASKS_PAGES_MAX,
+        show_completed=done,
+        show_hidden=done,
+    )
+
+
+async def _walk(client: TasksClientProtocol, ids: list[str], *, done: bool) -> list[TaskListRead]:
+    """One walk of the lists, a few at a time; a list that fails is kept as its failure."""
+    return await read_task_lists(
+        client,
+        ids,
+        _listing(done=done),
+        failures=(BaseAPIException,),
+        guard=lambda: provider_call(_TOOL, "list", act=False),
+    )
+
+
+async def _read_across(
+    user_id: UUID, zone: ZoneInfo, days: _Days, *, show_completed: bool
+) -> ViewTasks:
+    """What every list holds over some days, or whatever its day; what is done too when asked.
+
+    What is still to do is read alone, as when nothing done is asked: a list holding more done
+    tasks than the pages read never hides one still to do. The done tasks come from a second
+    walk, after the first, whose cut and failures are said as the first's are (ADR-185).
+    """
     async with open_tool_client(_TOOL, user_id) as opened:
         client: TasksClientProtocol = opened.client
-        async with provider_call(_TOOL, "list_lists", act=False):
-            lists = await client.list_task_lists(listing_page_size())
-        ids = [str(item.get("id")) for item in lists.get("items") or []]
-        read = await read_task_lists(
+        listed = await list_every_task_list(
             client,
-            ids,
-            TaskListing(max_results=listing_page_size(), pages_max=WORKBENCH_DUE_TASKS_PAGES_MAX),
-            failures=(BaseAPIException,),
-            guard=lambda: provider_call(_TOOL, "list", act=False),
+            bound=TASK_LISTS_READ_MAX,
+            guard=lambda: provider_call(_TOOL, "list_lists", act=False),
         )
+        ids = [str(entry["id"]) for entry in listed.lists]
+        to_do = await _walk(client, ids, done=False)
+        # A read refused whole asks nothing more.
+        wanted = show_completed and not _every_list_failed(to_do)
+        done = await _walk(client, ids, done=True) if wanted else []
         provider = opened.connector_type
-    _refuse_when_every_list_failed(read)
+    _refuse_when_every_list_failed(to_do)
+    walks = [to_do, done] if done else [to_do]
     return ViewTasks(
-        tasks=_in_time_order(ids, read, provider, zone, days),
-        truncated=bool(lists.get("next_page_token")) or any(item.cut for item in read),
-        failed=[list_id for list_id, item in zip(ids, read, strict=True) if item.failure],
+        tasks=_in_time_order(ids, to_do, done, provider, zone, days),
+        truncated=listed.cut or any(read.cut for walk in walks for read in walk),
+        failed=[
+            list_id
+            for index, list_id in enumerate(ids)
+            if any(walk[index].failure is not None for walk in walks)
+        ],
     )
+
+
+def _every_list_failed(read: list[TaskListRead]) -> bool:
+    """Whether lists were asked and none answered."""
+    return bool(read) and all(item.failure is not None for item in read)
 
 
 def _refuse_when_every_list_failed(read: list[TaskListRead]) -> None:
     """A read where no list answered is the refusal of the first: nothing can be shown."""
     refusals = [item.failure for item in read if item.failure is not None]
-    if read and len(refusals) == len(read):
+    if _every_list_failed(read):
         raise refusals[0]
 
 
 def _in_time_order(
     ids: list[str],
-    read: list[TaskListRead],
+    to_do: list[TaskListRead],
+    done: list[TaskListRead],
     provider: ConnectorType,
     zone: ZoneInfo,
     days: _Days,
@@ -235,26 +276,54 @@ def _in_time_order(
     """The tasks kept, the earliest first; the undated last, in their lists' own order."""
     kept = [
         task
-        for list_id, item in zip(ids, read, strict=True)
-        for task in _within(item.items, list_id, provider, zone, days)
+        for index, list_id in enumerate(ids)
+        for task in _within(
+            _list_tasks(to_do[index], done[index] if done else None, provider, zone),
+            list_id,
+            days,
+        )
     ]
     return sorted(kept, key=lambda task: (task.due is None, task.due or date.min))
 
 
-def _within(
-    items: Iterable[Mapping[str, Any]],
-    list_id: str,
-    provider: ConnectorType,
-    zone: ZoneInfo,
-    days: _Days,
-) -> list[ViewTask]:
+def _list_tasks(
+    to_do: TaskListRead, done: TaskListRead | None, provider: ConnectorType, zone: ZoneInfo
+) -> list[Task]:
+    """One list's tasks, each once: what is still to do, then what the second walk read.
+
+    Each walk keeps what it asked for, whatever a provider answers: the first what is still to
+    do, the second every task. A task both read is the second's, which read it last — done or
+    reopened between the two walks.
+    """
+    found: dict[str, Task] = {}
+    for task in _tasks(to_do.items, provider, zone):
+        if not task.completed:
+            found[task.id] = task
+    for task in _tasks(done.items if done else (), provider, zone):
+        found[task.id] = task
+    return list(found.values())
+
+
+def _tasks(
+    items: Iterable[Mapping[str, Any]], provider: ConnectorType, zone: ZoneInfo
+) -> list[Task]:
+    """What a walk read of a list, in the section's vocabulary."""
+    return [task_of(item, provider, zone) for item in items]
+
+
+def _within(tasks: Iterable[Task], list_id: str, days: _Days) -> list[ViewTask]:
     """The tasks of a list that fall within the days; every one of them without days."""
-    found: list[ViewTask] = []
-    for item in items:
-        task = task_of(item, provider, zone)
-        if days is None or (task.due is not None and days[0] <= task.due <= days[1]):
-            found.append(ViewTask(id=task.id, list_id=list_id, title=task.title, due=task.due))
-    return found
+    return [
+        ViewTask(
+            id=task.id,
+            list_id=list_id,
+            title=task.title,
+            due=task.due,
+            completed=task.completed,
+        )
+        for task in tasks
+        if days is None or (task.due is not None and days[0] <= task.due <= days[1])
+    ]
 
 
 async def create_task(user_id: UUID, zone: ZoneInfo, request: NewTask) -> Task:

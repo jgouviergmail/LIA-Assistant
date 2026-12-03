@@ -224,6 +224,18 @@ class TestQuietHours:
 
 
 class TestNotify:
+    async def test_a_fact_is_told_as_the_person_s_own_instruction(
+        self, monkeypatch: pytest.MonkeyPatch, boundaries: DeliveryBoundaries
+    ) -> None:
+        """They set the rules: the sweep's notification is their routine's act, filed beside
+        the sweep's reading of their places and its decision (both ``scheduled``)."""
+        alerts = person()
+
+        await runs._notify(alerts, rule_trigger(alerts, AlertSeverity.WARNING), run_id="r", now=NOW)
+
+        [sent] = boundaries.sent
+        assert sent["source"] == "scheduled"
+
     async def test_a_fact_already_claimed_is_not_sent_again(
         self, monkeypatch: pytest.MonkeyPatch, boundaries: DeliveryBoundaries
     ) -> None:

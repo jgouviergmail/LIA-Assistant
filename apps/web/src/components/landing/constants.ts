@@ -6,12 +6,18 @@
  * Verified against the codebase (2026-07):
  * - agents: a floor, shown with « + ». A domain agent is a name in the catalogue,
  *   not a compiled graph (ADR-371), so `register_agent(` no longer counts them.
+ *   Re-measured 2026-12-03 (v6.1.0): 42 manifests, the same method as the tools
+ *   below; News' article agent and Media's series agent joined, among others.
  *   Re-measured 2026-11-28 (v6.0.0): 39 manifests, the same method as the tools
  *   below; the Media family's two agents (TV guide, films) joined. The same
  *   method on the commit before the release gives 37 agents and 340 tools.
  *   Re-measured 2026-11-06: 38 manifests (`agent_count` of `catalogue_initialized`
  *   on dev).
  * - tools: tool manifests the running catalogue actually EXPOSES, not the count
+ *   Re-measured 2026-12-03 (v6.1.0): 370 native tool manifests and 42 agent
+ *   manifests from initialize_catalogue in a cold, test-configured interpreter
+ *   with every flag of CATALOGUE_FEATURE_FLAGS on (NEWS_ENABLED included). Joined:
+ *   the two News tools and the Stream and series tools of Media, among others.
  *   Re-measured 2026-11-28 (v6.0.0): 356 native tool manifests and 39 agent
  *   manifests from initialize_catalogue in a cold, test-configured interpreter
  *   with every optional native family enabled (MEDIA_ENABLED included). Joined:
@@ -131,6 +137,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
+ *   Measured for v6.1.0: backend 77,496 in 5,013 files
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-03)
+ *   + frontend 26,071 in 1,901 files (vitest list, 2026-12-03)
+ *   = 103,567; rounded strictly down to 103,500.
  *   Measured for v6.0.0: backend 73,749 in 4,765 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-11-29)
  *   + frontend 25,399 in 1,843 files (vitest list, 2026-11-29)
@@ -483,15 +493,15 @@
  */
 
 export const LANDING_STATS = {
-  agents: 39,
-  tools: 356,
+  agents: 42,
+  tools: 370,
   providers: 7,
   voiceLanguages: 99,
-  metrics: 706,
+  metrics: 714,
   uiLanguages: 6,
-  tests: 99100,
-  adrs: 399,
-  releases: 299,
+  tests: 103500,
+  adrs: 400,
+  releases: 300,
   auditScore: '7.9/10',
   auditAreas: 24,
 } as const;

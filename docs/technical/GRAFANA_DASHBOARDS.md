@@ -2,7 +2,7 @@
 
 **Document de reference technique - Observabilite Production avec Grafana**
 
-> **Version 5.0** | 2026-10-22 (panel counts re-measured 2026-11-07) | 33 dashboards, 930 panels (rows excluded)
+> **Version 5.0** | 2026-10-22 (panel counts re-measured 2026-11-07) | 34 dashboards, 938 panels (rows excluded)
 
 ---
 
@@ -23,7 +23,7 @@
 
 ### Objectifs
 
-Les **33 dashboards Grafana** fournissent une observabilite complete pour :
+Les **34 dashboards Grafana** fournissent une observabilite complete pour :
 
 1. **Monitoring production** : Sante applicative, SLOs, performance HTTP, ressources infrastructure
 2. **Agent debugging** : Pipeline d'orchestration LangGraph, router, planner, outils, HITL
@@ -173,7 +173,7 @@ Dans le fichier de provisioning, un `$` litteral s'ecrit `$$` (sinon `$__tags` e
 ## Lecture par tiers (audience)
 
 Le catalogue ci-dessus est ordonne par numero ; celui-ci l'est par **qui ouvre
-quoi**. Les deux vues portent sur les memes 33 dashboards — elles vivent dans ce
+quoi**. Les deux vues portent sur les memes 34 dashboards — elles vivent dans ce
 document, et non dans un second fichier, parce que la version enveloppe qui les
 separait a derive quatre fois du catalogue qu'elle resumait (elle annoncait
 encore 25 dashboards apres l'ajout du 26).
@@ -577,4 +577,4 @@ docker compose restart grafana
 **Version** : 5.0
 **Date** : 2026-10-22
 **Auteur** : Equipe LIA
-**Statut** : Production (33 dashboards ; panels comptés dans l'en-tête)
+**Statut** : Production (34 dashboards ; panels comptés dans l'en-tête)

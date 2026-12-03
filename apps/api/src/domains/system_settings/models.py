@@ -123,6 +123,8 @@ class SystemSettingKey(str, enum.Enum):
     CAPABILITY_MEDIA_ENABLED = "capability_media_enabled"
     # 2026-11-27 — the Media section's AI: four clicks asking the instance's models.
     CAPABILITY_MEDIA_AI_ENABLED = "capability_media_ai_enabled"
+    CAPABILITY_NEWS_ENABLED = "capability_news_enabled"
+    CAPABILITY_NEWS_AI_ENABLED = "capability_news_ai_enabled"
 
     # Whether the landing advertises the public demonstrator. Off by default:
     # a fresh instance never advertises a demonstrator it does not run. Read
@@ -147,6 +149,7 @@ class SystemSettingKey(str, enum.Enum):
     JEV_EMAIL_CLASSIFICATION_ENABLED = "jev_email_classification_enabled"
     JEV_EVENT_CLASSIFICATION_ENABLED = "jev_event_classification_enabled"
     JEV_EXECUTION_MODE_ENABLED = "jev_execution_mode_enabled"
+    JEV_NEWS_CATEGORIES_ENABLED = "jev_news_categories_enabled"
     # ADR-374: each deciding usage's thresholds, a JSON object of gate key → value;
     # absent or unusable values read as the declared defaults (jev_gates.py).
     JEV_MEETING_TEMPLATE_THRESHOLDS = "jev_meeting_template_thresholds"
@@ -160,6 +163,7 @@ class SystemSettingKey(str, enum.Enum):
     JEV_EMAIL_CLASSIFICATION_THRESHOLDS = "jev_email_classification_thresholds"
     JEV_EVENT_CLASSIFICATION_THRESHOLDS = "jev_event_classification_thresholds"
     JEV_EXECUTION_MODE_THRESHOLDS = "jev_execution_mode_thresholds"
+    JEV_NEWS_CATEGORIES_THRESHOLDS = "jev_news_categories_thresholds"
 
     # Future settings can be added here:
     # MAINTENANCE_MODE = "maintenance_mode"

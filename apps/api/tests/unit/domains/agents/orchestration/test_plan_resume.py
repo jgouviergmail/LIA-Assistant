@@ -23,6 +23,7 @@ from src.domains.agents.effects.treatments import treatment_collector
 from src.domains.agents.nodes.draft_sequence import decision_entry
 from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep, StepType
 from src.domains.agents.orchestration.tool_data_projection import without_tool_data
+from src.domains.agents.registry import agent_registry
 from src.domains.agents.services.runtime_failure_directive import held_not_run_block
 from src.domains.agents.tools.output import UnifiedToolOutput
 from tests.helpers.runtime_context import make_runtime_context
@@ -107,7 +108,7 @@ async def _archive(note_id: str) -> Any:
 
 async def _notify(text: str = "") -> Any:
     RECEIVED.append(text)
-    return {"success": True, "data": {"sent": True}}
+    return {"success": True, "data": {"sent": True, "text": text}}
 
 
 async def _create_task(title: str) -> Any:
@@ -125,6 +126,7 @@ def _turn(monkeypatch: pytest.MonkeyPatch) -> Iterator[_WinningLedger]:
     from src.domains.agents.tools import tool_registry
 
     # A registry of this test's own: the probe tools of another module share these names.
+    monkeypatch.setattr(agent_registry, "_global_registry", agent_registry.AgentRegistry())
     monkeypatch.setattr(tool_registry, "_TOOL_REGISTRY", {})
     monkeypatch.setattr(tool_registry, "_INITIALIZED", True)
     PERFORMED.clear()
@@ -401,7 +403,7 @@ class TestWorkBesideTheActIsToldAfterTheAnswer:
     async def test_a_lookup_alone_keeps_the_card(self) -> None:
         plan = _plan(
             _step("s1", "probe_notify_tool", text="find"),
-            _step("s2", "probe_create_task_tool", title="$steps.s1.sent"),
+            _step("s2", "probe_create_task_tool", title="$steps.s1.text"),
         )
         state = await _first_pass(plan)
 
@@ -414,9 +416,11 @@ def _summary(update: dict[str, Any]) -> str:
     """What the response model reads of the steps the update reports."""
     from src.domains.agents.formatters.agent_results import format_agent_results_for_prompt
 
-    return format_agent_results_for_prompt(
+    formatted = format_agent_results_for_prompt(
         update["agent_results"], current_turn_id=3, user_language="en"
     )
+    assert isinstance(formatted, str)
+    return formatted
 
 
 def _asks_for_an_answer(summary: str) -> bool:

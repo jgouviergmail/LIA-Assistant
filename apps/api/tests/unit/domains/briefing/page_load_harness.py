@@ -24,6 +24,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -54,6 +55,8 @@ from src.domains.briefing.section_outcomes import BUMP_GENERATION_SCRIPT, FENCED
 from src.domains.briefing.service import BriefingService
 from src.domains.connectors.birthdays import BirthdayItem
 from src.domains.media.schemas import CinemaFilmResponse, GuideState
+from src.domains.news.overview import NewsOverview, NewsSourcesOverview
+from src.domains.news.read_schemas import NewsPage
 from src.infrastructure.locks.redis_claim import REFRESH_SCRIPT
 from tests.helpers.briefing_cache_double import briefing_eval
 
@@ -70,6 +73,7 @@ SECTION_NAMES: tuple[str, ...] = (
     "documents",
     "workboard",
     "media",
+    "news",
 )
 
 #: What a real connector costs. Far below a real round trip, far above zero:
@@ -257,6 +261,26 @@ def full_payloads() -> dict[str, Any]:
         "tasks": TasksData(items=[TaskItem(title="Tache", overdue=False)], overdue_count=0),
         "documents": DocumentsData(items=[DocumentItem(name="Note", modified_local="10:00")]),
         "workboard": WorkboardData(needs_me=1, held_by_lia=0, overdue=0, open_total=2),
+        "news": NewsOverview(
+            page=NewsPage(
+                language="fr",
+                items=(),
+                total=0,
+                unread=0,
+                unsearchable=0,
+                unlabelled=0,
+                set_aside=0,
+                by_source={},
+                by_translation={},
+                selection_version="fixture",
+                snapshot_at=datetime(2026, 12, 1, tzinfo=UTC),
+                next_cursor=None,
+            ),
+            sources=NewsSourcesOverview(
+                total=1, paused=0, unavailable=0, unread=0, last_success_at=None
+            ),
+            collection="active",
+        ),
         "media": MediaData(
             country="FR",
             zone="Europe/Paris",
@@ -314,6 +338,14 @@ class Rig:
             return ("Belle journee.", None)
 
         with ExitStack() as stack:
+            # Private-session context owns separate SQL tests. This rig measures
+            # card coalescing; no private record or database is part of its world.
+            stack.enter_context(
+                patch("src.domains.briefing.service.read_practice", AsyncMock(return_value=""))
+            )
+            stack.enter_context(
+                patch("src.domains.briefing.progressive.read_practice", AsyncMock(return_value=""))
+            )
             stack.enter_context(
                 patch(
                     "src.domains.briefing.section_outcomes.get_redis_cache",

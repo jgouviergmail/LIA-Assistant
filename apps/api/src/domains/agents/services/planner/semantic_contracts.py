@@ -3,16 +3,7 @@
 from collections.abc import Sequence
 
 from src.domains.agents.registry.catalogue import OutputFieldSchema
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
-
-
-def semantic_role_dict(role: SemanticFieldRole) -> dict[str, object]:
-    return {
-        "role": role.role,
-        "entity_types": list(role.entity_types),
-        "accepted_types": list(role.accepted_types),
-        "predicates": list(role.predicates),
-    }
+from src.domains.agents.registry.value_contracts import semantic_role_dict as semantic_role_dict
 
 
 def output_contracts(outputs: Sequence[OutputFieldSchema]) -> list[dict[str, object]]:

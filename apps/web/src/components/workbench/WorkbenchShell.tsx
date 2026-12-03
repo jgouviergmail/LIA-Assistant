@@ -33,6 +33,7 @@ import type { Language } from '@/i18n/settings';
 import { useMailCounts, type MailCountsState } from '@/hooks/useMailCounts';
 import { toolAssistsAvailable, workbenchAvailable } from '@/lib/workbench/availability';
 import { MAIL_INBOX } from '@/lib/workbench/mail';
+import { offeredSections, sectionOfPathname } from '@/lib/workbench/sections';
 import { toolOfPathname } from '@/lib/workbench/tools';
 import type { WorkbenchAvailability } from '@/lib/workbench/types';
 
@@ -109,7 +110,9 @@ function AccountWorkbenchShell({ lng, children }: WorkbenchShellProps) {
   const { config } = useAppConfig();
   const offered = workbenchAvailable(config);
   const state = useWorkbenchAvailability(offered);
-  const activeTool = toolOfPathname(usePathname());
+  const pathname = usePathname();
+  const activeTool = toolOfPathname(pathname);
+  const activeSection = sectionOfPathname(pathname);
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const host = useAssistHost(lng, config);
   const mailReady = state.availability?.tools.some(
@@ -143,7 +146,7 @@ function AccountWorkbenchShell({ lng, children }: WorkbenchShellProps) {
         assists: toolAssistsAvailable(config),
       }}
     >
-      {activeTool === null && (
+      {activeTool === null && activeSection === null && (
         <div className="mb-4 flex items-center gap-3">
           <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
             <Wrench className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -158,6 +161,8 @@ function AccountWorkbenchShell({ lng, children }: WorkbenchShellProps) {
             lng={lng}
             availability={availability}
             activeTool={activeTool}
+            sections={offeredSections(config)}
+            activeSection={activeSection}
             mailUnread={mailCounts.counts?.[MAIL_INBOX]}
           />
           <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 xl:ml-auto xl:w-auto xl:justify-end">

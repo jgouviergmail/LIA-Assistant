@@ -11,6 +11,7 @@ from src.domains.agents.registry.catalogue import (
     ParameterConstraint,
     ParameterSchema,
     PermissionProfile,
+    ToolCategory,
     ToolManifest,
 )
 from src.domains.agents.sms.projection import SmsToolItem
@@ -22,6 +23,15 @@ from src.domains.agents.sms.send_descriptions import (
     RECIPIENTS_DESCRIPTION,
 )
 from src.domains.agents.sms.snapshots import sms_context_read_allowed
+
+# Each generated operation preserves its effective category (ADR-256).
+_CATEGORIES: dict[str, ToolCategory] = {
+    "get_sms_tool": "search",
+    "list_sms_tool": "search",
+    "search_sms_tool": "search",
+    "reply_sms_tool": "send",
+    "send_sms_tool": "send",
+}
 
 _DESCRIPTIONS = {
     "list_sms_tool": "List the user's SMS conversation newest first: what they received and what they sent from LIA. Each item says who wrote it: direction `in` = received (sender wrote it); `out` = sent by the user from LIA (sender is the recipient; state is its hand-off: `emailed` = handed to the user's iPhone, never proof it left the phone; `failed` = not handed over; `unknown` = may have left). Explicit aware ISO 8601 interval and optional raw sender UUID; opaque snapshot cursor. Read status on the phone is unknown. limit 1-3; start with 1. Body pages publish next_body_offset for get_sms_tool. Requires fresh SMS Assistant consent.",
@@ -43,6 +53,7 @@ ContextTypeRegistry.register(
 SMS_TOOL_MANIFESTS = tuple(
     ToolManifest(
         name=name,
+        tool_category=_CATEGORIES[name],
         agent="sms_agent",
         description=description,
         parameters=[
@@ -126,6 +137,7 @@ def _sending_manifest(
     """A sending tool: a draft the user confirms, worded once for both tools."""
     return ToolManifest(
         name=name,
+        tool_category=_CATEGORIES[name],
         mutation_policy="draft",
         agent="sms_agent",
         description=description,

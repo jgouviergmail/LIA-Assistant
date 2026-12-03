@@ -64,11 +64,31 @@ describe('composerFeatureFlags', () => {
       // What an older API takes: the historical images and PDFs.
       attachmentFormats: { image_types: [], document_extensions: ['.pdf'] },
       knowledgeDocumentsEnabled: false,
+      driveFilesEnabled: false,
       bookmarksEnabled: false,
       generatedFilesEnabled: true,
       meetingImportEnabled: false,
       meetingsEnabled: false,
     });
+  });
+
+  it('offers the drive’s files where the Tools are on, withdrawn by either switch', () => {
+    const tools = appConfigFixture({ features: { workbench_enabled: true } });
+    expect(composerFeatureFlags(tools).driveFilesEnabled).toBe(true);
+    expect(
+      composerFeatureFlags({
+        ...tools,
+        capabilities: { workbench: { enabled: false, family: 'work' } },
+      }).driveFilesEnabled
+    ).toBe(false);
+    // Each file becomes an upload: the attachments' switch closes it too.
+    expect(
+      composerFeatureFlags({
+        ...tools,
+        capabilities: { attachments: { enabled: false, family: 'media' } },
+      }).driveFilesEnabled
+    ).toBe(false);
+    expect(composerFeatureFlags(tools, { textOnly: true }).driveFilesEnabled).toBe(false);
   });
 });
 

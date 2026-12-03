@@ -22,6 +22,7 @@ the register must be able to say.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -36,6 +37,20 @@ from src.domains.briefing.constants import SECTION_NAMES
 from src.domains.briefing.schemas import CardsBundle, CardSection, CardStatus
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _no_ambient_shared_cache() -> Iterator[None]:
+    """These register tests exercise process coalescing, with no external cache.
+
+    The real multi-worker Redis contract has its own integration tests. Letting
+    this module open the developer's cache made teardown wait on real sockets.
+    """
+    with patch(
+        "src.infrastructure.utils.shared_flight.get_redis_cache",
+        AsyncMock(side_effect=ConnectionError("unit cache unavailable")),
+    ):
+        yield
 
 
 def _cards_bundle() -> CardsBundle:
@@ -117,11 +132,11 @@ class TestEverySectionReadsAsARealDomain:
     """A consultation with no domain is worse than none: it is unreadable."""
 
     def test_every_briefing_section_maps_to_a_declared_domain(self) -> None:
+        from src.core.i18n_treatments import TREATMENT_DOMAIN_LABELS
         from src.domains.agents.effects.treatment_labels import (
             TREATMENT_DOMAIN_OVERRIDES,
             UNKNOWN_DOMAIN,
         )
-        from src.domains.agents.registry.domain_taxonomy import DOMAIN_REGISTRY
         from src.domains.briefing.constants import SECTION_NAMES
         from src.domains.briefing.consultations import SECTION_DOMAINS, consultation_capability
 
@@ -134,9 +149,11 @@ class TestEverySectionReadsAsARealDomain:
                 f"declares {SECTION_DOMAINS[section]!r} — the two halves have drifted"
             )
             assert domain != UNKNOWN_DOMAIN
-            assert (
-                domain in DOMAIN_REGISTRY
-            ), f"{capability} maps to {domain!r}, which is not a domain of the taxonomy"
+            # Direct-read surfaces need a bounded, translated register noun, not
+            # an assistant tool. The canonical surface guard separately pins the
+            # exact domains without agents (including News until lot L10).
+            for language, labels in TREATMENT_DOMAIN_LABELS.items():
+                assert domain in labels, f"{capability} has no register label in {language}"
 
     def test_no_declared_briefing_capability_outlives_its_section(self) -> None:
         """A mapping for a section that no longer exists is a stale claim."""

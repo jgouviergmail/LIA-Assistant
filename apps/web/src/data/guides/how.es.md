@@ -4,7 +4,7 @@
 
 **Versión**: 6.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.0.0
+**Aplicación**: LIA v6.1.0
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
@@ -69,7 +69,7 @@ En órdenes de magnitud: casi 400 ADR, cientos de métricas Prometheus, decenas 
 
 ## 2. Un backend dividido por dominios
 
-El backend sigue el Domain-Driven Design. Cada dominio de negocio (agentes, conectores, voz, memoria, redacción, medios…) es un contexto aislado en `src/domains/`, dividido de la misma manera: router, servicio, repositorio, modelo, esquema. Al lado, un núcleo transversal (`core`) lleva la configuración y las reglas comunes, y una capa de infraestructura compartida reúne lo que todos necesitan: la fábrica de modelos, la caché, el cliente MCP, el navegador, los límites de tasa, el planificador de tareas, la observabilidad.
+El backend sigue el Domain-Driven Design. Cada dominio de negocio (agentes, conectores, voz, memoria, redacción, medios, noticias…) es un contexto aislado en `src/domains/`, dividido de la misma manera: router, servicio, repositorio, modelo, esquema. Al lado, un núcleo transversal (`core`) lleva la configuración y las reglas comunes, y una capa de infraestructura compartida reúne lo que todos necesitan: la fábrica de modelos, la caché, el cliente MCP, el navegador, los límites de tasa, el planificador de tareas, la observabilidad.
 
 Elegí una arquitectura hexagonal para los servicios externos. Las herramientas solo conocen protocolos de Python (los puertos), y los clientes de Google, Microsoft, Apple o Philips Hue los implementan (los adaptadores). Añadir un proveedor no toca, por tanto, el código que lo llama.
 

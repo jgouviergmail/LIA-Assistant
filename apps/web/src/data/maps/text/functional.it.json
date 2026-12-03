@@ -329,6 +329,12 @@
       "goal": "Raggiungere LIA senza schermo.",
       "src": "4fe7ee13e992"
     },
+    "f.news": {
+      "name": "News",
+      "role": "News riunisce fonti, argomenti e copie salvate in un flusso nella tua lingua. I testi già in quella lingua restano invariati. LIA ne ricava l’essenziale del giorno, spiega un articolo, ne verifica i fatti su fonti di riferimento dichiarate, lo classifica per categorie e scarta la pubblicità se lo chiedi. Ogni aiuto IA è scelto, le citazioni sono verificate e il costo registrato; un esito sconosciuto del fornitore non viene mai ripetuto automaticamente.",
+      "goal": "Leggere le proprie notizie distinguendo fonti, traduzioni, copie salvate e risposte IA.",
+      "src": "0eb282cf736f"
+    },
     "f.radio": {
       "name": "Radio personale",
       "role": "Una stazione a richiesta nella tua lingua: la giornata e notizie con fonti, scritte, verificate e lette mentre ascolti, su una musica che si abbassa sotto ogni voce, con voci che reagiscono dove un programma conversa. Il filtro editoriale rimuove inviti all’acquisto e conserva informazioni utili.",
@@ -391,9 +397,9 @@
     },
     "f.media": {
       "name": "Media",
-      "role": "La guida TV del tuo paese e i film in sala, nella tua lingua: stasera, la griglia, un programma intero, un film e il suo trailer. Ricevere un promemoria, aggiungerlo al calendario, tenerlo nella tua lista; LIA ti avvisa quando un film della tua lista va in onda in TV.",
-      "goal": "Scegliere cosa guardare stasera o al cinema, senza mai un orario sbagliato né un fatto inventato.",
-      "src": "b9bf52ea077c"
+      "role": "La guida TV del tuo paese e i film in sala, nella tua lingua: stasera, la griglia, un programma intero, un film e il suo trailer. Ricevere un promemoria, aggiungerlo al calendario, tenerlo nella tua lista; LIA ti avvisa quando un film della tua lista va in onda in TV. La terza scheda, Stream, riunisce film e serie sulle piattaforme di streaming per il paese scelto.",
+      "goal": "Scegliere cosa guardare in TV, al cinema o su una piattaforma in base a fatti datati e fonti indicate.",
+      "src": "2b0fda1843f7"
     },
     "f.nativeavatar": {
       "name": "Compagni nativi animati",

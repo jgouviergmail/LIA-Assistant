@@ -4,7 +4,7 @@
 
 The Theatre lets you **rehearse a conversation before it happens**: asking for help, setting a boundary, giving feedback, answering an objection. LIA plays the person in front of you; afterwards a coach looks at **your words** and suggests another way to say them.
 
-**🎭 Where:** the **Theatre** page, in the **Personal growth** section of the application's menu, also reachable from LIA World. If your instance does not offer it, the page says so: an administrator switches it on.
+**🎭 Where:** the **Theatre** page, in the **Practise** section of the application's menu, also reachable from LIA World. If your instance does not offer it, the page says so: an administrator switches it on.
 
 **🎬 It is fiction:** no message is sent and nothing real is done. A rehearsal is not a conversation with your assistant.
 

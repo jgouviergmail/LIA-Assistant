@@ -18,6 +18,10 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    RESULT_COLLECTION,
+)
 from src.domains.skills.command_bundle import COMMAND_DESCRIPTION, HOSTS_DESCRIPTION
 from src.domains.skills.trust import ACTIVATION_REQUEST_DESCRIPTION
 
@@ -56,6 +60,9 @@ activate_skill_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Name of the skill to activate (from available_skills catalogue)",
+            semantic_disposition=SemanticDisposition(
+                "control", "A skill of the person's by its exact name"
+            ),
         ),
         ParameterSchema(
             name="request",
@@ -122,12 +129,18 @@ read_skill_resource_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Name of the skill containing the resource",
+            semantic_disposition=SemanticDisposition(
+                "control", "A skill of the person's by its exact name"
+            ),
         ),
         ParameterSchema(
             name="path",
             type="string",
             required=True,
             description="Relative path to the resource (e.g., 'template.md')",
+            semantic_disposition=SemanticDisposition(
+                "control", "A file of the same skill, by its path"
+            ),
         ),
     ],
     outputs=[
@@ -183,6 +196,9 @@ import_user_skill_catalogue_manifest = ToolManifest(
             description=(
                 "Map of relative path → text content. Must include a top-level "
                 "'SKILL.md'; resources go under scripts/ or references/."
+            ),
+            semantic_disposition=SemanticDisposition(
+                "dynamic", "The skill package's files by path: a shape the package decides"
             ),
         ),
     ],
@@ -244,12 +260,18 @@ run_skill_script_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Name of the skill containing the script",
+            semantic_disposition=SemanticDisposition(
+                "control", "A skill of the person's by its exact name"
+            ),
         ),
         ParameterSchema(
             name="script",
             type="string",
             required=True,
             description="Script filename (e.g., 'extract.py')",
+            semantic_disposition=SemanticDisposition(
+                "control", "A script of the same skill, by its name"
+            ),
         ),
         ParameterSchema(
             name="parameters",
@@ -258,6 +280,9 @@ run_skill_script_catalogue_manifest = ToolManifest(
             description=(
                 "Parameters passed to the script via stdin JSON. Accepts either a "
                 "JSON object (preferred) or a JSON string — both are normalized."
+            ),
+            semantic_disposition=SemanticDisposition(
+                "dynamic", "Parameters the script declares: a shape the skill decides"
             ),
         ),
     ],
@@ -282,12 +307,14 @@ run_skill_script_catalogue_manifest = ToolManifest(
             path="skill_apps",
             type="array",
             description="Interactive widgets produced by the script (empty when it only returns text)",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="skill_apps[].skill_name",
             type="string",
             description="Emitting skill name (only when frame/image is produced)",
             nullable=True,
+            semantic_disposition=SemanticDisposition("description", "The skill the app comes from"),
         ),
         OutputFieldSchema(
             path="skill_apps[]._registry_id",
@@ -297,6 +324,9 @@ run_skill_script_catalogue_manifest = ToolManifest(
                 "$steps.<step_id>.skill_apps[]._registry_id"
             ),
             nullable=True,
+            semantic_disposition=SemanticDisposition(
+                "private", "Registry handle of the app the script made; read by the card alone"
+            ),
         ),
         OutputFieldSchema(
             path="skill_apps[].title",
@@ -353,6 +383,9 @@ run_skill_command_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Name of the skill whose folder the command runs in",
+            semantic_disposition=SemanticDisposition(
+                "control", "A skill of the person's by its exact name"
+            ),
         ),
         ParameterSchema(
             name="command",
@@ -363,9 +396,22 @@ run_skill_command_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="min_length", value=1),
                 ParameterConstraint(kind="max_length", value=SKILL_COMMAND_MAX_CHARS),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "A command the skill declares, run in a copy of its folder"
+            ),
         ),
         ParameterSchema(
             name="hosts",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Requested sandbox egress hostname checked by the network authorization policy",
+                    },
+                },
+            },
             type="array",
             required=False,
             description=HOSTS_DESCRIPTION,
@@ -375,6 +421,10 @@ run_skill_command_catalogue_manifest = ToolManifest(
                     kind="max_length", value=settings.python_sandbox_max_hosts_per_run
                 )
             ],
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "Network hosts the run may reach, each decided by the sandbox egress policy",
+            ),
         ),
     ],
     outputs=[
@@ -389,6 +439,7 @@ run_skill_command_catalogue_manifest = ToolManifest(
             type="integer",
             description="The command's exit status (null when unreadable)",
             nullable=True,
+            semantic_disposition=SemanticDisposition("description", "The command's exit status"),
         ),
         OutputFieldSchema(
             path="files",

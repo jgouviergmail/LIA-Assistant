@@ -37,7 +37,14 @@ export function useWritingLibrary(archived: boolean, offset: number) {
     retainResponse: false,
     config: WRITING_PRIVATE,
   });
-  return { page, create: create.mutate, upload: upload.mutate };
+  // A copy of what the person holds (a space's document, a drive's file): its fields and command.
+  const copy = useApiMutation<Readonly<Record<string, string>>, WritingSnapshot>({
+    method: 'POST',
+    componentName: 'WritingCopy',
+    retainResponse: false,
+    config: WRITING_PRIVATE,
+  });
+  return { page, create: create.mutate, upload: upload.mutate, copy: copy.mutate };
 }
 
 export function useWritingDocument(id: string, autoFetch = true, native = false) {

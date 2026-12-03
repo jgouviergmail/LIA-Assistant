@@ -169,8 +169,11 @@ class TestTheThreeNormalisersSpeakOneVocabulary:
         assert EmailMessage.model_validate(gmail).rfc_message_id == "<m-1@example.com>"
         assert EmailMessage.model_validate(graph).rfc_message_id == "<m-2@ex.com>"
         assert normalize_imap_message(imap, "INBOX")["rfc_message_id"] == "<m-3@example.com>"
-        # Graph is asked for it on every read of a message.
+        # Graph is asked for it on every read of a message, and of a listing's rows: what
+        # marks a page's mails meets a moved one by it (2026-12-02).
         assert "internetMessageId" in microsoft_outlook_client._MESSAGE_FIELDS.split(",")
+        listed = microsoft_outlook_client._MESSAGE_LIST_SELECT_FIELDS.split(",")
+        assert "internetMessageId" in listed
 
     def test_gmail_html_only_message(self) -> None:
         message = _gmail_full_html_only()

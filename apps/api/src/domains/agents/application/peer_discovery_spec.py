@@ -46,7 +46,7 @@ PEER_DISCOVERY_MANIFEST = ToolManifest(
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_peers",
     initiative_eligible=False,
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
     semantic_keywords=["find a connection by exact name", "find discoverable user"],
     display=DisplayMetadata(emoji="🤝", i18n_key="search_lia_peer_directory", category="tool"),

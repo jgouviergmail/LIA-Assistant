@@ -17,6 +17,8 @@ from src.domains.agents.tools.email_draft_execution import (
     execute_email_reply_draft,
 )
 from src.domains.agents.tools.reminder_tools import execute_reminder_delete_draft
+from src.domains.connectors.models import ConnectorType
+from tests.helpers.draft_sources import source_client, source_content
 
 pytestmark = pytest.mark.unit
 USER = UUID(int=1)
@@ -111,15 +113,24 @@ async def test_confirmed_deletion_revalidates_archived_email_before_trashing(mon
     monkeypatch.setattr(
         card_composition_service, "resolve_active_connector", AsyncMock(return_value="google_gmail")
     )
-    client = AsyncMock()
-    resolver = AsyncMock(return_value=(client, "google_gmail"))
+    client = source_client(
+        ConnectorType.GOOGLE_GMAIL,
+        get_message=AsyncMock(),
+        reply_email=AsyncMock(),
+        trash_email=AsyncMock(),
+    )
+    resolver = AsyncMock(return_value=(client, ConnectorType.GOOGLE_GMAIL))
     monkeypatch.setattr(
         "src.domains.connectors.provider_resolver.resolve_client_for_category", resolver
     )
-    content = {
-        "message_id": "another" if changed else "target",
-        CARD_COMPOSITION_DRAFT_KEY: selection("delete_email"),
-    }
+    content = source_content(
+        client,
+        {
+            "message_id": "another" if changed else "target",
+            CARD_COMPOSITION_DRAFT_KEY: selection("delete_email"),
+        },
+        item_id="target",
+    )
     if changed:
         with pytest.raises(CardCompositionUnavailable):
             await execute_email_delete_draft(content, USER, deps)

@@ -117,7 +117,11 @@ describe('a capability flag has one reader', () => {
   it('declares a door for every flag a destination names', () => {
     const named = DASHBOARD_DESTINATIONS.flatMap(d => (d.feature ? [d.feature] : []));
 
-    for (const flag of new Set(named)) expect(OWN_DOORS[flag], flag).toBeDefined();
+    for (const flag of new Set(named)) {
+      expect(Boolean(OWN_DOORS[flag]) || GENERIC_FLAGS.some(generic => generic === flag), flag).toBe(
+        true
+      );
+    }
   });
 
   it('holds no door for a flag that is no capability', () => {

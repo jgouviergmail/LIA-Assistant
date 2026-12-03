@@ -40,6 +40,11 @@ from src.domains.agents.display.components.media_facts import (
     runtime_text,
     votes_text,
 )
+from src.domains.agents.display.components.stream_facts import (
+    series_marks,
+    streaming_facts,
+    work_domain,
+)
 from src.domains.agents.display.icons import Icons
 from src.domains.agents.display.urls import safe_image_url
 from src.domains.agents.display.values import list_values, nonnegative_integer, scalar_text
@@ -75,31 +80,33 @@ def _release(item: Mapping[str, object], language: str) -> str:
         return ""
     limited = bool(regional) and item.get("regional_release_kind") == "limited"
     key: MediaCardLabel = "film_release_limited" if limited else "film_release"
+    if item.get("kind") == "tv":
+        key = "series_release"
     return (
         f'<p class="lia-film__release">{escape_html(media_card_label(key, language, date=day))}</p>'
     )
 
 
-def _people(item: Mapping[str, object], language: str) -> str:
-    """Who directed it, who produced it and who plays in it (the detail's credits)."""
-    directors = [
+def _names(value: object) -> list[str]:
+    """Names in either legacy flat credits or typed person records."""
+    return [
         text
-        for person in list_values(item.get("directors"))
+        for person in list_values(value)
         if (text := scalar_text(person.get("name") if isinstance(person, dict) else person))
     ]
+
+
+def _people(item: Mapping[str, object], language: str) -> str:
+    """Who made it and who plays in it, without duplicating person projection rules."""
     cast = [
         role_text(name, scalar_text(person.get("role")), language)
         for person in list_values(item.get("cast"))
         if isinstance(person, dict) and (name := scalar_text(person.get("name")))
     ]
-    producers = [
-        text
-        for person in list_values(item.get("producers"))
-        if (text := scalar_text(person.get("name") if isinstance(person, dict) else person))
-    ]
     lines: tuple[tuple[MediaCardLabel, list[str]], ...] = (
-        ("film_directors", directors),
-        ("film_producers", producers),
+        ("series_creators", _names(item.get("creators"))),
+        ("film_directors", _names(item.get("directors"))),
+        ("film_producers", _names(item.get("producers"))),
         ("film_cast", cast),
     )
     rows = "".join(
@@ -226,7 +233,7 @@ class FilmCard(BaseComponent):
             Icons.VIDEO,
             "purple",
             render_linked_title(title, item.get("tmdb_url")),
-            badges_html=_marks(item, language),
+            badges_html=_marks(item, language) + series_marks(item, language),
             subtitle_html=subtitle,
         )
         tagline = scalar_text(item.get("tagline"))
@@ -254,7 +261,7 @@ class FilmCard(BaseComponent):
             if written and reading
             else reading
         )
-        rest = f"{note_html}{synopsis}{_people(item, language)}{_trailer(item, language)}"
+        rest = f"{note_html}{synopsis}{_people(item, language)}{_trailer(item, language)}{streaming_facts(item, ctx)}"
         rest_html = f'<div class="lia-film__reading">{rest}</div>' if rest else ""
         card = (
             f'<div class="lia-card lia-film {self._nested_class(ctx)}">{top}'
@@ -264,7 +271,7 @@ class FilmCard(BaseComponent):
         )
         return wrap_with_response(
             card_html=card,
-            domain="films",
+            domain=work_domain(item),
             with_top_separator=is_first_item,
             with_bottom_separator=is_last_item,
         )

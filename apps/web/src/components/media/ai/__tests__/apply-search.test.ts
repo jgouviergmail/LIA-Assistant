@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TvSearchFilters } from '@/types/media';
 import type { TvFilterState } from '../../TvFilters';
-import { searchedCinemaChoices, searchedTvChoices } from '../apply-search';
+import { searchedCinemaChoices, searchedTvChoices, searchedStreamChoices } from '../apply-search';
 
 function choices(overrides: Partial<TvFilterState> = {}): TvFilterState {
   return {
@@ -32,6 +32,36 @@ function named(overrides: Partial<TvSearchFilters> = {}): TvSearchFilters {
     ...overrides,
   };
 }
+
+it('applies Stream controls without mixing movie and series genre identities', () => {
+  expect(
+    searchedStreamChoices(
+      {
+        country: 'GB',
+        view: 'recent',
+        kind: 'movie',
+        platform: 'netflix',
+        genres: [{ kind: 'movie', tmdb_id: 18 }],
+        origin: null,
+      },
+      {
+        view: null,
+        kind: 'tv',
+        platform: 'prime',
+        genres: [{ kind: 'tv', tmdb_id: 18 }],
+        origin: 'fr',
+        title_words: 'Dark',
+      }
+    )
+  ).toMatchObject({
+    country: 'GB',
+    view: 'recent',
+    kind: 'tv',
+    platform: 'prime',
+    genres: [{ kind: 'tv', tmdb_id: 18 }],
+    origin: 'fr',
+  });
+});
 
 describe('a search on the guide', () => {
   it('sets what it named and keeps the view and the day it did not name', () => {

@@ -54,6 +54,22 @@ export function withChange(
     shown.country_chosen = change.country;
     if (change.country !== null) shown.country = change.country;
   }
+  return withStreamChange(shown, change);
+}
+
+/** Stream's nullable kind is an explicit choice; omitted fields keep their record. */
+function withStreamChange(
+  shown: MediaPreferences,
+  change: MediaPreferencesChange
+): MediaPreferences {
+  if (change.stream_view !== undefined) shown.stream_view = change.stream_view;
+  if (change.stream_kind !== undefined) shown.stream_kind = change.stream_kind;
+  if (change.favorite_stream_platforms !== undefined)
+    shown.favorite_stream_platforms = change.favorite_stream_platforms;
+  if (change.favorite_stream_movie_genres !== undefined)
+    shown.favorite_stream_movie_genres = change.favorite_stream_movie_genres;
+  if (change.favorite_stream_tv_genres !== undefined)
+    shown.favorite_stream_tv_genres = change.favorite_stream_tv_genres;
   return shown;
 }
 

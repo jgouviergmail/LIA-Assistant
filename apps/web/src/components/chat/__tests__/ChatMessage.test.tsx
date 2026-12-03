@@ -805,8 +805,8 @@ describe('ChatMessage — peer bubble (peers Lot 7)', () => {
   });
 });
 
-describe('ChatMessage — proactive bubble tint (owner request 2026-08-05)', () => {
-  it('tints a proactive notification light red so it reads apart from answers', () => {
+describe('ChatMessage — proactive bubble tint (owner requests 2026-08-05, 2026-12-03)', () => {
+  it('tints an interest light green: news the person follows is no alarm', () => {
     renderMessage(
       makeMessage({
         content: 'Un article sur les fusées',
@@ -814,16 +814,20 @@ describe('ChatMessage — proactive bubble tint (owner request 2026-08-05)', () 
       })
     );
     const bubble = screen.getByText('Un article sur les fusées').closest('.message-bubble');
-    expect(bubble).toHaveClass('bg-destructive/10');
+    expect(bubble).toHaveClass('bg-success/10');
+    expect(bubble).not.toHaveClass('bg-destructive/10');
     expect(bubble).not.toHaveClass('bg-primary/10');
   });
 
-  it('tints every proactive family the same way (heartbeat)', () => {
-    renderMessage(
-      makeMessage({ content: 'Votre journée commence', metadata: { type: 'proactive_heartbeat' } })
-    );
+  it.each([
+    ['an incident', 'proactive_diagnostics'],
+    ['the heartbeat', 'proactive_heartbeat'],
+    ['a reminder that rang', 'reminder_notification'],
+  ])('keeps %s light red so it reads apart from answers', (_what, type) => {
+    renderMessage(makeMessage({ content: 'Votre journée commence', metadata: { type } }));
     const bubble = screen.getByText('Votre journée commence').closest('.message-bubble');
     expect(bubble).toHaveClass('bg-destructive/10');
+    expect(bubble).not.toHaveClass('bg-success/10');
   });
 
   it('keeps the error bubble on the default glass — red is the proactive code here', () => {

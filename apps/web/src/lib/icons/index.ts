@@ -53,6 +53,7 @@ import {
   BookX as LucideBookX,
   Bookmark as LucideBookmark,
   BookmarkCheck as LucideBookmarkCheck,
+  BoomBox as LucideBoomBox,
   Bot as LucideBot,
   Boxes as LucideBoxes,
   Braces as LucideBraces,
@@ -83,6 +84,7 @@ import {
   Captions as LucideCaptions,
   CaptionsOff as LucideCaptionsOff,
   Car as LucideCar,
+  CassetteTape as LucideCassetteTape,
   ChartLine as LucideChartLine,
   ChartNoAxesCombined as LucideChartNoAxesCombined,
   ChartPie as LucideChartPie,
@@ -422,6 +424,7 @@ import {
   Snowflake as LucideSnowflake,
   SortAsc as LucideSortAsc,
   Sparkles as LucideSparkles,
+  Speech as LucideSpeech,
   SpellCheck as LucideSpellCheck,
   Split as LucideSplit,
   Square as LucideSquare,
@@ -614,6 +617,7 @@ import {
   fluent_lia_BookX,
   fluent_lia_Bookmark,
   fluent_lia_BookmarkCheck,
+  fluent_lia_BoomBox,
   fluent_lia_Boxes,
   fluent_lia_Braces,
   fluent_lia_Brain,
@@ -632,6 +636,7 @@ import {
   fluent_lia_Captions,
   fluent_lia_CaptionsOff,
   fluent_lia_Car,
+  fluent_lia_CassetteTape,
   fluent_lia_Check,
   fluent_lia_CheckCheck,
   fluent_lia_ChevronDown,
@@ -866,6 +871,7 @@ import {
   fluent_lia_SmilePlus,
   fluent_lia_SortAsc,
   fluent_lia_Sparkles,
+  fluent_lia_Speech,
   fluent_lia_SpellCheck,
   fluent_lia_Split,
   fluent_lia_Square,
@@ -1102,6 +1108,7 @@ import {
   flex_lia_BookX,
   flex_lia_Bookmark,
   flex_lia_BookmarkCheck,
+  flex_lia_BoomBox,
   flex_lia_Boxes,
   flex_lia_Braces,
   flex_lia_Brain,
@@ -1119,6 +1126,7 @@ import {
   flex_lia_CalendarSync,
   flex_lia_CalendarX,
   flex_lia_CaptionsOff,
+  flex_lia_CassetteTape,
   flex_lia_Check,
   flex_lia_CheckCheck,
   flex_lia_ChevronDown,
@@ -1295,6 +1303,7 @@ import {
   flex_lia_SmilePlus,
   flex_lia_Snowflake,
   flex_lia_SortAsc,
+  flex_lia_Speech,
   flex_lia_SpellCheck,
   flex_lia_Split,
   flex_lia_Square,
@@ -1629,6 +1638,10 @@ export const BookmarkCheck = /*#__PURE__*/ createAppIcon('BookmarkCheck', Lucide
   fluent: fluent_lia_BookmarkCheck,
   flex: flex_lia_BookmarkCheck,
 }, 'lucide lucide-bookmark-check');
+export const BoomBox = /*#__PURE__*/ createAppIcon('BoomBox', LucideBoomBox, {
+  fluent: fluent_lia_BoomBox,
+  flex: flex_lia_BoomBox,
+}, 'lucide lucide-boom-box');
 export const Bot = /*#__PURE__*/ createAppIcon('Bot', LucideBot, {
   fluent: fluent_bot,
   flex: flex_ai_chip_robot_flat,
@@ -1749,6 +1762,10 @@ export const Car = /*#__PURE__*/ createAppIcon('Car', LucideCar, {
   fluent: fluent_lia_Car,
   flex: flex_car_taxi_1_flat,
 }, 'lucide lucide-car');
+export const CassetteTape = /*#__PURE__*/ createAppIcon('CassetteTape', LucideCassetteTape, {
+  fluent: fluent_lia_CassetteTape,
+  flex: flex_lia_CassetteTape,
+}, 'lucide lucide-cassette-tape');
 export const ChartLine = /*#__PURE__*/ createAppIcon('ChartLine', LucideChartLine, {
   fluent: fluent_data_line,
   flex: flex_curves_levels_graph_flat,
@@ -2881,10 +2898,10 @@ export const Radio = /*#__PURE__*/ createAppIcon('Radio', LucideRadio, {
   fluent: fluent_lia_Radio,
   flex: flex_lia_Radio,
 }, 'lucide lucide-radio');
-export const RadioSet = /*#__PURE__*/ createAppIcon('RadioSet', LucideRadio, {
+export const RadioSet = /*#__PURE__*/ createAppIcon('RadioSet', LucideBoomBox, {
   fluent: fluent_lia_RadioSet,
   flex: flex_lia_RadioSet,
-}, 'lucide lucide-radio');
+}, 'lucide lucide-boom-box');
 export const Receipt = /*#__PURE__*/ createAppIcon('Receipt', LucideReceipt, {
   fluent: fluent_receipt,
   flex: flex_receipt_flat,
@@ -3109,6 +3126,10 @@ export const Sparkles = /*#__PURE__*/ createAppIcon('Sparkles', LucideSparkles, 
   fluent: fluent_lia_Sparkles,
   flex: flex_multiple_stars_flat,
 }, 'lucide lucide-sparkles lucide-stars');
+export const Speech = /*#__PURE__*/ createAppIcon('Speech', LucideSpeech, {
+  fluent: fluent_lia_Speech,
+  flex: flex_lia_Speech,
+}, 'lucide lucide-speech');
 export const SpellCheck = /*#__PURE__*/ createAppIcon('SpellCheck', LucideSpellCheck, {
   fluent: fluent_lia_SpellCheck,
   flex: flex_lia_SpellCheck,

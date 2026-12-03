@@ -26,7 +26,7 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from src.core.constants import (
     SHEETS_READ_DEFAULT_MAX_ROWS,
@@ -37,11 +37,13 @@ from src.core.constants import (
 from src.core.i18n import resolve_language
 from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.draft_source import SOURCE_TARGET_FIELD, SourceTarget, SourceTargetFields
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
 from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import capture_preview_source
 from src.domains.agents.tools.drive_file_reading import (
     READING_REFUSALS,
     read_drive_file,
@@ -58,6 +60,7 @@ from src.domains.agents.tools.text_window import (
     window_of,
 )
 from src.domains.connectors.clients.google_drive_client import GoogleDriveClient
+from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOneDriveClient
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.clients.workspace_content import (
     documents_of,
@@ -353,7 +356,7 @@ async def read_document_tool(
 # ============================================================================
 
 
-class DocumentReplaceDraftInput(BaseModel):
+class DocumentReplaceDraftInput(SourceTargetFields):
     """Content of a DOCUMENT_REPLACE draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -367,7 +370,7 @@ class DocumentReplaceDraftInput(BaseModel):
     )
 
 
-class SpreadsheetWriteDraftInput(BaseModel):
+class SpreadsheetWriteDraftInput(SourceTargetFields):
     """Content of a SPREADSHEET_WRITE draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -383,7 +386,7 @@ class SpreadsheetWriteDraftInput(BaseModel):
     )
 
 
-class DocumentAppendDraftInput(BaseModel):
+class DocumentAppendDraftInput(SourceTargetFields):
     """Content of a DOCUMENT_APPEND draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -433,7 +436,7 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
     async def execute_api_call(
         self,
-        client: GoogleDriveClient,
+        client: GoogleDriveClient | MicrosoftOneDriveClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -455,17 +458,19 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 if refusal is not None:
                     return _office_refusal(refusal)
                 metadata = await spreadsheets.get_spreadsheet(file_id)
+                sheets = _sheet_summaries(metadata)
+                target = _select_sheet(sheets, sheet_name)
+                if target is None:
+                    return {
+                        "success": False,
+                        "error": "sheet_not_found",
+                        "available_sheets": [sheet["title"] for sheet in sheets],
+                    }
+                sheet_id = await spreadsheets.sheet_identity(
+                    file_id, target["title"], metadata=metadata
+                )
         except OfficeContentRefusedError as refused:
             return _office_refusal(refused.refusal)
-
-        sheets = _sheet_summaries(metadata)
-        target = _select_sheet(sheets, sheet_name)
-        if target is None:
-            return {
-                "success": False,
-                "error": "sheet_not_found",
-                "available_sheets": [sheet["title"] for sheet in sheets],
-            }
 
         return {
             "success": True,
@@ -475,6 +480,9 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             "mode": mode,
             "a1_range": a1_range,
             "values": values,
+            SOURCE_TARGET_FIELD: capture_preview_source(
+                client, item_id=file_id, container_id=sheet_id
+            ).model_dump(mode="json"),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -487,6 +495,7 @@ class WriteSpreadsheetTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 metadata={"available_sheets": result.get("available_sheets", [])},
             )
         draft_input = SpreadsheetWriteDraftInput(
+            source_target=SourceTarget.model_validate(result[SOURCE_TARGET_FIELD]),
             file_id=result["file_id"],
             spreadsheet_title=result["spreadsheet_title"],
             sheet_name=result["sheet_name"],
@@ -518,7 +527,7 @@ class AppendDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
     async def execute_api_call(
         self,
-        client: GoogleDriveClient,
+        client: GoogleDriveClient | MicrosoftOneDriveClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -540,6 +549,9 @@ class AppendDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             "file_id": file_id,
             "document_title": title,
             "text": text,
+            SOURCE_TARGET_FIELD: capture_preview_source(client, item_id=file_id).model_dump(
+                mode="json"
+            ),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -551,6 +563,7 @@ class AppendDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 error_code=result.get("error"),
             )
         draft_input = DocumentAppendDraftInput(
+            source_target=SourceTarget.model_validate(result[SOURCE_TARGET_FIELD]),
             file_id=result["file_id"],
             document_title=result["document_title"],
             text=result["text"],
@@ -579,7 +592,7 @@ class ReplaceDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient])
 
     async def execute_api_call(
         self,
-        client: GoogleDriveClient,
+        client: GoogleDriveClient | MicrosoftOneDriveClient,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -602,6 +615,9 @@ class ReplaceDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient])
             "document_title": read.name,
             "text": text,
             "tag": read.tag,
+            SOURCE_TARGET_FIELD: capture_preview_source(client, item_id=file_id).model_dump(
+                mode="json"
+            ),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -613,6 +629,7 @@ class ReplaceDocumentTextTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient])
                 error_code=result.get("error"),
             )
         draft_input = DocumentReplaceDraftInput(
+            source_target=SourceTarget.model_validate(result[SOURCE_TARGET_FIELD]),
             file_id=result["file_id"],
             document_title=result["document_title"],
             text=result["text"],

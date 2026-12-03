@@ -50,6 +50,8 @@ def _guarded_capabilities(router: object) -> set[str]:
 # guard — a table, so the next capability is one line rather than one more
 # branch of a dispatch that had reached a strict complexity of 19.
 _ROUTER_MODULES: dict[PlatformCapability, str] = {
+    PlatformCapability.NEWS: "src.domains.news.router",
+    PlatformCapability.NEWS_AI: "src.domains.news.router",
     PlatformCapability.ATTACHMENTS: "src.domains.attachments.router",
     PlatformCapability.RAG_SPACES: "src.domains.rag_spaces.router",
     PlatformCapability.SKILLS: "src.domains.skills.router",

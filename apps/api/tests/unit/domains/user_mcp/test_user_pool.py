@@ -389,20 +389,3 @@ class TestForcedRefreshDuringPreparation:
         )
 
         assert served is None
-
-
-class TestFetchReference:
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(("answer", "expected"), [("# Guide", "# Guide"), ("", None)])
-    async def test_the_reference_is_the_read_me_answer_or_nothing(
-        self, pool, answer: str, expected: str | None
-    ) -> None:
-        from src.infrastructure.mcp.user_pool import MCP_REFERENCE_TOOL_NAME
-
-        user_id, server_id = uuid4(), uuid4()
-        pool.call_tool = AsyncMock(return_value=answer)
-
-        assert await pool.fetch_reference(user_id, server_id, 7) == expected
-        pool.call_tool.assert_awaited_once_with(
-            user_id, server_id, MCP_REFERENCE_TOOL_NAME, {}, timeout_seconds=7
-        )

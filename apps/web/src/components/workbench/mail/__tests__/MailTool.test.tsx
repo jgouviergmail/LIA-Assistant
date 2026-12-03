@@ -33,8 +33,10 @@ import type {
 
 type ShellConfig = Pick<AppConfig, 'capabilities'> & { features: { workbench_enabled?: boolean } };
 
-const { api, nav, toast, media, openChat, instance } = vi.hoisted(() => ({
+const { api, nav, toast, media, openChat, instance, made } = vi.hoisted(() => ({
   openChat: vi.fn(),
+  // What was created from each mail (`useMailRecordMarks`, its own tests): none by default.
+  made: { kinds: {} as Record<string, ('event' | 'task' | 'reminder')[]> },
   instance: { assists: false },
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
   nav: { search: '', push: vi.fn(), replace: vi.fn() },
@@ -58,6 +60,11 @@ vi.mock('@/lib/native/shell', async importOriginal => ({
 }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/lib/chat-deep-link', () => ({ openChatDeepLink: openChat }));
+// The marks of the rows are LIA's own record, read apart (`useMailRecordMarks.test.ts`): here
+// the list draws what they say, and no read of them stands among the screen's requests.
+vi.mock('@/hooks/useMailRecordMarks', () => ({
+  useMailRecordMarks: () => (message: MailSummary) => made.kinds[message.id],
+}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/en/dashboard/tools/mail',
   useRouter: () => ({ push: nav.push, replace: nav.replace, back: vi.fn(), prefetch: vi.fn() }),
@@ -200,6 +207,7 @@ let conversation: { items: MailSummary[]; truncated: boolean } | Error;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  made.kinds = {};
   nav.push.mockReset();
   instance.assists = false;
   nav.search = '';
@@ -291,6 +299,18 @@ function deferred<T>(): {
 }
 
 describe('MailTool — the list and the reader', () => {
+  it('marks each row with what was created from its mail, before its sender', async () => {
+    // Owner, 2026-12-02: an event and a task made from m1 (through « Ask LIA »), nothing from m2.
+    made.kinds = { m1: ['event', 'task'] };
+    screenOf();
+
+    const first = await screen.findByRole('link', { name: /Subject m1/ });
+    expect(within(first).getByRole('img', { name: 'workbench.mail.made_event' })).toBeVisible();
+    expect(within(first).getByRole('img', { name: 'workbench.mail.made_task' })).toBeVisible();
+    const second = screen.getByRole('link', { name: /Subject m2/ });
+    expect(within(second).queryByRole('img', { name: /workbench\.mail\.made_/ })).toBeNull();
+  });
+
   it('lists the inbox and opens the message the address names', async () => {
     nav.search = 'id=m1';
     screenOf();

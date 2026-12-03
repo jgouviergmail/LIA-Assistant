@@ -23,14 +23,25 @@ today's allowlist (the lot-6 doctrine, ADR-218): switching a capability on
 without opening its host fails here, and so does removing a host some enabled
 capability still needs. The mapping below is the declaration — every entry
 names what the host is FOR, because a hostname alone is unreviewable.
+The shared proxy also supports the operator's Turnstile opt-in, whose widget
+keys are supplied at deployment time while both public templates default off.
 """
 
 from __future__ import annotations
 
 import re
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
+from src.core.constants import (
+    GOOGLE_AIR_QUALITY_API_URL,
+    GOOGLE_PLACES_API_BASE_URL,
+    GOOGLE_POLLEN_API_URL,
+    GOOGLE_WEATHER_API_BASE_URL,
+    TURNSTILE_SITEVERIFY_URL,
+)
 from tests._demo_template import DEV_TEMPLATE, PROD_TEMPLATE, capability_flags, template_flags
 from tests._repo_paths import repo_root_or_skip
 
@@ -63,7 +74,7 @@ CAPABILITY_OUTBOUND_HOSTS: dict[str, tuple[tuple[str, ...], str]] = {
     ),
 }
 
-#: Hosts nothing switches off, so the allowlist must always carry them.
+#: Hosts the shared proxy config must carry for these dependencies.
 ALWAYS_REQUIRED: dict[str, str] = {
     "openaipublic.blob.core.windows.net": (
         "tiktoken downloads its encoding on first use; without it the token "
@@ -74,6 +85,16 @@ ALWAYS_REQUIRED: dict[str, str] = {
         "memory and interests embed through Gemini; the embedding model is "
         "not in LLM_TYPES_REGISTRY and no capability switch covers it"
     ),
+    urlsplit(TURNSTILE_SITEVERIFY_URL).netloc: (
+        "the shared proxy must support operator opt-in to TURNSTILE_ENABLED; "
+        "both templates leave it off until a widget's keys are provided"
+    ),
+    urlsplit(GOOGLE_WEATHER_API_BASE_URL).netloc: "platform Google Weather for every visitor",
+    urlsplit(GOOGLE_PLACES_API_BASE_URL).netloc: "platform Google Places for every visitor",
+    urlsplit(GOOGLE_AIR_QUALITY_API_URL).netloc: "platform Google Environment air quality",
+    urlsplit(GOOGLE_POLLEN_API_URL).netloc: "platform Google Environment pollen forecast",
+    "maps.googleapis.com": "city geocoding for weather and platform map imagery",
+    "routes.googleapis.com": "platform Google Routes directions and route matrices",
 }
 
 #: Provider key each LLM provider needs, so "route open, key absent" is caught
@@ -128,7 +149,7 @@ class TestEveryEnabledCapabilityCanReachItsProvider:
             f"the capability off — a dead button is worse than an absent one."
         )
 
-    def test_the_allowlist_carries_nothing_no_enabled_capability_needs(self) -> None:
+    def test_the_allowlist_carries_only_declared_dependencies(self) -> None:
         """Narrower is not safer, but wider is not free either."""
         flags = _template_flags()
         justified = set(ALWAYS_REQUIRED)
@@ -149,7 +170,15 @@ class TestEveryEnabledCapabilityCanReachItsProvider:
         )
 
 
-class TestTheHostsNothingSwitchesOff:
+class TestTheHostsRequiredInTheSharedProxyConfig:
+    @pytest.mark.parametrize("template", [DEV_TEMPLATE, PROD_TEMPLATE])
+    def test_platform_google_key_is_published_separately_from_embeddings(
+        self, template: Path
+    ) -> None:
+        flags = template_flags(template)
+        assert "GOOGLE_API_KEY" in flags
+        assert "GOOGLE_GEMINI_API_KEY" in flags
+
     @pytest.mark.parametrize("host", sorted(ALWAYS_REQUIRED))
     def test_it_is_always_on_the_allowlist(self, host: str) -> None:
         assert host in _allowlisted_hosts(), f"{host} is missing: {ALWAYS_REQUIRED[host]}"

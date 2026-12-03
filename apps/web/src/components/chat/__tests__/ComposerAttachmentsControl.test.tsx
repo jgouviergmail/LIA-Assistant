@@ -58,6 +58,9 @@ vi.mock('@/components/chat/BookmarkPickerDialog', () => ({
 vi.mock('@/components/chat/GeneratedFilePickerDialog', () => ({
   GeneratedFilePickerDialog: (props: PickerProps) => <PickerDialog {...props} />,
 }));
+vi.mock('@/components/chat/DriveFilePickerDialog', () => ({
+  DriveFilePickerDialog: (props: PickerProps) => <PickerDialog {...props} />,
+}));
 const meetingImport = vi.hoisted((): { conversationId: string | null | undefined } => ({
   conversationId: undefined,
 }));
@@ -73,6 +76,7 @@ import { ComposerAttachmentsControl } from '../ComposerAttachmentsControl';
 
 describe.each([
   ['knowledge', 'from_knowledge'],
+  ['drive', 'from_drive'],
   ['bookmark', 'from_bookmark'],
   ['generated', 'from_generated'],
   ['meeting_import', 'import_meeting'],
@@ -85,6 +89,7 @@ describe.each([
           t={key => key}
           attachmentsEnabled
           knowledgeDocumentsEnabled
+          driveFilesEnabled
           bookmarksEnabled
           generatedFilesEnabled
           meetingImportEnabled
@@ -142,4 +147,32 @@ it.each([
     />
   );
   expect(meetingImport.conversationId).toBe(named);
+});
+
+// Owner request 2026-12-03: the drive's files, right after the knowledge spaces' documents, and
+// only where the composer is told the Tools and the attachments both take them.
+it.each([
+  [true, ['chat.attachments.from_knowledge', 'chat.attachments.from_drive']],
+  [false, ['chat.attachments.from_knowledge']],
+] as const)('offers the drive’s files where they are offered (%s)', async (offered, entries) => {
+  const { user } = renderWithProviders(
+    <ComposerAttachmentsControl
+      t={key => key}
+      attachmentsEnabled
+      knowledgeDocumentsEnabled
+      driveFilesEnabled={offered}
+      disabled={false}
+      onPickFile={vi.fn()}
+      onTakePhoto={vi.fn()}
+      remaining={5}
+      onAttached={() => ({ ok: true })}
+    />
+  );
+  await user.click(screen.getByRole('button', { name: 'chat.attachments.add' }));
+  const menu = await screen.findByRole('menu');
+  const names = within(menu)
+    .getAllByRole('menuitem')
+    .map(item => item.textContent ?? '')
+    .filter(name => name.startsWith('chat.attachments.from_'));
+  expect(names).toEqual(entries);
 });

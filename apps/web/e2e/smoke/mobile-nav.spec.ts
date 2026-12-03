@@ -30,14 +30,19 @@ const ROUTES: MockRoute[] = [
   { url: '**/api/v1/usage/**', json: {} },
 ];
 
+/**
+ * What the logo's menu lists here, folded (owner, 2026-12-02): a rubric this instance
+ * offers ONE door of is that door (the weather, alone of what informs), and a rubric
+ * with several is one folded entry (the workboard and the knowledge spaces under
+ * « Documenter », the practice pages under « S’entraîner »).
+ */
 const DESTINATIONS_OFFERED = [
   'Accueil',
   'Chat',
   'Relations',
-  'Workboard',
-  'Connaissances',
   'Météo',
-  'Dévelop. personnel',
+  'Documenter',
+  'S’entraîner',
   'Alertes',
   'Réglages',
   'Aide',
@@ -100,8 +105,9 @@ test.describe('mobile navigation', () => {
     await expect(page.getByRole('menuitem', { name: /Workboard/i })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /Réunions/i })).toHaveCount(0);
     await expect(page.getByRole('menuitem', { name: /Connaissances/i })).toHaveCount(0);
+    // With the spaces off, « Documenter » holds one door: it IS that door, the workboard.
     await expect(page.getByRole('menuitem')).toHaveText(
-      DESTINATIONS_OFFERED.filter(name => name !== 'Connaissances')
+      DESTINATIONS_OFFERED.map(name => (name === 'Documenter' ? 'Workboard' : name))
     );
   });
 
@@ -136,15 +142,15 @@ test.describe('mobile navigation', () => {
     const menuButton = page.getByRole('button', { name: 'Menu' });
     const homeLink = page.locator('header a').filter({ hasText: 'LIA' }).first();
 
-    // The row of destinations starts at the `dock` breakpoint (66.5rem, 1064 px,
+    // The row of destinations starts at the `dock` breakpoint (74rem, 1184 px,
     // owner 2026-11-26): on `lg` (1024) its last icons ran under the controls.
     for (const { width, height, expectMenu } of [
       { width: 320, height: 640, expectMenu: true },
       { ...PHONE, expectMenu: true },
       { width: 767, height: 900, expectMenu: true },
       { width: 1024, height: 900, expectMenu: true },
-      { width: 1063, height: 900, expectMenu: true },
-      { width: 1064, height: 900, expectMenu: false },
+      { width: 1183, height: 900, expectMenu: true },
+      { width: 1184, height: 900, expectMenu: false },
       { ...DESKTOP, expectMenu: false },
     ]) {
       await page.setViewportSize({ width, height });

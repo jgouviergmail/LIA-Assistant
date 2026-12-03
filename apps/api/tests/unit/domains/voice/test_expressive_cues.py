@@ -4,9 +4,10 @@ Read from each vendor's documentation (2026-10-13/14, re-read 2026-10-17):
 ElevenLabs v3 and v4 perform ``[…]`` audio tags and refuse SSML, while every
 earlier ElevenLabs model reads the SSML ``<break>`` alone; Fish Audio's S2
 models perform ``[…]`` cues in natural language, ``s1`` a fixed set in
-``(…)``, ``drama-3`` directions in ``[…]``; Gemini 3.8 performs point-in-time
-``<…>`` vocal tags inline and a sustained delivery as the request's ``style``;
-every other engine reads a bracket aloud. A cue an engine cannot perform never
+``(…)``, ``drama-3`` directions in ``[…]`` (``s3-pro`` is spelled none until one
+is measured there, its paired ``<…>`` tags stripped from a text read aloud);
+Gemini 3.8 performs point-in-time ``<…>`` vocal tags inline and a sustained
+delivery as the request's ``style``; every other engine reads a bracket aloud. A cue an engine cannot perform never
 reaches it, and a bracket in text that was not written for speech (an answer's
 markdown link) is never performed.
 """
@@ -28,6 +29,7 @@ from src.domains.voice.expressive_cues import (
     EVENT_CUES,
     FISH_S1_CUES,
     FISH_S2_CUES,
+    FISH_S3_WORDS,
     GEMINI_VOCAL_TAGS,
     NO_CUES,
     PERSONA_CUES,
@@ -104,6 +106,16 @@ class TestTheDialects:
         """Its direction syntax is undocumented and was never measured (ADR-345
         refused to direct it in words): a persona cue would risk being said."""
         assert cue_dialect("fishaudio", "drama-3").performs() == DELIVERY_CUES | EVENT_CUES
+
+    def test_s3_is_spelled_no_cue_until_one_is_measured_there(self) -> None:
+        """Its model card (2026-12-02) documents the S2 models' cues; none was
+        heard on it yet, so its writers are offered none -- words alone."""
+        dialect = cue_dialect("fishaudio", "s3-pro")
+
+        assert dialect is FISH_S3_WORDS
+        assert dialect.performs() == frozenset()
+        assert dict(dialect.tags()) == {}
+        assert AuthoredCues(dialect, budget=2).render("[warm] Bon. [laughs]").text == "Bon."
 
     @pytest.mark.parametrize("model", ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"])
     def test_gemini_3_8_performs_events_inline_and_a_delivery_as_its_style(
@@ -426,6 +438,17 @@ class TestLiteralText:
     def test_drama_reads_its_paired_tags_so_a_literal_one_is_markup(self) -> None:
         dialect = cue_dialect("fishaudio", "drama-3")
         assert neutralize_literal("Il dit <whisper>non</whisper>.", dialect) == "Il dit non ."
+
+    @pytest.mark.parametrize(
+        "tag", ["whisper", "emphasis", "soft", "fast", "slow", "stress", "forceful"]
+    )
+    def test_s3_reads_drama_s_paired_tags_so_a_literal_one_is_markup(self, tag: str) -> None:
+        """S3 Pro's model card: « Supported tags: <whisper>, <emphasis>, <soft>,
+        <fast>, <slow>, <stress>, <forceful> » -- left in a third party's text,
+        one would direct the voice."""
+        dialect = cue_dialect("fishaudio", "s3-pro")
+        assert neutralize_literal(f"Il dit <{tag}>non</{tag}>.", dialect) == "Il dit non ."
+        assert neutralize_literal("Soit 3 < 5.", dialect) == "Soit 3 < 5."
 
     def test_a_parenthesis_is_read_as_words_by_an_engine_that_performs_one(self) -> None:
         """s1's fixed set holds plain words: « (moved) » in a headline would act."""

@@ -7,11 +7,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { resetAIAccount } from './ai-http-fixture';
 import { ApiError } from '@/lib/api-client';
 import { guideUntil } from '@/lib/media/format';
 import type {
   CinemaFilmDetail,
   CinemaPage,
+  CinemaSearch,
   CinemaTabView,
   FilmAirings,
   MediaPreferences,
@@ -43,18 +45,31 @@ const { get, put, del, post, toastError, stub } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-client', async importOriginal => {
   const original = await importOriginal<typeof import('@/lib/api-client')>();
-  return { ...original, default: { ...original.default, get, put, post, delete: del } };
+  const { receiptWire } = await import('./ai-http-fixture');
+  const wire = receiptWire(get, post);
+  return { ...original, default: { ...original.default, ...wire, put, delete: del } };
 });
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => stub,
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock('@/hooks/useAuth', () => ({
-  useAuth: () => ({ user: { timezone: 'Europe/Paris', language: 'fr' } }),
-}));
+vi.mock('@/hooks/useAuth', async () => {
+  const { account } = await import('./ai-http-fixture');
+  return { useAuth: () => ({ user: account }) };
+});
 
-import { CinemaPanel } from '../CinemaPanel';
+import { CinemaPanel as SharedCinemaPanel } from '../CinemaPanel';
+import { MediaWatchlistProvider } from '../MediaWatchlistProvider';
+import type { ComponentProps } from 'react';
+
+function CinemaPanel(props: ComponentProps<typeof SharedCinemaPanel>) {
+  return (
+    <MediaWatchlistProvider scope="cinema" enabled>
+      <SharedCinemaPanel {...props} />
+    </MediaWatchlistProvider>
+  );
+}
 
 type Params = Record<string, unknown> | undefined;
 
@@ -89,7 +104,7 @@ type User = ReturnType<typeof renderPanel>['user'];
 
 /** The genres wait behind « Filters »: open them. */
 async function openFilters(user: User) {
-  await user.click(screen.getByRole('button', { name: /^common\.filters/ }));
+  await user.click(screen.getByRole('button', { name: /^common\.filters(?!_)/ }));
 }
 
 /** The search in plain words waits behind the sparkle: open it. */
@@ -98,6 +113,7 @@ async function openAsk(user: User) {
 }
 
 beforeEach(() => {
+  resetAIAccount();
   get.mockReset();
   put.mockReset();
   del.mockReset();
@@ -111,10 +127,24 @@ beforeEach(() => {
   answerList = () => watchlist();
   answerAirings = () => filmAirings({ tmdb_id: 7, airings: [], total: 0 });
   answerPreferences = () => preferences();
-  put.mockResolvedValue(watchlistItem({ tmdb_id: 7, title: 'Le Film' }));
+  put.mockResolvedValue({
+    ref: { kind: 'movie', tmdb_id: 7 },
+    title: 'Le Film',
+    original_title: null,
+    release_date: null,
+    poster_url: null,
+    added_at: '2026-12-01T00:00:00Z',
+  });
   del.mockResolvedValue(undefined);
   get.mockImplementation((endpoint: string, config?: { params?: Params }) => {
-    if (endpoint === '/media/watchlist/ids') return Promise.resolve(answerIds());
+    if (endpoint === '/media/watchlist/works/ids') {
+      const ids = answerIds();
+      return Promise.resolve({
+        refs: ids.tmdb_ids.map(tmdb_id => ({ kind: 'movie', tmdb_id })),
+        total: ids.tmdb_ids.length,
+        maximum: ids.watchlist_max,
+      });
+    }
     if (endpoint === '/media/preferences') return Promise.resolve(answerPreferences());
     if (endpoint === '/media/watchlist') return Promise.resolve(answerList(config?.params));
     if (AIRINGS.test(endpoint)) return Promise.resolve(answerAirings());
@@ -135,6 +165,109 @@ afterEach(() => {
 });
 
 describe('the listing', () => {
+  it('searches explicitly, states the cut and restores the filtered catalogue on close', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation((endpoint: string, ...args: unknown[]) =>
+      endpoint === '/media/cinema/search'
+        ? Promise.resolve({
+            country: 'FR',
+            items: [film({ tmdb_id: 99, title: 'Moon' })],
+            total: 40,
+            truncated: true,
+          })
+        : original?.(endpoint, ...args)
+    );
+    const { user } = renderPanel();
+    await screen.findByRole('button', { name: 'Le Film' });
+    await openFilters(user);
+    await user.click(screen.getByRole('button', { name: 'Action' }));
+    const input = screen.getByRole('searchbox', { name: 'media.cinema.search_label' });
+    await user.type(input, 'Moon');
+    expect(get.mock.calls.filter(call => call[0] === '/media/cinema/search')).toHaveLength(0);
+    await user.keyboard('{Enter}');
+    await screen.findByRole('button', { name: 'Moon' });
+    expect(screen.queryByRole('button', { name: 'Le Film' })).toBeNull();
+    expect(screen.getByText(/^media.cinema.search_cut/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^common\.filters(?!_)/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'media.stream.search_close' }));
+    await screen.findByRole('button', { name: 'Le Film' });
+    expect(screen.getByRole('button', { name: 'common.search' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Action' })).toHaveAttribute('aria-pressed', 'true');
+    expect(cinemaReads().at(-1)?.genres).toEqual([28]);
+  });
+
+  it('keeps a failed title search retryable and never announces an empty success', async () => {
+    const original = get.getMockImplementation();
+    let failed = true;
+    get.mockImplementation((endpoint: string, ...args: unknown[]) => {
+      if (endpoint !== '/media/cinema/search') return original?.(endpoint, ...args);
+      return failed
+        ? Promise.reject(new ApiError('unavailable', 503))
+        : Promise.resolve({ country: 'FR', items: [], total: 0, truncated: false });
+    });
+    const { user } = renderPanel();
+    await user.type(
+      screen.getByRole('searchbox', { name: 'media.cinema.search_label' }),
+      'Moon{Enter}'
+    );
+    await screen.findByText('media.cinema.states.error_title');
+    expect(screen.queryByText('media.cinema.search_empty')).toBeNull();
+    failed = false;
+    await user.click(screen.getByRole('button', { name: 'media.cinema.states.retry' }));
+    await screen.findByText('media.cinema.search_empty');
+  });
+
+  it('explains an unconfigured title source without a retry that cannot help', async () => {
+    const original = get.getMockImplementation();
+    get.mockImplementation((endpoint: string, ...args: unknown[]) =>
+      endpoint === '/media/cinema/search'
+        ? Promise.reject(
+            new ApiError('not configured', 503, {
+              detail: { code: 'service_not_set_up', service: 'tmdb', reason: 'no_key' },
+            })
+          )
+        : original?.(endpoint, ...args)
+    );
+    const { user } = renderPanel();
+    await user.type(
+      screen.getByRole('searchbox', { name: 'media.cinema.search_label' }),
+      'Moon{Enter}'
+    );
+    await screen.findByText('media.cinema.states.unavailable');
+    expect(screen.queryByRole('button', { name: 'media.cinema.states.retry' })).toBeNull();
+  });
+
+  it('hides the previous query while the next title loads and ignores its answer after closing', async () => {
+    let settle: ((value: CinemaSearch) => void) | undefined;
+    const pending = new Promise<CinemaSearch>(resolve => {
+      settle = resolve;
+    });
+    const original = get.getMockImplementation();
+    get.mockImplementation((endpoint: string, config?: { params?: Params }) => {
+      if (endpoint !== '/media/cinema/search') return original?.(endpoint, config);
+      return config?.params?.q === 'Moon'
+        ? Promise.resolve({
+            country: 'FR',
+            items: [film({ title: 'Moon' })],
+            total: 1,
+            truncated: false,
+          })
+        : pending;
+    });
+    const { user } = renderPanel();
+    const input = screen.getByRole('searchbox', { name: 'media.cinema.search_label' });
+    await user.type(input, 'Moon{Enter}');
+    await screen.findByRole('button', { name: 'Moon' });
+    await user.clear(input);
+    await user.type(input, 'Sun{Enter}');
+    expect(screen.queryByRole('button', { name: 'Moon' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'media.stream.search_close' }));
+    if (!settle) throw new Error('Pending search fixture missing');
+    settle({ country: 'FR', items: [film({ title: 'Sun' })], total: 1, truncated: false });
+    await screen.findByRole('button', { name: 'Le Film' });
+    expect(screen.queryByRole('button', { name: 'Sun' })).toBeNull();
+  });
+
   it("reads the person's own view, then the view and genres chosen", async () => {
     const { user } = renderPanel();
     await screen.findByRole('button', { name: 'Le Film' });
@@ -219,9 +352,9 @@ describe('the listing', () => {
     await user.click(within(genres).getByRole('button', { name: 'Action' }));
     expect(await screen.findByText('media.cinema.states.no_match')).toBeInTheDocument();
     // The genre applied shows under the bar; a press takes it away, and the view is empty again.
-    const applied = screen.getByRole('group', { name: 'media.filters.applied_label' });
+    const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
     await user.click(
-      within(applied).getByRole('button', { name: /media\.filters\.remove.*Action/ })
+      within(applied).getByRole('button', { name: /common\.filters_remove.*Action/ })
     );
     expect(await screen.findByText('media.cinema.states.empty')).toBeInTheDocument();
   });
@@ -246,14 +379,12 @@ describe('the listing', () => {
     expect(await screen.findByRole('button', { name: 'Le Film' })).toBeInTheDocument();
   });
 
-  it('credits TMDB, as its terms ask', async () => {
+  it('leaves the sources’ credits to the section’s settings', async () => {
     renderPanel();
     await screen.findByRole('button', { name: 'Le Film' });
-    expect(screen.getByText('media.cinema.attribution')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /media\.cinema\.attribution_link/ })).toHaveAttribute(
-      'href',
-      'https://www.themoviedb.org/'
-    );
+    // Owner, 2026-12-01: no logo and no notice on the Media page; they stand in Settings › Media.
+    expect(screen.queryByText('media.cinema.attribution')).toBeNull();
+    expect(screen.queryByRole('link', { name: /media\.cinema\.attribution_link/ })).toBeNull();
   });
 });
 
@@ -411,7 +542,7 @@ describe('the list', () => {
 });
 
 describe('My list', () => {
-  it('shows the kept films with when they air, its count and ceiling, without the cinema', async () => {
+  it('shows saved cinema films and their count without any TV-airing message', async () => {
     answerList = () =>
       watchlist({
         items: [
@@ -430,13 +561,8 @@ describe('My list', () => {
     expect(
       await screen.findByText('media.watchlist.count{"count":3,"max":200}')
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'media.cinema.film.airing{"channel":"Arte","day":"sam. 28 nov.","time":"20:55"}'
-      )
-    ).toBeInTheDocument();
-    // Read, and aired nowhere: said until where the guide's days end; not read: nothing.
-    expect(screen.getAllByText(NONE_BEFORE)).toHaveLength(1);
+    expect(screen.queryByText(/media\.cinema\.film\.(airing|on_tv)/)).toBeNull();
+    expect(screen.queryByText(NONE_BEFORE)).toBeNull();
     expect(cinemaReads()).toHaveLength(0);
     expect(screen.queryByRole('group', { name: 'media.cinema.filters.genres' })).toBeNull();
     expect(screen.getByRole('button', { name: 'media.cinema.views.watchlist' })).toHaveAttribute(
@@ -559,7 +685,9 @@ describe('where a film airs', () => {
 
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await waitFor(() =>
-      expect(put).toHaveBeenCalledWith('/media/watchlist/7', undefined, undefined)
+      expect(put).toHaveBeenCalledWith('/media/watchlist/7', undefined, {
+        signal: expect.any(AbortSignal),
+      })
     );
   });
 });
@@ -596,10 +724,10 @@ describe('where the films come from (lot O)', () => {
     await user.selectOptions(origin, 'kr');
     await waitFor(() => expect(cinemaReads().at(-1)).toMatchObject({ origin: 'kr' }));
     // One filter applied, said on the button and shown under the bar.
-    expect(screen.getByRole('button', { name: /^common\.filters/ })).toHaveTextContent('1');
-    const applied = screen.getByRole('group', { name: 'media.filters.applied_label' });
+    expect(screen.getByRole('button', { name: /^common\.filters(?!_)/ })).toHaveTextContent('1');
+    const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
     await user.click(
-      within(applied).getByRole('button', { name: 'media.filters.remove{"name":"Corée du Sud"}' })
+      within(applied).getByRole('button', { name: 'common.filters_remove{"name":"Corée du Sud"}' })
     );
     await waitFor(() =>
       expect(cinemaReads().at(-1)).not.toHaveProperty('origin', expect.anything())
@@ -674,7 +802,7 @@ describe('where the films come from (lot O)', () => {
     await waitFor(() => expect(cinemaReads().at(-1)).toMatchObject({ origin: 'asia' }));
     expect(
       screen.getByRole('button', {
-        name: 'media.filters.remove{"name":"media.cinema.origins.asia"}',
+        name: 'common.filters_remove{"name":"media.cinema.origins.asia"}',
       })
     ).toBeInTheDocument();
   });
@@ -686,8 +814,9 @@ describe('« My genres » (lot O)', () => {
     answerPreferences = () => preferences({ favorite_cinema_genres: [18, 99] });
     const { user } = renderPanel();
     await screen.findByRole('button', { name: 'Le Film' });
-    await openFilters(user);
+    // On the page itself, the filters' panel closed (owner, 2026-12-02).
     const mine = await screen.findByRole('button', { name: 'media.filters.my_genres' });
+    expect(screen.queryByRole('region', { name: 'common.filters' })).toBeNull();
     expect(mine).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(mine);
@@ -708,10 +837,16 @@ describe('« My genres » (lot O)', () => {
   it('shows where to choose them while the person chose none', async () => {
     const { user } = renderPanel();
     await screen.findByRole('button', { name: 'Le Film' });
-    await openFilters(user);
     const choose = await screen.findByRole('link', { name: 'media.filters.my_genres_choose' });
     expect(choose.getAttribute('href')).toMatch(/^\/fr\/dashboard\/settings/);
     expect(screen.queryByRole('button', { name: 'media.filters.my_genres' })).toBeNull();
+    // The panel keeps the genres one by one, without the chip that left it.
+    await openFilters(user);
+    const panel = screen.getByRole('region', { name: 'common.filters' });
+    expect(within(panel).getByRole('group', { name: 'media.cinema.filters.genres' })).toBeVisible();
+    expect(
+      within(panel).queryByRole('link', { name: 'media.filters.my_genres_choose' })
+    ).toBeNull();
   });
 });
 
@@ -745,7 +880,11 @@ describe('the section s AI', () => {
       expect(cinemaReads().at(-1)).toMatchObject({ view: 'upcoming', genres: [35] })
     );
     expect(onLinkChange).toHaveBeenLastCalledWith('upcoming');
-    expect(post.mock.calls[0][1]).toEqual({ text: 'une comédie qui sort bientôt', tab: 'cinema' });
+    expect(post.mock.calls[0][1]).toEqual({
+      text: 'une comédie qui sort bientôt',
+      tab: 'cinema',
+      request_id: expect.any(String),
+    });
   });
 
   it('opens a film another part of the page asked for, with « why watch it »', async () => {

@@ -109,3 +109,42 @@ export function takeChange(
 export function forgetChanges(): void {
   pending = null;
 }
+
+/**
+ * What a page of mails marks: each kind created from a mail, once (owner, 2026-12-02).
+ * `MailMarks` of `POST /workbench/record-sources/mail-marks`.
+ */
+export interface MailMark {
+  id: string;
+  /** Events, tasks, reminders, in that order, each once. */
+  kinds: RecordSourceKind[];
+}
+
+export interface MailMarks {
+  items: MailMark[];
+}
+
+type KeptListener = (messageId: string) => void;
+
+const keptListeners = new Set<KeptListener>();
+
+/**
+ * Says a source was kept for a mail, so the page that lists it reads its marks again: a reminder
+ * set from the reader shows on its row at once.
+ *
+ * @param messageId - The mail the record came from, as its form named it.
+ */
+export function noteSourceKept(messageId: string): void {
+  for (const listener of keptListeners) listener(messageId);
+}
+
+/**
+ * @param listener - Called with the mail each time a source is kept for one.
+ * @returns The unsubscription.
+ */
+export function onSourceKept(listener: KeptListener): () => void {
+  keptListeners.add(listener);
+  return () => {
+    keptListeners.delete(listener);
+  };
+}

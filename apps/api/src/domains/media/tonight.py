@@ -11,6 +11,8 @@
   start and the channel id — so a tie always falls the same way;
 - and the best-rated film showing at the cinema (its own view, ``best_rated``), « could not
   look » said apart from « nothing showing » and from « not served here » (ADR-292).
+- at most one Stream film and one series from fresh cached regional offers, filtered by
+  stored choices and preferring typed watchlist entries; no preparation is started here.
 
 A guide that does not cover the whole evening never says it holds nothing. The person's kept
 films airing tonight are read through the ONE airings door (``tv_airings.airings_of``) and kept
@@ -26,7 +28,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -53,10 +56,13 @@ from src.domains.media.schemas import (
     TvChannelResponse,
     TvGuideResponse,
 )
+from src.domains.media.stream_preferences import StreamPreferenceValues
+from src.domains.media.stream_tonight import StreamTonight, read_stream_tonight
 from src.domains.media.tv_airings import GuideAirings
 from src.domains.media.tv_guide import GuideQuery, guide_snapshot, read_guide
 from src.domains.media.tv_windows import evening_bounds, tonight_of
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkRef
 
 logger = structlog.get_logger(__name__)
 
@@ -98,6 +104,7 @@ class TonightPicks:
     cinema_state: CinemaPickState
     film: CinemaFilmResponse | None
     film_genres: list[str] = field(default_factory=list)
+    stream: StreamTonight = field(default_factory=StreamTonight)
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,8 +306,10 @@ async def read_tonight(
     favorites: Sequence[str],
     language: Language,
     now: datetime,
+    stream_preferences: StreamPreferenceValues | None = None,
+    kept_refs: Sequence[WorkRef] = (),
 ) -> TonightPicks:
-    """Tonight's picks for a country: three broadcasts and the cinema's best-rated film.
+    """Tonight's TV, cinema and cached Stream picks for a country.
 
     Args:
         code: A served country.
@@ -308,13 +317,25 @@ async def read_tonight(
         favorites: The person's favourite channels (source ids), in their order.
         language: The reader's language (the film's words and its genres' names).
         now: The present.
+        stream_preferences: Detached Stream choices; defaults when never chosen.
+        kept_refs: Typed watchlist identities, preferred within the chosen Stream view.
 
     Returns:
         The picks, and what the guide and the cinema said.
     """
+    started = monotonic()
     tonight = tonight_of(now, zone)
     guide, pool, picks = await _evening(code, favorites, tonight, now)
     cinema_state, film, film_genres = await _cinema_pick(code, language)
+    stream_now = now.astimezone(UTC) + timedelta(seconds=max(0.0, monotonic() - started))
+    stream = await read_stream_tonight(
+        code=code,
+        language=language,
+        now=stream_now,
+        today=stream_now.astimezone(zone).date(),
+        kept_refs=kept_refs,
+        preferences=stream_preferences or StreamPreferenceValues(),
+    )
     return TonightPicks(
         country=code,
         zone=zone,
@@ -325,6 +346,7 @@ async def read_tonight(
         cinema_state=cinema_state,
         film=film,
         film_genres=film_genres,
+        stream=stream,
     )
 
 

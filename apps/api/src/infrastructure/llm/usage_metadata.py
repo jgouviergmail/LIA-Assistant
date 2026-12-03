@@ -32,6 +32,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
 
+from openai import LengthFinishReasonError
+
+from src.infrastructure.utils.request_outcome import error_chain
+
 #: The generic write count: langchain-anthropic's only key on a STREAMED
 #: response (its final usage carries the total alone), langchain-openai's for
 #: OpenAI's ``cache_write_tokens``.
@@ -135,6 +139,32 @@ def _cache_writes(details: Mapping[str, Any], prompt: int) -> tuple[int, int]:
     )
     written = min(written, prompt)
     return written, min(max(reported_extended, streamed_extended), written)
+
+
+def usage_from_sdk_error(error: BaseException) -> tuple[str, UsageTokens] | None:
+    """Read a final invoice the SDK raised before LangChain could construct a response.
+
+    OpenAI's strict parser raises on a length finish reason and retains the complete
+    provider response on the typed exception. This is final usage, unlike a partial
+    streamed result. No exception wording or guessed count establishes an invoice.
+    """
+    for link in error_chain(error):
+        if not isinstance(link, LengthFinishReasonError):
+            continue
+        completion = link.completion
+        usage = completion.usage
+        if usage is None:
+            continue
+        details = usage.prompt_tokens_details
+        tokens = tokens_from_usage_metadata(
+            {
+                "input_tokens": usage.prompt_tokens,
+                "output_tokens": usage.completion_tokens,
+                "input_token_details": {"cache_read": details.cached_tokens if details else 0},
+            }
+        )
+        return completion.model, tokens
+    return None
 
 
 def tokens_from_response(response: object) -> UsageTokens:

@@ -341,6 +341,21 @@ Normal Flow:
 
 **Important**: PANIC MODE is ONE-TIME ONLY per request (prevents infinite loops).
 
+Both catalogues seat each domain's tools through `catalogue/seats.py::seat_tools`
+([ADR-293](../architecture/ADR-293-React-Tools-Bound-By-Relevance.md), amendments
+2026-11-15 and 2026-11-30): by the router's scores when the turn was scored, the
+panic retry receiving the scores of the first attempt; by the category the
+analyzer's intent names when it was not, in which case the normal catalogue is
+already given the panic cap. La catégorie passe par UNE fonction,
+`catalogue/categories.py::selection_category` : tout outil natif la déclare ;
+pour un outil MCP, la mutation déclarée par le serveur prime, sinon la lecture
+historique du nom reste inchangée
+([ADR-256](../architecture/ADR-256-React-Budget-Conservation-And-Declared-Tool-Safety.md),
+amendement 2026-11-30 c). The « for each » rule, which keeps a mutation below the
+score threshold, reads the registry's `MUTATING_CATEGORIES` through it. Both are then closed by `catalogue/closing.py`
+against the cap their seats used: the source of every required handle stays
+offered.
+
 ### Unified Prompt Architecture
 
 The planner uses a single template `smart_planner_prompt.txt` with a conditional `{multi_domain_section}` block:
@@ -670,14 +685,9 @@ class FilteredCatalogue:
 
 ### Token Estimates par Categorie
 
-| Category | Tokens |
-|----------|--------|
-| search | 200 |
-| create | 400 |
-| update | 350 |
-| delete | 150 |
-| send | 450 |
-| utility | 100 |
+Estimated per seated tool by its seat category (`search`, `create`, `update`,
+`delete`, `send`, `utility`); the values are `V3_CATALOGUE_TOKEN_ESTIMATES` in
+`apps/api/src/core/constants.py`, an unknown category counting 200.
 
 ### PANIC MODE Catalogue
 

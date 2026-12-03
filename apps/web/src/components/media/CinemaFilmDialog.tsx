@@ -15,23 +15,14 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useFilmAirings, useFilmDetail } from '@/hooks/useMedia';
 import {
   Briefcase,
   CalendarClock,
-  Film,
   Megaphone,
-  PlayCircle,
   RefreshCw,
   UserRound,
   Users,
@@ -42,7 +33,6 @@ import { formatDate } from '@/lib/format';
 import { guideTime, guideUntil, longDate, namedLanguage } from '@/lib/media/format';
 import { tmdbFilmUrl } from '@/lib/media/links';
 import { countriesText } from '@/lib/media/origins';
-import { cn } from '@/lib/utils';
 import type {
   CinemaFilm,
   CinemaFilmDetail,
@@ -53,16 +43,23 @@ import type {
 import { FilmRating } from './CinemaFilmCard';
 import { ExternalLinkText } from './ExternalLinkText';
 import { durationText } from './media-chrome';
-import { MEDIA_SHEET, MEDIA_SHEET_BODY, MEDIA_SHEET_HERO } from './media-sheet';
+import { MEDIA_SHEET, MEDIA_SHEET_BODY } from './media-sheet';
 import { MediaImage } from './MediaImage';
+import { MediaWorkHeading } from './MediaWorkHeading';
+import { MediaTrailerButton } from './MediaTrailerButton';
 import { TranslatableText } from './ai/TranslatableText';
 import { WhyWatch } from './ai/WhyWatch';
 import type { WatchlistWriter } from './use-watchlist-writer';
 import { WatchToggle } from './WatchToggle';
 
-/** A film as a list knows it before its whole read: a listing's copy, or a kept film's. */
-export type FilmPreview = Pick<CinemaFilm, 'tmdb_id' | 'title' | 'original_title' | 'poster_url'> &
-  Partial<Pick<CinemaFilm, 'backdrop_url' | 'vote_average' | 'vote_count'>>;
+/** A film's identity, optionally with facts already read by the surface opening it. */
+export type FilmPreview = Pick<CinemaFilm, 'tmdb_id'> &
+  Partial<
+    Pick<
+      CinemaFilm,
+      'title' | 'original_title' | 'poster_url' | 'backdrop_url' | 'vote_average' | 'vote_count'
+    >
+  >;
 
 interface CinemaFilmDialogProps {
   /** The film asked for, as its list holds it; `null` closes the dialog. */
@@ -140,9 +137,7 @@ function People({
         <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         {title}
       </h3>
-      {/* Two columns at every width: on a phone the sheet is short of height, never of
-          names (a long role is cut, the name is not). */}
-      <ul className="grid grid-cols-2 gap-x-3 gap-y-2">
+      <ul className="grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-2">
         {people.map(person => (
           <li
             key={`${person.name}-${person.role ?? ''}`}
@@ -154,9 +149,11 @@ function People({
               className="h-10 w-10 shrink-0 rounded-full"
             />
             <span className="min-w-0 text-sm">
-              <span className="block truncate font-medium">{person.name}</span>
+              <span className="block wrap-anywhere font-medium">{person.name}</span>
               {roles && person.role ? (
-                <span className="block truncate text-xs text-muted-foreground">{person.role}</span>
+                <span className="block wrap-anywhere text-xs text-muted-foreground">
+                  {person.role}
+                </span>
               ) : null}
             </span>
           </li>
@@ -215,45 +212,6 @@ function answerFor(
 }
 
 /**
- * The film's face: its backdrop from edge to edge when it has one, then its poster beside
- * its title. With no backdrop the poster and the title open the sheet, and the title
- * leaves the close control its room.
- */
-function Head({ shown }: { shown: FilmPreview }) {
-  const { t } = useTranslation();
-  const original =
-    shown.original_title && shown.original_title !== shown.title ? shown.original_title : null;
-  const backdrop = shown.backdrop_url ?? null;
-  return (
-    <>
-      {backdrop ? (
-        <MediaImage src={backdrop} icon={Film} eager className={MEDIA_SHEET_HERO} />
-      ) : null}
-      <div
-        className={cn(
-          'flex items-start gap-3 px-4 sm:px-6',
-          // The poster stands on the backdrop's foot; the title starts UNDER the backdrop.
-          backdrop ? '-mt-12' : 'pt-4 sm:pt-6'
-        )}
-      >
-        <MediaImage
-          src={shown.poster_url}
-          icon={Film}
-          eager
-          className="relative aspect-[2/3] w-24 shrink-0 rounded-lg border bg-card shadow-[var(--lia-shadow-md)] sm:w-28"
-        />
-        <DialogHeader className={cn('min-w-0 flex-1 text-left', backdrop && 'pr-0 pt-14')}>
-          <DialogTitle className="text-xl leading-snug">{shown.title}</DialogTitle>
-          <DialogDescription className={original ? undefined : 'sr-only'}>
-            {original ? t('media.cinema.film.original_title', { title: original }) : shown.title}
-          </DialogDescription>
-        </DialogHeader>
-      </div>
-    </>
-  );
-}
-
-/**
  * The decision beside what it rests on: the rating, then « To watch » and the trailer, side
  * by side in reach of a thumb. A kept film's copy knows no rating: none is said before the
  * whole read lands.
@@ -267,7 +225,6 @@ function Decision({
   detail: CinemaFilmDetail | undefined;
   writer: WatchlistWriter | null;
 }) {
-  const { t } = useTranslation();
   const trailer = detail?.trailer ?? null;
   return (
     <>
@@ -281,9 +238,9 @@ function Decision({
           />
         </p>
       ) : null}
-      {writer || trailer ? (
+      {(writer && shown.title) || trailer ? (
         <div className="flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
-          {writer ? (
+          {writer && shown.title ? (
             <WatchToggle
               writer={writer}
               tmdbId={shown.tmdb_id}
@@ -291,19 +248,7 @@ function Decision({
               shape="labelled"
             />
           ) : null}
-          {trailer ? (
-            <Button asChild variant="outline">
-              <a href={trailer.url} target="_blank" rel="noopener noreferrer">
-                <PlayCircle aria-hidden="true" />
-                {t(
-                  trailer.kind === 'Teaser'
-                    ? 'media.cinema.film.teaser'
-                    : 'media.cinema.film.trailer'
-                )}
-                <span className="sr-only">{t('media.cinema.film.opens_youtube')}</span>
-              </a>
-            </Button>
-          ) : null}
+          {trailer ? <MediaTrailerButton trailer={trailer} /> : null}
         </div>
       ) : null}
     </>
@@ -448,7 +393,7 @@ function Details({ detail, ai }: { detail: CinemaFilmDetail; ai: boolean }) {
     <>
       <Facts detail={detail} />
       <Overview detail={detail} ai={ai} />
-      {ai ? <WhyWatch work={{ film: detail.film.tmdb_id }} /> : null}
+      <WhyWatch work={{ film: detail.film.tmdb_id }} enabled={ai} />
       <People
         title={t('media.cinema.film.directors')}
         icon={Megaphone}
@@ -475,12 +420,18 @@ function Body({
   writer: WatchlistWriter | null;
   ai: boolean;
 }) {
+  const { t } = useTranslation();
   const read = useFilmDetail(film.tmdb_id);
   const detail = answerFor(read, film);
   const shown: FilmPreview = detail?.film ?? film;
   return (
     <>
-      <Head shown={shown} />
+      <MediaWorkHeading
+        title={shown.title ?? t('media.tabs.cinema')}
+        originalTitle={shown.original_title}
+        posterUrl={shown.poster_url}
+        backdropUrl={shown.backdrop_url}
+      />
       <div className={MEDIA_SHEET_BODY}>
         <Decision shown={shown} detail={detail} writer={writer} />
         <ReadState read={read} />

@@ -37,16 +37,31 @@ function config(
 const segments = (value: Parameters<typeof offeredDestinations>[0]) =>
   offeredDestinations(value).map(destination => destination.segment);
 
+/** The table where the instance offers everything: the SMS then live in « Tools ». */
+const EVERYTHING = DASHBOARD_DESTINATIONS.map(d => d.segment).filter(segment => segment !== 'sms');
+
 describe('offeredDestinations', () => {
   it('is the whole table, in order, where the instance offers everything', () => {
-    expect(segments(config(CEILINGS))).toEqual(DASHBOARD_DESTINATIONS.map(d => d.segment));
+    expect(segments(config(CEILINGS))).toEqual(EVERYTHING);
+  });
+
+  it('draws the SMS their own door only where the instance offers them and no tools', () => {
+    // Owner, 2026-12-01: the SMS are a section of « Tools », right after the mailbox.
+    expect(segments(config(CEILINGS))).not.toContain('sms');
+    const withoutTools = config({ ...CEILINGS, workbench_enabled: false });
+    expect(segments(withoutTools)).toContain('sms');
+    expect(segments(withoutTools)).not.toContain('tools');
+    const switchedOff = config(CEILINGS, { workbench: { enabled: false, family: 'work' } });
+    expect(segments(switchedOff)).toContain('sms');
+    // Neither door where the SMS themselves are closed.
+    const noSms = config({ ...CEILINGS, workbench_enabled: false, sms_enabled: false });
+    expect(segments(noSms)).not.toContain('sms');
   });
 
   it.each([
     ['theatre', 'theatre'],
     ['world', 'world'],
     ['workbench', 'tools'],
-    ['sms', 'sms'],
     ['meetings', 'meetings'],
     ['workboard', 'workboard'],
     ['rag_spaces', 'spaces'],
@@ -61,25 +76,31 @@ describe('offeredDestinations', () => {
     }
   );
 
-  it('reads no gated destination from a ceiling alone', () => {
+  it('closes gated acts while retaining the published News archive door', () => {
     // A flag is named after its capability (`<capability>_enabled`). With every
     // ceiling on and every one of those capabilities switched off by the
-    // operator, what is left is what no flag gates — a destination added to
-    // the table with no door here would stay, and fail this.
+    // operator, only ungated destinations and the News record remain. The
+    // News API always mounts passive records; disabling it removes new acts.
+    // Any other destination added without its door still fails this oracle.
     const gated = DASHBOARD_DESTINATIONS.flatMap(d => (d.feature ? [d.feature] : []));
     const everythingOff = Object.fromEntries(
       gated.map(flag => [flag.replace(/_enabled$/, ''), { enabled: false, family: 'work' }])
     );
-    const ungated = DASHBOARD_DESTINATIONS.filter(d => d.feature === undefined).map(d => d.segment);
+    const records = DASHBOARD_DESTINATIONS.filter(
+      d => d.feature === undefined || d.segment === 'news'
+    ).map(d => d.segment);
 
     expect(gated.length).toBeGreaterThan(0);
-    expect(segments(config(CEILINGS, everythingOff))).toEqual(ungated);
+    expect(segments(config(CEILINGS, everythingOff))).toEqual(records);
+    expect(segments(config({ ...CEILINGS, news_enabled: false }, everythingOff))).toEqual(records);
   });
 
   it('falls back to the deployment ceiling when the map does not carry a capability', () => {
     // An older API publishes no capability map: the ceiling is all there is.
-    expect(segments(config(CEILINGS, {}))).toEqual(DASHBOARD_DESTINATIONS.map(d => d.segment));
-    expect(segments(config({ ...CEILINGS, sms_enabled: false }, {}))).not.toContain('sms');
+    expect(segments(config(CEILINGS, {}))).toEqual(EVERYTHING);
+    expect(
+      segments(config({ ...CEILINGS, workbench_enabled: false, sms_enabled: false }, {}))
+    ).not.toContain('sms');
     expect(segments(config({ ...CEILINGS, meetings_enabled: false }, {}))).not.toContain(
       'meetings'
     );
@@ -96,11 +117,9 @@ describe('offeredDestinations', () => {
   });
 });
 
-/** The members of the personal growth group the row offers, or null without the group. */
+/** The members of the practice rubric the row offers, or null without the rubric. */
 function personalGrowth(entries: readonly DashboardNavEntry[]): string[] | null {
-  const group = entries.find(
-    entry => entry.kind === 'group' && entry.group.id === 'personal_growth'
-  );
+  const group = entries.find(entry => entry.kind === 'group' && entry.group.id === 'training');
   if (group?.kind !== 'group') return null;
   return [...group.destinations.map(d => d.segment), ...group.settingsSections];
 }
@@ -119,7 +138,7 @@ describe('offeredNavEntries (owner, 2026-11-20)', () => {
     ]);
   });
 
-  it('keeps habits out of the personal growth menu regardless of its availability', () => {
+  it('keeps habits out of the practice menu regardless of its availability', () => {
     // Habits are a record under the deployment flag (ADR-214, ADR-280): the
     // operator's switch keeps them readable, the absent flag does not.
     const unmounted = appConfigFixture({ features: { habits_enabled: false } });
@@ -149,7 +168,15 @@ describe('offeredNavEntries (owner, 2026-11-20)', () => {
   });
 
   it('reads the destinations of the row from offeredDestinations', () => {
-    const config = appConfigFixture({ features: { meetings_enabled: true, world_enabled: true } });
+    // Two doors in every rubric: a rubric of one door would stand in the row as that door.
+    const config = appConfigFixture({
+      features: {
+        meetings_enabled: true,
+        workboard_enabled: true,
+        media_enabled: true,
+        world_enabled: true,
+      },
+    });
     const row = offeredNavEntries(config, false).flatMap(entry =>
       entry.kind === 'destination' ? [entry.destination.segment] : []
     );
@@ -159,5 +186,20 @@ describe('offeredNavEntries (owner, 2026-11-20)', () => {
         .filter(destination => destination.group === undefined)
         .map(destination => destination.segment)
     );
+  });
+
+  it('draws a rubric of one door as that door (owner, 2026-12-01)', () => {
+    const config = appConfigFixture({ features: { meetings_enabled: true } });
+    const row = offeredNavEntries(config, false);
+    const kinds = row.map(entry =>
+      entry.kind === 'group' ? `group:${entry.group.id}` : entry.destination.segment
+    );
+
+    // The weather alone informs here, the meetings alone document: two doors, no menu.
+    expect(kinds).toContain('weather');
+    expect(kinds).toContain('meetings');
+    expect(kinds).not.toContain('group:inform');
+    expect(kinds).not.toContain('group:document');
+    expect(kinds).toContain('group:training');
   });
 });

@@ -17,7 +17,9 @@ from src.domains.agents.drafts.card_spec import to_markdown_lines
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.preview_renderer import _render_email_filter
 from src.domains.agents.tools.mailbox_settings_tools import execute_email_filter_draft
+from src.domains.connectors.models import ConnectorType
 from src.domains.shared.markdown_literal import read_as_markdown
+from tests.helpers.draft_sources import opened_source, source_client, source_content
 
 pytestmark = pytest.mark.unit
 
@@ -64,7 +66,7 @@ class TestPreview:
 
 class TestExecutor:
     async def test_creates_the_filter_with_resolved_action(self) -> None:
-        client = MagicMock(close=AsyncMock())
+        client = source_client(ConnectorType.GOOGLE_GMAIL)
         client.create_filter = AsyncMock(return_value={"id": "f42"})
         service = MagicMock()
         service.get_connector_credentials = AsyncMock(return_value=MagicMock())
@@ -72,17 +74,21 @@ class TestExecutor:
         deps.get_connector_service = AsyncMock(return_value=service)
 
         with patch(
-            "src.domains.agents.tools.mailbox_settings_tools.GoogleGmailSettingsClient",
-            return_value=client,
+            "src.domains.agents.tools.mailbox_settings_tools.open_active_client",
+            new=opened_source(client),
         ):
             result = await execute_email_filter_draft(
-                {
-                    "criteria": {"from": "news@x.com"},
-                    "label_id": "Label_7",
-                    "label_name": "Newsletters",
-                    "archive": True,
-                    "mark_as_read": True,
-                },
+                source_content(
+                    client,
+                    {
+                        "criteria": {"from": "news@x.com"},
+                        "label_id": "Label_7",
+                        "label_name": "Newsletters",
+                        "archive": True,
+                        "mark_as_read": True,
+                    },
+                    dependencies=["Label_7"],
+                ),
                 uuid4(),
                 deps,
             )
@@ -97,7 +103,7 @@ class TestExecutor:
         assert set(kwargs["action"]["removeLabelIds"]) == {"INBOX", "UNREAD"}
 
     async def test_label_only_filter_has_no_remove_ids(self) -> None:
-        client = MagicMock(close=AsyncMock())
+        client = source_client(ConnectorType.GOOGLE_GMAIL)
         client.create_filter = AsyncMock(return_value={"id": "f1"})
         service = MagicMock()
         service.get_connector_credentials = AsyncMock(return_value=MagicMock())
@@ -105,16 +111,20 @@ class TestExecutor:
         deps.get_connector_service = AsyncMock(return_value=service)
 
         with patch(
-            "src.domains.agents.tools.mailbox_settings_tools.GoogleGmailSettingsClient",
-            return_value=client,
+            "src.domains.agents.tools.mailbox_settings_tools.open_active_client",
+            new=opened_source(client),
         ):
             result = await execute_email_filter_draft(
-                {
-                    "criteria": {"subject": "facture"},
-                    "label_id": "Label_2",
-                    "archive": False,
-                    "mark_as_read": False,
-                },
+                source_content(
+                    client,
+                    {
+                        "criteria": {"subject": "facture"},
+                        "label_id": "Label_2",
+                        "archive": False,
+                        "mark_as_read": False,
+                    },
+                    dependencies=["Label_2"],
+                ),
                 uuid4(),
                 deps,
             )

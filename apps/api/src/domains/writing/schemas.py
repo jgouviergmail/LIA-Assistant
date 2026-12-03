@@ -23,6 +23,7 @@ from src.core.constants import (
     WRITING_WORD_MAX_PARAGRAPH_CHARS,
     WRITING_WORD_PROJECTION_VERSION,
 )
+from src.domains.workbench.ids import ProviderId
 from src.domains.writing.errors import refuse
 from src.domains.writing.native_schemas import NativeEditorDocument
 from src.domains.writing.style_schemas import (
@@ -128,6 +129,19 @@ class ImportGeneratedDocument(Command):
     """Copy a generated file of the current account into its private library."""
 
     attachment_id: UUID = Field(description="Identity of the generated file to copy")
+
+
+class ImportKnowledgeDocument(Command):
+    """Copy a document of one of the account's knowledge spaces into its private library."""
+
+    space_id: UUID = Field(description="The space the document belongs to (active or not)")
+    document_id: UUID = Field(description="The document whose stored original is copied")
+
+
+class ImportDriveFile(Command):
+    """Copy a file of the account's drive (the Tools' Files) into its private library."""
+
+    file_id: ProviderId = Field(description="The drive's id of the file to copy")
 
 
 class WordBlock(BaseModel):

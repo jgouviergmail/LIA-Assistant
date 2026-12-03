@@ -1,0 +1,19 @@
+{
+  "scope": "100 accounts waiting together; ten metadata batches each; no other feature spend",
+  "fifo": {
+    "accounts_with_first_page": 12,
+    "admitted_batches": 117,
+    "notices_ready": 2340,
+    "min_batches_per_active_account": 0,
+    "spent_eur": "2.4804"
+  },
+  "round_robin": {
+    "accounts_with_first_page": 100,
+    "admitted_batches": 117,
+    "notices_ready": 2340,
+    "min_batches_per_active_account": 1,
+    "spent_eur": "2.4804"
+  },
+  "additional_capacity": "one sequential body per account fits the remaining five-euro News envelope in this synthetic workload",
+  "limit": "no latency or availability guarantee under arbitrary arrivals, higher prices, provider failures or an exhausted global platform quota"
+}

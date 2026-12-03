@@ -438,7 +438,12 @@ for (const sample of samples) {
             : 0;
           const dateNode = head?.querySelector<HTMLElement>('.lia-card-top__subtitle');
           const dateLine = dateNode ? parseFloat(getComputedStyle(dateNode).lineHeight) : 0;
-          const lines = ['.lia-email__sender', '.lia-email__address', '.lia-email__snippet']
+          const lines = [
+            '.lia-email__sender',
+            '.lia-email__address',
+            '.lia-attachments',
+            '.lia-email__snippet',
+          ]
             .map(selector => overview.querySelector(selector)?.getBoundingClientRect())
             .filter((line): line is DOMRect => line !== undefined && line.width > 0);
           return {

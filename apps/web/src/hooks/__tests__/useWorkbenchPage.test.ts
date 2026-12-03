@@ -275,6 +275,34 @@ describe('useWorkbenchPage', () => {
     expect(result.current.skipped).toBe(0);
   });
 
+  it('reads what is on screen when a refresh kept from an earlier listing comes late', async () => {
+    get.mockImplementation((_path: string, { params }: { params: { list: string } }) =>
+      Promise.resolve(page([`${params.list}-1`]))
+    );
+    const { result, rerender } = renderHook(
+      ({ list }) => useWorkbenchPage<Row>('/workbench/tasks', { list }),
+      { initialProps: { list: 'l1' } }
+    );
+    await waitFor(() => expect(ids(result.current.items)).toEqual(['l1-1']));
+    // An act still on its way keeps the refresh of the listing it started on.
+    const kept = result.current.refresh;
+    rerender({ list: 'l2' });
+    await waitFor(() => expect(ids(result.current.items)).toEqual(['l2-1']));
+    get.mockClear();
+
+    await act(async () => {
+      await kept();
+    });
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(
+      '/workbench/tasks',
+      expect.objectContaining({ params: { list: 'l2' } })
+    );
+    expect(result.current.loading).toBe(false);
+    expect(ids(result.current.items)).toEqual(['l2-1']);
+  });
+
   describe('a re-read nobody asked for', () => {
     const PATH = '/workbench/mail/messages';
 

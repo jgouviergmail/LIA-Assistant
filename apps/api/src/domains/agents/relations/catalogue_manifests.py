@@ -24,6 +24,12 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 
 def _person_parameter() -> ParameterSchema:
@@ -58,6 +64,7 @@ def _limit_parameter() -> ParameterSchema:
             ParameterConstraint(kind="minimum", value=1),
             ParameterConstraint(kind="maximum", value=ceiling),
         ],
+        semantic_disposition=RESULT_BOUND,
     )
 
 
@@ -80,6 +87,9 @@ def _identity_outputs() -> list[OutputFieldSchema]:
             path="is_peer",
             type="boolean",
             description="Whether this person is a CONNECTED user of this LIA instance.",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the person is a connected user of this LIA instance"
+            ),
         ),
     ]
 
@@ -110,6 +120,7 @@ get_calls_catalogue_manifest = ToolManifest(
             path="calls",
             type="array",
             description="Page of past calls, newest first: objective, outcome, summary, instant.",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="calls[].objective",
@@ -138,6 +149,7 @@ get_calls_catalogue_manifest = ToolManifest(
                 "EXACT number of calls with this person (database aggregate). "
                 "Never count the rows to answer 'how many' — the array is a page."
             ),
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(est_tokens_in=60, est_tokens_out=250, est_cost_usd=0.0002, est_latency_ms=250),
@@ -182,11 +194,13 @@ get_open_loops_catalogue_manifest = ToolManifest(
                 "Page of open commitments: subject, direction, days open, and "
                 "`due_hint` when a deadline was captured — absent means none was."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="open_loops_total",
             type="integer",
             description="EXACT number of open commitments (database aggregate).",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="open_loops[].subject",
@@ -244,6 +258,7 @@ get_peer_messages_catalogue_manifest = ToolManifest(
                 "not the user's to show (a delivered directive is scrubbed): "
                 "the exchange happened, say so without inventing its words."
             ),
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="peer_messages_total",
@@ -253,6 +268,7 @@ get_peer_messages_catalogue_manifest = ToolManifest(
                 "directions were kept. Absent means no exact count describes "
                 "the list: do not state one."
             ),
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="peer_messages[].content",

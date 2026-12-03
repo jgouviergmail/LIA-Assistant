@@ -22,6 +22,7 @@ from uuid import uuid4
 
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.tools import StructuredTool
 
 from src.core.field_names import FIELD_TOOL_DATA
 from src.domains.agents.constants import AgentResultStatus
@@ -77,10 +78,14 @@ def _matrix(origin: str, minutes: tuple[int, int]) -> UnifiedToolOutput:
 async def _run_step(step_id: str, output: UnifiedToolOutput, share: int = 1) -> pe.StepResult:
     """The executor's own tool call, then the StepResult its tool step builds."""
 
-    async def _coroutine(**kwargs: Any) -> UnifiedToolOutput:
+    async def _coroutine() -> UnifiedToolOutput:
         return output
 
-    tool = SimpleNamespace(coroutine=_coroutine, args_schema=None, name=_MANIFEST.name)
+    tool = StructuredTool.from_function(
+        coroutine=_coroutine,
+        name=_MANIFEST.name,
+        description="Return the route matrix for the response-data journey.",
+    )
     with (
         patch.object(
             pe.ToolRegistry, "get_instance", return_value=SimpleNamespace(get_tool=lambda n: tool)
@@ -95,6 +100,7 @@ async def _run_step(step_id: str, output: UnifiedToolOutput, share: int = 1) -> 
             manifest=_MANIFEST,
             data_share=share,
         )
+    assert executed.result["success"] is True
     return pe.StepResult(
         step_id=step_id,
         step_type=StepType.TOOL,

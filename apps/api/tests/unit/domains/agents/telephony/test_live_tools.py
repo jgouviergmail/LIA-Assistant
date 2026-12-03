@@ -28,7 +28,7 @@ from langchain_core.tools import InjectedToolArg, tool
 import src.domains.agents.telephony.live_tools as mod
 from src.core.config import settings
 from src.core.mail_reply_state import REPLY_STATE_KEY, ReplyMessage, ReplyState, ReplyStatus
-from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema
+from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema, ToolCategory
 from src.domains.agents.telephony.live_provisioning import ensure_vendor_live_tools
 from src.domains.agents.telephony.live_tools import (
     NATIVE_LOOKUPS,
@@ -63,8 +63,8 @@ _REAL_AVAILABLE = mod.available_live_tools
 @dataclass
 class _Manifest:
     name: str
+    tool_category: ToolCategory
     mutation_policy: str | None = None
-    tool_category: str | None = None
     parameters: list[ParameterSchema] = field(default_factory=list)
     description: str = "Reads something of the person's."
     execution_modes: frozenset[str] = frozenset({"pipeline", "react"})
@@ -103,6 +103,7 @@ def _catalogue() -> list[_Manifest]:
     return [
         _Manifest(
             "get_emails_tool",
+            tool_category="search",
             parameters=[
                 _param("query"),
                 _param("message_id"),
@@ -116,36 +117,44 @@ def _catalogue() -> list[_Manifest]:
         _Manifest("send_email_tool", tool_category="send", mutation_policy="draft"),
         _Manifest(
             "get_events_tool",
+            tool_category="search",
             parameters=[_param("query"), _param("event_ids", "array", semantic_type="event_id")],
         ),
         # A context tool is a `system` category with an explicit read policy:
         # it answers only inside a turn, and a call has none.
         _Manifest("resolve_reference", tool_category="system", mutation_policy="read"),
-        _Manifest("platform_logs_tool", mutation_policy="read"),
+        _Manifest("platform_logs_tool", tool_category="readonly", mutation_policy="read"),
         # Its only required parameter is an id nobody can say on the phone.
         _Manifest(
             "read_document_tool",
+            tool_category="readonly",
             mutation_policy="read",
             parameters=[_param("file_id", required=True)],
         ),
         _Manifest(
             "local_query_engine_tool",
-            tool_category="system",
+            tool_category="readonly",
             mutation_policy="read",
             execution_modes=frozenset({"pipeline"}),
         ),
         _Manifest(
             "get_route_tool",
+            tool_category="search",
             parameters=[
                 _param("destination", required=True),
                 _param("waypoints", "array"),
                 _param("avoid_tolls", "boolean"),
             ],
         ),
-        _Manifest("get_tasks_tool", parameters=[_param("show_completed", "boolean")]),
+        _Manifest(
+            "get_tasks_tool",
+            tool_category="search",
+            parameters=[_param("show_completed", "boolean")],
+        ),
         # No voice line in the lines file: described by its own words.
         _Manifest(
             "get_route_matrix_tool",
+            tool_category="search",
             description="Durations between several origins and destinations.\n\nMore.",
             parameters=[_param("origins", "array", required=True)],
         ),
@@ -181,6 +190,7 @@ def test_the_rule_keeps_every_read_only_tool_of_a_phone_domain_and_nothing_else(
 def test_exposed_parameters_hide_identifiers_and_mechanics_but_keep_spoken_arrays() -> None:
     manifest = _Manifest(
         "x",
+        tool_category="readonly",
         parameters=[
             _param("query"),
             _param("calendar_id"),
@@ -320,7 +330,7 @@ def test_completeness_refuses_a_derived_tool_nobody_can_describe(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(mod, "domain_of", lambda m, _r=None: _DOMAINS[m.name])
-    blank = [_Manifest("list_hue_lights_tool", description="   ")]
+    blank = [_Manifest("list_hue_lights_tool", tool_category="search", description="   ")]
     with pytest.raises(RuntimeError, match="list_hue_lights_tool"):
         assert_live_tools_completeness(blank)
 
@@ -328,16 +338,18 @@ def test_completeness_refuses_a_derived_tool_nobody_can_describe(
 @pytest.mark.unit
 def test_description_prefers_the_voice_line_and_falls_back_to_the_manifest() -> None:
     spoken = LiveToolSpec("get_events_tool", "event", "event", ("query",))
-    assert live_tool_description(spoken, _Manifest("get_events_tool", description="x")) == (
-        tool_descriptions()["get_events_tool"]
-    )
+    assert live_tool_description(
+        spoken, _Manifest("get_events_tool", tool_category="search", description="x")
+    ) == (tool_descriptions()["get_events_tool"])
     long_text = "First paragraph of the catalogue.\n\nSecond paragraph the voice never needs."
     plain = LiveToolSpec("get_route_matrix_tool", "route", "route", ())
     assert live_tool_description(
-        plain, _Manifest("get_route_matrix_tool", description=long_text)
+        plain, _Manifest("get_route_matrix_tool", tool_category="search", description=long_text)
     ) == ("First paragraph of the catalogue.")
     huge = LiveToolSpec("get_route_matrix_tool", "route", "route", ())
-    text = live_tool_description(huge, _Manifest("get_route_matrix_tool", description="w" * 1000))
+    text = live_tool_description(
+        huge, _Manifest("get_route_matrix_tool", tool_category="search", description="w" * 1000)
+    )
     assert len(text) == mod.LIVE_TOOL_DESCRIPTION_MAX_CHARS
 
 
@@ -349,6 +361,7 @@ def test_live_tool_parameters_carry_the_bounds_the_tool_enforces() -> None:
     refuses an array whose items carry no description)."""
     manifest = _Manifest(
         name="get_events_tool",
+        tool_category="search",
         parameters=[
             _param("query", d="Free text"),
             ParameterSchema(

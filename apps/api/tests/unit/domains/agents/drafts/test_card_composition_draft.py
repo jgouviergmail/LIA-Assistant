@@ -17,6 +17,8 @@ from src.core.card_composition import (
 )
 from src.domains.agents.drafts.models import Draft, DraftType
 from src.domains.agents.tools.email_draft_execution import execute_email_reply_draft
+from src.domains.connectors.models import ConnectorType
+from tests.helpers.draft_sources import source_client, source_content
 
 pytestmark = pytest.mark.unit
 USER = UUID(int=1)
@@ -90,9 +92,15 @@ async def test_card_deletion_prepares_a_bound_confirmation_without_mutation():
             USER, "EMAIL", "target", "delete_email", "google_gmail", str(UUID(int=4)), request
         )
     )
-    client = AsyncMock()
+    client = source_client(
+        ConnectorType.GOOGLE_GMAIL,
+        get_message=AsyncMock(),
+        reply_email=AsyncMock(),
+        trash_email=AsyncMock(),
+    )
     client.get_message.return_value = {
-        "payload": {"headers": [{"name": "Subject", "value": "Selected email"}]}
+        "id": "target",
+        "payload": {"headers": [{"name": "Subject", "value": "Selected email"}]},
     }
     try:
         tool = DeleteEmailDraftTool()
@@ -148,13 +156,19 @@ async def test_later_confirmation_revalidates_source_before_any_send(monkeypatch
         yield AsyncMock()
 
     monkeypatch.setattr(card_composition_service, "get_db_context", db_scope)
-    client = AsyncMock()
+    client = source_client(
+        ConnectorType.GOOGLE_GMAIL,
+        get_message=AsyncMock(),
+        reply_email=AsyncMock(),
+        trash_email=AsyncMock(),
+    )
     client.reply_email.return_value = {"id": "sent"}
-    resolver = AsyncMock(return_value=(client, "google_gmail"))
+    resolver = AsyncMock(return_value=(client, ConnectorType.GOOGLE_GMAIL))
     monkeypatch.setattr(
         "src.domains.connectors.provider_resolver.resolve_client_for_category", resolver
     )
     content = {
+        **source_content(client, {}, item_id="target"),
         "message_id": target,
         "body": "Draft",
         CARD_COMPOSITION_DRAFT_KEY: REQUEST.model_dump(mode="json"),

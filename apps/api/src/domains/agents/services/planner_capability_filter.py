@@ -1,7 +1,7 @@
 """Hide the tools of switched-off capabilities from the turn's catalogue.
 
-Two layers protect a disabled capability: the routes REFUSE it (the enforcing
-one), and the turn is never offered its tools (this one). The second layer is
+Two layers protect a disabled capability: routes and native invocation REFUSE
+it, and the turn is never offered its tools (this one). The second layer is
 not redundant — it keeps the assistant honest (no plan, no tool call that will
 fail at execution), keeps the prompt small (every catalogue entry is tokens on
 every model call), and keeps the switch legible in traces.
@@ -36,9 +36,9 @@ logger = structlog.get_logger(__name__)
 async def tools_hidden_by_capabilities(registry: AgentRegistry) -> set[str]:
     """Tool names no turn may be offered, given the disabled capabilities.
 
-    Never raises: an unreachable settings store resolves to "nothing hidden".
-    Degrading to the whole product beats amputating it on a transient failure,
-    and the routes remain the layer that actually refuses.
+    An unreachable settings store preserves the deployment ceiling and falls
+    back to enabled operator switches. Fresh invocation remains the enforcing layer.
+    An unexpected filter failure is logged and leaves the catalogue unchanged.
 
     Args:
         registry: Agent registry, walked only when something IS disabled.
@@ -53,17 +53,19 @@ async def tools_hidden_by_capabilities(registry: AgentRegistry) -> set[str]:
         if not disabled:
             # The common case is free: no switch off, no catalogue walk.
             return set()
-        # Two sources, unioned. A capability with an agent hides every manifest
+        # A capability with an agent hides every manifest
         # that agent carries; one WITHOUT an agent names its tools directly
         # (delegation, the sandbox) — and the early return on « no disabled
         # agent » used to send the planner exactly those, for a capability an
         # operator had switched off.
         hidden = capability_registry.disabled_tool_names(disabled)
-        agents = capability_registry.disabled_agent_names(disabled)
         hidden |= {
             manifest.name
-            for agent in agents
-            for manifest in registry.list_tool_manifests(agent=agent)
+            for manifest in registry.list_tool_manifests()
+            if capability_registry.capabilities_for_tool(
+                manifest.name, manifest.agent, manifest.binding_unit
+            )
+            & disabled
         }
         if not hidden:
             # Route- and service-enforced capabilities (speech, uploads) own no

@@ -56,6 +56,21 @@ async def test_boot_refuses_a_catalogue_missing_a_policy(
         await startup_agents.init_agent_registry(None, scheduler)
 
 
+async def test_semantic_completeness_failure_reaches_the_lifespan(
+    scheduler: MagicMock, no_store: AbstractContextManager[AsyncMock]
+) -> None:
+    """A broken role cannot be reduced to a resilient startup warning."""
+    with (
+        no_store,
+        patch(
+            "src.domains.agents.semantic.registry_integrity.assert_loaded_semantic_contracts",
+            side_effect=AssertionError("Unknown entity property"),
+        ),
+        pytest.raises(StartupCompletenessError, match="Semantic registry incomplete"),
+    ):
+        await startup_agents.init_agent_registry(None, scheduler)
+
+
 async def test_boot_refuses_a_read_tool_keeping_its_data_out_without_a_reason(
     scheduler: MagicMock, no_store: AbstractContextManager[AsyncMock]
 ) -> None:

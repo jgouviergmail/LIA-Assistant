@@ -466,8 +466,10 @@ describe('the lines of a message', () => {
 
     line(result.current.lines, REMIND).onSelect?.();
 
+    // Set from this mail, the reminder keeps it as its source (owner, 2026-12-02).
     expect(remind).toHaveBeenCalledWith(
-      'workbench.assist.remind.words.mail {"sender":"Ana","subject":"Budget"}'
+      'workbench.assist.remind.words.mail {"sender":"Ana","subject":"Budget"}',
+      { message_id: MESSAGE.id }
     );
   });
 
@@ -491,7 +493,8 @@ describe('the lines of a message', () => {
     line(result.current.lines, REMIND).onSelect?.();
 
     expect(remind).toHaveBeenCalledWith(
-      'workbench.assist.remind.words.mail {"sender":"","subject":"workbench.mail.no_subject"}'
+      'workbench.assist.remind.words.mail {"sender":"","subject":"workbench.mail.no_subject"}',
+      { message_id: MESSAGE.id }
     );
   });
 });

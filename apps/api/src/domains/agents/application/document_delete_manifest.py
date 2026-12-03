@@ -28,7 +28,7 @@ DOCUMENT_DELETE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_knowledge_spaces",
-    tool_category="system",
+    tool_category="delete",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["delete selected knowledge-space documents", "remove indexed files"],

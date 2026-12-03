@@ -30,10 +30,11 @@ from src.domains.agents.calendar.event_times import (
     all_day_bounds,
     updated_bounds,
 )
+from src.domains.agents.draft_source import capture_source_destination, capture_source_target
 from src.domains.agents.drafts.card_spec import to_markdown_lines
 from src.domains.agents.drafts.dates import draft_datetime_formatter
 from src.domains.agents.drafts.models import EventDraftInput, EventUpdateDraftInput
-from src.domains.agents.drafts.preview_renderer import _render_event
+from src.domains.agents.drafts.preview_event import render_event as _render_event
 from src.domains.agents.tools.base import _current_runtime
 from src.domains.agents.tools.calendar_draft_execution import (
     execute_event_draft,
@@ -46,9 +47,30 @@ from src.domains.agents.tools.calendar_tools import (
     update_event_tool,
 )
 from src.domains.agents.tools.exceptions import ToolValidationError
-from tests.helpers.runtime_context import make_tool_runtime
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.runtime_context import make_contextless_tool_runtime
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def isolate_owner_preferences(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preferences are external to these bounds/options transport tests."""
+    monkeypatch.setattr(
+        "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
+        AsyncMock(return_value="calendar@example.org"),
+    )
+
+
+def _bound(client: object) -> dict[str, object]:
+    return {
+        "calendar_id": "calendar@example.org",
+        "source_target": capture_source_target(
+            client, ConnectorType.GOOGLE_CALENDAR, item_id="e1", container_id="calendar@example.org"
+        ).model_dump(mode="json"),
+    }
+
 
 #: An all-day event the way every client reads one: first day, EXCLUSIVE end.
 _CONGRESS: dict[str, Any] = {
@@ -116,7 +138,12 @@ class TestTheDraftCarriesTheShape:
 
 class TestTheExecutorPassesIt:
     async def _client(self, method: str) -> Any:
-        client = MagicMock()
+        client = MagicMock(
+            connector_type=ConnectorType.GOOGLE_CALENDAR,
+            close=AsyncMock(),
+            credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+            get_event=AsyncMock(return_value={"id": "e1"}),
+        )
         setattr(client, method, AsyncMock(return_value={"id": "evt-1"}))
         return client
 
@@ -125,14 +152,20 @@ class TestTheExecutorPassesIt:
         with (
             patch(
                 "src.domains.connectors.provider_resolver.resolve_client_for_category",
-                new=AsyncMock(return_value=(client, MagicMock())),
-            ),
-            patch(
-                "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-                new=AsyncMock(return_value="primary"),
+                new=AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
             ),
         ):
-            await execute_event_draft(dict(_ALL_DAY), uuid4(), MagicMock())
+            await execute_event_draft(
+                {
+                    **_ALL_DAY,
+                    "calendar_id": "calendar@example.org",
+                    "source_target": capture_source_destination(
+                        client, ConnectorType.GOOGLE_CALENDAR, container_id="calendar@example.org"
+                    ).model_dump(mode="json"),
+                },
+                uuid4(),
+                MagicMock(),
+            )
         bounds = client.create_event.call_args.kwargs["bounds"]
         # Days, the end exclusive: no time of day, so no zone can move them.
         assert (bounds.first, bounds.after_last) == (date(2026, 11, 3), date(2026, 11, 6))
@@ -142,15 +175,13 @@ class TestTheExecutorPassesIt:
         with (
             patch(
                 "src.domains.connectors.provider_resolver.resolve_client_for_category",
-                new=AsyncMock(return_value=(client, MagicMock())),
-            ),
-            patch(
-                "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-                new=AsyncMock(return_value="primary"),
+                new=AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
             ),
         ):
             await execute_event_update_draft(
-                {"event_id": "e1", "summary": "x", "timezone": "UTC"}, uuid4(), MagicMock()
+                {"event_id": "e1", **_bound(client), "summary": "x", "timezone": "UTC"},
+                uuid4(),
+                MagicMock(),
             )
         assert client.update_event.call_args.kwargs["bounds"] is None
 
@@ -161,15 +192,13 @@ class TestTheExecutorPassesIt:
         with (
             patch(
                 "src.domains.connectors.provider_resolver.resolve_client_for_category",
-                new=AsyncMock(return_value=(client, MagicMock())),
-            ),
-            patch(
-                "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-                new=AsyncMock(return_value="primary"),
+                new=AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
             ),
         ):
             await execute_event_update_draft(
-                {"event_id": "e1", "summary": "x", "timezone": "UTC"}, uuid4(), MagicMock()
+                {"event_id": "e1", **_bound(client), "summary": "x", "timezone": "UTC"},
+                uuid4(),
+                MagicMock(),
             )
         assert client.update_event.call_args.kwargs["send_updates"] == "all"
 
@@ -252,7 +281,7 @@ class TestAnUpdateSpeaksDaysToo:
 class TestTheToolsRefuseWhatTheyCannotRead:
     async def _prepare(self, tool: Any, client: Any, **arguments: Any) -> dict[str, Any]:
         token = _current_runtime.set(
-            make_tool_runtime(user_id=uuid4(), thread_id="t", store=MagicMock())
+            make_contextless_tool_runtime(configurable={"thread_id": "t"}, store=MagicMock())
         )
         try:
             return dict(await tool.execute_api_call(client, uuid4(), **arguments))
@@ -260,7 +289,12 @@ class TestTheToolsRefuseWhatTheyCannotRead:
             _current_runtime.reset(token)
 
     def _client(self, event: dict[str, Any]) -> Any:
-        client = MagicMock()
+        client = MagicMock(
+            connector_type=ConnectorType.GOOGLE_CALENDAR,
+            close=AsyncMock(),
+            credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+            get_event=AsyncMock(return_value={"id": "e1"}),
+        )
         client.get_event = AsyncMock(return_value=deepcopy(event))
         return client
 
@@ -269,7 +303,7 @@ class TestTheToolsRefuseWhatTheyCannotRead:
             UpdateEventDraftTool(),
             self._client(_CONGRESS),
             event_id="e1",
-            calendar_id="primary",
+            calendar_id="calendar@example.org",
             timezone="UTC",
             end_datetime="2026-11-07",
         )
@@ -285,7 +319,7 @@ class TestTheToolsRefuseWhatTheyCannotRead:
                 UpdateEventDraftTool(),
                 self._client(_MEETING),
                 event_id="e2",
-                calendar_id="primary",
+                calendar_id="calendar@example.org",
                 timezone="UTC",
                 start_datetime="2026-11-04T09:00",
                 all_day=False,

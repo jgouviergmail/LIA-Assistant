@@ -1,12 +1,18 @@
 # What a run of a routine watching a web page is shown of that page (ADR-387).
-# The routine's own instruction comes first; this block follows it: a header, then
-# the lines the check found new on the page, wrapped by the code as external
-# content, then the count of new lines not shown, then — for a page longer than
-# what a check keeps — how many of its lines are watched. One `key|template` per line,
-# rendered by infrastructure/scheduler/page_reading.py. Blank lines and
-# #-comments are ignored.
+# The routine's own instruction comes first, then what every routine run reads of
+# its trigger (`routine_trigger_lines`); this block follows: a header, then the lines
+# the check found new on the page, wrapped by the code as external content, then the
+# count of new lines not shown, then — for a page longer than what a check keeps —
+# how many of its lines are watched. One `key|template` per line, rendered by
+# infrastructure/scheduler/page_reading.py. Blank lines and #-comments are ignored.
+#
+# The header says LIA has just read the page: a run told only « N line(s) appeared »
+# took « look at the price on Amazon » as a request to look — it read the page again,
+# failed on its size and drove a browser at five times the cost of its answer
+# (production, 2026-11-30). The lines ARE what the page shows, so no second reading
+# is needed; a first reading has nothing to compare with, and says so.
 
-first|Nothing from this routine's watched page has been reported yet. What it shows now, {count} line(s):
-changed|{count} line(s) appeared on this routine's watched page since it was last reported:
+first|LIA has just read this routine's watched page itself, with no model; nothing from it was reported before, so there is no earlier reading to compare with. What it shows now, {count} line(s), follows — the page needs no second reading:
+changed|LIA has just read this routine's watched page itself, with no model: the {count} line(s) that follow appeared on it since it was last reported — the page needs no second reading:
 cut|{more} more line(s) are not shown.
 unwatched|Only the first {watched} line(s) of this page are watched; it holds {unwatched} more, where a change is not seen.

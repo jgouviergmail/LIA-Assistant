@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from src.core.constants import (
     TASK_LISTS_READ_CONCURRENCY,
+    TASK_LISTS_READ_MAX,
     WORKBENCH_CALENDAR_WINDOW_MAX_DAYS,
     WORKBENCH_DUE_TASKS_PAGES_MAX,
 )
@@ -185,12 +186,37 @@ class TestWhatIsSaid:
         assert {task.id for task in due.tasks} == {"first", "second"}
         assert due.truncated is False
 
-    async def test_lists_beyond_the_first_page_are_a_cut(self) -> None:
-        client = _client({"home": {"items": []}}, more_lists=True)
+    async def test_lists_beyond_the_first_page_are_read(self) -> None:
+        pages = {
+            None: {"items": [{"id": "home", "title": "home"}], "next_page_token": "p2"},
+            "p2": {"items": [{"id": "work", "title": "work"}], "next_page_token": None},
+        }
+
+        async def lists(max_results: int, page_token: str | None = None) -> dict[str, Any]:
+            return pages[page_token]
+
+        client = MagicMock(
+            list_task_lists=AsyncMock(side_effect=lists),
+            list_tasks=AsyncMock(
+                side_effect=lambda list_id, **_: {"items": [_task(f"{list_id}-1")]}
+            ),
+        )
 
         with _door(client):
             due = await tasks_service.read_due_tasks(USER, PARIS, DAYS)
 
+        assert sorted(task.list_id for task in due.tasks) == ["home", "work"]
+        assert due.truncated is False
+
+    async def test_lists_past_the_bound_are_a_cut(self) -> None:
+        client = _client(
+            {f"l{index}": {"items": []} for index in range(TASK_LISTS_READ_MAX)}, more_lists=True
+        )
+
+        with _door(client):
+            due = await tasks_service.read_due_tasks(USER, PARIS, DAYS)
+
+        assert client.list_tasks.await_count == TASK_LISTS_READ_MAX
         assert due.truncated is True
 
 

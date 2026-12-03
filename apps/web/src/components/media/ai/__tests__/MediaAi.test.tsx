@@ -5,6 +5,10 @@
  * and where the keyboard goes when an answer takes the place of the button that asked for it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { generateUUID } from '@/lib/utils';
+import type { RequestConfig } from '@/lib/api-client';
+import type { MediaAIReceipt, MediaOperation } from '@/types/media-ai';
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -15,9 +19,10 @@ import type {
 } from '@/types/media';
 import { broadcast, channel, film } from '../../__tests__/fixtures';
 
-const { post, account, stub } = vi.hoisted(() => ({
+const { post, receipts, account, stub } = vi.hoisted(() => ({
   post: vi.fn(),
-  account: { timezone: 'Europe/Paris', language: 'fr' },
+  receipts: new Map<string, MediaAIReceipt>(),
+  account: { id: '', timezone: 'Europe/Paris', language: 'fr' },
   stub: {
     t: (key: string, options?: Record<string, unknown>) =>
       options && Object.keys(options).length > 0 ? `${key}${JSON.stringify(options)}` : key,
@@ -26,7 +31,42 @@ const { post, account, stub } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-client', async importOriginal => {
   const original = await importOriginal<typeof import('@/lib/api-client')>();
-  return { ...original, default: { ...original.default, post } };
+  return {
+    ...original,
+    default: {
+      ...original.default,
+      get: async (path: string) => {
+        if (path === '/media/ai/metadata')
+          return {
+            timeout_seconds: { tonight: 180, search: 180, why: 240, translate: 600 },
+            poll_budget_seconds: 60,
+          };
+        const found = receipts.get(path.split('/').at(-1) ?? '');
+        if (!found) throw new original.ApiError('Not found', 404);
+        return { ...found, replayed: true };
+      },
+      post: async (path: string, input: { request_id: string }, config?: RequestConfig) => {
+        const result: TonightResponse | SearchResponse | WhyResponse | TranslationResponse =
+          await post(path, input, config);
+        const operation = path.split('/').at(-1) as MediaOperation;
+        const receipt: MediaAIReceipt = {
+          request_id: input.request_id,
+          operation,
+          state: 'succeeded',
+          deadline: '2026-12-01T10:00:00Z',
+          result_available: true,
+          result,
+          original_usage: result.usage,
+          cost_known: true,
+          response_origin: result.held ? 'held' : 'generated',
+          replayed: false,
+          error_code: null,
+        };
+        receipts.set(input.request_id, receipt);
+        return receipt;
+      },
+    },
+  };
 });
 vi.mock('react-i18next', () => ({
   useTranslation: () => stub,
@@ -61,6 +101,21 @@ const USAGE = {
   model_name: 'm',
 };
 
+it('keeps a completed search readable when production is disabled, without offering another POST', async () => {
+  post.mockResolvedValue(searched({ tv: EMPTY_TV }));
+  const onAnswer = vi.fn();
+  const first = renderWithProviders(<PlainWordsSearch tab="tv" onAnswer={onAnswer} />);
+  await first.user.type(screen.getByRole('textbox', { name: 'media.ai.search.label' }), 'a film');
+  await first.user.click(screen.getByRole('button', { name: 'media.ai.search.submit' }));
+  expect(await screen.findByText('media.ai.search.nothing')).toBeInTheDocument();
+  first.unmount();
+  renderWithProviders(<PlainWordsSearch tab="tv" onAnswer={onAnswer} enabled={false} />);
+  expect(await screen.findByText('media.ai.search.nothing')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'media.ai.search.submit' })).toBeNull();
+  expect(post).toHaveBeenCalledTimes(1);
+});
+
 function tonight(overrides: Partial<TonightResponse['answer']> = {}): TonightResponse {
   return {
     usage: USAGE,
@@ -86,6 +141,10 @@ function tonight(overrides: Partial<TonightResponse['answer']> = {}): TonightRes
 }
 
 beforeEach(() => {
+  vi.stubGlobal('crypto', webcrypto);
+  sessionStorage.clear();
+  receipts.clear();
+  account.id = generateUUID();
   post.mockReset();
   account.timezone = 'Europe/Paris';
   account.language = 'fr';
@@ -102,7 +161,11 @@ describe('tonight for me', () => {
 
     await user.click(screen.getByRole('button', { name: 'media.ai.tonight.ask' }));
 
-    expect(post).toHaveBeenCalledWith('/media/ai/tonight', {}, undefined);
+    expect(post).toHaveBeenCalledWith(
+      '/media/ai/tonight',
+      { request_id: expect.any(String) },
+      { timeout: 180000 }
+    );
     expect(await screen.findByText('A tense heist, rated 7.8.')).toBeInTheDocument();
     expect(screen.getByText('A patient drama.')).toBeInTheDocument();
     expect(screen.getByText('media.ai.tonight.from_favorites')).toBeInTheDocument();
@@ -251,10 +314,15 @@ describe('a search in plain words', () => {
 
     expect(post).toHaveBeenCalledWith(
       '/media/ai/search',
-      { text: 'un film ce soir sur Arte', tab: 'tv' },
-      undefined
+      { text: 'un film ce soir sur Arte', tab: 'tv', request_id: expect.any(String) },
+      { timeout: 180000 }
     );
-    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ tv })));
+    await waitFor(() =>
+      expect(onAnswer).toHaveBeenCalledWith(
+        expect.objectContaining({ tv }),
+        post.mock.calls[0][1].request_id
+      )
+    );
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('media.ai.search.applied');
     expect(status).toHaveTextContent('media.ai.search.unmatched{"count":2}');
@@ -331,7 +399,11 @@ describe('why watch it', () => {
     ask.focus();
     await user.keyboard('{Enter}');
 
-    expect(post).toHaveBeenCalledWith('/media/ai/why', { film: 550 }, undefined);
+    expect(post).toHaveBeenCalledWith(
+      '/media/ai/why',
+      { film: 550, request_id: expect.any(String) },
+      { timeout: 240000 }
+    );
     const brief = await screen.findByRole('region', { name: 'media.ai.why.title' });
     expect(brief).toHaveTextContent('Worth your evening.');
     expect(brief).toHaveTextContent('media.ai.cost.held');
@@ -359,8 +431,8 @@ describe('why watch it', () => {
 
     expect(post).toHaveBeenCalledWith(
       '/media/ai/why',
-      { channel: 'arte.fr', start: '2026-11-27T20:10:00+00:00' },
-      undefined
+      { channel: 'arte.fr', start: '2026-11-27T20:10:00+00:00', request_id: expect.any(String) },
+      { timeout: 240000 }
     );
   });
 });
@@ -401,7 +473,11 @@ describe('a translation', () => {
     button.focus();
     await user.keyboard('{Enter}');
 
-    expect(post).toHaveBeenCalledWith('/media/ai/translate', { film: 550 }, undefined);
+    expect(post).toHaveBeenCalledWith(
+      '/media/ai/translate',
+      { film: 550, request_id: expect.any(String) },
+      { timeout: 600000 }
+    );
     expect(await screen.findByText('Un synopsis en français.')).toBeInTheDocument();
     expect(screen.getByText(/media\.ai\.translate\.from/)).toBeInTheDocument();
     expect(screen.queryByText('the synopsis is in English')).toBeNull();

@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * « Tonight for me »: three programmes of tonight's prime time and the best-rated film showing,
- * each with why it is worth the evening.
+ * « Tonight for me »: deterministic TV, cinema and cached Stream picks,
+ * explained by one curator pass.
  *
  * The picks are chosen by rule on the server (the person's favourite channels, else the main
  * ones; a well-rated film first, then the guide's own order); a model only writes their
@@ -11,7 +11,7 @@
  * did not answer.
  *
  * The question is asked from a tab's AI corner (`TonightAsk`), beside the search in plain
- * words: folded, it takes no room on the first screen. The answer is shown above both tabs
+ * words: folded, it takes no room on the first screen. The answer is shown above all tabs
  * (`TonightCard`) and takes the keyboard when it arrives (`useArrivalFocus`); its close
  * button, leaving with the keyboard, hands it on (`useHandOnLeave`).
  */
@@ -35,12 +35,15 @@ import type {
 } from '@/types/media';
 import { GENRE_ICONS } from '../media-chrome';
 import { MediaImage } from '../MediaImage';
+import { StreamTonightBlock } from '../StreamTonightBlock';
+import type { WorkRef } from '@/types/media-stream';
 import { MediaAiCost } from './MediaAiCost';
 import { MediaAiFailure } from './MediaAiFailure';
 
 interface TonightCardProps {
   onOpenBroadcast: (pick: TonightBroadcastPick, zone: string | null) => void;
   onOpenFilm: (film: CinemaFilm) => void;
+  onOpenWork?: (ref: WorkRef, country: string) => void;
 }
 
 /** What could not be read, or had nothing, said beside the picks. */
@@ -86,7 +89,7 @@ function PickShell({
           <button
             type="button"
             onClick={onOpen}
-            className="text-left hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="text-left transition-colors hover:text-primary focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {title}
           </button>
@@ -196,6 +199,7 @@ function Picks({
   response,
   onOpenBroadcast,
   onOpenFilm,
+  onOpenWork,
 }: { response: TonightResponse } & TonightCardProps) {
   const { t } = useTranslation();
   // The answer arrives above the tabs, away from the corner that asked for it: it comes
@@ -213,7 +217,7 @@ function Picks({
   return (
     <div ref={region} className="space-y-3">
       <Provenance answer={answer} />
-      {empty ? (
+      {empty && !answer.stream?.picks.length ? (
         <p className="text-sm">{t('media.ai.tonight.nothing')}</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -240,6 +244,7 @@ function Picks({
           ))}
         </ul>
       ) : null}
+      <StreamTonightBlock data={answer.stream} country={answer.country} onOpenWork={onOpenWork} />
       <MediaAiCost costed={response} />
     </div>
   );
@@ -248,16 +253,17 @@ function Picks({
 /** Tonight's picks: asked once, kept while the page lives, shown until closed. */
 export function useTonightPicks() {
   const tonight = useTonightForMe();
-  const [shown, setShown] = useState(false);
+  const [closed, setClosed] = useState<string | null>(null);
+  const shown = tonight.receipt !== null && tonight.receipt.request_id !== closed;
   const ask = async () => {
+    setClosed(null);
     try {
-      const response = await tonight.mutate(MEDIA_AI_PATHS.tonight, {});
-      if (response) setShown(true);
+      await tonight.mutate(MEDIA_AI_PATHS.tonight, {});
     } catch {
       // Said by the card (`tonight.error`).
     }
   };
-  return { tonight, shown, ask, close: () => setShown(false) };
+  return { tonight, shown, ask, close: () => setClosed(tonight.receipt?.request_id ?? null) };
 }
 
 export type TonightPicks = ReturnType<typeof useTonightPicks>;
@@ -301,10 +307,17 @@ function CloseAnswer({ onClose }: { onClose: () => void }) {
 
 interface TonightCardOwnProps extends TonightCardProps {
   picks: TonightPicks;
+  enabled?: boolean;
 }
 
-/** The answer above both tabs: nothing is drawn until the evening was asked for. */
-export function TonightCard({ picks, onOpenBroadcast, onOpenFilm }: TonightCardOwnProps) {
+/** An existing receipt remains readable when the capability to ask is switched off. */
+export function TonightCard({
+  picks,
+  onOpenBroadcast,
+  onOpenFilm,
+  onOpenWork,
+  enabled = true,
+}: TonightCardOwnProps) {
   const { t } = useTranslation();
   const heading = useId();
   const { tonight } = picks;
@@ -327,10 +340,16 @@ export function TonightCard({ picks, onOpenBroadcast, onOpenFilm }: TonightCardO
           error={tonight.error}
           onRetry={() => void picks.ask()}
           retrying={tonight.loading}
+          canRetry={enabled}
         />
       ) : null}
       {answer ? (
-        <Picks response={answer} onOpenBroadcast={onOpenBroadcast} onOpenFilm={onOpenFilm} />
+        <Picks
+          response={answer}
+          onOpenBroadcast={onOpenBroadcast}
+          onOpenFilm={onOpenFilm}
+          onOpenWork={onOpenWork}
+        />
       ) : null}
     </section>
   );

@@ -1,0 +1,11 @@
+# What to keep in mind when checking a claim of each domain (owner's referential, 2026-12-02).
+# `domain|reflex`, one line per domain of `news_factcheck_sources.txt`, read by
+# `parse_prompt_sections` from `domains/news/factcheck/registry.py`: a domain without its
+# line, or a line without its domain, stops the import.
+
+news|For a news fact, start with AP and Reuters. Ground News and AllSides qualify how a fact is treated; they never settle it.
+statistics|A figure about France is checked at Insee, not in an article that cites Insee. Check the definition used (ILO unemployment or its halo, HICP or CPI inflation): most disagreements are born there.
+law|« A law was passed » is checked on the text published in the official journal, not on the political announcement. Distinguish adoption, promulgation and entry into force: three different dates, often confused.
+science|A single study proves nothing. Look for a Cochrane systematic review first; failing that, check whether the study was replicated. Distinguish correlation from causation and check the sample size.
+transparency|A presence in the Offshore Leaks is a clue, never a conclusion. Cross it with the company register and a journalistic source that did the verification work.
+climate|Distinguish weather (an episode) from climate (a trend). A local cold record does not contradict a warming trend: check the scale and the period before concluding.

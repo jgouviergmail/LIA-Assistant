@@ -35,8 +35,10 @@ from src.domains.agents.application.interaction_metadata import (
 from src.domains.agents.data_registry.message_widgets import (
     extract_persistable_widgets,
 )
+from src.domains.agents.data_registry.models import RegistryItemType
 from src.domains.agents.display.card_actions import with_card_action_metadata
 from src.domains.agents.display.response_structure import ResponseStructureNormalizer
+from src.domains.agents.draft_source import published_draft_content
 from src.domains.agents.services.efficacy_evidence import EfficacyCapture
 from src.domains.agents.services.hitl.action_requests import with_available_actions
 from src.domains.agents.services.hitl.interactions.text_tokens import text_tokens
@@ -185,15 +187,25 @@ def _serialize_registry_items(registry: dict[str, Any]) -> dict[str, dict[str, A
 
     Note:
         Uses mode="json" for Pydantic objects to ensure datetime serialization.
-        Raw dicts are passed through unchanged.
+        Raw dicts pass through, except that a draft never carries its
+        server-captured source proof out of the server (ADR-335 amendment).
     """
     serialized: dict[str, dict[str, Any]] = {}
     for item_id, item in registry.items():
-        if hasattr(item, "model_dump"):
-            serialized[item_id] = item.model_dump(mode="json")
-        else:
-            serialized[item_id] = item
+        raw = item.model_dump(mode="json") if hasattr(item, "model_dump") else item
+        serialized[item_id] = _published_item(raw)
     return serialized
+
+
+def _published_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Withhold a draft's source proof; every other item is published as stored."""
+    payload = item.get("payload")
+    if item.get("type") != RegistryItemType.DRAFT.value or not isinstance(payload, dict):
+        return item
+    content = payload.get("content")
+    if not isinstance(content, dict):
+        return item
+    return {**item, "payload": {**payload, "content": published_draft_content(content)}}
 
 
 class StreamingService:

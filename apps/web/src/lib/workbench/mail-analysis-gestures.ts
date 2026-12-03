@@ -23,8 +23,8 @@
  */
 import type { Language } from '@/i18n/settings';
 import { emptyRecurrence } from '@/lib/recurrence';
-import { settingsSectionHref } from '@/lib/settings-sections';
 import type { RecurrenceSpec } from '@/types/recurrence';
+import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import type {
   MailAnalysisRow,
   MailItem,
@@ -36,6 +36,7 @@ import type { ProposedEvent } from './assist';
 import type { ApplicationHandoff } from './handoff';
 import type { MailSourceRef, RecordRef } from './record-sources';
 import { hitHref, toolHref } from './search';
+import { sectionPath } from './section-paths';
 
 /** What one proposal does when it is clicked. */
 export type ProposalGesture =
@@ -190,7 +191,8 @@ function recordHref(record: MailRecordTarget, lng: Language): string {
     const address = new URLSearchParams({ list: record.container, task: record.target });
     return `${toolHref('tasks', lng)}?${address}`;
   }
-  return settingsSectionHref(lng, 'reminders');
+  // The analysis is a surface of the Tools: the reminders' page there is offered with it.
+  return buildLocalizedPath(sectionPath('reminders'), lng);
 }
 
 /**

@@ -8,6 +8,7 @@
  * and anything else get the plain sentence.
  */
 import { getApiCommandErrorCode, getApiErrorFields, getApiErrorStatus } from '@/lib/api-error';
+import { MediaAiRequestError } from './ai-request';
 
 /** Every code the section's AI refuses with — `domains/media/ai/errors.py`. */
 export const MEDIA_AI_ERROR_CODES = [
@@ -16,6 +17,8 @@ export const MEDIA_AI_ERROR_CODES = [
   'media_ai_failed',
   'media_ai_too_large',
   'media_ai_nothing_to_translate',
+  'media_ai_request_conflict',
+  'media_ai_request_required',
 ] as const;
 
 export type MediaAiErrorCode = (typeof MEDIA_AI_ERROR_CODES)[number];
@@ -56,6 +59,13 @@ function waitMinutes(facts: Readonly<Record<string, unknown>>): number | null {
  * @returns Its sentence; the plain one when the API named none of the AI's own.
  */
 export function mediaAiRefusal(error: unknown): MediaAiRefusal {
+  if (error instanceof MediaAiRequestError) {
+    if (error.code === CAPABILITY_DISABLED_CODE) return { key: 'media.ai.errors.switched_off', retryable: false };
+    if (error.reason === 'failed' && isCode(error.code)) {
+      return { key: `media.ai.errors.${error.code}`, retryable: RETRYABLE.has(error.code) };
+    }
+    return { key: `media.ai.requests.${error.reason}`, retryable: error.reason === 'pending' };
+  }
   const fields = getApiErrorFields(error);
   const code = fields?.code;
   if (fields && isCode(code)) {

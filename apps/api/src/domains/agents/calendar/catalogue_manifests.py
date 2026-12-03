@@ -10,6 +10,8 @@ Architecture Simplification (2026-01):
 
 from src.core.config import settings
 from src.core.constants import GOOGLE_CALENDAR_SCOPES
+from src.core.field_names import FIELD_EVENT_LOCATION_ADDRESS
+from src.domains.agents.calendar._catalogue_parameters import _CALENDAR_ID_PARAM
 
 # Re-export: the loader imports the whole calendar family from this module.
 from src.domains.agents.calendar.availability_manifest import (
@@ -21,6 +23,8 @@ from src.domains.agents.calendar.calendars_manifest import (
 from src.domains.agents.calendar.event_options import (
     ADD_CONFERENCE_UPDATE_DESCRIPTION,
     EVENT_OPTION_PARAMETERS,
+    all_day_parameter,
+    conference_parameter,
 )
 from src.domains.agents.calendar.event_search import QUERY_CONTRACT
 from src.domains.agents.calendar.event_series import (
@@ -40,19 +44,32 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.output_declarations import (
+    collection_output,
+    count_output,
+    outcome_output,
+)
+from src.domains.agents.registry.read_reuse import READ_REFRESH_DESCRIPTION
+from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.value_dispositions import (
+    FREE_QUERY,
+    RESULT_BOUND,
+)
+
+EVENT_DAYS_AHEAD_DESCRIPTION = (
+    "Relative window from now in days (e.g. 2 = today + tomorrow); "
+    "takes precedence over time_max when both are given. Must resolve to a representable date"
+)
+
+EVENT_DAYS_AHEAD_DISPOSITION = SemanticDisposition(
+    "control", "Relative search window length measured in days"
+)
 
 # ============================================================================
 # Shared Constraints & Micro-optimizations
 # ============================================================================
 
 # Note: Backend handles name-to-ID resolution.
-_CALENDAR_ID_PARAM = ParameterSchema(
-    name="calendar_id",
-    type="string",
-    required=False,
-    description="Target calendar. Accepts 'primary', a specific ID, or a human name (e.g., 'Famille') resolved by backend.",
-    semantic_type="calendar_id",
-)
 
 # ============================================================================
 # 1. GET EVENTS (Unified - replaces search + details)
@@ -88,6 +105,7 @@ _get_events_desc = (
 
 get_events_catalogue_manifest = ToolManifest(
     name="get_events_tool",
+    tool_category="search",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     agent="event_agent",
@@ -125,7 +143,13 @@ get_events_catalogue_manifest = ToolManifest(
     ],
     parameters=[
         # Query mode parameters
-        ParameterSchema(name="query", type="string", required=False, description=QUERY_CONTRACT),
+        ParameterSchema(
+            name="query",
+            type="string",
+            required=False,
+            description=QUERY_CONTRACT,
+            semantic_disposition=FREE_QUERY,
+        ),
         ParameterSchema(
             name="time_min",
             type="string",
@@ -149,6 +173,13 @@ get_events_catalogue_manifest = ToolManifest(
         ),
         # ID mode parameters
         ParameterSchema(
+            name="days_ahead",
+            type="integer",
+            required=False,
+            description=EVENT_DAYS_AHEAD_DESCRIPTION,
+            semantic_disposition=EVENT_DAYS_AHEAD_DISPOSITION,
+        ),
+        ParameterSchema(
             name="event_id",
             type="string",
             required=False,
@@ -157,6 +188,7 @@ get_events_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="event_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "event_id"}},
             type="array",
             required=False,
             description="Multiple event IDs for batch fetch.",
@@ -174,8 +206,18 @@ get_events_catalogue_manifest = ToolManifest(
                     kind="maximum", value=settings.calendar_tool_default_max_results
                 ),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         _CALENDAR_ID_PARAM,
+        ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            description=READ_REFRESH_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control", "Bypass reuse of earlier reads within this ReAct turn"
+            ),
+        ),
     ],
     outputs=[
         # Full event outputs (merged from search + details)
@@ -198,7 +240,7 @@ get_events_catalogue_manifest = ToolManifest(
             description="Description",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="events[].start", type="object", description="Start time object"),
+        collection_output("events[].start", "Start time object", kind="object"),
         OutputFieldSchema(
             path="events[].start.dateTime",
             type="string",
@@ -212,7 +254,7 @@ get_events_catalogue_manifest = ToolManifest(
             description="Start datetime ISO 8601 (alias for weather.date, routes.arrival_time)",
             semantic_type="event_start_datetime",  # Cross-domain binding by name match
         ),
-        OutputFieldSchema(path="events[].end", type="object", description="End time object"),
+        collection_output("events[].end", "End time object", kind="object"),
         OutputFieldSchema(
             path="events[].end.dateTime",
             type="string",
@@ -224,10 +266,20 @@ get_events_catalogue_manifest = ToolManifest(
             path="events[].location",
             type="string",
             nullable=True,
-            description="Location",
-            semantic_type="physical_address",  # Cross-domain: can be used as routes.destination
+            description="Free location label: may name a room or meeting link; resolve it before geographic use",
+            semantic_type="Text",
         ),
-        OutputFieldSchema(path="events[].attendees", type="array", description="Attendees list"),
+        OutputFieldSchema(
+            path=f"events[].{FIELD_EVENT_LOCATION_ADDRESS}",
+            type="string",
+            nullable=True,
+            description="Unique structured physical address supplied by the calendar; absent when only a label or several destinations are known",
+            semantic_type="physical_address",
+            semantic_role=SemanticFieldRole(
+                role="location", entity_types=("CalendarEvent",), predicates=("location",)
+            ),
+        ),
+        collection_output("events[].attendees", "Attendees list"),
         OutputFieldSchema(
             path="events[].attendees[].email",
             type="string",
@@ -235,7 +287,13 @@ get_events_catalogue_manifest = ToolManifest(
             semantic_type="email_address",  # Cross-domain: "email the attendees of this meeting"
         ),
         OutputFieldSchema(
-            path="events[].conferenceData", type="object", nullable=True, description="Video link"
+            path="events[].conferenceData",
+            type="object",
+            nullable=True,
+            description="Video link",
+            semantic_disposition=SemanticDisposition(
+                "description", "The event's video-call details, as its provider gives them"
+            ),
         ),
         OutputFieldSchema(
             path="events[].calendar_id",
@@ -243,7 +301,7 @@ get_events_catalogue_manifest = ToolManifest(
             description="Calendar ID where event is stored",
             semantic_type="calendar_id",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Count"),
+        count_output("count", "Count"),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=800, est_cost_usd=0.002, est_latency_ms=500),
     permissions=PermissionProfile(
@@ -283,6 +341,7 @@ _create_desc = (
 
 create_event_catalogue_manifest = ToolManifest(
     name="create_event_tool",
+    tool_category="create",
     mutation_policy="draft",
     agent="event_agent",
     description=_create_desc,
@@ -353,27 +412,21 @@ create_event_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="attendees",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "email_address"},
+            },
             type="array",
             required=False,
             description="List of attendee email addresses. MUST be emails, NOT person names. To invite a person, first get their email from contacts.",
             semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
         ),
-        ParameterSchema(
-            name="add_conference",
-            type="boolean",
-            required=False,
-            description=(
-                "Attach a video-conference link (Meet/Teams by provider). Set true "
-                "when the user asks for a visio/video call/online meeting. "
-                "Unsupported on Apple calendars (event created without a link)."
-            ),
+        conference_parameter(
+            "Attach a video-conference link (Meet/Teams by provider). Set true "
+            "when the user asks for a visio/video call/online meeting. "
+            "Unsupported on Apple calendars (event created without a link)."
         ),
-        ParameterSchema(
-            name="all_day",
-            type="boolean",
-            required=False,
-            description=ALL_DAY_DESCRIPTION,
-        ),
+        all_day_parameter(ALL_DAY_DESCRIPTION),
         *EVENT_OPTION_PARAMETERS,
         *EVENT_REPEAT_PARAMETERS,
     ],
@@ -417,6 +470,7 @@ _update_desc = (
 
 update_event_catalogue_manifest = ToolManifest(
     name="update_event_tool",
+    tool_category="update",
     mutation_policy="draft",
     agent="event_agent",
     description=_update_desc,
@@ -495,26 +549,20 @@ update_event_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="attendees",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "email_address"},
+            },
             type="array",
             required=False,
             description="New list of attendee email addresses (replaces old). MUST be emails, NOT person names. To invite a person, first get their email from contacts.",
             semantic_type="email_address",  # Cross-domain: can use contacts[].emails[].value
         ),
         _CALENDAR_ID_PARAM,
-        ParameterSchema(
-            name="all_day",
-            type="boolean",
-            required=False,
-            description=ALL_DAY_UPDATE_DESCRIPTION,
-        ),
+        all_day_parameter(ALL_DAY_UPDATE_DESCRIPTION),
         *EVENT_OPTION_PARAMETERS,
         EVENT_SCOPE_PARAMETER,
-        ParameterSchema(
-            name="add_conference",
-            type="boolean",
-            required=False,
-            description=ADD_CONFERENCE_UPDATE_DESCRIPTION,
-        ),
+        conference_parameter(ADD_CONFERENCE_UPDATE_DESCRIPTION),
     ],
     outputs=[
         OutputFieldSchema(
@@ -548,6 +596,7 @@ _delete_desc = (
 
 delete_event_catalogue_manifest = ToolManifest(
     name="delete_event_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="event_agent",
     description=_delete_desc,
@@ -580,9 +629,10 @@ delete_event_catalogue_manifest = ToolManifest(
             semantic_type="send_updates_option",
         ),
         _CALENDAR_ID_PARAM,
+        EVENT_SCOPE_PARAMETER,
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success status"),
+        outcome_output("Success status"),
         OutputFieldSchema(
             path="event_id", type="string", description="Deleted ID", semantic_type="event_id"
         ),

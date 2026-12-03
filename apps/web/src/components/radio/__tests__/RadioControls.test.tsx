@@ -21,6 +21,7 @@ const player = vi.hoisted(() => ({
   stop: vi.fn(async () => undefined),
   pause: vi.fn(),
   resume: vi.fn(async () => undefined),
+  skip: vi.fn(async () => undefined),
   position: vi.fn(() => 0),
 }));
 vi.mock('@/lib/radio/player', () => ({ radioPlayer: () => player }));
@@ -279,17 +280,54 @@ describe('RadioBannerSlot', () => {
     expect(screen.getByRole('button', { name: /radio.banner.restart/ })).not.toHaveFocus();
   });
 
-  it('keeps pause and stop the same size, side by side, and in place while it tunes in', () => {
+  it('keeps pause, the next programme and stop the same size, side by side, and in place while it tunes in', () => {
     renderWithProviders(<RadioBannerSlot lng="en" />);
     show({ status: 'starting', sessionId: null });
     const pause = screen.getByRole('button', { name: /radio.banner.pause/ });
+    const next = screen.getByRole('button', { name: 'radio.banner.next_name' });
     const stop = screen.getByRole('button', { name: /radio.banner.stop/ });
     expect(pause.parentElement).toBe(stop.parentElement);
-    expect(pause.parentElement).toHaveClass('grid-cols-2');
-    // Tuning in: nothing to pause yet, and the control stays where it will be.
+    expect(next.parentElement).toBe(stop.parentElement);
+    // Inline from `md`, a third each; on a phone the row yields before a word breaks.
+    expect(pause.parentElement).toHaveClass('flex-wrap', 'md:grid-cols-3');
+    // Tuning in: nothing to pause or skip yet, and the controls stay where they will be.
     expect(pause).toHaveAttribute('aria-disabled', 'true');
+    expect(next).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(pause);
+    fireEvent.click(next);
     expect(player.pause).not.toHaveBeenCalled();
+    expect(player.skip).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'fr', 'de', 'es', 'it', 'zh'])(
+    'names the next programme with the word it shows, in %s (WCAG 2.5.3)',
+    async language => {
+      const words = (await import(`../../../../locales/${language}/translation.json`)) as {
+        radio: { banner: { next: string; next_name: string } };
+      };
+      const { next, next_name: name } = words.radio.banner;
+      expect(name.toLocaleLowerCase(language)).toContain(next.toLocaleLowerCase(language));
+    }
+  );
+
+  it('skips to the next programme while one plays, and keeps the control in place when it cannot', () => {
+    renderWithProviders(<RadioBannerSlot lng="en" />);
+    show({ status: 'playing', sessionId: 's1', current: SEGMENT, skippable: true });
+    const next = screen.getByRole('button', { name: 'radio.banner.next_name' });
+    expect(next).toHaveTextContent('radio.banner.next');
+    expect(next).toHaveAttribute('title', 'radio.banner.next_name');
+    expect(next).not.toHaveAttribute('aria-disabled');
+    next.focus();
+    fireEvent.click(next);
+    expect(player.skip).toHaveBeenCalledTimes(1);
+
+    // A news flash airs to its end: the control stays under the finger, inert, focused.
+    show({ status: 'playing', sessionId: 's1', current: SEGMENT, skippable: false });
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    expect(next).not.toBeDisabled();
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+    expect(player.skip).toHaveBeenCalledTimes(1);
   });
 
   it('resumes a paused station', () => {
@@ -299,7 +337,7 @@ describe('RadioBannerSlot', () => {
     expect(player.resume).toHaveBeenCalledTimes(1);
   });
 
-  it('reduces the phone player to two lines with pause and stop still available', () => {
+  it('reduces the phone player to two lines with pause, the next programme and stop still available', () => {
     renderWithProviders(<RadioBannerSlot lng="en" />);
     show({ status: 'playing', sessionId: 's1', current: SEGMENT, stationName: 'Radio Alex' });
     const collapse = screen.getByRole('button', { name: 'radio.banner.collapse' });
@@ -314,6 +352,18 @@ describe('RadioBannerSlot', () => {
     expect(within(compact!).getByRole('status')).toHaveTextContent('The nine o’clock news');
     fireEvent.click(within(compact!).getByRole('button', { name: 'radio.banner.pause' }));
     expect(player.pause).toHaveBeenCalledTimes(1);
+    show({
+      status: 'playing',
+      sessionId: 's1',
+      current: SEGMENT,
+      stationName: 'Radio Alex',
+      skippable: true,
+    });
+    // An icon alone on a phone, its name in full.
+    const next = within(compact!).getByRole('button', { name: 'radio.banner.next_name' });
+    expect(next).not.toHaveTextContent('radio.banner.next');
+    fireEvent.click(next);
+    expect(player.skip).toHaveBeenCalledTimes(1);
 
     show({ status: 'paused', sessionId: 's1', current: SEGMENT, stationName: 'Radio Alex' });
     fireEvent.click(within(compact!).getByRole('button', { name: 'radio.banner.resume' }));

@@ -33,6 +33,10 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    OUTCOME_FLAG,
+)
 
 # ============================================================================
 # WHO WRITES AN E-MAIL'S WORDS (ADR-383, ``emails/authorship``)
@@ -81,6 +85,7 @@ MAIL_DRIVE_FILES_DESCRIPTION = "Files of the person's drive, by id, to attach"
 MAIL_FILE_PARAMETERS = [
     ParameterSchema(
         name="file_names",
+        schema={"type": "array", "items": {"type": "string", "x-semantic-type": "file_name"}},
         type="array",
         required=False,
         description=MAIL_FILE_NAMES_DESCRIPTION,
@@ -88,6 +93,7 @@ MAIL_FILE_PARAMETERS = [
     ),
     ParameterSchema(
         name="drive_file_ids",
+        schema={"type": "array", "items": {"type": "string", "x-semantic-type": "file_id"}},
         type="array",
         required=False,
         description=MAIL_DRIVE_FILES_DESCRIPTION,
@@ -97,6 +103,7 @@ MAIL_FILE_PARAMETERS = [
 
 send_email_catalogue_manifest = ToolManifest(
     name="send_email_tool",
+    tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
     description=_send_desc,
@@ -153,7 +160,13 @@ send_email_catalogue_manifest = ToolManifest(
             description="BCC",
             semantic_type="email_address",
         ),
-        ParameterSchema(name="is_html", type="boolean", required=False, description="Is HTML body"),
+        ParameterSchema(
+            name="is_html",
+            type="boolean",
+            required=False,
+            description="Is HTML body",
+            semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
         *MAIL_FILE_PARAMETERS,
     ],
     outputs=[
@@ -192,6 +205,7 @@ _reply_desc = (
 
 reply_email_catalogue_manifest = ToolManifest(
     name="reply_email_tool",
+    tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
     description=_reply_desc,
@@ -263,6 +277,7 @@ _fwd_desc = "**Tool: forward_email_tool** - Forward email to new recipient. **RE
 
 forward_email_catalogue_manifest = ToolManifest(
     name="forward_email_tool",
+    tool_category="send",
     mutation_policy="draft",
     agent="email_agent",
     description=_fwd_desc,
@@ -331,12 +346,11 @@ forward_email_catalogue_manifest = ToolManifest(
 # ============================================================================
 # 6. DELETE EMAIL
 # ============================================================================
-_del_desc = (
-    "**Tool: delete_email_tool** - Move email to trash. **REQUIRES HITL**. Recoverable 30 days."
-)
+_del_desc = "**Tool: delete_email_tool** - Move email to trash. **REQUIRES HITL**. Recovery depends on the mailbox provider; no fixed retention period is guaranteed."
 
 delete_email_catalogue_manifest = ToolManifest(
     name="delete_email_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="email_agent",
     description=_del_desc,
@@ -344,7 +358,7 @@ delete_email_catalogue_manifest = ToolManifest(
         "delete email message from inbox",
         "move email to trash folder",
         "remove message from mailbox",
-        "discard unwanted email permanently",
+        "move unwanted email to trash",
     ],
     parameters=[
         ParameterSchema(
@@ -356,7 +370,9 @@ delete_email_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
         OutputFieldSchema(
             path="message_id", type="string", description="Deleted ID", semantic_type="message_id"
         ),

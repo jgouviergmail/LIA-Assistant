@@ -26,6 +26,7 @@ from sqlalchemy import and_, case, delete, exists, func, literal, or_, select, u
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
+from sqlalchemy.sql.elements import ColumnElement
 
 from src.core.exceptions import raise_not_found_or_unauthorized
 from src.core.repository import BaseRepository
@@ -277,17 +278,39 @@ class MailAnalysisItemRepository(BaseRepository[MailAnalysisItem]):
         )
 
     async def bring_back(
-        self, user_id: UUID, source: MailSource, message_ids: Collection[str], *, now: datetime
+        self,
+        user_id: UUID,
+        source: MailSource,
+        message_ids: Collection[str],
+        *,
+        now: datetime,
+        left_by: datetime | None = None,
     ) -> int:
-        """Give back the rows of these mails, found again, as they were."""
+        """Give back the rows of these mails, found again, as they were.
+
+        Args:
+            user_id: The person.
+            source: Their mailbox.
+            message_ids: The mails found again.
+            now: The instant written on the rows.
+            left_by: Give back only the rows left no later than this instant: a read of the
+                inbox passes the instant it started, so a mail the person moved out while it
+                listed the inbox — still in its listing — is not given back by it.
+
+        Returns:
+            The rows given back.
+        """
         if not message_ids:
             return 0
+        left: ColumnElement[bool] = MailAnalysisItem.left_at.is_not(None)
+        if left_by is not None:
+            left = MailAnalysisItem.left_at <= left_by
         return await self._rowcount(
             update(MailAnalysisItem)
             .where(
                 _of(user_id, source),
                 MailAnalysisItem.message_id.in_(list(message_ids)),
-                MailAnalysisItem.left_at.is_not(None),
+                left,
             )
             .values(left_at=None, updated_at=now)
         )

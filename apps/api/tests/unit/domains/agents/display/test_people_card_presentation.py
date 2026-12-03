@@ -170,11 +170,14 @@ def test_email_single_disclosure_contains_every_supplied_party_body_and_attachme
     initial, detail = html.split("<details", maxsplit=1)
     assert str(data["subject"]) in initial
     assert "sender1@example.test" in initial
+    # Its files stand on the card itself, by name, never a second time in the disclosure
+    # (owner request 2026-12-02).
+    assert "Plan du jardin.pdf" in initial
+    assert "Plan du jardin.pdf" not in detail
     for fact in (
         "bcc@example.test",
         "reply@example.test",
         "EMAIL_COMPLETE_BODY_1",
-        "Plan du jardin.pdf",
     ):
         assert fact in detail
     assert "<input" not in html

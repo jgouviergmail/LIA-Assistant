@@ -29,7 +29,12 @@ vi.mock('@/hooks/useApiQuery', () => ({
   useApiQuery: (path: string) => {
     queries.paths.push(path);
     const q = queries.byPath[path] ?? { data: null, loading: false, error: null };
-    return { ...q, refetch: queries.refetch, refetchVerified: () => queries.reread };
+    return {
+      ...q,
+      refetch: queries.refetch,
+      refetchVerified: () => queries.reread,
+      refetchOutcome: async () => ((await queries.reread) ? 'accepted' : 'failed'),
+    };
   },
 }));
 vi.mock('@/hooks/useApiMutation', () => ({

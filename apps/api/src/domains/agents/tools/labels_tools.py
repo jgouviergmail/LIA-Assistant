@@ -28,16 +28,25 @@ from src.core.i18n import resolve_language
 from src.core.i18n_api_messages import APIMessages
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.draft_source import (
+    SourceTarget,
+)
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import capture_preview_source
 from src.domains.agents.tools.exceptions import (
-    ConnectorNotEnabledError,
     LabelAlreadyExistsError,
     LabelAmbiguousError,
     LabelNotFoundError,
     LabelToolError,
     SystemLabelError,
+)
+from src.domains.agents.tools.label_draft_execution import (
+    DeleteLabelDirectTool as DeleteLabelDirectTool,
+)
+from src.domains.agents.tools.label_draft_execution import (
+    execute_label_delete_draft as execute_label_delete_draft,
 )
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
@@ -513,6 +522,10 @@ class DeleteLabelDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "sublabels": [{"id": s.get("id"), "name": s.get("name")} for s in sublabels],
             "children_only": children_only,
             "language": language,
+            "source_target": capture_preview_source(client, item_id=label_id),
+            "source_dependencies": [
+                capture_preview_source(client, item_id=sublabel["id"]) for sublabel in sublabels
+            ],
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -533,75 +546,12 @@ class DeleteLabelDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             children_only=result.get("children_only", False),
             source_tool="delete_label_tool",
             user_language=resolve_language(result.get("language")),
+            source_target=SourceTarget.model_validate(result.get("source_target")),
+            source_dependencies=[
+                SourceTarget.model_validate(value)
+                for value in result.get("source_dependencies", [])
+            ],
         )
-
-
-class DeleteLabelDirectTool(ConnectorTool[GoogleGmailClient]):
-    """
-    Execute label deletion after HITL confirmation.
-
-    Called by draft execution system after user confirms.
-    """
-
-    connector_type = ConnectorType.GOOGLE_GMAIL
-    client_class = GoogleGmailClient
-
-    def __init__(self) -> None:
-        super().__init__(tool_name="delete_label_direct_tool", operation="delete")
-
-    async def execute_api_call(
-        self,
-        client: GoogleGmailClient,
-        user_id: UUID,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        """Execute the actual label deletion."""
-        label_id: str = kwargs.get("label_id", "")
-        label_name: str = kwargs.get("label_name", "")
-        children_only: bool = kwargs.get("children_only", False)
-        sublabels: list[dict] = kwargs.get("sublabels", [])
-        language = resolve_language(kwargs.get("language"))
-
-        deleted_count = 0
-
-        if children_only:
-            # Delete only sublabels, keep parent
-            for sublabel in sublabels:
-                sublabel_id = sublabel.get("id")
-                if sublabel_id:
-                    await client.delete_label(sublabel_id)
-                    deleted_count += 1
-
-            logger.info(
-                "label_children_deleted",
-                user_id=str(user_id),
-                label_id=label_id,
-                deleted_count=deleted_count,
-            )
-
-            return {
-                "success": True,
-                "deleted_count": deleted_count,
-                "parent_preserved": True,
-                "message": APIMessages.labels_deleted_success(deleted_count, language),
-            }
-        else:
-            # Delete the label (and Gmail will delete sublabels automatically)
-            await client.delete_label(label_id)
-            deleted_count = 1 + len(sublabels)
-
-            logger.info(
-                "label_deleted",
-                user_id=str(user_id),
-                label_id=label_id,
-                sublabels_deleted=len(sublabels),
-            )
-
-            return {
-                "success": True,
-                "deleted_count": deleted_count,
-                "message": APIMessages.label_deleted_success(label_name, language),
-            }
 
 
 @connector_tool(
@@ -921,50 +871,6 @@ async def remove_labels_tool(
 # ============================================================================
 # DRAFT EXECUTION HELPER
 # ============================================================================
-
-
-async def execute_label_delete_draft(
-    draft_content: dict[str, Any],
-    user_id: UUID,
-    deps: Any,
-) -> dict[str, Any]:
-    """
-    Execute a label delete draft after HITL confirmation.
-
-    Called by DraftExecutor when user confirms label deletion.
-
-    Args:
-        draft_content: LabelDeleteDraftInput as dict
-        user_id: User ID
-        deps: ToolDependencies with connector access
-
-    Returns:
-        Execution result dict
-    """
-    connector_service = await deps.get_connector_service()
-
-    # Get credentials
-    credentials = await connector_service.get_connector_credentials(
-        user_id, ConnectorType.GOOGLE_GMAIL
-    )
-    if not credentials:
-        raise ConnectorNotEnabledError(
-            APIMessages.connector_not_enabled("Google Gmail"),
-            connector_name="Google Gmail",
-        )
-
-    client = GoogleGmailClient(user_id, credentials, connector_service)
-
-    tool = DeleteLabelDirectTool()
-    return await tool.execute_api_call(
-        client,
-        user_id,
-        label_id=draft_content.get("label_id"),
-        label_name=draft_content.get("label_name"),
-        children_only=draft_content.get("children_only", False),
-        sublabels=draft_content.get("sublabels", []),
-        language=resolve_language(draft_content.get("user_language")),
-    )
 
 
 # ============================================================================

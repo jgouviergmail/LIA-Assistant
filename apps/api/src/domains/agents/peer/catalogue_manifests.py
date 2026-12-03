@@ -20,6 +20,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    OUTCOME_FLAG,
+    RESULT_COLLECTION,
+)
 
 PEER_AGENT_MANIFEST = AgentManifest(
     name="peer_agent",
@@ -90,6 +95,9 @@ send_peer_message_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="min_length", value=1),
                 ParameterConstraint(kind="max_length", value=255),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "A connected person by the name the request gives, resolved by the tool"
+            ),
         ),
         ParameterSchema(
             name="message",
@@ -117,6 +125,7 @@ send_peer_message_catalogue_manifest = ToolManifest(
             path="success",
             type="boolean",
             description="Whether the message was admitted to the delivery queue",
+            semantic_disposition=OUTCOME_FLAG,
         ),
         OutputFieldSchema(
             path="message",
@@ -151,7 +160,7 @@ send_peer_message_catalogue_manifest = ToolManifest(
         visible=True,
         category="tool",
     ),
-    tool_category="create",
+    tool_category="send",
     version="1.0.0",
     updated_at=datetime.now(UTC),
 )
@@ -173,6 +182,7 @@ list_peer_connections_catalogue_manifest = ToolManifest(
             path="connections",
             type="array",
             description="Connections: name, since, i_share, they_share",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="connections[].name",
@@ -244,6 +254,9 @@ get_peer_availability_catalogue_manifest = ToolManifest(
                 "Name of the connected user as the user says it: the full name, "
                 "or a first name when it designates one connection"
             ),
+            semantic_disposition=SemanticDisposition(
+                "control", "A connected person by the name the request gives, resolved by the tool"
+            ),
         ),
     ],
     outputs=[
@@ -251,6 +264,7 @@ get_peer_availability_catalogue_manifest = ToolManifest(
             path="busy_slots",
             type="array",
             description="Busy slots (start/end, titles only at level details)",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="peer_timezone",
@@ -317,6 +331,9 @@ get_peer_tasks_catalogue_manifest = ToolManifest(
                 "Name of the connected user as the user says it: the full name, "
                 "or a first name when it designates one connection"
             ),
+            semantic_disposition=SemanticDisposition(
+                "control", "A connected person by the name the request gives, resolved by the tool"
+            ),
         ),
     ],
     outputs=[
@@ -324,6 +341,9 @@ get_peer_tasks_catalogue_manifest = ToolManifest(
             path="task_titles",
             type="array",
             description="Pending task titles shared by the peer",
+            semantic_disposition=SemanticDisposition(
+                "description", "Titles of the peer's tasks shared with the person"
+            ),
         ),
     ],
     cost=CostProfile(

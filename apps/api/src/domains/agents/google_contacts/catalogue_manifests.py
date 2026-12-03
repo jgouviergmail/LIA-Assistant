@@ -9,25 +9,23 @@ Architecture Simplification (2026-01):
 """
 
 from src.core.config import settings
-from src.core.constants import CONTACT_GROUPS_PER_SAVE_MAX, GOOGLE_CONTACTS_SCOPES
+from src.core.constants import GOOGLE_CONTACTS_SCOPES
 from src.core.field_names import FIELD_QUERY, FIELD_RESOURCE_NAME
 from src.domains.agents.google_contacts.common_mappings import get_contacts_field_mappings
 from src.domains.agents.google_contacts.group_manifests import (
     get_contact_group_members_catalogue_manifest,
     list_contact_groups_catalogue_manifest,
 )
+from src.domains.agents.google_contacts.input_contracts import (
+    CONTACT_ADD_TO_GROUPS,
+    CONTACT_DETAIL_PARAMETERS,
+    CONTACT_REMOVE_FROM_GROUPS,
+)
 from src.domains.agents.google_contacts.value_descriptions import (
-    CONTACT_ADD_TO_GROUPS_DESCRIPTION,
     CONTACT_ADDRESS_DESCRIPTION,
-    CONTACT_BIRTHDAY_DESCRIPTION,
     CONTACT_CLEAR_BIRTHDAY_DESCRIPTION,
     CONTACT_EMAIL_DESCRIPTION,
-    CONTACT_FAMILY_NAME_DESCRIPTION,
-    CONTACT_GIVEN_NAME_DESCRIPTION,
-    CONTACT_JOB_TITLE_DESCRIPTION,
     CONTACT_PHONE_DESCRIPTION,
-    CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
-    CONTACT_WEBSITE_DESCRIPTION,
 )
 from src.domains.agents.registry.catalogue import (
     CostProfile,
@@ -38,7 +36,17 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.output_declarations import (
+    collection_output,
+    count_output,
+    outcome_output,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    FREE_QUERY,
+    RESULT_BOUND,
+)
 
 # ============================================================================
 # 1. GET CONTACTS (Unified - replaces search + list + details)
@@ -66,6 +74,7 @@ _get_contacts_desc = (
 
 get_contacts_catalogue_manifest = ToolManifest(
     name="get_contacts_tool",
+    tool_category="search",
     concurrency_safe=True,
     result_reuse_ttl_seconds=60,
     agent="contact_agent",
@@ -104,6 +113,7 @@ get_contacts_catalogue_manifest = ToolManifest(
             required=False,
             description="Query (name, email, phone). Optional - empty for all contacts.",
             constraints=[],
+            semantic_disposition=FREE_QUERY,
         ),
         # ID mode parameters
         ParameterSchema(
@@ -115,12 +125,47 @@ get_contacts_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="resource_names",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "contact_id"}},
             type="array",
             required=False,
             description="Multiple contact IDs from $steps or CONTEXT for batch fetch.",
             semantic_type="contact_id",
         ),
         # Common options
+        ParameterSchema(
+            name="fields",
+            type="array",
+            required=False,
+            description="Provider contact fields to retrieve; omitted uses the operation's default projection.",
+            schema={
+                "type": "array",
+                "x-semantic-disposition": {
+                    "category": "control",
+                    "reason": "Requested provider field projection",
+                },
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Provider field selector normalized by the contact reader",
+                    },
+                },
+            },
+        ),
+        ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            description="Bypass the contact provider cache for this read.",
+            schema={
+                "type": "boolean",
+                "default": False,
+                "x-semantic-disposition": {
+                    "category": "control",
+                    "reason": "Explicit provider-cache bypass requested for this invocation",
+                },
+            },
+        ),
         ParameterSchema(
             name="max_results",
             type="integer",
@@ -131,13 +176,12 @@ get_contacts_catalogue_manifest = ToolManifest(
                     kind="maximum", value=settings.contacts_tool_default_max_results
                 )
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
         # Full contact outputs (merged from all tools)
-        OutputFieldSchema(
-            path="contacts", type="array", description="List of contacts with full details"
-        ),
+        collection_output("contacts", "List of contacts with full details"),
         OutputFieldSchema(
             path="contacts[].resource_name",
             type="string",
@@ -150,31 +194,21 @@ get_contacts_catalogue_manifest = ToolManifest(
             description="Full Name",
             semantic_type="person_name",  # For cross-domain: can identify a person
         ),
-        OutputFieldSchema(
-            path="contacts[].emailAddresses",
-            type="array",
-            description="Email addresses (Google API format)",
-        ),
+        collection_output("contacts[].emailAddresses", "Email addresses (Google API format)"),
         OutputFieldSchema(
             path="contacts[].emailAddresses[].value",
             type="string",
             description="Email address value",
             semantic_type="email_address",  # For cross-domain: can send emails, invite attendees
         ),
-        OutputFieldSchema(
-            path="contacts[].phoneNumbers",
-            type="array",
-            description="Phone numbers (Google API format)",
-        ),
+        collection_output("contacts[].phoneNumbers", "Phone numbers (Google API format)"),
         OutputFieldSchema(
             path="contacts[].phoneNumbers[].value",
             type="string",
             description="Phone number value",
             semantic_type="phone_number",  # For cross-domain: can call/SMS
         ),
-        OutputFieldSchema(
-            path="contacts[].addresses", type="array", description="Physical addresses"
-        ),
+        collection_output("contacts[].addresses", "Physical addresses"),
         OutputFieldSchema(
             path="contacts[].addresses[].formattedValue",
             type="string",
@@ -184,9 +218,7 @@ get_contacts_catalogue_manifest = ToolManifest(
                 role="location", entity_types=("Contact",), predicates=("address",)
             ),
         ),
-        OutputFieldSchema(
-            path="contacts[].organizations", type="array", description="Organizations"
-        ),
+        collection_output("contacts[].organizations", "Organizations"),
         OutputFieldSchema(
             path="contacts[].organizations[].name",
             type="string",
@@ -215,22 +247,18 @@ get_contacts_catalogue_manifest = ToolManifest(
             description="ISO country code",
             semantic_type="country_code",
         ),
-        OutputFieldSchema(
-            path="contacts[].birthdays",
-            type="array",
-            description="Birthdays",
-        ),
+        collection_output("contacts[].birthdays", "Birthdays"),
         OutputFieldSchema(
             path="contacts[].birthdays[].date",
             type="object",
             nullable=True,
             description="Partial birthday: year (optional), month and day; not an ISO date",
+            semantic_disposition=SemanticDisposition(
+                "description",
+                "The birthday as the provider gives it: a day, a month, a year when known",
+            ),
         ),
-        OutputFieldSchema(
-            path="contacts[].biographies",
-            type="array",
-            description="Biographies/Notes",
-        ),
+        collection_output("contacts[].biographies", "Biographies/Notes"),
         OutputFieldSchema(
             path="contacts[].biographies[].value",
             type="string",
@@ -238,7 +266,7 @@ get_contacts_catalogue_manifest = ToolManifest(
             description="Biography or contact notes",
             semantic_type="biography",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Total count"),
+        count_output("count", "Total count"),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=900, est_cost_usd=0.002, est_latency_ms=600),
     permissions=PermissionProfile(
@@ -266,64 +294,13 @@ get_contacts_catalogue_manifest = ToolManifest(
 )
 
 
-#: What a write carries beyond a name, a company and notes: one wording for two manifests.
-_DETAIL_PARAMETERS = [
-    ParameterSchema(
-        name="given_name",
-        type="string",
-        required=False,
-        description=CONTACT_GIVEN_NAME_DESCRIPTION,
-        semantic_type="person_name",
-    ),
-    ParameterSchema(
-        name="family_name",
-        type="string",
-        required=False,
-        description=CONTACT_FAMILY_NAME_DESCRIPTION,
-        semantic_type="person_name",
-    ),
-    ParameterSchema(
-        name="job_title",
-        type="string",
-        required=False,
-        description=CONTACT_JOB_TITLE_DESCRIPTION,
-    ),
-    ParameterSchema(
-        name="website",
-        type="string",
-        required=False,
-        description=CONTACT_WEBSITE_DESCRIPTION,
-    ),
-    ParameterSchema(
-        name="birthday",
-        type="string",
-        required=False,
-        description=CONTACT_BIRTHDAY_DESCRIPTION,
-    ),
-]
-
-#: The groups a write names, bounded as the tool and the « Tools » form bound them (ADR-184).
-_ADD_TO_GROUPS = ParameterSchema(
-    name="add_to_groups",
-    type="array",
-    required=False,
-    description=CONTACT_ADD_TO_GROUPS_DESCRIPTION,
-    constraints=[ParameterConstraint(kind="max_length", value=CONTACT_GROUPS_PER_SAVE_MAX)],
-)
-_REMOVE_FROM_GROUPS = ParameterSchema(
-    name="remove_from_groups",
-    type="array",
-    required=False,
-    description=CONTACT_REMOVE_FROM_GROUPS_DESCRIPTION,
-    constraints=[ParameterConstraint(kind="max_length", value=CONTACT_GROUPS_PER_SAVE_MAX)],
-)
-
 # ============================================================================
 # 2. CREATE CONTACT
 # ============================================================================
 _create_desc = "**Tool: create_contact_tool** - Create new contact. **REQUIRES HITL**."
 create_contact_catalogue_manifest = ToolManifest(
     name="create_contact_tool",
+    tool_category="create",
     mutation_policy="draft",
     agent="contact_agent",
     description=_create_desc,
@@ -371,8 +348,8 @@ create_contact_catalogue_manifest = ToolManifest(
             description="Notes",
             semantic_type="biography",
         ),
-        *_DETAIL_PARAMETERS,
-        _ADD_TO_GROUPS,
+        *CONTACT_DETAIL_PARAMETERS,
+        CONTACT_ADD_TO_GROUPS,
     ],
     outputs=[
         OutputFieldSchema(
@@ -409,6 +386,7 @@ create_contact_catalogue_manifest = ToolManifest(
 _update_desc = "**Tool: update_contact_tool** - Update existing contact (name, email, phone, address, etc.). **REQUIRES HITL**."
 update_contact_catalogue_manifest = ToolManifest(
     name="update_contact_tool",
+    tool_category="update",
     mutation_policy="draft",
     agent="contact_agent",
     description=_update_desc,
@@ -469,15 +447,16 @@ update_contact_catalogue_manifest = ToolManifest(
             description=CONTACT_ADDRESS_DESCRIPTION,
             semantic_type="physical_address",  # Guarded + linkable from places/events outputs
         ),
-        *_DETAIL_PARAMETERS,
+        *CONTACT_DETAIL_PARAMETERS,
         ParameterSchema(
             name="clear_birthday",
             type="boolean",
             required=False,
             description=CONTACT_CLEAR_BIRTHDAY_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
-        _ADD_TO_GROUPS,
-        _REMOVE_FROM_GROUPS,
+        CONTACT_ADD_TO_GROUPS,
+        CONTACT_REMOVE_FROM_GROUPS,
     ],
     outputs=[
         OutputFieldSchema(
@@ -511,6 +490,7 @@ update_contact_catalogue_manifest = ToolManifest(
 _delete_desc = "**Tool: delete_contact_tool** - Delete contact. **REQUIRES HITL**. Irreversible."
 delete_contact_catalogue_manifest = ToolManifest(
     name="delete_contact_tool",
+    tool_category="delete",
     mutation_policy="draft",
     agent="contact_agent",
     description=_delete_desc,
@@ -530,7 +510,7 @@ delete_contact_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        outcome_output("Success"),
         OutputFieldSchema(
             path="resource_name",
             type="string",
@@ -562,6 +542,7 @@ delete_contact_catalogue_manifest = ToolManifest(
 
 search_other_contacts_catalogue_manifest = ToolManifest(
     name="search_other_contacts_tool",
+    tool_category="search",
     agent="contact_agent",
     description=(
         "**Tool: search_other_contacts_tool** - Search 'other contacts': "
@@ -582,10 +563,11 @@ search_other_contacts_catalogue_manifest = ToolManifest(
             required=True,
             description="Name, email or phone prefix of the person to find",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="contacts", type="array", description="Matches"),
+        collection_output("contacts", "Matches"),
         OutputFieldSchema(
             path="contacts[].name", type="string", description="Name", semantic_type="person_name"
         ),
@@ -595,7 +577,7 @@ search_other_contacts_catalogue_manifest = ToolManifest(
             description="Email addresses",
             semantic_type="email_address",
         ),
-        OutputFieldSchema(path="total", type="integer", description="Match count"),
+        count_output("total", "Match count"),
     ],
     cost=CostProfile(est_tokens_in=60, est_tokens_out=200, est_cost_usd=0.003, est_latency_ms=500),
     permissions=PermissionProfile(

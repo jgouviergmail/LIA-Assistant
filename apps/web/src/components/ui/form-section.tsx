@@ -23,6 +23,7 @@
  */
 
 import type { LucideIcon } from '@/lib/icons';
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 
 export interface FormSectionProps {
@@ -44,11 +45,15 @@ export function FormSection({ icon: Icon, title, children, className, surface }:
     surface === 'nested'
       ? 'mb-4 flex w-full items-center gap-2 border-b pb-3 text-base font-semibold text-foreground'
       : 'mb-3 flex items-center gap-2 text-sm font-medium text-foreground';
+  // `min-w-0`: a fieldset is sized by its widest unbreakable content by default
+  // (`min-inline-size: min-content`), so one long address inside it pushed the whole group,
+  // its buttons included, past its card on a phone (measured 2026-12-01, News sources).
   const group = (
-    <fieldset className={className ?? 'space-y-4'}>
+    <fieldset className={cn('min-w-0', className ?? 'space-y-4')}>
       <legend className={legend}>
         <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        {title}
+        {/* A one-word title longer than a phone at the largest text breaks, never overflows. */}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
       </legend>
       {children}
     </fieldset>

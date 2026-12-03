@@ -44,6 +44,7 @@ class SpendRoad(str, Enum):
 #: Keys are posix paths relative to ``src``. Adding a spend site without adding
 #: it here fails the build; leaving one here after deleting the call fails too.
 LLM_SPEND_ROADS: dict[str, SpendRoad] = {
+    "infrastructure/scheduler/news_model.py": SpendRoad.ACCOUNTED,
     "domains/training/invoke.py": SpendRoad.CALLER,
     "domains/world/translation.py": SpendRoad.ACCOUNTED,
     "domains/focus/coach.py": SpendRoad.CALLER,

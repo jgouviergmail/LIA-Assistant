@@ -108,7 +108,7 @@ class TestEachIndividualHasItsDeclaration:
         finally:
             request_tool_manifests_ctx.reset(offered)
 
-        assert policies == {DROP: "confirm", ADD: "reversible", LIST: None}
+        assert policies == {DROP: "confirm", ADD: "confirm", LIST: "confirm"}
         assert isinstance(instance, MCPToolAdapter), "a confirmed draft finds its tool again"
         assert instance.name == DROP and instance.server_name == SERVER
 
@@ -156,7 +156,13 @@ class TestTheTaskFollowsTheServerSetting:
 
     def test_a_server_whose_tools_ask_nothing_leaves_its_task_unasked(self) -> None:
         task = _task(
-            _register(hitl=False, tools=[_tool("add_card", _ADDITIVE), _tool("list_boards")])
+            _register(
+                hitl=False,
+                tools=[
+                    _tool("add_card", _ADDITIVE),
+                    _tool("list_boards", {"read_only_hint": True}),
+                ],
+            )
         )
 
         assert task.permissions.hitl_required is False

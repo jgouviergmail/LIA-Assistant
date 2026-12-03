@@ -706,6 +706,10 @@ async def _notify_one(
                 intent_url=link,
             ),
             run_id=run_id,
+            # Only an account that FOLLOWS the ticket is told (``recipients_for``,
+            # off by default): its own instruction, deferred, like the run's
+            # decision and readings.
+            source="scheduled",
             # A run speaks up to three times (started, then finished, waiting
             # or confirming): each is its own claimed action, never a replay
             # of the first.

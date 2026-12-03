@@ -82,6 +82,7 @@ def doubles(monkeypatch: pytest.MonkeyPatch) -> DoorDoubles:
             self.tokens_in = found.spent["in"]
             self.tokens_out = found.spent["out"]
             self.tokens_cache = 0
+            self.tokens_cache_write = 0
 
     monkeypatch.setattr(door, "get_redis_cache", cache)
     monkeypatch.setattr(door, "enforce_usage_limit", found.ceilings)

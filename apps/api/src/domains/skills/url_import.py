@@ -76,7 +76,7 @@ def _infer_filename(url: str, content: bytes) -> str:
     raise_url_import_not_skill_content()
 
 
-async def _fetch_bytes(active: httpx.AsyncClient, verdict: UrlValidationResult) -> bytes:
+async def _fetch_bytes(active: PinnedAsyncClient, verdict: UrlValidationResult) -> bytes:
     """Perform the bounded GET under the TOTAL transfer deadline.
 
     httpx's timeout is PER PHASE (connect/read/write) — a server dripping
@@ -113,7 +113,7 @@ async def _fetch_bytes(active: httpx.AsyncClient, verdict: UrlValidationResult) 
 async def fetch_skill_from_url(
     url: str,
     *,
-    client: httpx.AsyncClient | None = None,
+    client: PinnedAsyncClient | None = None,
 ) -> tuple[bytes, str]:
     """Fetch a skill package from an https URL under the hardening contract.
 

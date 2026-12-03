@@ -37,6 +37,7 @@ _HIDDEN_ON_A_NEW_ACCOUNT = {
     "documents",
     "workboard",
     "media",
+    "news",
 }
 
 

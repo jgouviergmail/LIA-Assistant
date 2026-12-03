@@ -18,6 +18,8 @@ from src.domains.agents.drafts.card_spec import to_markdown_lines
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.preview_renderer import _render_vacation_responder
 from src.domains.agents.tools.mailbox_settings_tools import execute_vacation_responder_draft
+from src.domains.connectors.models import ConnectorType
+from tests.helpers.draft_sources import opened_source, source_client, source_content
 
 pytestmark = pytest.mark.unit
 
@@ -57,17 +59,19 @@ class TestPreview:
 
 class TestExecutor:
     async def _execute(self, draft_content: dict[str, Any]) -> MagicMock:
-        client = MagicMock(close=AsyncMock())
+        client = source_client(ConnectorType.GOOGLE_GMAIL)
         client.update_vacation = AsyncMock(return_value={"enableAutoReply": True})
         service = MagicMock()
         service.get_connector_credentials = AsyncMock(return_value=MagicMock())
         deps = MagicMock()
         deps.get_connector_service = AsyncMock(return_value=service)
         with patch(
-            "src.domains.agents.tools.mailbox_settings_tools.GoogleGmailSettingsClient",
-            return_value=client,
+            "src.domains.agents.tools.mailbox_settings_tools.open_active_client",
+            new=opened_source(client),
         ):
-            result = await execute_vacation_responder_draft(draft_content, uuid4(), deps)
+            result = await execute_vacation_responder_draft(
+                source_content(client, draft_content), uuid4(), deps
+            )
         assert result["success"] is True
         return client
 

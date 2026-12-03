@@ -18,6 +18,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    RESULT_COLLECTION,
+)
 
 #: What a drive can be asked to do.
 FILE_ACTIONS: Final = ("create_folder", "upload", "rename", "move", "copy", "restore")
@@ -77,6 +82,7 @@ manage_files_catalogue_manifest = ToolManifest(
             required=True,
             description=FILE_ACTION_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(FILE_ACTIONS))],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="file_id",
@@ -93,16 +99,46 @@ manage_files_catalogue_manifest = ToolManifest(
             semantic_type="file_id",
         ),
         ParameterSchema(
-            name="name", type="string", required=False, description=FILE_NAME_DESCRIPTION
+            name="name",
+            type="string",
+            required=False,
+            description=FILE_NAME_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "description", "The item's own name on the drive, never a path"
+            ),
         ),
         ParameterSchema(
-            name="file_name", type="string", required=False, description=FILE_SOURCE_DESCRIPTION
+            name="file_name",
+            type="string",
+            required=False,
+            description=FILE_SOURCE_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "Exact name of a file attached to the conversation or made by LIA, resolved among those alone",
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="action", type="string", description="The act done"),
-        OutputFieldSchema(path="item", type="object", description="The item as it is now"),
-        OutputFieldSchema(path="copying", type="boolean", description="Finished by the provider"),
+        OutputFieldSchema(
+            path="action",
+            type="string",
+            description="The act done",
+            semantic_disposition=SemanticDisposition("description", "The act the tool did"),
+        ),
+        OutputFieldSchema(
+            path="item",
+            type="object",
+            description="The item as it is now",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="copying",
+            type="boolean",
+            description="Finished by the provider",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the provider is still making the copy"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=50, est_cost_usd=0.0, est_latency_ms=800),
     permissions=PermissionProfile(

@@ -63,7 +63,7 @@ def _segment(provider_id: str) -> str:
 # Graph answers only what ``$select`` names: the online meeting carries the Teams join link the
 # normaliser turns into the Google conference shape (2026-11-07).
 _EVENT_SELECT_FIELDS = (
-    "id,subject,bodyPreview,body,start,end,location,attendees,organizer,"
+    "id,subject,bodyPreview,body,start,end,location,locations,attendees,organizer,"
     "recurrence,isAllDay,isCancelled,showAs,webLink,createdDateTime,"
     "lastModifiedDateTime,iCalUId,seriesMasterId,type,originalStart,originalStartTimeZone,"
     "responseStatus,isOrganizer,isReminderOn,reminderMinutesBeforeStart,sensitivity,"

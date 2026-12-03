@@ -4,7 +4,7 @@ Optimized for orchestration efficiency.
 
 Architecture Simplification (2026-01):
 - get_files_tool replaces search_files_tool + list_files_tool + get_file_details_tool
-- Always returns full file content (metadata, content text)
+- Search and list return metadata; ID/batch mode can include a text preview
 - Supports query mode (search) OR ID mode (direct fetch) OR list mode (browse)
 """
 
@@ -13,6 +13,10 @@ from src.core.constants import (
     DRIVE_TOOL_DEFAULT_LIMIT,
     GOOGLE_DRIVE_SCOPES,
     WORKSPACE_DOC_APPEND_MAX_CHARS,
+)
+from src.domains.agents.drive.spreadsheet_manifests import (
+    read_spreadsheet_catalogue_manifest,
+    write_spreadsheet_catalogue_manifest,
 )
 from src.domains.agents.registry.catalogue import (
     CostProfile,
@@ -23,30 +27,44 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.output_declarations import (
+    collection_output,
+    count_output,
+    outcome_output,
+)
 from src.domains.agents.registry.read_offset import READ_OFFSET_DESCRIPTION
+from src.domains.agents.registry.read_reuse import READ_REFRESH_DESCRIPTION
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    FREE_QUERY,
+    RESULT_BOUND,
+)
 
 # ============================================================================
 # 1. GET FILES (Unified - replaces search + list + details)
 # ============================================================================
 _get_files_desc = (
-    "**Tool: get_files_tool** - Get Drive files with full details.\n"
+    "**Tool: get_files_tool** - Get Drive file metadata and optional text previews.\n"
     "\n"
     "**MODES**:\n"
     "- Query mode: get_files_tool(query='report') → search by file name (default)\n"
     "- MIME filter: get_files_tool(mime_type='application/pdf') → all PDF files\n"
     "- ID mode: get_files_tool(file_id='abc123') → fetch specific file\n"
     "- Batch mode: get_files_tool(file_ids=['abc', 'def']) → fetch multiple files\n"
-    "- List mode: get_files_tool(folder_id='root') → list files in folder with full details\n"
+    "- List mode: get_files_tool(folder_id='root') → list file metadata in the folder\n"
     "\n"
     "**QUERY PARAMETER**: Plain text search term (auto-converted to Drive API syntax).\n"
     "**search_mode**: 'name_only' (default, matches file names) or 'full_text' (matches name + content).\n"
     "\n"
     "**content_type**: 'files_only' (default), 'folders_only', or 'all'\n"
-    "**RETURNS**: Full file info (name, size, owners, content text, etc.)."
+    "**RETURNS**: File metadata. include_content adds a text preview only in ID/batch mode; "
+    "read_document_tool serves supported document text in explicit windows."
 )
 
 get_files_catalogue_manifest = ToolManifest(
     name="get_files_tool",
+    tool_category="search",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     agent="file_agent",
@@ -86,6 +104,7 @@ get_files_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description="Plain text search term (e.g. 'contract'). Optional for list mode.",
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="search_mode",
@@ -108,6 +127,10 @@ get_files_catalogue_manifest = ToolManifest(
             required=False,
             description="Multiple file IDs for batch fetch.",
             semantic_type="file_id",
+            schema={
+                "type": "array",
+                "items": {"type": "string", "x-semantic-type": "file_id"},
+            },
         ),
         # List mode parameter
         ParameterSchema(
@@ -126,6 +149,7 @@ get_files_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=settings.drive_tool_default_max_results)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="content_type",
@@ -145,14 +169,22 @@ get_files_catalogue_manifest = ToolManifest(
             name="include_content",
             type="boolean",
             required=False,
-            description="Also return file content text (def: True)",
+            description="Also return file content text in ID/batch mode (default: false).",
+            semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
+        ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            description=READ_REFRESH_DESCRIPTION,
+            semantic_disposition=SemanticDisposition(
+                "control", "Bypass the current ReAct turn's read reuse; not provider cache policy"
+            ),
         ),
     ],
     outputs=[
         # Full file outputs (merged from all tools)
-        OutputFieldSchema(
-            path="files", type="array", description="List of files with full details"
-        ),
+        collection_output("files", "List of files with full details"),
         OutputFieldSchema(
             path="files[].id", type="string", description="File ID", semantic_type="file_id"
         ),
@@ -177,9 +209,7 @@ get_files_catalogue_manifest = ToolManifest(
             description="Last modified",
             semantic_type="modification_timestamp",
         ),
-        OutputFieldSchema(
-            path="files[].owners", type="array", description="Provider owner records"
-        ),
+        collection_output("files[].owners", "Provider owner records"),
         OutputFieldSchema(
             path="files[].owners[].emailAddress",
             type="string",
@@ -200,7 +230,7 @@ get_files_catalogue_manifest = ToolManifest(
             description="Text content",
             semantic_type="file_content",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Count"),
+        count_output("count", "Count"),
     ],
     cost=CostProfile(
         est_tokens_in=150, est_tokens_out=1000, est_cost_usd=0.003, est_latency_ms=700
@@ -222,76 +252,6 @@ get_files_catalogue_manifest = ToolManifest(
 # SPREADSHEET / DOCUMENT CONTENT READ (lot F; both drives since ADR-369, lot 11)
 # ============================================================================
 
-read_spreadsheet_catalogue_manifest = ToolManifest(
-    name="read_spreadsheet_tool",
-    mutation_policy="read",
-    # ADR-256: reads.
-    tool_category="readonly",
-    agent="file_agent",
-    description=(
-        "**Tool: read_spreadsheet_tool** - Read the CELL VALUES of a "
-        "spreadsheet ('read this sheet and answer', budgets, lists, trackers): "
-        "a Google Sheet, or an .xlsx or .xlsm workbook on OneDrive. Chain from "
-        "get_files_tool: pass files[].id as file_id. "
-        "Returns the sheet list, one sheet's values (bounded page) and an "
-        "explicit truncation flag. Use get_files_tool for file METADATA."
-    ),
-    semantic_keywords=[
-        "read the values of my google sheet",
-        "read my excel workbook",
-        "what does this spreadsheet contain",
-        "answer from my budget tracking sheet",
-        "look up a number in my spreadsheet",
-    ],
-    parameters=[
-        ParameterSchema(
-            name="file_id",
-            type="string",
-            required=True,
-            description="File id of the spreadsheet (from get_files_tool)",
-            semantic_type="file_id",
-        ),
-        ParameterSchema(
-            name="sheet_name",
-            type="string",
-            required=False,
-            description="Sheet (tab) name; empty = first sheet. Case-insensitive.",
-        ),
-        ParameterSchema(
-            name="max_rows",
-            type="integer",
-            required=False,
-            description="Max rows to read (default 50)",
-            constraints=[
-                ParameterConstraint(kind="minimum", value=1),
-                ParameterConstraint(kind="maximum", value=200),
-            ],
-        ),
-    ],
-    outputs=[
-        OutputFieldSchema(
-            path="title", type="string", description="Spreadsheet title", semantic_type="Text"
-        ),
-        OutputFieldSchema(path="sheet", type="string", description="Sheet actually read"),
-        OutputFieldSchema(path="sheets", type="array", description="Available sheets"),
-        OutputFieldSchema(path="values", type="array", description="Rows of cell values"),
-        OutputFieldSchema(path="returned_rows", type="integer", description="Exact rows returned"),
-        OutputFieldSchema(
-            path="truncated", type="boolean", description="True when more rows may exist"
-        ),
-    ],
-    cost=CostProfile(est_tokens_in=80, est_tokens_out=600, est_cost_usd=0.002, est_latency_ms=700),
-    permissions=PermissionProfile(
-        required_scopes=GOOGLE_DRIVE_SCOPES, hitl_required=False, data_classification="CONFIDENTIAL"
-    ),
-    max_iterations=1,
-    supports_dry_run=True,
-    context_key="files",
-    reference_examples=["values[0]", "sheet", "returned_rows"],
-    version="1.0.0",
-    maintainer="Team Agents",
-    display=DisplayMetadata(emoji="📊", i18n_key="read_spreadsheet", visible=True, category="tool"),
-)
 
 read_document_catalogue_manifest = ToolManifest(
     name="read_document_tool",
@@ -332,6 +292,9 @@ read_document_catalogue_manifest = ToolManifest(
             required=False,
             description=READ_OFFSET_DESCRIPTION,
             constraints=[ParameterConstraint(kind="minimum", value=0)],
+            semantic_disposition=SemanticDisposition(
+                "control", "Character position of a window within the same document's whole text"
+            ),
         ),
     ],
     outputs=[
@@ -345,12 +308,21 @@ read_document_catalogue_manifest = ToolManifest(
             semantic_type="file_content",
         ),
         OutputFieldSchema(
-            path="total_chars", type="integer", description="Length of the whole text"
+            path="total_chars",
+            type="integer",
+            description="Length of the whole text",
+            semantic_disposition=SemanticDisposition(
+                "description", "Length of the document's whole text, in characters"
+            ),
         ),
         OutputFieldSchema(
             path="next_offset",
             type="integer",
             description="Where the next window starts; null once the end is read",
+            nullable=True,
+            semantic_disposition=SemanticDisposition(
+                "control", "Continuation of this document's text window; null at its end"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=800, est_cost_usd=0.003, est_latency_ms=700),
@@ -366,85 +338,6 @@ read_document_catalogue_manifest = ToolManifest(
     display=DisplayMetadata(emoji="📄", i18n_key="read_document", visible=True, category="tool"),
 )
 
-write_spreadsheet_catalogue_manifest = ToolManifest(
-    name="write_spreadsheet_tool",
-    mutation_policy="draft",
-    # ADR-256: WRITES cells. The name carries none of the nine mutation verbs,
-    # so it was classified read-only and sat outside the unconverged-plan net.
-    tool_category="update",
-    agent="file_agent",
-    description=(
-        "**Tool: write_spreadsheet_tool** - WRITE into a spreadsheet ('add "
-        "this expense to my budget sheet'): a Google Sheet, or an .xlsx or "
-        ".xlsm workbook on a work OneDrive (a personal OneDrive refuses: it "
-        "holds no workbook API). mode='append' "
-        "adds rows below the table (default); mode='update' overwrites the "
-        "cells of a1_range. Chain from get_files_tool (files[].id as "
-        "file_id). Returns a confirmation draft: nothing is written until "
-        "the user approves the exact rows/cells shown."
-    ),
-    semantic_keywords=[
-        "add a row to my google sheet",
-        "add a row to my excel workbook",
-        "write this expense into my budget spreadsheet",
-        "update a cell in my tracking sheet",
-        "record these values in the spreadsheet",
-    ],
-    parameters=[
-        ParameterSchema(
-            name="file_id",
-            type="string",
-            required=True,
-            description="File id of the spreadsheet (from get_files_tool)",
-            semantic_type="file_id",
-        ),
-        ParameterSchema(
-            name="values",
-            type="array",
-            required=True,
-            description="Row-major cell values, e.g. [['Loyer','1200']]. Max 50 rows.",
-        ),
-        ParameterSchema(
-            name="mode",
-            type="string",
-            required=False,
-            description="'append' (default) or 'update'",
-            constraints=[ParameterConstraint(kind="enum", value=["append", "update"])],
-        ),
-        ParameterSchema(
-            name="a1_range",
-            type="string",
-            required=False,
-            description="Target range WITHOUT sheet prefix, e.g. 'B2:B3' (update mode)",
-        ),
-        ParameterSchema(
-            name="sheet_name",
-            type="string",
-            required=False,
-            description="Sheet (tab) name; empty = first sheet. Case-insensitive.",
-        ),
-    ],
-    outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-    ],
-    cost=CostProfile(est_tokens_in=150, est_tokens_out=80, est_cost_usd=0.005, est_latency_ms=700),
-    permissions=PermissionProfile(
-        required_scopes=GOOGLE_DRIVE_SCOPES,
-        # Draft-based: HITL is handled by draft_critique (preview before
-        # writing), like send_email. hitl_required MUST stay False — the flag
-        # only drives ReAct's pre-execution interrupt, redundant for drafts.
-        hitl_required=False,
-        data_classification="CONFIDENTIAL",
-    ),
-    max_iterations=1,
-    supports_dry_run=False,
-    reference_examples=["success"],
-    version="1.0.0",
-    maintainer="Team Agents",
-    display=DisplayMetadata(
-        emoji="📊", i18n_key="write_spreadsheet", visible=True, category="tool"
-    ),
-)
 
 append_document_text_catalogue_manifest = ToolManifest(
     name="append_document_text_tool",
@@ -482,7 +375,7 @@ append_document_text_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        outcome_output("Success"),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=60, est_cost_usd=0.004, est_latency_ms=700),
     permissions=PermissionProfile(
@@ -544,7 +437,7 @@ replace_document_text_catalogue_manifest = ToolManifest(
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
+        outcome_output("Success"),
     ],
     cost=CostProfile(est_tokens_in=150, est_tokens_out=60, est_cost_usd=0.004, est_latency_ms=700),
     permissions=PermissionProfile(

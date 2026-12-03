@@ -82,6 +82,7 @@ export function queryResult<T>(over: Partial<UseApiQueryResult<T>> = {}): UseApi
     error: null,
     refetch: vi.fn().mockResolvedValue(undefined),
     refetchVerified: vi.fn().mockResolvedValue(true),
+    refetchOutcome: vi.fn().mockResolvedValue('accepted'),
     acceptData: vi.fn().mockReturnValue(true),
     acceptUpdate: vi.fn().mockReturnValue(true),
     setData: vi.fn(),

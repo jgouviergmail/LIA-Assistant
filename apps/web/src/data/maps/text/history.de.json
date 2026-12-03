@@ -2094,9 +2094,14 @@
       "src": "a72df8aa53c6"
     },
     "401": {
-      "title": "Fernsehen und Kino, nie zur falschen Uhrzeit",
-      "summary": "LIA liest das TV-Programm jedes Landes aus einer erklärten Quelle, geprüft an Sendungen zu fester Uhrzeit, und die Filme im Kino bei TMDB; die Seite, der Assistent und seine Karten lesen dieselben Fakten, und was LIA nicht weiß, wird gesagt, nie geraten. Ein Film auf deiner Liste wird höchstens einmal pro Fernsehtag angekündigt, zu deinen Zeiten, wenn er läuft.",
-      "src": "93bed5b3d64c"
+      "title": "TV, Kino und Stream: datierte Fakten und dauerhafte KI-Belege",
+      "summary": "LIA liest das TV-Programm jedes Landes aus einer erklärten Quelle, geprüft an Sendungen zu fester Uhrzeit, und die Filme im Kino bei TMDB; die Seite, der Assistent und seine Karten lesen dieselben Fakten, und was LIA nicht weiß, wird gesagt, nie geraten. Ein Film auf deiner Liste wird höchstens einmal pro Fernsehtag angekündigt, zu deinen Zeiten, wenn er läuft. Stream speichert Filme und Serien in einer von Kino unabhängigen Liste, mit typisierten Identitäten und datierten regionalen Angeboten. Eine gemeinsame Zulassung begrenzt Anbieteranfragen; dauerhafte KI-Belege verhindern die automatische Wiederholung ungewisser Ergebnisse.",
+      "src": "fe51bfc389ce"
+    },
+    "402": {
+      "title": "News: gewählte Quellen und erfasste Kosten",
+      "summary": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt.",
+      "src": "b0028a73e975"
     }
   }
 }

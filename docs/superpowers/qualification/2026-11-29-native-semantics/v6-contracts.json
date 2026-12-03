@@ -1,0 +1,61 @@
+{
+  "link_hints": {
+    "search_user_documents_tool->read_user_document_tool.document_id": [],
+    "get_tv_guide_tool->get_tv_broadcast_tool.channel_id": [],
+    "get_tv_guide_tool->get_tv_broadcast_tool.start_at": [
+      "$steps.source.broadcasts[0].start_at"
+    ],
+    "get_tv_guide_tool->get_film_details_tool.tmdb_id": [
+      "$steps.source.broadcasts[0].film.tmdb_id"
+    ],
+    "search_films_tool->update_watchlist_tool.tmdb_id": [
+      "$steps.source.films[0].tmdb_id"
+    ],
+    "list_tickets_tool->create_ticket_tool.after": [],
+    "list_contact_groups_tool->create_contact_tool.add_to_groups": []
+  },
+  "broadcast_projection": {
+    "explicit_reference_reaches_callable_schema": {
+      "channel_id": "fixture.fr",
+      "start_at": "2026-11-29T20:10:00+00:00",
+      "country": "FR"
+    },
+    "start_local": "21:10",
+    "start_at": "2026-11-29T20:10:00+00:00",
+    "stop_at": "2026-11-29T22:10:00+00:00",
+    "guide_zone": "Europe/Paris",
+    "unknown_match_is_none": true,
+    "payload_top_level_keys_without_exact_manifest_path": [
+      "day_local",
+      "episode",
+      "image_url",
+      "is_new",
+      "is_rerun",
+      "season",
+      "source_name",
+      "source_url",
+      "stop_at",
+      "subtitle",
+      "year"
+    ]
+  },
+  "window_contract": {
+    "real_terminal_next_offset": null,
+    "declared_nullable_by_tool": {
+      "read_document_tool": false,
+      "read_user_document_tool": true
+    }
+  },
+  "private_summary_boundary": {
+    "declared_kinds": [
+      "focus",
+      "theatre"
+    ],
+    "allowed_fields": [
+      "seconds",
+      "started_at",
+      "title"
+    ],
+    "note": "No claim about every private-domain consumer is made by this type census."
+  }
+}

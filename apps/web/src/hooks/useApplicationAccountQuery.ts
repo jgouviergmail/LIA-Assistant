@@ -11,7 +11,7 @@ export function useApplicationAccountQuery<T>(
   componentName: string,
   enabled = true,
   onData?: (data: T) => void,
-  options: Pick<UseApiQueryOptions<T>, 'params' | 'deps' | 'autoFetch' | 'refreshOn'> = {}
+  options: Pick<UseApiQueryOptions<T>, 'params' | 'read' | 'deps' | 'autoFetch' | 'refreshOn'> = {}
 ) {
   const { user } = useAuth();
   const ownerId = user?.id;
@@ -36,12 +36,18 @@ export function useApplicationAccountQuery<T>(
     enabled: enabled && !!ownerId,
     autoFetch: options.autoFetch,
     params: options.params,
+    read: options.read,
     deps: [ownerId, ...(options.deps ?? [])],
     refreshOn: options.refreshOn,
     onSuccess,
     onError,
   });
-  const { refetchVerified, setData: setQueryData, acceptData: acceptQueryData } = query;
+  const {
+    refetchVerified,
+    refetchOutcome,
+    setData: setQueryData,
+    acceptData: acceptQueryData,
+  } = query;
   const { acceptUpdate: acceptQueryUpdate } = query;
   const acceptUpdate = useCallback(
     (update: (current: T | undefined) => T | undefined) => {
@@ -79,8 +85,10 @@ export function useApplicationAccountQuery<T>(
   );
   const refetch = useCallback(async () => {
     if (!isCurrent()) return;
-    if (ownerId && !(await refetchVerified())) throw new Error('Application state refresh failed');
-  }, [ownerId, refetchVerified, isCurrent]);
+    if (ownerId && (await refetchOutcome()) === 'failed' && isCurrent()) {
+      throw new Error('Application state refresh failed');
+    }
+  }, [ownerId, refetchOutcome, isCurrent]);
   const refetchCurrentVerified = useCallback(async () => {
     return isCurrent() && !!ownerId && (await refetchVerified());
   }, [ownerId, refetchVerified, isCurrent]);

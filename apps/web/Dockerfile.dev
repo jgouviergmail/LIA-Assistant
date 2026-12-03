@@ -42,7 +42,7 @@ COPY --chown=node:node patches ./patches
 # --filter @lia-assistant/web... installs dependencies for @lia-assistant/web and its workspace dependencies
 # BuildKit cache mount speeds up reinstallation when lockfile hasn't changed
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --filter @lia-assistant/web...
+    pnpm install --filter @lia-assistant/web... --frozen-lockfile
 
 # Copy web application source code
 COPY --chown=node:node apps/web ./apps/web

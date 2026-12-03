@@ -127,6 +127,11 @@ class _CountedNode:
 # "voice" switch; procedural memories ride the "memory" tally.
 COUNTED_NODES: tuple[_CountedNode, ...] = (
     _CountedNode(
+        "news",
+        lambda: _import("news.models", "NewsSubscription"),
+        capability=PlatformCapability.NEWS,
+    ),
+    _CountedNode(
         "sms", lambda: _import("sms.models", "SmsMessage"), capability=PlatformCapability.SMS
     ),
     _CountedNode("connectors", lambda: _import("connectors.models", "Connector")),
@@ -325,12 +330,16 @@ PLATFORM_CAPABILITY_NODES: dict[PlatformCapability, str] = {
     PlatformCapability.WEATHER_ALERTS: "weather_alerts",
     PlatformCapability.MAIL_ANALYSIS: "mail_analysis",
     PlatformCapability.MEDIA: "media",
+    PlatformCapability.NEWS: "news",
 }
 
 #: Capabilities deliberately absent from the map, and why. The map's third
 #: column is "the ONE next step"; a capability with no per-account state and
 #: no destination would draw a star that never changes and links nowhere.
 CAPABILITIES_OFF_THE_MAP: dict[PlatformCapability, str] = {
+    PlatformCapability.NEWS_AI: (
+        "An editorial option within News, whose node counts subscriptions; it owns no separate setup destination."
+    ),
     PlatformCapability.MEDIA_AI: (
         "An option of the Media section, whose node counts the watch list: it keeps no "
         "per-account state of its own to count or set up."

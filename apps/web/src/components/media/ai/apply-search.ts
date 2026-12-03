@@ -15,8 +15,26 @@ import type {
   CinemaTabView,
   TvSearchFilters,
   TvView,
+  StreamSearchFilters,
 } from '@/types/media';
+import type { StreamFilters } from '@/types/media-stream';
 import type { TvFilterState } from '../TvFilters';
+
+/** A named kind and its genre namespace travel together; the displayed country stays. */
+export function searchedStreamChoices(
+  current: StreamFilters,
+  answer: StreamSearchFilters
+): StreamFilters {
+  const kind = answer.kind ?? current.kind;
+  return {
+    ...current,
+    view: answer.view ?? current.view,
+    kind,
+    platform: answer.platform,
+    origin: answer.origin,
+    genres: answer.genres.filter(genre => kind === null || kind === 'all' || genre.kind === kind),
+  };
+}
 
 function reads(view: TvView | null, views: ReadonlySet<TvView>): boolean {
   return view !== null && views.has(view);

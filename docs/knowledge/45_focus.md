@@ -4,7 +4,7 @@
 
 Focus helps you **give one task your full attention for a set time**, then look at what moved. You name the task, choose a duration and start a timer when you are ready.
 
-**⏱️ Where:** the **Focus** page, in the **Personal growth** section of the application's menu, also reachable from LIA World. If your instance does not offer it, the page says so: an administrator switches it on.
+**⏱️ Where:** the **Focus** page, in the **Practise** section of the application's menu, also reachable from LIA World. If your instance does not offer it, the page says so: an administrator switches it on.
 
 **🧭 What it is not:** time elapsed proves nothing. Stopping the timer, saying how it went, keeping a recap and updating a real ticket are separate acts, each one yours.
 

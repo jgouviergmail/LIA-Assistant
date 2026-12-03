@@ -141,6 +141,10 @@ EXPECTED_CAPABILITIES: frozenset[str] = frozenset(
         # 2026-11-27 — the Media section's AI: clicks asking the instance's models, billed
         # to the person, so an operator must be able to stop them while what was written stays.
         "media_ai",
+        # News collection/translation and optional editorial aids have separate ceilings;
+        # both switches preserve the person's source choices, retained copies and archives.
+        "news",
+        "news_ai",
     }
 )
 

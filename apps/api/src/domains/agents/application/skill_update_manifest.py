@@ -28,7 +28,7 @@ SKILL_UPDATE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_skills",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["enable my skill", "disable this skill", "personal skill switch"],

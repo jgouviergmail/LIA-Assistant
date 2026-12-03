@@ -43,9 +43,11 @@ import {
   FiltersButton,
   FiltersPanel,
   MyGenresChip,
+  QuickFilters,
   type AppliedFilter,
 } from './MediaFilters';
 import { Segmented } from './Segmented';
+import { MediaQueryBar } from './MediaQueryBar';
 
 /** The genres offered as filters: every genre but adult content, which no chip invites. */
 const GENRE_CHIPS = TV_GENRES.filter(genre => genre !== 'adult');
@@ -144,7 +146,6 @@ export function TvFilters({
     fallbacks: () => [bar.current?.querySelector<HTMLElement>(FILTERS_BUTTON_FOCUS)],
   });
   const mode = tvModeOf(shownView);
-  const dayApplies = shownView !== null && shownView !== 'live' && days.length > 1;
   const slicesApply = shownView !== null && SLICE_VIEWS.has(shownView);
   const applied = useApplied(state, slicesApply, onChange);
   const day = shownDay(shownView, state.day, days);
@@ -167,44 +168,10 @@ export function TvFilters({
           value={mode}
           onChange={next => onChange({ view: tvViewOfMode(next, shownView) })}
         />
-        {dayApplies || mode === 'evening' ? (
-          // One row on a phone: beside an evening's two parts the day is its list alone
-          // (the arrows wait for a wider screen). The parts take most of what the row has
-          // left, the day keeping the room its name needs at the person's text size (`em`);
-          // the parts are never narrower than their two labels. When the two do not fit side
-          // by side — the narrowest phone, a long language, a wide font, a large text — the
-          // parts take the next row, never a tighter cell; alone, the day takes the row with
-          // its arrows.
-          <div className="flex flex-wrap items-center gap-2">
-            {dayApplies ? (
-              <DayStepper
-                days={days}
-                day={day}
-                onDay={iso => onChange(dayChoice(shownView, iso, days))}
-                arrows={mode === 'evening' ? 'wide' : 'always'}
-                className={
-                  mode === 'evening' ? 'min-w-[8.75em] flex-1 sm:flex-none' : 'w-full sm:w-auto'
-                }
-              />
-            ) : null}
-            {mode === 'evening' ? (
-              <Segmented
-                size="compact"
-                label={t('media.tv.parts.label')}
-                segments={EVENING_PARTS.map(value => ({
-                  value,
-                  label: t(`media.tv.parts.${value}`),
-                }))}
-                value={shownView === 'late' ? 'late' : 'prime'}
-                onChange={view => onChange({ view })}
-                className="min-w-fit flex-[2_1_0%] sm:min-w-56 sm:flex-none"
-              />
-            ) : null}
-          </div>
-        ) : null}
+        <TvTimeChoices shownView={shownView} day={day} days={days} onChange={onChange} />
       </div>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+      <MediaQueryBar
+        search={
           <SearchInput
             value={state.search}
             onSearchChange={search => onChange({ search })}
@@ -212,19 +179,37 @@ export function TvFilters({
             aria-label={t('media.tv.filters.search')}
             clearLabel={t('media.tv.filters.search_clear')}
           />
-        </div>
-        {beside}
-        <FiltersButton
-          open={open}
-          count={applied.length}
-          controls={panel}
-          onToggle={() => setOpen(current => !current)}
-        />
-      </div>
-      <AppliedFilters
-        filters={applied}
-        onClear={() => onChange({ onlyFavorites: false, channels: [], genres: [], slices: [] })}
+        }
+        actions={
+          <>
+            {beside}
+            <FiltersButton
+              open={open}
+              count={applied.length}
+              controls={panel}
+              onToggle={() => setOpen(current => !current)}
+            />
+          </>
+        }
       />
+      <QuickFilters
+        quick={
+          genresAvailable ? (
+            <MyGenresChip
+              // Those the guide's chips offer: a genre no chip invites is not applied unseen.
+              preferred={preferredGenres.filter(genre => OFFERED_GENRES.has(genre))}
+              applied={state.genres}
+              onApply={genres => onChange({ genres })}
+            />
+          ) : null
+        }
+      >
+        <AppliedFilters
+          filters={applied}
+          clearLabel={t('media.tv.filters.reset')}
+          onClear={() => onChange({ onlyFavorites: false, channels: [], genres: [], slices: [] })}
+        />
+      </QuickFilters>
       <FiltersPanel id={panel} open={open}>
         <FilterGroup label={t('media.tv.filters.channels')}>
           <FilterChip
@@ -244,12 +229,6 @@ export function TvFilters({
         </FilterGroup>
         {genresAvailable ? (
           <FilterGroup label={t('media.tv.filters.genres')}>
-            <MyGenresChip
-              // Those the guide's chips offer: a genre no chip invites is not applied unseen.
-              preferred={preferredGenres.filter(genre => OFFERED_GENRES.has(genre))}
-              applied={state.genres}
-              onApply={genres => onChange({ genres })}
-            />
             {GENRE_CHIPS.map(genre => (
               <FilterChip
                 key={genre}
@@ -276,5 +255,61 @@ export function TvFilters({
         ) : null}
       </FiltersPanel>
     </div>
+  );
+}
+
+/** The selected TV mode determines which day and evening controls apply. */
+function TvTimeChoices({
+  shownView,
+  day,
+  days,
+  onChange,
+}: {
+  shownView: TvFilterState['view'];
+  day: ReturnType<typeof shownDay>;
+  days: TvFiltersProps['days'];
+  onChange: TvFiltersProps['onChange'];
+}) {
+  const { t } = useTranslation();
+  const mode = tvModeOf(shownView);
+  const dayApplies = shownView !== null && shownView !== 'live' && days.length > 1;
+  return (
+    <>
+      {dayApplies || mode === 'evening' ? (
+        // One row on a phone: beside an evening's two parts the day is its list alone
+        // (the arrows wait for a wider screen). The parts take most of what the row has
+        // left, the day keeping the room its name needs at the person's text size (`em`);
+        // the parts are never narrower than their two labels. When the two do not fit side
+        // by side — the narrowest phone, a long language, a wide font, a large text — the
+        // parts take the next row, never a tighter cell; alone, the day takes the row with
+        // its arrows.
+        <div className="flex flex-wrap items-center gap-2">
+          {dayApplies ? (
+            <DayStepper
+              days={days}
+              day={day}
+              onDay={iso => onChange(dayChoice(shownView, iso, days))}
+              arrows={mode === 'evening' ? 'wide' : 'always'}
+              className={
+                mode === 'evening' ? 'min-w-[8.75em] flex-1 sm:flex-none' : 'w-full sm:w-auto'
+              }
+            />
+          ) : null}
+          {mode === 'evening' ? (
+            <Segmented
+              size="compact"
+              label={t('media.tv.parts.label')}
+              segments={EVENING_PARTS.map(value => ({
+                value,
+                label: t(`media.tv.parts.${value}`),
+              }))}
+              value={shownView === 'late' ? 'late' : 'prime'}
+              onChange={view => onChange({ view })}
+              className="min-w-fit flex-[2_1_0%] sm:min-w-56 sm:flex-none"
+            />
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }

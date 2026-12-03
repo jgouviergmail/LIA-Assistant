@@ -45,13 +45,14 @@ function Brief({ answer, heading }: { answer: WhyResponse; heading: string }) {
   );
 }
 
-export function WhyWatch({ work }: { work: MediaWorkRef }) {
+export function WhyWatch({ work, enabled = true }: { work: MediaWorkRef; enabled?: boolean }) {
   const { t } = useTranslation();
   const heading = useId();
-  const why = useWhyWatch();
+  const why = useWhyWatch(work);
   // A failure is said below the button; the mutation's own catch keeps it out of the console.
   const ask = () => void why.mutate(MEDIA_AI_PATHS.why, work).catch(() => undefined);
   if (why.data) return <Brief answer={why.data} heading={heading} />;
+  if (!enabled) return null;
   return (
     <div className="space-y-2">
       <Button variant="outline" size="sm" isLoading={why.loading} onClick={ask}>

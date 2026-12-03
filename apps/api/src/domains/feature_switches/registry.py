@@ -137,6 +137,9 @@ class PlatformCapability(str, Enum):
     # 2026-11-27 — the Media section's AI: tonight for me, a search in plain words, why
     # watch it, a translation — each a click asking the instance's models.
     MEDIA_AI = "media_ai"
+    # News collection/translation is separate from optional editorial enrichment.
+    NEWS = "news"
+    NEWS_AI = "news_ai"
 
 
 @dataclass(frozen=True)
@@ -157,6 +160,9 @@ class CapabilitySpec:
             have read « I cannot do that ». Never declared beside ``agents``:
             an agent's manifests already carry every tool it owns, and two
             sources for one hiding is two authorities.
+        binding_units: Whole tool groups removed when off, for capabilities
+            sharing an agent with unrelated tools. The manifest declares each
+            member; the capability never repeats that membership list.
         route_enforced: Whether an HTTP/WebSocket router refuses it when off.
         service_enforced: Whether an internal service chokepoint refuses it
             when off. Speech synthesis has no route of its own — it is
@@ -175,6 +181,7 @@ class CapabilitySpec:
     setting_key: SystemSettingKey
     agents: tuple[str, ...] = ()
     tools: tuple[str, ...] = ()
+    binding_units: tuple[str, ...] = ()
     route_enforced: bool = False
     service_enforced: bool = False
     label_key: str = field(default="")
@@ -186,6 +193,23 @@ class CapabilitySpec:
 
 
 CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
+    PlatformCapability.NEWS: CapabilitySpec(
+        capability=PlatformCapability.NEWS,
+        family="media",
+        env_flag="news_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_NEWS_ENABLED,
+        agents=("news_article_agent",),
+        route_enforced=True,
+        service_enforced=True,
+    ),
+    PlatformCapability.NEWS_AI: CapabilitySpec(
+        capability=PlatformCapability.NEWS_AI,
+        family="media",
+        env_flag="news_ai_enabled",
+        setting_key=SystemSettingKey.CAPABILITY_NEWS_AI_ENABLED,
+        route_enforced=True,
+        service_enforced=True,
+    ),
     PlatformCapability.LANGUAGE_QUARTER: CapabilitySpec(
         capability=PlatformCapability.LANGUAGE_QUARTER,
         env_flag="language_quarter_enabled",
@@ -326,6 +350,7 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         family="reach",
         env_flag="skills_enabled",
         setting_key=SystemSettingKey.CAPABILITY_SKILLS_ENABLED,
+        binding_units=("skills",),
         route_enforced=True,
     ),
     PlatformCapability.MCP: CapabilitySpec(
@@ -656,7 +681,7 @@ CAPABILITY_SPECS: dict[PlatformCapability, CapabilitySpec] = {
         env_flag="media_enabled",
         setting_key=SystemSettingKey.CAPABILITY_MEDIA_ENABLED,
         # Off, the turn is offered neither the guide's nor the cinema's tools (lot F).
-        agents=("broadcast_agent", "film_agent"),
+        agents=("broadcast_agent", "film_agent", "series_agent"),
         # The refresh sweep reads the switch at every tick; the API's reads ARE the
         # ability (one's own choices stay readable, ADR-280).
         route_enforced=True,
@@ -767,14 +792,15 @@ async def disabled_capabilities() -> frozenset[PlatformCapability]:
     the deployment ceiling first, then the operator's switch.
 
     Returns:
-        The disabled set; empty when anything goes wrong (degrading to the
-        full product beats amputating it on a transient failure — the routes
-        remain the enforcing layer).
+        The disabled set. A failed settings read preserves the deployment
+        ceiling, like the single-capability reader; operator switches fall
+        back to their default enabled state.
     """
+    forbidden = frozenset(
+        capability for capability in CAPABILITY_SPECS if not deployment_allows(capability)
+    )
     try:
-        switchable = [
-            capability for capability in CAPABILITY_SPECS if deployment_allows(capability)
-        ]
+        switchable = [capability for capability in CAPABILITY_SPECS if capability not in forbidden]
         switches = await read_settings(
             [CAPABILITY_SPECS[capability].setting_key for capability in switchable]
         )
@@ -786,7 +812,7 @@ async def disabled_capabilities() -> frozenset[PlatformCapability]:
         )
     except Exception as exc:  # noqa: BLE001 — never break planning
         logger.error("capability_states_read_failed", error_type=type(exc).__name__)
-        return frozenset()
+        return forbidden
 
 
 def disabled_agent_names(disabled: frozenset[PlatformCapability]) -> frozenset[str]:
@@ -800,6 +826,26 @@ def disabled_agent_names(disabled: frozenset[PlatformCapability]) -> frozenset[s
     """
     return frozenset(
         agent for capability in disabled for agent in CAPABILITY_SPECS[capability].agents
+    )
+
+
+def capabilities_for_tool(
+    name: str, agent: str, binding_unit: str | None
+) -> frozenset[PlatformCapability]:
+    """Derive native ownership for both catalogue filtering and fresh admission.
+
+    Args:
+        name: Canonical registered tool name.
+        agent: Its declared owner.
+        binding_unit: Its declared group, if any.
+
+    Returns:
+        Every capability whose declaration governs this tool.
+    """
+    return frozenset(
+        capability
+        for capability, spec in CAPABILITY_SPECS.items()
+        if name in spec.tools or agent in spec.agents or binding_unit in spec.binding_units
     )
 
 
@@ -822,7 +868,7 @@ def disabled_tool_names(
 
 
 def assert_capability_tools_exist(registry: AgentRegistry) -> None:
-    """Refuse to boot when a capability names a tool that does not exist.
+    """Refuse to boot when a named tool or binding unit does not exist.
 
     The sibling of :func:`assert_capability_agents_exist`, for the two
     capabilities that own no agent (delegation lives in the graph, the sandbox
@@ -838,9 +884,11 @@ def assert_capability_tools_exist(registry: AgentRegistry) -> None:
         registry: The populated agent registry.
 
     Raises:
-        AssertionError: Listing every capability/tool pair that is unknown.
+        AssertionError: Listing every unknown tool or binding unit per capability.
     """
-    known = {manifest.name for manifest in registry.list_tool_manifests()}
+    manifests = registry.list_tool_manifests()
+    known = {manifest.name for manifest in manifests}
+    known_units = {manifest.binding_unit for manifest in manifests}
     problems = [
         f"{capability.value} -> unknown tool '{tool}'"
         for capability, spec in CAPABILITY_SPECS.items()
@@ -848,6 +896,13 @@ def assert_capability_tools_exist(registry: AgentRegistry) -> None:
         for tool in spec.tools
         if tool not in known
     ]
+    problems.extend(
+        f"{capability.value} -> unknown binding unit '{unit}'"
+        for capability, spec in CAPABILITY_SPECS.items()
+        if deployment_allows(capability)
+        for unit in spec.binding_units
+        if unit not in known_units
+    )
     assert not problems, "Capability registry names tools that are not registered: " + "; ".join(
         sorted(problems)
     )

@@ -40,6 +40,17 @@ _FOLDERS: dict[str, str] = {
 
 #: Every card label, and the page's key it is the server's copy of.
 _PAGE_KEYS: dict[str, str] = {
+    "series_creators": "media.stream.creators",
+    "series_seasons_one": "media.stream.seasons_one",
+    "series_seasons_other": "media.stream.seasons_other",
+    "series_episodes_one": "media.stream.episodes_one",
+    "series_episodes_other": "media.stream.episodes_other",
+    "series_episode_runtime": "media.stream.episode_duration",
+    "stream_unknown": "media.stream.offers.unknown",
+    "stream_subscription": "media.stream.modes.flatrate",
+    "stream_free": "media.stream.modes.free_ads",
+    "stream_rental": "media.stream.modes.rent",
+    "stream_purchase": "media.stream.modes.buy",
     "broadcast_new": "media.tv.broadcast.new",
     "broadcast_rerun": "media.tv.broadcast.rerun",
     "broadcast_subtitles": "media.tv.broadcast.subtitles",
@@ -103,8 +114,15 @@ def _page_text(language: str, label: str) -> str:
     return node.replace("{{", "{").replace("}}", "}")
 
 
+# Archived cards add context absent from the live sheet. These are not page copies:
+# first airing labels the historical date; the observation warns against treating a
+# saved offer as current; the internal CTA opens the live Media page from the chat.
+_ARCHIVE_LABELS = {"series_release", "stream_observed", "stream_open"}
+
+
 def test_every_card_label_names_the_page_key_it_copies() -> None:
-    assert set(_PAGE_KEYS) == set(get_args(MediaCardLabel)) == set(_LABELS)
+    assert set(_PAGE_KEYS) | _ARCHIVE_LABELS == set(get_args(MediaCardLabel)) == set(_LABELS)
+    assert not set(_PAGE_KEYS) & _ARCHIVE_LABELS
 
 
 def test_every_card_label_is_held_in_the_six_languages() -> None:
@@ -115,11 +133,24 @@ def test_every_card_label_is_the_page_s_words() -> None:
     drift = [
         (label, language, text, _page_text(language, label))
         for label, texts in _LABELS.items()
+        if label in _PAGE_KEYS
         for language, text in texts.items()
         if text != _page_text(language, label)
     ]
 
     assert not drift, f"the cards and the page say different words: {drift}"
+
+
+@pytest.mark.parametrize("label", ["stream_observed", "stream_open"])
+def test_an_archived_card_names_the_section_as_the_navigation_does(label: str) -> None:
+    """« Open in Media » sends the reader to a section the header names: in its words."""
+    unnamed = [
+        (language, _LABELS[label][language])
+        for language, folder in _FOLDERS.items()
+        if _locale(folder)["navigation"]["media"] not in _LABELS[label][language]
+    ]
+
+    assert not unnamed, f"the card names a section the header does not show: {unnamed}"
 
 
 class TestTheSynopsisNote:

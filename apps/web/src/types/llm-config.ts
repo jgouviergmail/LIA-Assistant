@@ -247,14 +247,22 @@ export interface OllamaModelsResponse {
 /** The order the admin screen draws the categories in (the backend's own order). */
 export const LLM_CATEGORIES_ORDER: readonly string[] = [
   'pipeline',
-  'domain_agents',
   'query_response',
+  'domain_agents',
   'hitl',
   'memory',
-  'background',
+  'proactivity',
   'briefing',
+  'tools',
+  'inform',
+  'document',
+  'training',
+  'creation',
+  'voice',
   'radio',
-  'specialized',
+  'world',
+  'platform',
+  'jev',
 ];
 
 /**

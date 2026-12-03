@@ -15,9 +15,10 @@ interface MediaAiFailureProps {
   /** Asking again: offered only when another click may get past the refusal. */
   onRetry: () => void;
   retrying: boolean;
+  canRetry?: boolean;
 }
 
-export function MediaAiFailure({ error, onRetry, retrying }: MediaAiFailureProps) {
+export function MediaAiFailure({ error, onRetry, retrying, canRetry = true }: MediaAiFailureProps) {
   const { t } = useTranslation();
   const refusal = mediaAiRefusal(error);
   return (
@@ -26,7 +27,7 @@ export function MediaAiFailure({ error, onRetry, retrying }: MediaAiFailureProps
       className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
     >
       <span>{t(refusal.key, refusal.values ?? {})}</span>
-      {refusal.retryable ? (
+      {canRetry && refusal.retryable ? (
         <RetryButton size="sm" busy={retrying} onRetry={onRetry}>
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           {t('media.ai.retry')}

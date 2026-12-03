@@ -17,6 +17,7 @@ from typing import Any, Final
 
 from src.core.constants import DRIVE_TEXT_MAX_BYTES
 from src.core.document_types import is_text_type, reading_type
+from src.domains.connectors.clients.file_targets import concrete_file_id
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.clients.protocols import DocumentsProtocol
 
@@ -135,6 +136,7 @@ class TextFileDocuments:
 
     async def _names_a_text(self, document_id: str) -> bool:
         item = await self._drive.get_file_metadata(document_id, fields=_VERSION_FIELDS)
+        _require_file_identity(item, document_id)
         return is_text_file(str(item.get("mimeType") or ""), str(item.get("name") or ""))
 
     async def read_text(self, document_id: str) -> dict[str, str]:
@@ -178,6 +180,7 @@ def is_text_file(mime_type: str, name: str) -> bool:
 
 async def _held(drive: Any, file_id: str) -> _Held:
     item: dict[str, Any] = await drive.get_file_metadata(file_id, fields=_VERSION_FIELDS)
+    _require_file_identity(item, file_id)
     if not is_text_file(str(item.get("mimeType") or ""), str(item.get("name") or "")):
         raise OfficeContentRefusedError(OfficeRefusal.NOT_THIS_FORMAT)
     size = int(item.get("size") or 0)
@@ -192,6 +195,12 @@ async def _held(drive: Any, file_id: str) -> _Held:
     if data is None:
         raise OfficeContentRefusedError(OfficeRefusal.TOO_LARGE)
     return _Held(item, data, tag)
+
+
+def _require_file_identity(item: dict[str, object], file_id: str) -> None:
+    """Refuse metadata for another record before using its name, bytes or version."""
+    if concrete_file_id(item, file_id) != file_id:
+        raise OfficeContentRefusedError(OfficeRefusal.CHANGED)
 
 
 def _words(data: bytes) -> str:

@@ -17,7 +17,7 @@
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
-import { useHandOnLeave } from '@/hooks/useHandOnLeave';
+import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { useHandoffNavigation } from '@/hooks/useHandoff';
 import { BellRing, CalendarPlus, CircleCheck } from '@/lib/icons';
 import { languageOf } from '@/i18n/settings';
@@ -25,19 +25,6 @@ import { guideTime, sameWallClock, zoneName } from '@/lib/media/format';
 import { instantToWall } from '@/lib/workbench/calendar/zoned';
 import type { TvBroadcast } from '@/types/media';
 import { reminderInstant } from './use-broadcast-reminders';
-
-/** The reminder's button: leaving with the keyboard (a reminder set), it hands it on. */
-function RemindButton({ busy, onRemind }: { busy: boolean; onRemind: () => void }) {
-  const { t } = useTranslation();
-  const button = useRef<HTMLButtonElement>(null);
-  useHandOnLeave(button);
-  return (
-    <Button ref={button} isLoading={busy} onClick={onRemind}>
-      <BellRing aria-hidden="true" />
-      {t('media.tv.reminder.remind')}
-    </Button>
-  );
-}
 
 /** What a reminder set says: when it rings, on the person's clock, named when not the guide's. */
 function reminderWords(
@@ -95,6 +82,9 @@ export function TvBroadcastActions({
   onRemind,
 }: TvBroadcastActionsProps) {
   const { t, i18n } = useTranslation();
+  const actions = useRef<HTMLDivElement>(null);
+  // Restore during the owner's commit, before the dialog's focus trap observes removal.
+  useFocusKeeper(actions);
   const lang = languageOf(i18n.language);
   const handOff = useHandoffNavigation(lang);
   const canRemind = lead !== null && reminderInstant(broadcast.start_at, lead) > nowMs;
@@ -125,7 +115,10 @@ export function TvBroadcastActions({
 
   return (
     // On a phone the two actions share the sheet's width, in reach of a thumb.
-    <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+    <div
+      ref={actions}
+      className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none"
+    >
       {/* Always on the page, so that what it says once a reminder is set is announced. */}
       <p
         role="status"
@@ -143,9 +136,20 @@ export function TvBroadcastActions({
         ) : null}
       </p>
       {remindedAt === null && (canRemind || busy) ? (
-        <RemindButton busy={busy} onRemind={onRemind} />
+        <Button
+          {...focusKeyProps('broadcast-action', 'remind')}
+          isLoading={busy}
+          onClick={onRemind}
+        >
+          <BellRing aria-hidden="true" />
+          {t('media.tv.reminder.remind')}
+        </Button>
       ) : null}
-      <Button variant="outline" onClick={addToCalendar}>
+      <Button
+        {...focusKeyProps('broadcast-action', 'calendar')}
+        variant="outline"
+        onClick={addToCalendar}
+      >
         <CalendarPlus aria-hidden="true" />
         {t('media.tv.calendar.add')}
       </Button>

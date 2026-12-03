@@ -38,7 +38,9 @@ LIA confirms creation with the exact date and time in your timezone.
 Be specific about the reminder content so you easily remember what it's about.
 
 ## How do I see my pending reminders?
-Check your pending reminders easily:
+**🛠️ By hand:** in **Tools › Reminders**, right after the tasks, you see the whole list and create, edit or delete a reminder without going through the conversation. The same list is in **Settings › Reminders**.
+
+In the chat, check your pending reminders easily:
 
 **📋 View reminder list:**
 • "*What are my reminders?*"

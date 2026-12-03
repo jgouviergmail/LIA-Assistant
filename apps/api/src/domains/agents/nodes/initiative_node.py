@@ -268,9 +268,10 @@ def _build_semantic_context(
     Returns:
         Tuple ``(semantic_dependencies, connection_candidates)``:
 
-        - ``semantic_dependencies``: generic cross-domain type map covering
-          executed + adjacent domains (same section the planner receives,
-          without Jinja2 patterns — initiative actions use literal values).
+        - ``semantic_dependencies``: cross-domain type map over executed +
+          adjacent domains whose consumers are only the adjacent tools offered
+          here (native semantics lot 6), without Jinja2 patterns — initiative
+          actions use literal values.
         - ``connection_candidates``: directional bridges pre-computed from
           the registry — types PROVIDED by the executed domains that are
           CONSUMED by adjacent read-only tools actually available this turn.
@@ -298,9 +299,12 @@ def _build_semantic_context(
         )
 
         adjacent_domains = sorted({_manifest_domain(m) for m in adjacent_manifests} - {"unknown"})
+        # The executed domains provide the values; the hints cite only the tools the
+        # initiative is offered (lot 6): a writer it can never call is noise, not a lead.
         dependencies = generate_semantic_dependencies_for_prompt(
             [*executed_domains, *adjacent_domains],
             include_jinja2_patterns=False,
+            offered_consumers={manifest.name for manifest in adjacent_manifests},
         )
 
         registry = get_expansion_service().registry

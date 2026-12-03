@@ -282,6 +282,13 @@ class AppleContactsClient(AppleContactGroupsMixin, BaseAppleClient):
             use_cache,
         )
 
+    async def creation_addressbook(self) -> str:
+        """Resolve and retain the concrete CardDAV collection for a pending creation."""
+        result: str = await self._execute_with_retry(
+            "get_creation_addressbook", self._discover_addressbook
+        )
+        return result
+
     async def create_contact(
         self,
         name: str,

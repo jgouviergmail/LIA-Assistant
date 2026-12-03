@@ -245,10 +245,10 @@
       "src": "aabad59a9764"
     },
     "t.media": {
-      "name": "Medios: guía de TV y cine",
-      "role": "La guía de TV de cada país procede de una fuente XMLTV declarada y cualificada: sus horarios se comprueban con informativos que se emiten a hora fija. Se guarda por generaciones: una actualización construye la nueva parrilla aparte y la activa de una vez, mientras la anterior sigue sirviendo. El cine viene de TMDB, un conector que no necesita clave personal y usa la de la instancia; sus listas regionales se leen enteras y se guardan en caché para toda la instancia, y la ficha de una película solo conserva lo que muestra. Una película de la guía se vincula a una película de TMDB mediante una decisión exacta (título, año, duración del espacio) o a ninguna. Las imágenes pasan por un relé que solo trae lo que el propio servidor ha nombrado.",
+      "name": "Media: TV, cine y Stream",
+      "role": "La guía de TV de cada país procede de una fuente XMLTV declarada y cualificada: sus horarios se comprueban con informativos que se emiten a hora fija. Se guarda por generaciones: una actualización construye la nueva parrilla aparte y la activa de una vez, mientras la anterior sigue sirviendo. El cine viene de TMDB, un conector que no necesita clave personal y usa la de la instancia; sus listas regionales se leen enteras y se guardan en caché para toda la instancia, y la ficha de una película solo conserva lo que muestra. Una película de la guía se vincula a una película de TMDB mediante una decisión exacta (título, año, duración del espacio) o a ninguna. Las imágenes pasan por un relé que solo trae lo que el propio servidor ha nombrado. Stream distingue películas y series y verifica exactamente proveedor, modalidad y país. Las generaciones inmutables conservan la caducidad de las fuentes; una autoridad Redis compartida limita preparaciones y llamadas HTTP entre procesos. PostgreSQL conserva cada petición de IA de pago: un resultado incierto nunca se repite automáticamente. El inicio solo lee la caché Stream ya preparada.",
       "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
-      "src": "26972c0f2602"
+      "src": "7f8e9d1cac02"
     },
     "t.mcp": {
       "name": "Cliente MCP",
@@ -335,6 +335,18 @@
       "role": "Una redacción de instancia filtra fuentes públicas; una emisora por oyente escribe y verifica segmentos acotados durante la escucha. PCM bruto/u-law lleva sus metadatos declarados en WAV antes de la mezcla local; el audio codificado queda intacto. Una programación determinista elige el programa.",
       "stack": ["feedparser", "readability", "ffmpeg", "Redis", "HTMLAudioElement"],
       "src": "6dfaa30a9b4b"
+    },
+    "t.public-content": {
+      "name": "Lectura pública compartida",
+      "role": "Las fuentes y páginas se leen con límites explícitos, mediante direcciones de red verificadas y respetando los rechazos de los editores. El texto visible se convierte en bloques seguros; se rechaza una lectura incompleta.",
+      "stack": ["HTTPX", "lxml", "feedparser"],
+      "src": "b8fc34fd14a7"
+    },
+    "t.news": {
+      "name": "News",
+      "role": "Revisiones inmutables y traducciones por cuenta alimentan el lector, el panel y las herramientas pasivas. PostgreSQL reclama cada llamada pagada; los recibos nativos conservan la factura y los resultados desconocidos mantienen su reserva. Los textos caducan independientemente de las obligaciones financieras.",
+      "stack": ["SQLAlchemy", "PostgreSQL", "Fernet", "Redis"],
+      "src": "8bc5d6460b5a"
     },
     "t.postgres": {
       "name": "PostgreSQL y pgvector",

@@ -10,6 +10,7 @@ from typing import Any
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
+from src.domains.agents.draft_source import SourceDestination, SourceTarget
 from src.domains.agents.drafts.models import (
     DraftType,
     EventAnswerDraftInput,
@@ -41,6 +42,7 @@ def create_event_draft(
     private: bool | None = None,
     recurrence: dict[str, Any] | None = None,
     recurrence_text: str | None = None,
+    source_target: SourceDestination | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an event draft.
@@ -69,6 +71,7 @@ def create_event_draft(
     """
     service = DraftService()
     draft_input = EventDraftInput(
+        source_target=source_target,
         summary=summary,
         start_datetime=start_datetime,
         end_datetime=end_datetime,
@@ -112,6 +115,7 @@ def create_update_event_draft(
     private: bool | None = None,
     scope: str | None = None,
     moves_series: bool = False,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an event update draft.
@@ -126,6 +130,7 @@ def create_update_event_draft(
         attendees: New attendee emails (optional)
         timezone: Timezone
         calendar_id: Calendar ID. If None or "primary", uses user's default calendar preference.
+        source_target: Server-captured source and address; required before execution.
         current_event: Current event data for comparison
         related_registry_ids: Related registry items
         source_tool: Source tool name
@@ -141,6 +146,7 @@ def create_update_event_draft(
     """
     service = DraftService()
     draft_input = EventUpdateDraftInput(
+        source_target=source_target,
         event_id=event_id,
         summary=summary,
         start_datetime=start_datetime,
@@ -203,6 +209,7 @@ def create_delete_event_draft(
     source_tool: str = "delete_event_tool",
     user_language: str | None = None,
     scope: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an event delete draft.
@@ -231,6 +238,7 @@ def create_delete_event_draft(
     """
     service = DraftService()
     draft_input = EventDeleteDraftInput(
+        source_target=source_target,
         scope=scope,
         event_id=event_id,
         current_event=current_event or {},

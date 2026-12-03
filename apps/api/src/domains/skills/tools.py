@@ -22,6 +22,7 @@ from src.core.i18n import resolve_language
 from src.core.run_config import run_id_of
 from src.domains.agents.constants import AGENT_QUERY
 from src.domains.agents.context.runtime_context import LiaRuntimeContext, tool_runtime_context
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import validate_runtime_config
 from src.domains.agents.utils.rate_limiting import rate_limit
@@ -44,6 +45,14 @@ if TYPE_CHECKING:
     from src.domains.skills.executor import ScriptResult
 
 logger = get_logger(__name__)
+
+#: What a skill's package and a script's parameters are: shapes the skill decides.
+_SKILL_FILES = SemanticDisposition(
+    "dynamic", "The skill package's files by relative path: a shape the package decides"
+)
+_SCRIPT_PARAMETERS = SemanticDisposition(
+    "dynamic", "Parameters the skill's script declares: a shape the skill decides"
+)
 
 
 def _coerce_parameters(
@@ -309,11 +318,12 @@ async def run_skill_script(
     skill_name: Annotated[str, "Name of the skill containing the script"],
     script: Annotated[str, "Script filename (e.g., 'extract.py')"],
     parameters: Annotated[
-        dict[str, Any] | str | None,
+        dict[str, Annotated[Any, _SCRIPT_PARAMETERS]] | str | None,
         (
             "Parameters passed to the script. Either a JSON object "
             "(preferred) or a JSON string — both are accepted and normalized."
         ),
+        _SCRIPT_PARAMETERS,
     ] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
@@ -728,13 +738,14 @@ def _proposal_message(name: str, *, replaces: bool) -> str:
 @rate_limit(max_calls=_RATE_LIMIT_IMPORT, window_seconds=_RATE_LIMIT_WINDOW, scope="user")
 async def import_user_skill(
     files: Annotated[
-        dict[str, Any] | str,
+        dict[str, Annotated[Any, _SKILL_FILES]] | str,
         (
             "The skill's files as a map of relative path → text content. MUST "
             "include a top-level 'SKILL.md'. Optional resources go under their "
             "standard sub-path, e.g. 'scripts/render.py', 'references/rules.md'. "
             "Either a JSON object (preferred) or a JSON string."
         ),
+        _SKILL_FILES,
     ],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:

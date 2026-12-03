@@ -359,7 +359,8 @@ const CASES: {
       },
     },
     action: 'Reminder',
-    path: '/en/dashboard/settings?section=reminders',
+    // The reminders are a page of the Tools where the instance offers them (2026-12-02).
+    path: '/en/dashboard/tools/reminders',
     dialog: 'New reminder',
     field: 'Remind me to',
     initial: 'Call Ana',

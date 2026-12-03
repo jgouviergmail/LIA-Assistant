@@ -76,11 +76,12 @@ KNOWN_UNDECLARED_IDENTITY_BRIDGES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
-# Annotation floors (A-06) — measured 2026-10-06 over the complete collector.
+# Annotation floors (A-06) — measured 2026-10-06, raised 2026-11-30 after native semantics
+# lot 5c (281 params, 446 outputs, 101 consumed types) over the complete collector.
 # Descriptive Text annotations count here; they are not automatic pivots.
-MIN_ANNOTATED_PARAMS = 212
-MIN_ANNOTATED_OUTPUTS = 387
-MIN_CONSUMED_ONTOLOGY_TYPES = 93
+MIN_ANNOTATED_PARAMS = 281
+MIN_ANNOTATED_OUTPUTS = 446
+MIN_CONSUMED_ONTOLOGY_TYPES = 101
 
 
 @pytest.fixture(scope="module")

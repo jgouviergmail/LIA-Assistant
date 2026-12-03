@@ -22,6 +22,7 @@ import type { MailDraftSendBody } from '../../src/hooks/useWorkbenchMailWriting'
 import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { keepShot } from '../fixtures/evidence';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { theatreWorkspace } from '../fixtures/training';
 import { EARLIER_GOAL, REVIEW_OVERALL, reviewAttempt } from '../fixtures/theatre-review';
@@ -183,6 +184,8 @@ interface Played {
   signature: string;
   /** The rows each read of the reply marks named. */
   marksAsked: { id: string; thread_id: string }[][];
+  /** The rows each read of what was made from them named (owner, 2026-12-02). */
+  madeAsked: { id: string; rfc_id: string | null }[][];
 }
 
 async function playTheApi(
@@ -197,6 +200,8 @@ async function playTheApi(
     assists?: boolean;
     /** The mailbox offers the reply marks, and these are the ones it answers (ADR-379). */
     marks?: { id: string; status: string }[];
+    /** What was made from each mail, as LIA's record answers it (none by default). */
+    made?: { id: string; kinds: string[] }[];
   } = {}
 ): Promise<Played> {
   const played: Played = {
@@ -207,6 +212,7 @@ async function playTheApi(
     drafts: [],
     signature: '',
     marksAsked: [],
+    madeAsked: [],
   };
   await mockApi([
     {
@@ -279,6 +285,15 @@ async function playTheApi(
         const asked = route.request().postDataJSON() as { messages: Played['marksAsked'][number] };
         played.marksAsked.push(asked.messages);
         await route.fulfill({ json: { items: options.marks ?? [] } });
+      },
+    },
+    {
+      url: /\/api\/v1\/workbench\/record-sources\/mail-marks$/,
+      method: 'POST',
+      handler: async route => {
+        const asked = route.request().postDataJSON() as { messages: Played['madeAsked'][number] };
+        played.madeAsked.push(asked.messages);
+        await route.fulfill({ json: { items: options.made ?? [] } });
       },
     },
     {
@@ -831,6 +846,78 @@ for (const sample of [
     );
     await expectNoOverflow(page, `a folded row at ${sample.width}px`);
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  });
+}
+
+/**
+ * Owner, 2026-12-02: what was created from a mail — an event, a task, a reminder, through « Ask
+ * LIA » or the inbox analysis — marks its row before the sender, as its files and its star do,
+ * one glyph per kind, read apart from the listing in LIA's own record (each row with its
+ * Message-ID), in full, beside the open message and on a phone.
+ */
+for (const sample of [
+  { width: LIST_ALONE, theme: 'light', address: '' },
+  { width: 1280, theme: 'dark', address: '?id=m1' },
+  { width: 390, theme: 'oled', address: '' },
+  { width: 320, theme: 'light', address: '' },
+] as const) {
+  test(`a row says what was made from its mail at ${sample.width}px in ${sample.theme}`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: sample.width, height: 900 });
+    await prepareTheme(page, sample.theme);
+    await authenticate({ timezone: 'Europe/Paris' });
+    const rows = ROWS.map(row => ({ ...row, rfc_id: `<${row.id}@mail.example.org>` }));
+    const played = await playTheApi(mockApi, {
+      rows,
+      made: [
+        { id: 'm1', kinds: ['event', 'task', 'reminder'] },
+        { id: 'm3', kinds: ['reminder'] },
+      ],
+    });
+    await page.goto(`/en/dashboard/tools/mail${sample.address}`);
+    await waitForHydration(page, 'a[data-mail-row]');
+
+    const first = rowOf(page, 'Committee agenda for Thursday');
+    const event = first.getByRole('img', { name: 'Event created from this email' });
+    const task = first.getByRole('img', { name: 'Task created from this email' });
+    const reminder = first.getByRole('img', { name: 'Reminder created from this email' });
+    for (const mark of [event, task, reminder]) await expect(mark).toBeVisible();
+    await expect(event).toHaveAttribute('title', 'Event created from this email');
+    // The sender as it is SEEN: the box its name is cut to, not the name's own width.
+    const sender = await boxOf(first.getByText('Camille Martin').locator('xpath=..'));
+    const files = await boxOf(first.getByRole('img', { name: 'Has attachments' }));
+    const boxes = [await boxOf(event), await boxOf(task), await boxOf(reminder)];
+    // In one order, before the files, the star and the sender.
+    expect(boxes[0].x + boxes[0].width).toBeLessThanOrEqual(boxes[1].x + 0.5);
+    expect(boxes[1].x + boxes[1].width).toBeLessThanOrEqual(boxes[2].x + 0.5);
+    expect(boxes[2].x + boxes[2].width).toBeLessThanOrEqual(files.x + 0.5);
+    // On the sender's line where it leaves the sender room, else on a line of their own before
+    // it: five marks never squeeze the name out (at 320 px it was gone, 59 px at 390 px, 19 px
+    // beside the open message at 1280 px, 2026-12-03).
+    expect(sender.width).toBeGreaterThanOrEqual(64);
+    for (const box of boxes) {
+      const sameLine = Math.abs(middleOf(box) - middleOf(sender)) <= 3;
+      const lineBefore = box.y + box.height <= sender.y + 1;
+      expect(sameLine || lineBefore).toBe(true);
+    }
+    await expect(
+      rowOf(page, 'Minutes — sprint review 22').getByRole('img', {
+        name: 'Reminder created from this email',
+      })
+    ).toBeVisible();
+    await expect(
+      rowOf(page, 'Your October statement is available').getByRole('img', {
+        name: /created from this email/,
+      })
+    ).toHaveCount(0);
+    // One read for the page shown, each mail with its Message-ID.
+    expect(played.madeAsked).toEqual([rows.map(row => ({ id: row.id, rfc_id: row.rfc_id }))]);
+    await expectNoOverflow(page, `made marks ${sample.width}px ${sample.theme}`);
+    expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+    await keepShot(page, `mail-made-marks-${sample.width}-${sample.theme}.png`);
   });
 }
 

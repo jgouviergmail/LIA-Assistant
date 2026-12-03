@@ -1,10 +1,11 @@
 /**
  * The radio is drawn as a set; the broadcast glyph is another meaning.
  *
- * `Radio` is Lucide's broadcast. In the colored styles the radio itself is
- * `RadioSet` (ADR-377, amendment 2026-11-11), and in the line style the two
- * names draw the same glyph: a radio surface importing `Radio` looks right in
- * one style and wrong in the two others, and the obvious name is the wrong one.
+ * `Radio` is Lucide's broadcast. The radio itself is `RadioSet` (ADR-377,
+ * amendment 2026-11-11): a set drawn outright in the colored styles, Lucide's
+ * boombox in the line style (owner, 2026-12-02). A radio surface importing
+ * `Radio` would show a broadcast in every style, and the obvious name is the
+ * wrong one.
  *
  * Neither `tsc` nor a rendering test of one style can see it. Only a rule about
  * WHICH name a module imports does, so every module showing the broadcast

@@ -160,10 +160,13 @@ class TestAgendaItemAddress:
 
 
 def _tasks_client(lists: list[dict[str, str]]) -> MagicMock:
-    """A provider with these lists, each holding one task named after it."""
+    """A provider with these lists, each holding one task named after it, due today."""
+    due = f"{datetime.now(PARIS).date().isoformat()}T00:00:00.000Z"
 
     async def read(list_id: str, **kwargs: object) -> dict[str, object]:
-        return {"items": [{"id": f"t-{list_id}", "title": "Pay", "status": "needsAction"}]}
+        return {
+            "items": [{"id": f"t-{list_id}", "title": "Pay", "status": "needsAction", "due": due}]
+        }
 
     client = MagicMock()
     client.list_task_lists = AsyncMock(return_value={"items": lists, "next_page_token": None})
@@ -180,6 +183,7 @@ async def _tasks_card(client: MagicMock):
         briefing_max_tasks_items=5,
         briefing_tasks_horizon_days=7,
         briefing_max_documents_items=5,
+        api_max_items_per_request=25,
     )
     with ExitStack() as stack:
         stack.enter_context(patch("src.domains.connectors.active_client.open_active_client", door))

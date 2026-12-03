@@ -74,7 +74,7 @@ function precedes(earlier: Element, later: Element): boolean {
 }
 
 describe('MessageRow — what it says of itself', () => {
-  it('puts its files and its star before the sender, on the sender’s line', () => {
+  it('puts its files and its star before the sender, in the sender’s first line', () => {
     row();
     const link = screen.getByRole('link', { name: /Budget meeting/ });
     const files = within(link).getByRole('img', { name: 'workbench.mail.has_attachments' });
@@ -83,7 +83,9 @@ describe('MessageRow — what it says of itself', () => {
 
     expect(precedes(files, sender)).toBe(true);
     expect(precedes(star, sender)).toBe(true);
-    expect(files.parentElement?.parentElement).toBe(sender.parentElement?.parentElement);
+    // One first line holds the marks, then who and when; where the marks leave the sender too
+    // little room they wrap before it, which a browser measures (`workbench-mail.spec.ts`).
+    expect(files.parentElement?.parentElement?.contains(sender)).toBe(true);
   });
 
   it('keeps them at the end of a single line', () => {
@@ -108,6 +110,33 @@ describe('MessageRow — what it says of itself', () => {
     const sender = screen.getByText('Claire Martin');
 
     expect(sender.closest('span.flex')?.firstElementChild).toBe(sender.parentElement);
+  });
+
+  it('says what was created from it before the sender, each kind once, named', () => {
+    // Owner, 2026-12-02: an event, a task, a reminder made from the mail, one icon each.
+    row({ made: ['event', 'task', 'reminder'] });
+    const link = screen.getByRole('link', { name: /Budget meeting/ });
+    const event = within(link).getByRole('img', { name: 'workbench.mail.made_event' });
+    const task = within(link).getByRole('img', { name: 'workbench.mail.made_task' });
+    const reminder = within(link).getByRole('img', { name: 'workbench.mail.made_reminder' });
+    const files = within(link).getByRole('img', { name: 'workbench.mail.has_attachments' });
+
+    expect(precedes(event, task) && precedes(task, reminder)).toBe(true);
+    expect(precedes(reminder, files)).toBe(true);
+    expect(precedes(reminder, within(link).getByText('Claire Martin'))).toBe(true);
+    // Its name is the mouse's title too.
+    expect(event).toHaveAttribute('title', 'workbench.mail.made_event');
+  });
+
+  it('holds its marks place for what was made alone, at the end of a single line', () => {
+    row({
+      message: { ...MESSAGE, is_starred: false, has_attachments: false },
+      made: ['task'],
+      density: 'compact',
+      narrow: false,
+    });
+
+    expect(screen.getByRole('img', { name: 'workbench.mail.made_task' })).toBeVisible();
   });
 });
 

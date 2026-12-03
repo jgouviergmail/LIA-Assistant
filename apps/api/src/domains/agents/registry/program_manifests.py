@@ -139,3 +139,13 @@ def register_program_manifests(registry: AgentRegistry) -> None:
         )
 
         register_workboard_manifests(registry)
+
+    if settings.news_enabled:
+        from src.domains.agents.news.catalogue_manifests import (
+            NEWS_AGENT_MANIFEST,
+            NEWS_TOOL_MANIFESTS,
+        )
+
+        registry.register_agent_manifest(NEWS_AGENT_MANIFEST)
+        for manifest in NEWS_TOOL_MANIFESTS:
+            registry.register_tool_manifest(manifest)

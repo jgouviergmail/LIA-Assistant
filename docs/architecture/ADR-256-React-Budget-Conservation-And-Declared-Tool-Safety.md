@@ -284,6 +284,177 @@ n'était pas concerné : ses bornes sont des `wait_for` à l'horloge murale, rie
 n'y est additionné dans l'état, et ses deux compteurs d'itérations étaient déjà
 dans la remise à zéro.
 
+## Amendement 2026-11-30 — un outil qui agit dit le genre de son acte
+
+La décision C a fermé la catégorie *devinée* ; elle laissait ouverte la catégorie
+*déclarée fausse*. Mesuré le 30/11 sur le catalogue natif livré : parmi les commandes
+d'application (ADR-339), bâties sur un même modèle et toutes en brouillon, **47 outils
+qui suppriment, créent, modifient ou envoient déclaraient `system`**, alors que leurs
+voisines déclaraient l'acte (`delete_*` : 12 contre 11 ; `update_*` : 30 contre 8).
+Rangées parmi les lectures par `READ_ONLY_CATEGORIES`, elles échappaient au filet qui
+reroute un plan non convergé vers une clarification, au seuil d'approbation des
+mutations en série (`scope_detector`) et aux preuves de résultat (une suppression
+préparée y était filée comme une lecture). Aucune écriture non confirmée n'en découlait :
+la barrière d'effet lit la politique, pas la catégorie.
+
+**Décision.**
+
+- Les 47 déclarent la catégorie de leur acte (15 suppressions, 7 créations, 23
+  modifications, 2 envois), selon la convention de leurs voisines. Les cinq commandes
+  SMS, produites par un générateur commun, la tiennent d'une table par opération ; les
+  trois modèles de compte rendu, de leur appel de fabrique.
+- `assert_mutation_policy_completeness` refuse désormais de démarrer quand un outil natif
+  **agit** (politique de `ACTING_POLICIES`) sous une catégorie qui n'est pas de
+  `MUTATING_CATEGORIES`, sauf s'il figure dans `ACTING_WITHOUT_MUTATING_CATEGORY` avec la
+  raison pour laquelle il ne change aucune donnée de la personne : téléchargements,
+  exports et test de connexion (11), contexte propre à LIA (`set_current_item`,
+  `activate_skill_tool`), et les deux exceptions de la décision C que le validateur doit
+  laisser passer (`run_python_tool`, `claude_server_task_tool`). Un test refuse une
+  entrée périmée.
+- Les portes ne changent pas : `tool_is_mutation`, `is_read_only_tool` et
+  `is_pure_read_tool` gardent leur sens ; ce sont les déclarations qui deviennent vraies.
+  Une variante qui aurait tranché « agit-il ? » par la politique a été écartée : elle
+  renversait les deux exceptions ci-dessus et lisait comme des actes les lectures d'un
+  serveur MCP dont la personne a demandé la confirmation.
+
+**Conséquences, voulues.** Un plan invalide qui contient l'une de ces commandes demande
+une clarification au lieu de s'exécuter ; une série de suppressions franchit le seuil
+d'approbation des mutations ; un plan d'une seule commande est validé comme une mutation
+(et non plus comme « intention de mutation sans outil de mutation ») ; un plan bien formé
+qui s'achève par l'une d'elles n'appelle plus le validateur. La carte de confirmation,
+l'exclusion de l'initiative et le texte du catalogue envoyé au planificateur sont
+inchangés. Tenu par `test_mutation_policy.py` (`TestAnActSaysWhatKindOfActItIs` et le
+catalogue réel, rouge avant le reclassement sur exactement les 47).
+
+## Amendement 2026-11-30 (b) — le catalogue du planificateur lit la catégorie déclarée
+
+Les deux stratégies du catalogue du planificateur (normale et panique) ne lisaient pas la
+catégorie du registre : elles la devinaient sur des fragments du nom
+(`SmartCatalogueService._get_tool_category`). Mesuré sur les 343 outils du catalogue natif
+par défaut : la devinette contredisait la déclaration sur **102 sièges, dont 80 outils qui
+agissent** rangés parmi les utilitaires (`share_file_tool`, `organize_emails_tool`,
+`move_task_tool`…). Un tour non scoré ne les plaçait jamais en tête pour leur intention,
+et la règle « pour chaque élément », qui garde une mutation sous le seuil de score, ne
+les gardait pas. `rename_task_list_tool` passait pour une recherche (« list »),
+`set_lia_sms_sender_block_tool` pour un envoi (« sender »).
+
+**Décision.**
+
+1. **Une porte.** `services/catalogue/categories.py::selection_category` assied un outil
+   natif selon `get_tool_category`, traduit dans le vocabulaire des sièges (`readonly` →
+   `search`, `system` → `utility`). L'heuristique est supprimée, et un test AST refuse tout
+   appel à `infer_tool_category*` hors du registre. La règle « pour chaque élément » lit
+   `MUTATING_CATEGORIES` au lieu d'en tenir une copie. Mesuré sur le catalogue complet
+   (362 outils, tous drapeaux allumés), elle couvrait 113 outils et en couvre 196 ; **aucun
+   n'en sort**. Les outils qui agissent et restent hors de la règle sont exactement les 15
+   de `ACTING_WITHOUT_MUTATING_CATEGORY`.
+2. **Les déclarations que cette porte rend décisives disent vrai.**
+   - Vingt lectures (dix-neuf `get_lia_*` et `search_lia_peer_directory_tool`) déclaraient
+     `system`, la catégorie des outils de contexte ; elles déclarent `readonly`, comme les
+     41 autres `get_lia_*`. Trois d'entre elles (les
+     réunions) déclarent désormais `initiative_eligible=False`, que `system` leur donnait
+     implicitement : la phase d'initiative n'est pas élargie.
+   - `send_email_to_me_tool` et `send_peer_message_tool` déclaraient `create` ; ils
+     déclarent `send`. La preuve d'un résultat demandé compare l'opération nommée par
+     l'analyseur à la catégorie déclarée. Un e-mail à soi-même ou un message relayé,
+     pourtant partis, se lisaient donc comme un résultat **manquant**.
+3. **La garde de démarrage refuse une déclaration que le nom contredit.**
+   `assert_tool_category_completeness` refuse un outil natif dont la catégorie déclarée
+   contredit la convention de son nom. Deux lectures de données s'accordent quel que soit
+   leur nom (`DATA_READ_CATEGORIES`). Le test « tous les drapeaux allumés » a trouvé
+   `send_peer_message_tool`, absent du catalogue par défaut. Sa liste de drapeaux en
+   omettait six, si bien que les sept outils Média n'avaient jamais été vus par une garde
+   du catalogue complet. Un test AST exige désormais que la liste couvre chaque drapeau
+   lu par le paquet du registre.
+4. **Aucun changement pour MCP.** Un outil tiers garde le siège que son nom lui a toujours
+   donné : la lecture historique, figée comme oracle de test sur toutes les paires de
+   mots qu'elle connaît. Est tiers ce que reconnaît une seule porte, `is_third_party_tool`
+   : l'origine que pose chaque constructeur MCP, ou le préfixe `mcp_` (un alias
+   d'administrateur peut perdre le préfixe ; un appel de constructeur peut omettre
+   l'origine).
+   - Les gardes de démarrage lisent la même porte, et les outils tiers y sont exemptés
+     explicitement, quel que soit l'ordre de démarrage. La garde des politiques ne les
+     reconnaissait qu'au préfixe.
+   - Que les sièges lisent la mutation déclarée par un serveur (aujourd'hui, un
+     `cancel_subscription` déclaré destructeur reste un utilitaire) est une décision
+     distincte, laissée ouverte.
+
+**Conséquences mesurées.** Sur le corpus de l'amendement 2026-11-30 de l'ADR-293
+(35 demandes, avec et sans scores) :
+
+- les menus normaux et les menus de panique scorés sont identiques ;
+- trois menus de panique non scorés échangent deux outils de contexte
+  (`get_context_list` et `list_active_domains` cèdent à `resolve_reference` et
+  `set_current_item` ; les outils de contexte, tous `system`, sont désormais départagés
+  par l'ordre d'enregistrement), pour +103 jetons ;
+- aucun outil terminal ni prérequis ne manque.
+
+L'avatar montre une lecture pour les vingt lectures, une communication pour les deux
+envois. `AgentRegistry.export_for_prompt_filtered`, qui filtre encore par catégorie, n'a
+aucun appelant en production et n'est pas touché.
+
+**Tenu par** `test_category_door.py`, `test_tool_category_completeness.py`
+(`TestADeclarationNeverContradictsItsName`, la complétude des drapeaux et le démarrage
+tous drapeaux allumés), `test_mutation_policy.py` (un outil MCP aliasé reste tiers),
+`test_closure_wiring.py` (`TestTheForEachRuleReadsTheDeclaredCategory`) et
+`test_requested_outcomes.py` (l'e-mail à soi-même).
+
+## Amendement 2026-11-30 (c) — le natif déclare, le MCP annonce une mutation
+
+Cet amendement remplace les deux dépendances au nom conservées par (b) :
+l'inférence des catégories natives manquantes et la priorité du nom d'un outil
+MCP sur sa mutation déclarée. Il ne change aucune catégorie native effective.
+
+**Lot C.** Les 362 outils natifs du catalogue tous drapeaux allumés déclarent
+désormais leur catégorie : les 78 omissions mesurées ont reçu exactement leur
+valeur effective (73 mots-clés dans 23 fichiers et cinq opérations SMS dans une
+table typée). Les instantanés avant/après, registre installé globalement,
+comparent sept champs par outil : nom, catégorie effective, place au catalogue,
+lecture, initiative, mutation et activité expressive. **Aucune différence.**
+
+La garde de démarrage refuse tout natif non déclaré, même nommé `get_*`. La
+règle « déclaration contredite par le nom » disparaît. Son remplacement lit
+la politique : `read` exige une catégorie de `DATA_READ_CATEGORIES`, sauf
+`system` sur les outils de contexte de `SYSTEM_TOOL_NAMES`. La règle du lot B
+reste son miroir côté acte. Un seul refus rassemble toutes les omissions et
+incohérences. `infer_tool_category_or_none` reste réservé aux tiers reconnus
+par `is_third_party_tool`, préfixe `mcp_` ou `mcp_origin` : les alias restent tiers.
+
+**Lot D.** `selection_category` assied une mutation MCP par la catégorie que
+`declared_tool_category` a produite depuis les annotations du serveur : `delete`
+ou `update`, jamais une lecture. `_declared_mutation_flag` consulte d'abord
+`available_manifest`, donc le catalogue du tour et ses outils personnels, puis
+le registre global si le tour ne fournit pas de déclaration. Ce repli conserve
+le filet existant ; classifier un outil ne l'offre ni ne l'autorise à s'exécuter.
+Sans déclaration de mutation exploitable, place et verdict historiques restent
+inchangés : **la décision 2b reste ouverte**, une annonce de lecture n'étant pas
+une preuve de lecture.
+
+La mesure synthétique porte sur **96 cas** : administrateur/personnel,
+préfixe/alias, six opérations et quatre états d'annotation. **40 places** passent
+à l'acte déclaré ; **12 verdicts personnels** passent de non-mutation à mutation,
+aucun dans l'autre sens. Les 48 cas sans annotation de mutation exploitable
+restent identiques ; huit cas annotés occupaient déjà la place déclarée. La
+liste exacte est conservée dans `lot-d-differences.json` du dossier de preuves
+`output/native-semantic-implementation-20261129/`. Le rejeu des **35 demandes**
+de `lot6-selection-probe.py` est identique à `lot6-selection-final.json`, listes
+et coûts compris, en mode normal et panique, avec ou sans scores.
+
+**Preuves et limites.** Le journal détaille le rouge avant code, le vert et la
+revue à froid de chaque lot. Retirer une déclaration native fait échouer le
+démarrage tous drapeaux allumés ; supprimer la règle de lecture produit 23
+échecs ; supprimer la consultation du tour produit cinq échecs ; rétablir la
+priorité du nom MCP produit quatre échecs. Les sources sont restaurées après
+chaque contre-épreuve. La revue est une seconde passe de l'implémenteur, pas
+une qualification indépendante ; aucun modèle ni serveur tiers n'a été appelé.
+
+Les descriptions des 78 outils ont été lues, leurs noms conservés pour décision
+du propriétaire : notamment `remove_labels_tool` retire des associations,
+les deux suppressions de courriel mettent à la corbeille et les deux envois SMS
+passent le relais à l'iPhone. Un **envoi déclaré comme création** n'a plus de
+garde générique fondée sur son nom ; `send_email_to_me_tool` et
+`send_peer_message_tool` sont épinglés explicitement par test.
+
 ## Alternatives écartées
 
 - **Additionner le temps outil dans `react_elapsed_seconds`.** Mesuré : une
@@ -326,3 +497,27 @@ dans la remise à zéro.
 - Métriques : `react_tool_selector_capped_total`, `react_tools_resolved`,
   `react_unknown_tool_calls_total`, `agent_tool_duration_seconds` (existante)
 - Tableaux : `20-react-browser.json`, `26-product-value.json`
+
+## Amendment 2026-11-30 (d) — truthful effects and unknown third-party operations
+
+The owner approved the three remaining decisions after lots C/D, with existing MCP
+authorizations preserved. `remove_labels_tool` is `update`: it changes message-label
+associations and never deletes the label. Tool identifiers stay stable. Mail trash wording
+guarantees no provider-independent recovery period. SMS tools promise an iPhone handoff,
+not delivery; intraday weather states its interval and location states its source and age.
+
+Communication tests compare independent requested sends to canonical results, including
+failure, unknown success and pending drafts. Both previously misclassified direct senders
+remain covered. No name-based guard or second production list of senders is introduced.
+
+Decision **2b is closed**: `registry.catalogue.tool_effect` distinguishes native reads,
+declared writes and unknown effects. Unknown MCP effects retain mutation admission
+safeguards, but `tool_has_known_write` cannot accuse them of contradicting a read intent.
+Names may still rank catalogue seats; they grant neither read trust nor authority.
+MCP tools, including aliases and tools approved in advance, cannot enter initiative or
+automatic pure-read source discovery. Explicitly planned schema-compatible chains remain
+available. Outcome evidence never invents an MCP operation from an alias.
+
+Authority follows ADR-368's amendment below: confirmation by default, existing valid
+choices and scopes honored. The default becomes prudent; no stored setting is rewritten.
+The implementation journal records fresh verification and its limits.

@@ -208,7 +208,8 @@ describe('DashboardHeaderNav, under the pointer', () => {
     point(centre(GROUP_AT));
     frames(900);
 
-    expect(title()).toHaveTextContent('navigation.personal_growth');
+    // The first rubric of the row (owner, 2026-12-01): « S'informer ».
+    expect(title()).toHaveTextContent('navigation.inform');
     expect(glyphScale(GROUP_AT)).toBeCloseTo(PEAK, 2);
   });
 

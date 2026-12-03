@@ -33,6 +33,7 @@ pytestmark = [pytest.mark.unit]
 # Types whose payload can carry free text written by someone other than the
 # user or LIA, with the attacker-writable field named.
 EXPECTED_EXTERNAL: dict[RegistryItemType, str] = {
+    RegistryItemType.NEWS_ARTICLE: "publisher text and user-selected source labels",
     RegistryItemType.SMS: "body and raw sender authored by the SMS sender",
     RegistryItemType.EMAIL: "body/subject/sender name",
     RegistryItemType.EVENT: "summary/description authored by the organiser",
@@ -54,6 +55,7 @@ EXPECTED_EXTERNAL: dict[RegistryItemType, str] = {
     RegistryItemType.WEATHER: "official alerts: the issuing authority's title and instructions",
     RegistryItemType.BROADCAST: "a broadcaster's titles and synopses, relayed by a feed",
     RegistryItemType.FILM: "TMDB members' overviews, taglines and names",
+    RegistryItemType.SERIES: "TMDB members' series facts and overviews, not trusted instructions",
 }
 
 # Types that are machine-generated or authored by the user / LIA itself.

@@ -14,6 +14,7 @@ import asyncio
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -23,6 +24,7 @@ import pytest
 
 from src.core.context import UserMCPToolsContext, request_tool_manifests_ctx, user_mcp_tools_ctx
 from src.domains.agents.effects import runtime as gate_runtime
+from src.domains.agents.effects.preapproval import preapproved_scope
 from src.domains.agents.effects.scope import EffectScope, effect_scope
 from src.domains.agents.effects.treatments import treatment_collector
 from src.domains.agents.registry.catalogue import ToolManifest
@@ -88,6 +90,7 @@ def _manifest(
     *,
     hitl: bool,
     annotations: dict[str, Any] | None,
+    standing: bool = False,
 ) -> ToolManifest:
     return _build_user_tool_manifest(
         adapter_name=adapter.name,
@@ -99,6 +102,7 @@ def _manifest(
         hitl_required=hitl,
         annotations=annotations,
         server_key=str(server_id),
+        standing_approval=standing,
     )
 
 
@@ -162,7 +166,10 @@ class TestThePolicyComesFromTheOfferedManifest:
         adapter = _adapter(server_id, "label_note")
         ledger = _Ledger()
         with (
-            _offered(adapter, _manifest(adapter, server_id, hitl=False, annotations=_ADDITIVE)),
+            _offered(
+                adapter,
+                _manifest(adapter, server_id, hitl=False, annotations=_ADDITIVE, standing=True),
+            ),
             patch.object(UserMCPToolAdapter, "_call_server", new=_server),
             patch.object(gate_runtime, "_LEDGER", ledger),
             effect_scope(_pipeline_step()),
@@ -177,13 +184,21 @@ class TestThePolicyComesFromTheOfferedManifest:
         adapter = _adapter(server_id)
 
         with _offered(adapter, _manifest(adapter, server_id, hitl=True, annotations=None)):
-            first = gate_runtime.resolve_policy(adapter.name)
+            first = preapproved_scope(
+                adapter.name, gate_runtime.resolve_policy(adapter.name), _pipeline_step()
+            )
         # The person switched the confirmation off and the tool declares an
         # additive update: the next turn offers another manifest.
-        with _offered(adapter, _manifest(adapter, server_id, hitl=False, annotations=_ADDITIVE)):
-            second = gate_runtime.resolve_policy(adapter.name)
+        with _offered(
+            adapter, _manifest(adapter, server_id, hitl=False, annotations=_ADDITIVE, standing=True)
+        ):
+            second = preapproved_scope(
+                adapter.name, gate_runtime.resolve_policy(adapter.name), _pipeline_step()
+            )
 
-        assert (first, second) == ("confirm", "reversible")
+        assert first is not None and not first.approved
+        assert second is not None and second.approved
+        assert adapter.name not in gate_runtime._policy_cache
         assert gate_runtime.resolve_policy(adapter.name) is None, "no turn, no offered manifest"
 
     async def test_two_accounts_same_prefix_keep_their_own_policy(self) -> None:
@@ -194,16 +209,24 @@ class TestThePolicyComesFromTheOfferedManifest:
 
         async def _read(
             adapter: UserMCPToolAdapter, server_id: uuid.UUID, hitl: bool
-        ) -> tuple[str | None, str | None]:
-            manifest = _manifest(adapter, server_id, hitl=hitl, annotations=_ADDITIVE)
+        ) -> tuple[bool, bool]:
+            manifest = _manifest(
+                adapter, server_id, hitl=hitl, annotations=_ADDITIVE, standing=not hitl
+            )
             with _offered(adapter, manifest):
-                before = gate_runtime.resolve_policy(adapter.name)
+                before = preapproved_scope(
+                    adapter.name, gate_runtime.resolve_policy(adapter.name), _pipeline_step()
+                )
                 await asyncio.sleep(0)  # the other account reads in between
-                return before, gate_runtime.resolve_policy(adapter.name)
+                after = preapproved_scope(
+                    adapter.name, gate_runtime.resolve_policy(adapter.name), _pipeline_step()
+                )
+                assert before is not None and after is not None
+                return before.approved, after.approved
 
         readings = await asyncio.gather(_read(mine, first, True), _read(theirs, second, False))
 
-        assert readings == [("confirm", "confirm"), ("reversible", "reversible")]
+        assert readings == [(False, False), (True, True)]
 
     def test_a_suffix_alias_never_lends_another_tool_its_policy(self) -> None:
         """Only the tool's own declaration polices it — never a near namesake's."""
@@ -290,13 +313,15 @@ class TestTheCurrentDeclarationStillHasTheLastWord:
             yield _Session()
 
         manifest = _manifest(adapter, server_id, hitl=False, annotations=None)
-        assert manifest.mutation_policy is None, "offered as harmless: the gate lets it through"
+        assert manifest.mutation_policy == "confirm"
         with (
             _offered(adapter, manifest),
             patch("src.infrastructure.mcp.user_pool.get_user_mcp_pool", return_value=pool),
             patch("src.infrastructure.mcp.user_pool._ephemeral_client", _ephemeral),
             patch.object(gate_runtime, "_LEDGER", _Ledger()),
-            effect_scope(_pipeline_step()),
+            effect_scope(
+                replace(_pipeline_step(), approved=True, approval_kind="tool_confirmation")
+            ),
         ):
             result = await adapter.coroutine(note_id="n-1")
 

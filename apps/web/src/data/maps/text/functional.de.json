@@ -329,6 +329,12 @@
       "goal": "LIA ohne Bildschirm erreichen.",
       "src": "4fe7ee13e992"
     },
+    "f.news": {
+      "name": "News",
+      "role": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. LIA fasst daraus das Wichtigste des Tages zusammen, erklärt einen Artikel, prüft seine Fakten an erklärten Referenzquellen, ordnet ihn Kategorien zu und sortiert auf Wunsch Werbung aus. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt.",
+      "goal": "Persönliche Nachrichten lesen und Quellen, Übersetzungen, gespeicherte Kopien und KI-Antworten unterscheiden.",
+      "src": "0eb282cf736f"
+    },
     "f.radio": {
       "name": "Persönliches Radio",
       "role": "Ein Sender auf Abruf in deiner Sprache: dein Tag und belegte Nachrichten, während des Hörens geschrieben, geprüft und gesprochen, über Musik, die unter jeder Stimme zurücktritt, mit Stimmen, die reagieren, wo eine Sendung ein Gespräch führt. Der redaktionelle Filter entfernt Kaufaufforderungen und bewahrt nützliche Informationen.",
@@ -391,9 +397,9 @@
     },
     "f.media": {
       "name": "Medien",
-      "role": "Das TV-Programm deines Landes und die Filme im Kino, in deiner Sprache: heute Abend, das Raster, eine ganze Sendung, ein Film und sein Trailer. Dich erinnern lassen, es in deinen Kalender eintragen, es auf deiner Liste behalten; LIA sagt dir Bescheid, wenn ein Film deiner Liste im Fernsehen läuft.",
-      "goal": "Auswählen, was du heute Abend oder im Kino schaust – nie mit einer falschen Uhrzeit oder einer erfundenen Angabe.",
-      "src": "b9bf52ea077c"
+      "role": "Das TV-Programm deines Landes und die Filme im Kino, in deiner Sprache: heute Abend, das Raster, eine ganze Sendung, ein Film und sein Trailer. Dich erinnern lassen, es in deinen Kalender eintragen, es auf deiner Liste behalten; LIA sagt dir Bescheid, wenn ein Film deiner Liste im Fernsehen läuft. Der dritte Tab, Stream, zeigt Filme und Serien auf Streamingplattformen für das gewählte Land.",
+      "goal": "Anhand datierter Quellen entscheiden, was du im Fernsehen, im Kino oder auf einer Plattform ansehen möchtest.",
+      "src": "2b0fda1843f7"
     },
     "f.nativeavatar": {
       "name": "Animierte native Begleiter",

@@ -26,6 +26,7 @@ export function SmsCard({ section, isRefreshing, onRefresh, staggerIndex }: Prop
   if (!section) return null;
   return (
     <BriefingCard<SmsData>
+      kind="sms"
       titleKey="dashboard.briefing.cards.sms.title"
       icon={<MessageSquare className="h-5 w-5" />}
       tone="sky"

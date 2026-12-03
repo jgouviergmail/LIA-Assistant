@@ -3,6 +3,7 @@
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 import pytest
 from langchain_core.runnables import RunnableConfig
@@ -15,6 +16,8 @@ from src.domains.agents.semantic.param_guard import (
     check_semantic_params,
     config_with_binding_evidence,
 )
+from src.domains.agents.semantic.plan_proof_scope import ProofWindow, record_registry_proofs
+from src.domains.agents.semantic.proof_state import ProofClock
 from src.domains.agents.semantic.reference_bindings import config_with_resolved_bindings
 from src.domains.agents.semantic.registry_value_bindings import (
     bind_observed_arguments,
@@ -22,6 +25,7 @@ from src.domains.agents.semantic.registry_value_bindings import (
     registry_source_observations,
 )
 from src.domains.agents.semantic.value_bindings import (
+    SEMANTIC_SELECTED_SOURCES_KEY,
     SemanticValueBinding,
     binding_scope_from_config,
     parse_value_bindings,
@@ -31,6 +35,7 @@ from src.domains.agents.weather.catalogue_manifests import get_current_weather_c
 
 ACCOUNT = "semantic-account"
 CONFIG: RunnableConfig = {"metadata": {"user_id": ACCOUNT}}
+OBSERVED_AT = datetime.now(UTC).isoformat()
 
 
 @contextmanager
@@ -54,7 +59,11 @@ def _registry(*, locality: str = "Nancy") -> dict[str, object]:
             "id": "location_nancy",
             "type": "LOCATION",
             "payload": {"locality": locality, "formatted_address": "Nancy, France"},
-            "meta": {"tool_name": "get_current_location_tool", "source": "geocoding"},
+            "meta": {
+                "tool_name": "get_current_location_tool",
+                "source": "geocoding",
+                "timestamp": OBSERVED_AT,
+            },
         },
         "contact_nancy": {
             "id": "contact_nancy",
@@ -63,16 +72,39 @@ def _registry(*, locality: str = "Nancy") -> dict[str, object]:
                 "names": [{"displayName": "Nancy"}],
                 "addresses": [{"formattedValue": "12 rue de Metz, Nancy"}],
             },
-            "meta": {"tool_name": "get_contacts_tool", "source": "google_contacts"},
+            "meta": {
+                "tool_name": "get_contacts_tool",
+                "source": "google_contacts",
+                "timestamp": OBSERVED_AT,
+            },
         },
     }
+
+
+def _read_proofs(registry: dict[str, object]) -> dict[str, dict[str, object]]:
+    """These synchronous field-contract tests start from a qualified read window.
+
+    Actual admission, effect races and provider boundaries are exercised by the
+    lifecycle and pipeline suites; this fixture retains every resulting field.
+    """
+    clock = ProofClock(valid_after=None, revision=None, active=0, proofs={})
+    for item_id, item in registry.items():
+        assert isinstance(item, dict)
+        meta = item["meta"]
+        assert isinstance(meta, dict)
+        tool = meta["tool_name"]
+        assert isinstance(tool, str)
+        window = ProofWindow(clock, ACCOUNT, source_tool=tool)
+        window.begin_read()
+        record_registry_proofs(window, {item_id: item}, result={"success": True})
+    return clock["proofs"]
 
 
 def _selected_config() -> RunnableConfig:
     registry = _registry()
     steps = {"where": {"locations": [{"locality": "Nancy", "_registry_id": "location_nancy"}]}}
     return config_with_resolved_bindings(
-        CONFIG,
+        {**CONFIG, "configurable": {"semantic_registry_proofs": _read_proofs(registry)}},
         tool_name="get_current_weather_tool",
         original_arguments={"location": "$steps.where.locations[0].locality"},
         resolved_arguments={"location": "Nancy"},
@@ -130,7 +162,7 @@ def test_place_already_in_registry_does_not_bind_the_daughters_name_by_equality(
 def test_actual_contact_address_can_feed_weather_without_retyping_contact_name() -> None:
     with _contracts():
         registry = _registry()
-        sources = registry_source_observations(registry, ACCOUNT)
+        sources = registry_source_observations(registry, ACCOUNT, proofs=_read_proofs(registry))
         ref = "$registry.contact_nancy.addresses[0].formattedValue"
         assert ref in sources
         assert not any(
@@ -189,7 +221,12 @@ def test_json_checkpoint_roundtrip_carries_canonical_proof_and_keeps_value_uncha
         config = _selected_config()
         state = json.loads(json.dumps(config["configurable"]))
         reconstructed = config_with_binding_evidence(CONFIG, state)
-        assert reconstructed["configurable"] == state
+        # Resolver selections are call-local; the canonical positive bindings
+        # and their full read proof, which HITL actually needs, all round-trip.
+        expected = {
+            key: value for key, value in state.items() if key != SEMANTIC_SELECTED_SOURCES_KEY
+        }
+        assert reconstructed["configurable"] == expected
         assert _violation(reconstructed) is None
         assert binding_scope_from_config(reconstructed)[0][0].value == "Nancy"
 
@@ -327,6 +364,7 @@ def test_mutation_cutoff_prevents_historical_registry_from_resurrecting_proof() 
             {"location": "Nancy"},
             selected_sources={"location": "$registry.location_nancy.locality"},
         )
-        assert _violation(refreshed) is None
+        # A publication timestamp alone cannot prove a read started after the act.
+        assert _violation(refreshed) is not None
         checkpointed = config_with_binding_evidence(CONFIG, refreshed["configurable"])
         assert checkpointed["configurable"]["semantic_source_valid_after"] == cutoff

@@ -38,6 +38,7 @@ class _FakeUser:
 
     def __init__(self) -> None:
         self.debug_panel_enabled = False
+        self.execution_mode = "pipeline"
 
 
 @pytest.fixture
@@ -49,6 +50,15 @@ def db_with_user() -> tuple[AsyncMock, _FakeUser]:
 
 
 class TestOnADemonstrator:
+    async def test_a_new_visitor_starts_in_automatic_mode(
+        self, db_with_user: tuple[AsyncMock, _FakeUser], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "demo_mode_enabled", True)
+        db, user = db_with_user
+
+        assert await apply_demo_account_preferences(db, uuid4()) is True
+        assert user.execution_mode == "auto"
+
     async def test_the_debug_panel_starts_on(
         self, db_with_user: tuple[AsyncMock, _FakeUser], monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -104,6 +114,7 @@ class TestEverywhereElse:
 
         assert applied is False
         assert user.debug_panel_enabled is False
+        assert user.execution_mode == "pipeline"
         db.get.assert_not_awaited()
 
 

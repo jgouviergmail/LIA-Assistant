@@ -52,6 +52,7 @@ def _payload(**overrides: Any) -> dict[str, Any]:
         "target_id": "t-1",
         "metadata": {"event": "assigned"},
         "run_id": "r-1",
+        "source": "proactive",
     }
     payload.update(overrides)
     return payload
@@ -123,6 +124,36 @@ class TestOnceInstalled:
         install_proactive_notifier(AsyncMock(return_value=False))
 
         assert await send_proactive_notification(**_payload()) is False
+
+    async def test_the_authorship_reaches_the_dispatcher(self) -> None:
+        """The call site declares who set the act in motion (ADR-263): an alert the
+        person turned on is theirs, deferred; only a sweep is LIA's own idea."""
+        notifier = AsyncMock(return_value=True)
+        install_proactive_notifier(notifier)
+
+        await send_proactive_notification(**_payload(source="scheduled"))
+
+        assert notifier.await_args.kwargs["source"] == "scheduled"
+
+    async def test_an_act_names_its_authorship_or_is_refused(self) -> None:
+        """A default is how every notification came to read as LIA's initiative."""
+        install_proactive_notifier(AsyncMock(return_value=True))
+        payload = _payload()
+        payload.pop("source")
+
+        with pytest.raises(TypeError):
+            await send_proactive_notification(**payload)
+
+    def test_the_authorships_it_offers_are_the_register_s_own(self) -> None:
+        """The seam imports nothing, so its vocabulary is checked here, against the enum
+        the register stores: a value the column cannot hold never reaches a claim."""
+        from typing import get_args
+
+        from src.domains.agents.effects.models import EffectSource
+        from src.domains.shared.proactive_sink import NotificationAuthorship
+
+        offered = set(get_args(NotificationAuthorship.__value__))
+        assert offered == {EffectSource.PROACTIVE.value, EffectSource.SCHEDULED.value}
 
 
 class TestTheAdapter:
@@ -199,6 +230,39 @@ class TestTheAdapter:
         assert seen["run_id"] == "r-9"
         assert seen["occurrence"] == "run_finished"
         assert seen["task_type"] == "workboard"
+
+    async def test_the_authorship_reaches_the_claim(self) -> None:
+        """The adapter hands the claim the authorship its caller declared, unchanged."""
+        from contextlib import asynccontextmanager
+
+        from src.infrastructure.proactive.notification_sink import (
+            dispatch_proactive_notification,
+        )
+
+        seen: dict[str, Any] = {}
+
+        @asynccontextmanager
+        async def claim(**kwargs: Any) -> Any:
+            seen.update(kwargs)
+            yield MagicMock()
+
+        dispatcher = MagicMock()
+        dispatcher.dispatch = AsyncMock(return_value=NotificationResult(archived=True))
+        with (
+            patch(
+                "src.infrastructure.proactive.notification.NotificationDispatcher",
+                return_value=dispatcher,
+            ),
+            patch(
+                "src.domains.agents.effects.out_of_turn_effects.proactive_notification_effect",
+                claim,
+            ),
+        ):
+            await dispatch_proactive_notification(
+                **_payload(task_type="media_airing", source="scheduled")
+            )
+
+        assert seen["source"] == "scheduled"
 
     async def test_a_dispatch_that_reached_no_channel_is_not_a_delivery(self) -> None:
         """Never the absence of an exception: a dispatch that reached nobody is

@@ -46,6 +46,7 @@ export function MailsCard({
   const tools = useHomeTools();
   return (
     <BriefingCard<MailsData>
+      kind="mails"
       titleKey="dashboard.briefing.cards.mails.title"
       icon={<Mail className="h-5 w-5" />}
       tone="emerald"

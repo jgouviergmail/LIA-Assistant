@@ -42,6 +42,7 @@ const OPEN: SettingsSearchAvailability = {
   avatarEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
   journalsEnabled: true,

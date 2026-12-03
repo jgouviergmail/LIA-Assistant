@@ -146,10 +146,10 @@ for (const sample of samples) {
     await expect(page.locator('.lia-email')).toHaveCount(10);
     if (sample.textScale === 1) {
       // The category reads above the subject with the mail's states, as an
-      // event's; what the mail holds (its attachments) under the sender (owner
-      // request 2026-11-24).
+      // event's; what the mail holds (its attachments, each by its name since
+      // 2026-12-02) under the sender (owner request 2026-11-24).
       const firstEmail = page.locator('.lia-email').first();
-      const attachment = await firstEmail.locator('.lia-chip--attach').boundingBox();
+      const attachment = await firstEmail.locator('.lia-attachments').boundingBox();
       const classification = await firstEmail
         .locator('.lia-email__head .lia-card-top__overline .content-classification-badge')
         .first()

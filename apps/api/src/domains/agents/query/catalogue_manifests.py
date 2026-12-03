@@ -12,6 +12,10 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+)
 
 # ============================================================================
 # 1. LOCAL QUERY ENGINE
@@ -25,6 +29,7 @@ _query_desc = (
 
 local_query_engine_catalogue_manifest = ToolManifest(
     name="local_query_engine_tool",
+    tool_category="system",
     mutation_policy="read",
     agent="query_agent",
     description=_query_desc,
@@ -46,18 +51,25 @@ local_query_engine_catalogue_manifest = ToolManifest(
             type="object",
             required=True,
             description="Query spec object: {operation, target_type, conditions, group_by, sort_by...}",
+            semantic_disposition=SemanticDisposition(
+                "dynamic", "A query over the turn's data: a shape the engine reads"
+            ),
         ),
         ParameterSchema(
             name="source",
             type="string",
             required=False,
             description="Data source (def: 'registry')",
+            semantic_disposition=SemanticDisposition(
+                "control", "Which of the turn's data the query reads"
+            ),
         ),
         ParameterSchema(
             name="output_as_registry",
             type="boolean",
             required=False,
             description="Update registry with results (def: True)",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
@@ -67,9 +79,21 @@ local_query_engine_catalogue_manifest = ToolManifest(
             description="Natural language summary",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="registry_updates", type="object", description="Result items map"),
         OutputFieldSchema(
-            path="tool_metadata", type="object", description="Stats (total, returned)"
+            path="registry_updates",
+            type="object",
+            description="Result items map",
+            semantic_disposition=SemanticDisposition(
+                "control", "Registry items the query produced for the turn's context"
+            ),
+        ),
+        OutputFieldSchema(
+            path="tool_metadata",
+            type="object",
+            description="Stats (total, returned)",
+            semantic_disposition=SemanticDisposition(
+                "description", "What the engine says of its own run"
+            ),
         ),
     ],
     cost=CostProfile(est_tokens_in=200, est_tokens_out=500, est_cost_usd=0.001, est_latency_ms=100),

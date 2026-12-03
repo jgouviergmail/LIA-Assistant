@@ -3,11 +3,11 @@
 The three executors a confirmed spreadsheet write, document append or text-file rewrite runs, and
 the helpers only they read. Their own module since 2026-11-26: ``workspace_docs_tools.py`` stays
 under its size cap while its reader gained windows (``text_window``), paid for by a cohesive move.
-Each act writes to the drive active NOW, and a file that refuses the write reads on the card by its
-reason.
+Each act verifies the preview's source against the active drive before accessing the file. A
+spreadsheet's title is revalidated against its captured native tab identity before writing.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any, Final
 from uuid import UUID
@@ -15,9 +15,18 @@ from uuid import UUID
 import structlog
 
 from src.core.field_names import FIELD_ERROR, FIELD_ERROR_CODE, FIELD_SUCCESS
+from src.domains.agents.draft_source import (
+    SOURCE_TARGET_FIELD,
+    SourceTarget,
+    SourceTargetChangedError,
+    captured_source_provider,
+    confirmed_source_target,
+)
 from src.domains.agents.tools.common import connector_not_activated_refusal
+from src.domains.agents.tools.draft_source_preview import source_provider
 from src.domains.agents.tools.workspace_docs_tools import REFUSAL_MESSAGES
 from src.domains.connectors.clients.google_drive_client import GoogleDriveClient
+from src.domains.connectors.clients.lifetime import owned_client
 from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOneDriveClient
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.clients.workspace_content import documents_of, spreadsheets_of
@@ -45,10 +54,8 @@ async def _confirmed_drive(user_id: UUID, deps: Any) -> AsyncIterator[Any | None
         if credentials is None:
             continue
         drive = client_class(user_id, credentials, connector_service)
-        try:
+        async with owned_client(drive):
             yield drive
-        finally:
-            await drive.close()
         return
     yield None
 
@@ -66,6 +73,20 @@ def _card_refusal(refused: OfficeContentRefusedError) -> dict[str, Any]:
     if refused.refusal is OfficeRefusal.LOCKED:
         return _refused(FILE_LOCKED, message)
     return _refused(FILE_REFUSED, message)
+
+
+def _confirmed_sheet_source(
+    content: Mapping[str, object], drive: object, file_id: str
+) -> SourceTarget:
+    """Verify account and file before reading the current title-to-tab mapping."""
+    source = content.get(SOURCE_TARGET_FIELD)
+    container = source.get("container_id") if isinstance(source, Mapping) else None
+    target = confirmed_source_target(
+        content, drive, source_provider(drive), item_id=file_id, container_id=container
+    )
+    if target.container_id is None:
+        raise SourceTargetChangedError("Read this sheet again before confirming a change.")
+    return target
 
 
 async def execute_spreadsheet_write_draft(
@@ -91,9 +112,13 @@ async def execute_spreadsheet_write_draft(
     values = draft_content.get("values") or []
     async with _confirmed_drive(user_id, deps) as drive:
         if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
+            return connector_not_activated_refusal(captured_source_provider(draft_content))
+        target = _confirmed_sheet_source(draft_content, drive, file_id)
         try:
             async with spreadsheets_of(drive, user_id) as spreadsheets:
+                actual_sheet = await spreadsheets.sheet_identity(file_id, sheet)
+                if actual_sheet != target.container_id:
+                    raise SourceTargetChangedError("The sheet changed. Read this item again.")
                 if draft_content.get("mode") == "update":
                     cells = await spreadsheets.write_range(
                         file_id, sheet, draft_content.get("a1_range", ""), values
@@ -132,7 +157,10 @@ async def execute_document_append_draft(
     """
     async with _confirmed_drive(user_id, deps) as drive:
         if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
+            return connector_not_activated_refusal(captured_source_provider(draft_content))
+        confirmed_source_target(
+            draft_content, drive, source_provider(drive), item_id=draft_content["file_id"]
+        )
         try:
             async with documents_of(drive, user_id) as documents:
                 await documents.append_text(draft_content["file_id"], draft_content.get("text", ""))
@@ -163,7 +191,10 @@ async def execute_document_replace_draft(
     """
     async with _confirmed_drive(user_id, deps) as drive:
         if drive is None:
-            return connector_not_activated_refusal(ConnectorType.GOOGLE_DRIVE)
+            return connector_not_activated_refusal(captured_source_provider(draft_content))
+        confirmed_source_target(
+            draft_content, drive, source_provider(drive), item_id=draft_content["file_id"]
+        )
         try:
             async with documents_of(drive, user_id) as documents:
                 await documents.replace_text(

@@ -1,0 +1,86 @@
+/** Literal client fixtures: the title, locale, counts and immutable identities are independent oracles. */
+import type { NewsArticleView, NewsItem, NewsPageData } from '@/types/news';
+
+export const ARTICLE = '664b37d6-2305-4c7a-b0c1-bc8904aa8f31';
+export const REVISION = '524a876b-ae8a-455b-a5fa-21305573a350';
+export const item: NewsItem = {
+  has_image: false,
+  has_source: true,
+  id: ARTICLE,
+  ref: { article_id: ARTICLE, revision_id: REVISION },
+  subscription_id: ARTICLE,
+  source_label: 'Public Science',
+  title: 'Une découverte mesurée',
+  preview: 'Les chercheurs publient leurs observations.',
+  translation: 'ready',
+  published_at: null,
+  first_seen_at: '2026-12-01T08:00:00Z',
+  order_at: '2026-12-01T08:00:00Z',
+  content_kind: 'excerpt',
+  source_language: 'en',
+  is_read: false,
+  updated_since_read: false,
+  state_version: 0,
+  saved_id: null,
+  categories: [],
+  commercial: null,
+};
+export const pageData: NewsPageData = {
+  language: 'fr',
+  items: [item],
+  total: 130,
+  unread: 81,
+  unsearchable: 7,
+  unlabelled: 0,
+  set_aside: 0,
+  by_source: { [ARTICLE]: 130 },
+  by_translation: { ready: 123, pending: 7 },
+  snapshot_at: '2026-12-01T09:00:00Z',
+  selection_version: 'first',
+  next_cursor: 'opaque',
+};
+export const article: NewsArticleView = {
+  has_image: false,
+  ref: item.ref,
+  metadata: {
+    language: 'fr',
+    title: item.title,
+    preview: item.preview ?? '',
+    preview_truncated: true,
+    blocks: [],
+    content_kind: 'excerpt',
+    translated_at: '2026-12-01T08:01:00Z',
+  },
+  body: {
+    language: 'fr',
+    title: item.title,
+    preview: item.preview ?? '',
+    preview_truncated: true,
+    blocks: [
+      {
+        id: 'paragraph-1',
+        kind: 'paragraph',
+        text: '<script>hostile()</script>Texte complet disponible.',
+      },
+    ],
+    content_kind: 'excerpt',
+    translated_at: '2026-12-01T08:01:00Z',
+  },
+  preparations: {
+    metadata: { state: 'ready', job_id: null, has_view: true },
+    body: { state: 'ready', job_id: null, has_view: true },
+  },
+  source_label: item.source_label,
+  authors: ['Ada Example'],
+  source_url: 'https://science.example/article',
+  source_language: 'en',
+  published_at: null,
+  modified_at: null,
+  content_kind: 'excerpt',
+  state_version: 0,
+  is_read: false,
+  updated_since_read: false,
+  saved_id: null,
+  categories: [],
+  commercial: null,
+};

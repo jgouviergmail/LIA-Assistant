@@ -36,6 +36,7 @@ from src.domains.agents.context.registry import ContextTypeDefinition, ContextTy
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.location_resolution import location_request
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.weather_dates import (
     calculate_target_date,
@@ -133,16 +134,6 @@ def _entries_window(
     return min(starts), max(starts) + interval_hours * 3600
 
 
-def _user_message(runtime: Any, kwargs: dict[str, Any]) -> str:
-    """The person's own words (location phrases), from the call or the run."""
-    from src.domains.agents.tools.runtime_helpers import get_original_user_message
-
-    message = kwargs.get("user_message", "")
-    if not message and runtime:
-        message = get_original_user_message(runtime)
-    return str(message or "")
-
-
 # ============================================================================
 # WEATHER TOOL IMPLEMENTATION CLASSES
 # ============================================================================
@@ -167,10 +158,10 @@ class GetCurrentWeatherTool(ConnectorTool[GoogleWeatherClient]):
         if units is None:
             return unreadable_units_result(kwargs.get("units"))
         runtime = self.runtime
-        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone (sunrise/sunset) and language (ADR-323).
         user_timezone, language = await person_timezone_and_language(runtime)
+        user_message = location_request(runtime, language)
 
         point = await weather_point(
             kwargs.get("location"),
@@ -255,10 +246,10 @@ class GetWeatherForecastTool(ConnectorTool[GoogleWeatherClient]):
             return unreadable_units_result(kwargs.get("units"))
         date_ref = kwargs.get("date")  # Temporal reference (e.g., "tomorrow", an ISO date)
         runtime = self.runtime
-        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone and language (ADR-323).
         user_timezone, language = await person_timezone_and_language(runtime)
+        user_message = location_request(runtime, language)
 
         # Calculate target date from temporal reference in user's timezone
         # Returns: (target_date: str "YYYY-MM-DD", offset: int, is_specific_date: bool)
@@ -374,11 +365,11 @@ class GetHourlyForecastTool(ConnectorTool[GoogleWeatherClient]):
             return unreadable_units_result(kwargs.get("units"))
         date_ref = kwargs.get("date")  # Temporal reference (e.g., "tomorrow", ISO datetime)
         runtime = self.runtime
-        user_message = _user_message(runtime, kwargs)
 
         # The person's timezone — required to map a requested day (and each
         # entry) to their local calendar date — and language (ADR-323).
         user_timezone, language = await person_timezone_and_language(runtime)
+        user_message = location_request(runtime, language)
 
         # Resolve the requested target day in the user's timezone. When a specific
         # day is asked (e.g. "2026-07-25", or a calendar ISO datetime), the
@@ -519,10 +510,12 @@ async def get_current_weather_tool(
     ] = None,
     user_message: Annotated[
         str,
+        InjectedToolArg,
         "Original user message (for location phrase detection like 'at home', 'nearby')",
     ] = "",
     date: Annotated[
         str | None,
+        InjectedToolArg,
         "Date reference (e.g., 'today', 'now') - ignored, always returns current weather",
     ] = None,
     units: Annotated[str, UNITS_DESCRIPTION] = "metric",
@@ -575,6 +568,7 @@ async def get_weather_forecast_tool(
     ] = None,
     user_message: Annotated[
         str,
+        InjectedToolArg,
         "Original user message (for location phrase detection like 'at home', 'nearby')",
     ] = "",
     date: Annotated[str | None, FORECAST_DATE_DESCRIPTION] = None,
@@ -632,6 +626,7 @@ async def get_hourly_forecast_tool(
     ] = None,
     user_message: Annotated[
         str,
+        InjectedToolArg,
         "Original user message (for location phrase detection like 'at home', 'nearby')",
     ] = "",
     date: Annotated[

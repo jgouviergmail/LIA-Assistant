@@ -1,9 +1,9 @@
-"""The films a person keeps to watch (Media, lot G): their own list, bounded and exact.
+"""Independent Cinema and Stream lists through one bounded persistence door.
 
-A film is kept with a snapshot read from TMDB (never from the client), at most
-``MEDIA_WATCHLIST_MAX`` per person: the ceiling is counted under the account's lock in
+A work is kept with a snapshot read from TMDB (never from the client), at most
+``MEDIA_WATCHLIST_MAX`` per list: the ceiling is counted under the account's lock in
 the insert's own transaction (``owner_lock``, ADR-319's door), so two concurrent keeps
-never pass it. Keeping a film twice answers the row it has; dropping one it has not is
+never pass it. Keeping a typed work twice answers its row; dropping one it has not is
 no error. The list is read newest first, every ordering ending on the key, its total
 exact beside the page (ADR-185).
 """
@@ -15,15 +15,16 @@ from datetime import date, datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy import delete, exists, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.core.constants import MEDIA_TMDB_POSTER_SIZE, MEDIA_WATCHLIST_MAX
 from src.domains.media.cinema import Film
 from src.domains.media.models import MediaPreferences, MediaWatchlistItem
 from src.domains.media.schemas import WatchlistItemResponse
-from src.domains.media.tv_airings import FilmAirings
 from src.domains.media.urls import tmdb_image_url
+from src.domains.media.works import WatchlistScope, WorkKind, WorkRef, WorkSnapshot
 from src.infrastructure.database.owner_lock import hold_owner_lock
 
 #: The lock a keep holds while it counts the list (one per account).
@@ -56,15 +57,8 @@ def snapshot_of(film: Film) -> FilmSnapshot:
     )
 
 
-def item_response(
-    item: MediaWatchlistItem, airings: FilmAirings | None = None
-) -> WatchlistItemResponse:
-    """A kept film as the list shows it, with its next broadcast when the guide has one.
-
-    ``airings`` is ``None`` when nothing is known of where the film airs (the guide was not
-    read, or is still identifying its films): the count is then ``None``, never a 0 that
-    would say the film airs nowhere.
-    """
+def item_response(item: MediaWatchlistItem) -> WatchlistItemResponse:
+    """Render the saved film snapshot without reading or projecting TV broadcasts."""
     return WatchlistItemResponse(
         tmdb_id=item.tmdb_id,
         title=item.title,
@@ -72,49 +66,82 @@ def item_response(
         release_date=item.release_date,
         poster_url=tmdb_image_url(MEDIA_TMDB_POSTER_SIZE, item.poster_path),
         added_at=item.created_at,
-        next_airing=airings.airings[0] if airings and airings.airings else None,
-        airings_total=airings.total if airings is not None else None,
     )
 
 
-async def find_kept(db: AsyncSession, user_id: UUID, tmdb_id: int) -> MediaWatchlistItem | None:
+async def find_kept(
+    db: AsyncSession, user_id: UUID, tmdb_id: int, *, scope: WatchlistScope = "cinema"
+) -> MediaWatchlistItem | None:
     """The person's row for a film, or ``None`` when they do not keep it."""
+    return await find_kept_work(db, user_id, WorkRef(kind="movie", tmdb_id=tmdb_id), scope=scope)
+
+
+async def find_kept_work(
+    db: AsyncSession, user_id: UUID, ref: WorkRef, *, scope: WatchlistScope = "stream"
+) -> MediaWatchlistItem | None:
+    """Find one typed identity in its owner's list, without crossing account boundaries."""
     found = await db.execute(
         select(MediaWatchlistItem).where(
-            MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.tmdb_id == tmdb_id
+            MediaWatchlistItem.user_id == user_id,
+            MediaWatchlistItem.scope == scope,
+            MediaWatchlistItem.kind == ref.kind,
+            MediaWatchlistItem.tmdb_id == ref.tmdb_id,
         )
     )
     return found.scalar_one_or_none()
 
 
-async def keep_film(db: AsyncSession, user_id: UUID, snapshot: FilmSnapshot) -> MediaWatchlistItem:
-    """Keep a film, once, within the ceiling.
+async def keep_film(
+    db: AsyncSession, user_id: UUID, snapshot: FilmSnapshot, *, scope: WatchlistScope = "cinema"
+) -> MediaWatchlistItem:
+    """Keep a film in the chosen list without changing the other list's membership."""
+    return await keep_work(
+        db,
+        user_id,
+        WorkSnapshot(
+            ref=WorkRef(kind="movie", tmdb_id=snapshot.tmdb_id),
+            title=snapshot.title,
+            original_title=snapshot.original_title,
+            release_date=snapshot.release_date,
+            poster_path=snapshot.poster_path,
+        ),
+        scope=scope,
+    )
+
+
+async def keep_work(
+    db: AsyncSession, user_id: UUID, snapshot: WorkSnapshot, *, scope: WatchlistScope = "stream"
+) -> MediaWatchlistItem:
+    """Keep a typed work once within the chosen list's ceiling.
 
     Args:
         db: A session; the caller's request commits it.
         user_id: Whose list.
-        snapshot: The film, as TMDB answered it.
+        snapshot: Server-read facts, obtained before this transaction.
+        scope: The list whose membership changes.
 
     Returns:
-        The row: the new one, or the one the film already had.
+        The new row, or the row this typed identity already had.
 
     Raises:
         WatchlistFull: The list holds its ceiling.
     """
     await hold_owner_lock(db, WATCHLIST_LOCK_SCOPE, user_id)
-    existing = await find_kept(db, user_id, snapshot.tmdb_id)
+    existing = await find_kept_work(db, user_id, snapshot.ref, scope=scope)
     if existing is not None:
         return existing
     held = await db.scalar(
         select(func.count())
         .select_from(MediaWatchlistItem)
-        .where(MediaWatchlistItem.user_id == user_id)
+        .where(MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.scope == scope)
     )
     if (held or 0) >= MEDIA_WATCHLIST_MAX:
         raise WatchlistFull
     item = MediaWatchlistItem(
         user_id=user_id,
-        tmdb_id=snapshot.tmdb_id,
+        tmdb_id=snapshot.ref.tmdb_id,
+        kind=snapshot.ref.kind,
+        scope=scope,
         title=snapshot.title,
         original_title=snapshot.original_title,
         release_date=snapshot.release_date,
@@ -125,52 +152,96 @@ async def keep_film(db: AsyncSession, user_id: UUID, snapshot: FilmSnapshot) -> 
     return item
 
 
-async def drop_film(db: AsyncSession, user_id: UUID, tmdb_id: int) -> bool:
-    """Take a film out of the person's list.
+async def drop_film(
+    db: AsyncSession, user_id: UUID, tmdb_id: int, *, scope: WatchlistScope = "cinema"
+) -> bool:
+    """Remove a legacy film without ever matching a series with the same number."""
+    return await drop_work(db, user_id, WorkRef(kind="movie", tmdb_id=tmdb_id), scope=scope)
+
+
+async def drop_work(
+    db: AsyncSession, user_id: UUID, ref: WorkRef, *, scope: WatchlistScope = "stream"
+) -> bool:
+    """Remove a typed work, independently of provider availability.
 
     Returns:
-        Whether the list held it (dropping a film it does not hold is no error).
+        Whether the list held it; an absent work is already removed.
     """
+    await hold_owner_lock(db, WATCHLIST_LOCK_SCOPE, user_id)
     result = await db.execute(
         delete(MediaWatchlistItem).where(
-            MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.tmdb_id == tmdb_id
+            MediaWatchlistItem.user_id == user_id,
+            MediaWatchlistItem.scope == scope,
+            MediaWatchlistItem.kind == ref.kind,
+            MediaWatchlistItem.tmdb_id == ref.tmdb_id,
         )
     )
     return bool(getattr(result, "rowcount", 0))
 
 
 async def read_page(
-    db: AsyncSession, user_id: UUID, *, offset: int, limit: int
+    db: AsyncSession, user_id: UUID, *, offset: int, limit: int, scope: WatchlistScope = "cinema"
 ) -> tuple[list[MediaWatchlistItem], int]:
-    """A page of the person's list, newest first, and how many films it holds.
+    """Read only the films, with exactly the legacy response vocabulary."""
+    return await read_work_page(db, user_id, scope=scope, kind="movie", offset=offset, limit=limit)
 
-    The page and its total come from one statement; a page past the end reads the total
-    on its own (no row carries it then).
+
+async def read_work_page(
+    db: AsyncSession,
+    user_id: UUID,
+    *,
+    kind: WorkKind | None,
+    offset: int,
+    limit: int,
+    scope: WatchlistScope = "stream",
+) -> tuple[list[MediaWatchlistItem], int]:
+    """Read a stable page and its exact total in ONE statement, including an empty page.
+
+    The aggregate is the left side of the join, so pagination cannot discard its count.
+    Both sides read the same filtered CTE and MVCC snapshot. Ordering ends on the UUID.
     """
+    query = select(MediaWatchlistItem).where(
+        MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.scope == scope
+    )
+    if kind is not None:
+        query = query.where(MediaWatchlistItem.kind == kind)
+    filtered = query.cte("kept_works")
+    page = (
+        select(filtered)
+        .order_by(filtered.c.created_at.desc(), filtered.c.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .subquery()
+    )
+    item = aliased(MediaWatchlistItem, page)
+    total = select(func.count().label("total")).select_from(filtered).subquery()
     rows = (
         await db.execute(
-            select(MediaWatchlistItem, func.count().over().label("total"))
-            .where(MediaWatchlistItem.user_id == user_id)
-            .order_by(MediaWatchlistItem.created_at.desc(), MediaWatchlistItem.id.desc())
-            .offset(offset)
-            .limit(limit)
+            select(item, total.c.total)
+            .select_from(total.outerjoin(page, true()))
+            .order_by(item.created_at.desc(), item.id.desc())
         )
     ).all()
-    if rows:
-        return [row[0] for row in rows], int(rows[0][1])
-    total = await db.scalar(
-        select(func.count())
-        .select_from(MediaWatchlistItem)
-        .where(MediaWatchlistItem.user_id == user_id)
+    return [row[0] for row in rows if row[0] is not None], int(rows[0][1])
+
+
+async def kept_work_refs(
+    db: AsyncSession, user_id: UUID, *, scope: WatchlistScope = "stream"
+) -> list[WorkRef]:
+    """Read the entire bounded personal list as typed identities, newest first."""
+    rows = await db.execute(
+        select(MediaWatchlistItem.kind, MediaWatchlistItem.tmdb_id)
+        .where(MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.scope == scope)
+        .order_by(MediaWatchlistItem.created_at.desc(), MediaWatchlistItem.id.desc())
     )
-    return [], int(total or 0)
+    return [WorkRef(kind=kind, tmdb_id=identifier) for kind, identifier in rows]
 
 
 async def kept_ids(db: AsyncSession, user_id: UUID) -> list[int]:
     """Every film the person keeps, newest first: whole, never cut (the insert bounds it)."""
     found = await db.execute(
         select(MediaWatchlistItem.tmdb_id)
-        .where(MediaWatchlistItem.user_id == user_id)
+        .where(MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.scope == "cinema")
         .order_by(MediaWatchlistItem.created_at.desc(), MediaWatchlistItem.id.desc())
     )
     return list(found.scalars().all())
@@ -180,7 +251,7 @@ async def kept_for_alerts(db: AsyncSession, user_id: UUID) -> list[MediaWatchlis
     """Every film the person keeps, with the last airing told of each (the airing alert)."""
     found = await db.execute(
         select(MediaWatchlistItem)
-        .where(MediaWatchlistItem.user_id == user_id)
+        .where(MediaWatchlistItem.user_id == user_id, MediaWatchlistItem.scope == "cinema")
         .order_by(MediaWatchlistItem.created_at.desc(), MediaWatchlistItem.id.desc())
     )
     return list(found.scalars().all())
@@ -213,6 +284,8 @@ async def claim_airing(
         update(MediaWatchlistItem)
         .where(
             MediaWatchlistItem.id == item_id,
+            MediaWatchlistItem.kind == "movie",
+            MediaWatchlistItem.scope == "cinema",
             MediaWatchlistItem.user_id == user_id,
             or_(
                 MediaWatchlistItem.alerted_airing_at.is_(None),

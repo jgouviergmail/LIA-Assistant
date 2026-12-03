@@ -8,7 +8,7 @@
  *   submitting ──SEND_MESSAGE (button's own send)──▶ submitting (unchanged)
  *   submitting ──STREAM_DONE──▶ resolved(confirmed|cancelled)
  *   awaiting|submitting ──HITL_EXPIRED──▶ expired
- *   submitting ──STREAM_ERROR (transport)──▶ awaiting (retryable)
+ *   submitting ──STREAM_ERROR (a stream error) | SSE_ERROR (the transport)──▶ awaiting (retryable)
  *   any ──HITL_AWAITING──▶ awaiting (last-wins replace)
  *   any ──CLEAR_MESSAGES|HITL_CLEAR──▶ none
  *
@@ -309,6 +309,36 @@ describe('chatReducer — transport error while submitting', () => {
 
     expect(next.hitl.status).toBe('awaiting');
     expect(next.hitl.submittedAction).toBeNull();
+  });
+
+  it('SSE_ERROR, the transport failing, returns the card to awaiting too (native semantics lot 7)', () => {
+    // A network cut, an HTTP error or a stalled socket while a decision was on its way:
+    // left submitting, the card's buttons were inert and a typed reply did not resolve it.
+    const next = chatReducer(submittingState('confirm'), {
+      type: 'SSE_ERROR',
+      payload: { error: 'network down' },
+    });
+
+    expect(next.hitl.status).toBe('awaiting');
+    expect(next.hitl.submittedAction).toBeNull();
+  });
+
+  it('SSE_ERROR of a stalled socket whose run carries on leaves the card submitting', () => {
+    // The client rejoins the run (useChat's stall branch): its own done settles the card.
+    // Re-armed here, the card would stay awaiting for a decision already being carried out.
+    const next = chatReducer(submittingState('confirm'), {
+      type: 'SSE_ERROR',
+      payload: { error: 'stalled', runCarriesOn: true },
+    });
+
+    expect(next.hitl.status).toBe('submitting');
+  });
+
+  it('SSE_ERROR leaves an awaiting card untouched', () => {
+    const state = awaitingState();
+    const next = chatReducer(state, { type: 'SSE_ERROR', payload: { error: 'boom' } });
+
+    expect(next.hitl).toEqual(state.hitl);
   });
 
   it('STREAM_ERROR leaves an awaiting card untouched', () => {

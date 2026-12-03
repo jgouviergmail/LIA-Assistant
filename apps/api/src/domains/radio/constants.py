@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Final
 
+from src.core.constants import PUBLIC_FETCH_ETAG_MAX_CHARS, PUBLIC_FETCH_LAST_MODIFIED_MAX_CHARS
+
 # =============================================================================
 # Grid — the antenna's rhythm (tokenFM's published rules, read 2026-09-25, then
 # adapted to a session a person starts and stops).
@@ -156,8 +158,8 @@ URL_MAX_BYTES: Final[int] = 2048
 #: The longest validators a feed's server may hand back and have filed — an
 #: ``ETag`` is opaque, a ``Last-Modified`` is a 29-character HTTP date. A longer
 #: one is neither kept nor sent back: the next request is simply unconditional.
-ETAG_MAX_CHARS: Final[int] = 512
-LAST_MODIFIED_MAX_CHARS: Final[int] = 128
+ETAG_MAX_CHARS: Final[int] = PUBLIC_FETCH_ETAG_MAX_CHARS
+LAST_MODIFIED_MAX_CHARS: Final[int] = PUBLIC_FETCH_LAST_MODIFIED_MAX_CHARS
 #: The longest language tag a feed may declare (« zh-Hans-CN » is ten): a
 #: longer one is not a tag the station can use, so it reads as unknown.
 LANGUAGE_TAG_MAX_CHARS: Final[int] = 16

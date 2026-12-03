@@ -756,7 +756,8 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         duration_ms = (time.time() - start_time) * 1000 if start_time > 0 else 0.0
         failure_kind = classify_llm_error(error)
         partial = kwargs.get("response")
-        usage = TokenExtractor.extract(partial) if isinstance(partial, LLMResult) else None
+        observed = TokenExtractor.extract(partial) if isinstance(partial, LLMResult) else None
+        usage = TokenExtractor.extract_error(error) or observed or TokenUsage(0, 0, 0, "unknown")
 
         logger.warning(
             "token_tracking_llm_error",
@@ -776,16 +777,14 @@ class TokenTrackingCallback(AsyncCallbackHandler):
                 # otherwise attribute the failure to the requested model.
                 model_name=(
                     usage.model_name
-                    if usage is not None and usage.model_name != "unknown"
+                    if usage.model_name != "unknown"
                     else call_ctx.get("requested_model") or "unknown"
                 ),
-                prompt_tokens=usage.input_tokens if usage is not None else 0,
-                completion_tokens=usage.output_tokens if usage is not None else 0,
-                cached_tokens=usage.cached_tokens if usage is not None else 0,
-                cache_write_tokens=usage.cache_write_tokens if usage is not None else 0,
-                cache_write_extended_tokens=(
-                    usage.cache_write_extended_tokens if usage is not None else 0
-                ),
+                prompt_tokens=usage.input_tokens,
+                completion_tokens=usage.output_tokens,
+                cached_tokens=usage.cached_tokens,
+                cache_write_tokens=usage.cache_write_tokens,
+                cache_write_extended_tokens=usage.cache_write_extended_tokens,
                 duration_ms=duration_ms,
                 started_at=start_time if start_time > 0 else None,
                 llm_type=call_ctx.get("llm_type"),

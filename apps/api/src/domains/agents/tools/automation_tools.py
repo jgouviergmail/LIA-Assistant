@@ -119,8 +119,8 @@ async def create_scheduled_action_tool(
     until_date: Annotated[str | None, RECURRENCE_DOCS["until_date"]] = None,
     max_occurrences: Annotated[int | None, RECURRENCE_DOCS["max_occurrences"]] = None,
     starting_on: Annotated[str | None, RECURRENCE_DOCS["starting_on"]] = None,
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Create a recurring automation (returns a confirmation draft).
 
@@ -222,8 +222,8 @@ async def create_scheduled_action_tool(
 @with_user_preferences
 async def list_scheduled_actions_tool(
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """List the user's recurring automations (id, title, schedule, state).
 
@@ -298,8 +298,8 @@ def _listed(action: Any, language: str) -> dict[str, Any]:
 async def toggle_scheduled_action_tool(
     action_id: Annotated[str, "Automation id from list_scheduled_actions"],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Prepare exact confirmation to invert the routine's currently observed state.
 

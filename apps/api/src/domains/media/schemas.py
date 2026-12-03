@@ -25,6 +25,7 @@ from src.core.constants import (
 )
 from src.domains.media.cinema_origins import CinemaOrigin
 from src.domains.media.countries import country
+from src.domains.media.stream_preferences import StreamPreferenceChanges, StreamPreferenceValues
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.views import CinemaView, TvView
 
@@ -198,6 +199,15 @@ class CinemaFilmResponse(BaseModel):
     backdrop_url: str | None = Field(default=None, description="Its backdrop, through the proxy.")
 
 
+class CinemaSearchResponse(BaseModel):
+    """The provider's first title matches, independent of theatrical selections."""
+
+    country: str = Field(description="The country used for release-date localization.")
+    items: list[CinemaFilmResponse] = Field(description="The admitted first-page matches.")
+    total: int = Field(description="The provider's exact total, before local admission.")
+    truncated: bool = Field(description="Whether more matches exist than are displayed.")
+
+
 class CinemaPageResponse(BaseModel):
     """A view of a country's cinema."""
 
@@ -288,7 +298,7 @@ class MediaCountryResponse(BaseModel):
     zone: str = Field(description="Its IANA time zone.")
 
 
-class MediaPreferencesResponse(BaseModel):
+class MediaPreferencesResponse(StreamPreferenceValues):
     """A person's Media choices, and what they resolve to."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -355,7 +365,7 @@ class MediaPreferencesResponse(BaseModel):
     )
 
 
-class MediaPreferencesUpdate(BaseModel):
+class MediaPreferencesUpdate(StreamPreferenceChanges):
     """A change of the Media choices; an absent field is kept, ``country: null`` follows
     the person's language again."""
 
@@ -495,13 +505,13 @@ class WatchlistItemResponse(BaseModel):
     poster_url: str | None = Field(default=None, description="Its poster, through the proxy.")
     added_at: datetime = Field(description="When the person kept it.")
     next_airing: TvAiringResponse | None = Field(
-        default=None, description="Its next broadcast in the person's country's guide."
+        default=None, description="Legacy compatibility field; saved-list responses leave it null."
     )
     airings_total: int | None = Field(
         default=None,
         description=(
-            "Its upcoming broadcasts, exactly; null when that is not known (the guide was not "
-            "read, or some of its films are still being identified)."
+            "Legacy compatibility field; saved-list responses leave it null. "
+            "TV broadcasts are read from the film-detail endpoint only."
         ),
     )
 
@@ -513,13 +523,13 @@ class WatchlistResponse(BaseModel):
     total: int = Field(description="How many films the list holds, exactly.")
     offset: int = Field(description="The page's first film.")
     limit: int = Field(description="The page's size.")
-    country: str = Field(description="The country whose guide says where to see them.")
+    country: str = Field(description="The requested or account's resolved media country.")
     zone: str | None = Field(
-        default=None, description="That guide's IANA zone: its broadcasts' hours are on it."
+        default=None, description="Legacy compatibility field; the saved list reads no TV guide."
     )
     covered_until: datetime | None = Field(
         default=None,
-        description="Where that guide's days end, when it was read: « not on TV » means before.",
+        description="Legacy compatibility field; the saved list reads no TV guide.",
     )
     watchlist_max: int = Field(
         default=MEDIA_WATCHLIST_MAX, description="How many films the list may hold."

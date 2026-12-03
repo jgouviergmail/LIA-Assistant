@@ -8,19 +8,24 @@ A click asks a model on the instance's key, so whatever it is, it goes through h
   billed to the account whatever happens (task type ``media_ai``), and the answer is kept for
   whoever asks the same thing next;
 - every click's outcome is counted under closed labels (``media_ai_requests_total``) and told
-  in the page's stable words (``errors.py``). Nothing is retried (ADR-221): a model that failed
-  is said, and the person presses again if they want to pay again.
+  in the page's stable words (``errors.py``). This surface never replays an uncertain act:
+  a new attempt requires an explicit gesture. The native provider policy alone owns safe
+  transient transport retries (ADR-221).
 
 A click is a context (``media_ai_click``): what the feature reads before asking — a guide, a
-film — happens inside it, so a refusal there is counted too. No session is held across the
-model's answer (ADR-304): the reads open and close their own.
+film — happens inside it (``MediaAIClick.read``), so a refusal there is counted too. No session
+is held across the model's answer (ADR-304): the reads open and close their own.
+
+What the click read is filed in the consultation register (surface ``media_ai``) once a model
+was paid to write about it, under the run its decision is filed under; a kept answer asked no
+model and files nothing (ADR-263; a non-reader until 2026-12-03).
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from time import perf_counter
 from typing import Literal, NoReturn, TypedDict
@@ -38,6 +43,9 @@ from src.core.exceptions_domains import UsageLimitExceededError
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.llm_usage import LLMUsage
 from src.domains.media.ai.errors import MEDIA_AI_FAILED, MEDIA_AI_PAUSED, MEDIA_AI_QUOTA, refuse
+from src.domains.media.ai.request_context import current_request, read_source
+from src.domains.shared.consultation_sink import consultation_collector
+from src.domains.shared.consultation_surfaces import record_surface_consultations
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.llm.token_capture import TokenCaptureHandler, captured_usage
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
@@ -52,6 +60,21 @@ logger = structlog.get_logger(__name__)
 
 #: The section's two slots: the curator (reasons, filters, briefs) and the translation.
 MediaSlot = Literal["media_curator", "media_translation"]
+
+#: What a click read, as the consultation register names it (surface ``media_ai``): tonight's
+#: evening, the TV guide, TMDB's films, TMDB's series.
+type MediaAISection = Literal["tonight", "guide", "film", "series"]
+
+#: The register's surface of what a click read (``domains/shared/consultation_surfaces``).
+MEDIA_AI_SURFACE = "media_ai"
+
+
+@dataclass(slots=True)
+class _Read:
+    """What a click has read so far, filed only if a model is asked about it."""
+
+    sections: dict[MediaAISection, None] = field(default_factory=dict)
+    duration_ms: int = 0
 
 
 class NoUsableAnswer(Exception):
@@ -177,6 +200,23 @@ class MediaAIClick:
         self.outcome = MediaAIOutcome.ABANDONED
         #: A model is being asked: what breaks now is the model's call, not a read before it.
         self.asking = False
+        self._read = _Read()
+
+    async def read[T](self, work: Awaitable[T], *sections: MediaAISection) -> T:
+        """Read what the model will be given, bounded like every source read of a click.
+
+        Args:
+            work: The read, through the section's own doors.
+            sections: The catalogues it opens, as the register names them.
+
+        Returns:
+            What was read.
+        """
+        started = perf_counter()
+        value = await read_source(work)
+        self._read.duration_ms += int((perf_counter() - started) * 1000)
+        self._read.sections = {**self._read.sections, **dict.fromkeys(sections)}
+        return value
 
     def settle(self, outcome: MediaAIOutcome) -> None:
         """Settle the outcome; the first one stands (a ceiling stays a ceiling once refused)."""
@@ -221,7 +261,7 @@ class MediaAIClick:
             await enforce_usage_limit(user_id, layer=MEDIA_AI_TASK_TYPE)
             # The structured door asks the ceilings again: a race spent the last of the day.
             self.asking = True
-            done = await _billed(self.feature, user_id, language, slot, work)
+            done = await _billed(self.feature, user_id, language, slot, work, read=self._read)
         except UsageLimitExceededError as limit:
             self._refuse_ceiling(limit)
         self.settle(MediaAIOutcome.OK)
@@ -239,15 +279,47 @@ class MediaAIClick:
         refuse(MEDIA_AI_QUOTA)
 
 
+async def _file_read(read: _Read, *, user_id: UUID, run_id: str) -> None:
+    """File what the click read, under the run its decision is filed under.
+
+    Best-effort: a failed write is the register's to log. A cancellation delivered while the
+    rows are written is raised again once they are, as the register's writes all do.
+    """
+    async with consultation_collector(run_id):
+        record_surface_consultations(
+            surface=MEDIA_AI_SURFACE,
+            user_id=user_id,
+            run_id=run_id,
+            opened=tuple(read.sections),
+            duration_ms=read.duration_ms,
+        )
+
+
+def _spent(capture: TokenCaptureHandler) -> bool:
+    """Whether the provider reported anything spent: what bills the click and files its act."""
+    return bool(
+        capture.tokens_in
+        or capture.tokens_out
+        or capture.tokens_cache
+        or capture.tokens_cache_write
+    )
+
+
 async def _billed[T](
     feature: MediaAIFeature,
     user_id: UUID,
     language: str,
     slot: MediaSlot,
     work: Callable[[MediaAIRun], Awaitable[T]],
+    *,
+    read: _Read,
 ) -> Answered[T]:
-    """Run the work with its spend captured, billed to the account whatever happens."""
-    model = slot_model(slot)
+    """Run the work with its spend captured, billed to the account whatever happens.
+
+    What the click read is filed whenever a model was paid, its answer usable or not.
+    """
+    execution = current_request()
+    model = execution.owner.config.llm.model if execution else slot_model(slot)
     capture = TokenCaptureHandler(model)
     bill = _Bill(
         user_id=user_id,
@@ -255,20 +327,37 @@ async def _billed[T](
         target_id=feature.value,
         model_name=model,
         source="user",
-        run_id=generate_proactive_run_id(MEDIA_AI_TASK_TYPE, feature.value),
+        run_id=(
+            execution.owner.run_id
+            if execution
+            else generate_proactive_run_id(MEDIA_AI_TASK_TYPE, feature.value)
+        ),
         llm_type=slot,
     )
     run = MediaAIRun(
         user_id=user_id,
         language=language,
         slot=slot,
-        config=RunnableConfig(callbacks=[capture]),
+        config=RunnableConfig(
+            callbacks=[capture], metadata={"run_id": bill["run_id"], "user_id": str(user_id)}
+        ),
     )
-    async with capture_spend_on_failure(capture, **bill):
-        value = await work(run)
+    try:
+        async with capture_spend_on_failure(capture, **bill):
+            value = await work(run)
+    except BaseException:
+        # Billed already, on the way out of the capture: only the register's write is left.
+        if _spent(capture):
+            await _file_read(read, user_id=user_id, run_id=bill["run_id"])
+        raise
+    finally:
+        if execution and _spent(capture):
+            execution.usage = captured_usage(capture, model)
+    # The bill first: a cancellation reaching the register's write may lose a read, never a euro.
     await bill_captured_usage(capture, **bill)
-    spent = capture.tokens_in or capture.tokens_out or capture.tokens_cache
-    return Answered(value, captured_usage(capture, model) if spent else None)
+    if _spent(capture):
+        await _file_read(read, user_id=user_id, run_id=bill["run_id"])
+    return Answered(value, captured_usage(capture, model) if _spent(capture) else None)
 
 
 @asynccontextmanager

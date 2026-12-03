@@ -1,99 +1,49 @@
 'use client';
 
 /**
- * A list's filters, folded behind ONE button (owner, 2026-11-11 and 2026-11-27).
- *
- * The person came for the list: the filters wait behind « Filters », which says how many
- * are applied; open, their choices WRAP, never scroll. What is applied is shown under the
- * bar as chips of its own, each taken away by a press, so nobody opens the panel to find
- * out why the list is short. A chip taken away hands the keyboard to the next one, else to
- * the button: the bar that holds them keeps it (`FILTERS_BUTTON_FOCUS`, `useFocusKeeper`).
+ * The Media section's filters: the application's filter bar (`ui/filter-panel`, born here
+ * and shared since 2026-12-01), plus the one chip that is Media's own — « My genres » — and
+ * the line it stands on, outside the panel.
  */
 
-import type { ReactNode } from 'react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
 import { FilterChip, chipVariants } from '@/components/ui/filter-chip';
-import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import { languageOf } from '@/i18n/settings';
-import { Heart, SlidersHorizontal, X } from '@/lib/icons';
+import { Heart } from '@/lib/icons';
 import { settingsSectionHref } from '@/lib/settings-sections';
 
-/** Where the keyboard goes when the last applied filter is taken away. */
-export const FILTERS_BUTTON_FOCUS = '[data-focus-key="filters:button"]';
-
-interface FiltersButtonProps {
-  open: boolean;
-  /** How many filters are applied. */
-  count: number;
-  /** The panel's id. */
-  controls: string;
-  onToggle: () => void;
-}
-
-export function FiltersButton({ open, count, controls, onToggle }: FiltersButtonProps) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      variant="outline"
-      aria-expanded={open}
-      aria-controls={controls}
-      onClick={onToggle}
-      className="shrink-0 px-3"
-      {...focusKeyProps('filters', 'button')}
-    >
-      <SlidersHorizontal aria-hidden="true" />
-      {t('common.filters')}
-      {count > 0 ? (
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/15 px-1.5 text-xs font-semibold tabular-nums text-primary">
-          {count}
-          <span className="sr-only"> {t('media.filters.applied', { count })}</span>
-        </span>
-      ) : null}
-    </Button>
-  );
-}
-
-/** The filters' panel: its groups stacked, their chips wrapping. Closed, it is not drawn. */
-export function FiltersPanel({
-  id,
-  open,
-  children,
-}: {
-  id: string;
-  open: boolean;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  if (!open) return null;
-  return (
-    <div
-      id={id}
-      role="region"
-      aria-label={t('common.filters')}
-      className="space-y-3 rounded-surface border bg-card p-3 shadow-[var(--lia-shadow-sm)]"
-    >
-      {children}
-    </div>
-  );
-}
-
-/** One named group of choices; the chips wrap onto as many lines as they need. */
-export function FilterGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={label}>
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground" aria-hidden="true">
-        {label}
-      </p>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-}
+export {
+  AppliedFilters,
+  FILTERS_BUTTON_FOCUS,
+  FilterField,
+  FilterGroup,
+  FiltersButton,
+  FiltersPanel,
+  type AppliedFilter,
+} from '@/components/ui/filter-panel';
 
 /** Whether two lists hold the same values, whatever their order. */
 function sameValues<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every(value => right.includes(value));
+}
+
+/**
+ * The line under the search bar: what is one press away (« My genres »), then what narrows
+ * the list. « My genres » stands on the page, never inside the folded panel (owner,
+ * 2026-12-02): a person's own taste is the filter they reach for first.
+ *
+ * @param quick - The one-press choices, when the list on screen can take them.
+ * @param children - The applied filters, which draw nothing when none is applied.
+ */
+export function QuickFilters({ quick, children }: { quick: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {quick}
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -133,50 +83,5 @@ export function MyGenresChip<T>({
       label={t('media.filters.my_genres')}
       onToggle={() => onApply(active ? [] : [...preferred])}
     />
-  );
-}
-
-export interface AppliedFilter {
-  /** Stable across re-reads: what the keyboard follows. */
-  key: string;
-  label: string;
-  onRemove: () => void;
-}
-
-/** What narrows the list, each filter a chip a press takes away; nothing applied, nothing drawn. */
-export function AppliedFilters({
-  filters,
-  onClear,
-}: {
-  filters: readonly AppliedFilter[];
-  onClear: () => void;
-}) {
-  const { t } = useTranslation();
-  if (filters.length === 0) return null;
-  return (
-    <div
-      role="group"
-      aria-label={t('media.filters.applied_label')}
-      className="flex flex-wrap items-center gap-1.5"
-    >
-      {filters.map(filter => (
-        <FilterChip
-          key={filter.key}
-          size="compact"
-          active
-          label={filter.label}
-          name={t('media.filters.remove', { name: filter.label })}
-          trail={<X aria-hidden="true" />}
-          onToggle={filter.onRemove}
-          {...focusKeyProps('applied', filter.key)}
-        />
-      ))}
-      <FilterChip
-        size="compact"
-        label={t('media.tv.filters.reset')}
-        onToggle={onClear}
-        {...focusKeyProps('applied', 'clear')}
-      />
-    </div>
   );
 }

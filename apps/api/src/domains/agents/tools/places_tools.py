@@ -33,9 +33,11 @@ from pydantic import BaseModel
 from src.core.config import get_settings
 from src.core.constants import (
     PLACES_DETAIL_LEVEL_FULL,
+    PLACES_DETAIL_LEVEL_LITE,
     PLACES_MIN_RATING_MAX,
     PLACES_MIN_RATING_MIN,
     PLACES_VALID_PRICE_LEVELS,
+    PlacesDetailLevel,
 )
 from src.core.i18n import normalize_language
 from src.core.i18n_api_messages import APIMessages
@@ -46,6 +48,9 @@ from src.domains.agents.constants import (
 )
 from src.domains.agents.context.registry import ContextTypeDefinition, ContextTypeRegistry
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.data_registry.cache_provenance import any_cached, cache_flag
+from src.domains.agents.places.input_contract import location_supplies_query, normalized_criteria
+from src.domains.agents.registry.input_requirements import validate_required_params
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
@@ -59,10 +64,11 @@ from src.domains.agents.tools.places_environment import (
 from src.domains.agents.tools.places_formatting import (
     _format_place,
     _surface_status_and_identity,
+    distance_fields,
     format_place_details,
 )
 from src.domains.agents.tools.validation_helpers import validate_positive_int_or_default
-from src.domains.agents.utils.distance import calculate_distance_sync, circle_to_viewport
+from src.domains.agents.utils.distance import circle_to_viewport
 from src.domains.agents.utils.i18n_location import DistanceSource
 from src.domains.connectors.clients.google_geocoding_helpers import forward_geocode
 from src.domains.connectors.clients.google_places_client import GooglePlacesClient
@@ -176,8 +182,7 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         price_levels: list[str] | None = kwargs.get("price_levels")
         force_refresh: bool = kwargs.get("force_refresh", False)
         # "lite" keeps the search in the cheaper Pro SKU tier (identity/
-        # location/status only); anything else is repaired to "full" by the
-        # client (repair-before-validate: a typo costs money, never data).
+        # location/status only). The public tool validates the requested tier.
         detail_level: str = kwargs.get("detail_level") or PLACES_DETAIL_LEVEL_FULL
 
         # Normalize min_rating: 0 means "no filter" (LLM often sends 0 as default)
@@ -234,9 +239,9 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                 geocode_failed = True
 
         # If explicit location provided, handle based on mode:
-        # - Geocoded viewport mode: DON'T append to query (use viewport from geocoded center)
+        # - Geocoded viewport mode: retain location text only when it is the sole criterion
         # - Normal mode: append to query for semantic search
-        if location and not needs_geocoded_viewport:
+        if location and location_supplies_query(query, place_type, needs_geocoded_viewport):
             if query:
                 query = f"{query} {location}"
             else:
@@ -409,7 +414,7 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                     f"location '{location}' could not be geocoded."
                 )
 
-            return {"success": True, "data": result_data}
+            return {"success": True, "data": result_data, "from_cache": cache_flag(result)}
 
         else:
             # TEXT SEARCH: Semantic search with optional location restriction
@@ -486,7 +491,7 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                     f"location '{location}' could not be geocoded."
                 )
 
-            return {"success": True, "data": response_data}
+            return {"success": True, "data": response_data, "from_cache": cache_flag(result)}
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Format search places as Data Registry UnifiedToolOutput."""
@@ -506,6 +511,7 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         return self.build_places_output(
             places=places,
             query=query,
+            from_cache=result.get("from_cache", False),
             operation=search_mode,
             center=data.get("center"),
             radius=data.get("radius_meters"),
@@ -514,103 +520,6 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 
 # Create tool instance (singleton pattern for class-based tool)
 _search_places_tool_instance = SearchPlacesTool()
-
-
-@connector_tool(
-    name="search_places",
-    agent_name=AGENT_PLACE,
-    context_domain=CONTEXT_DOMAIN_PLACES,
-    category="read",
-)
-async def search_places_tool(
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    query: Annotated[
-        str,
-        "Search query (e.g., 'restaurants in Paris'). Optional for proximity search.",
-    ] = "",
-    max_results: Annotated[
-        int | None, "Maximum number of results (1-20, defaults to settings)"
-    ] = None,
-    place_type: Annotated[
-        str,
-        "Filter by type: restaurant, cafe, bar, hotel, pharmacy, hospital, bank, etc. "
-        "For proximity search without query, this becomes the search criteria.",
-    ] = "",
-    radius_meters: Annotated[
-        int | None, "Location bias/search radius in meters (defaults to 1000m)"
-    ] = None,
-    open_now: Annotated[bool, "Filter to only show places currently open"] = False,
-    min_rating: Annotated[
-        float | None,
-        "Minimum rating filter (1.0-5.0). Only returns places with rating >= this value.",
-    ] = None,
-    price_levels: Annotated[
-        list[str] | None,
-        "Price level filter. Valid values: PRICE_LEVEL_INEXPENSIVE, PRICE_LEVEL_MODERATE, "
-        "PRICE_LEVEL_EXPENSIVE, PRICE_LEVEL_VERY_EXPENSIVE. Can specify multiple.",
-    ] = None,
-    force_refresh: Annotated[bool, "Force refresh from API (bypass cache)"] = False,
-    detail_level: Annotated[
-        str,
-        "Response richness: 'full' (default: ratings, hours, contact, reviews) or "
-        "'lite' (identity, address, location, status only — cheaper, use when the "
-        "answer only needs names/addresses, e.g. counting or listing places).",
-    ] = PLACES_DETAIL_LEVEL_FULL,
-) -> UnifiedToolOutput:
-    """
-    Unified search for places combining text search and proximity search.
-
-    This tool intelligently handles both scenarios:
-    1. Text search (query provided): Finds places matching a description
-       - "Italian restaurants in Paris"
-       - "hotels near Gare de Lyon"
-       - "pharmacy open now"
-    2. Proximity search (only place_type): Finds places near user's location
-       - "restaurants nearby" → place_type="restaurant"
-       - "cafes around here" → place_type="cafe"
-
-    Location resolution is automatic:
-    - Browser geolocation (if shared)
-    - Home address (when the user mentions their home, e.g. "at home")
-    - Current location (when the user says "nearby", "near here")
-
-    Args:
-        runtime: Tool runtime (injected)
-        query: Search text. If empty, uses place_type for proximity search.
-        max_results: How many results to return (default: 10, max: 20)
-        place_type: Type filter (restaurant, cafe, hotel, etc.)
-                   For proximity search, this is the main search criteria.
-        radius_meters: Location bias radius for text search,
-                      or search radius for proximity search (default: 1000m)
-        open_now: Only show places that are currently open
-        min_rating: Minimum rating (1.0-5.0) to filter results
-        price_levels: Price level filter (list of PRICE_LEVEL_* values)
-        force_refresh: Bypass cache and force fresh API call
-        detail_level: "full" (rich results) or "lite" (identity-only, cheaper)
-
-    Returns:
-        List of matching places with details
-
-    Examples:
-        - search_places(query="sushi restaurants Lyon")
-        - search_places(query="pharmacy", open_now=True)
-        - search_places(place_type="restaurant") # Proximity search
-        - search_places(query="bar with a terrace") # Text search with criteria
-        - search_places(query="restaurant", min_rating=4.0) # High-rated only
-        - search_places(query="coffee shop", price_levels=["PRICE_LEVEL_INEXPENSIVE"])
-    """
-    return await _search_places_tool_instance.execute(
-        runtime=runtime,
-        query=query,
-        max_results=max_results,
-        place_type=place_type if place_type else None,
-        radius_meters=radius_meters,
-        open_now=open_now,
-        min_rating=min_rating,
-        price_levels=price_levels,
-        force_refresh=force_refresh,
-        detail_level=detail_level,
-    )
 
 
 # ============================================================================
@@ -725,6 +634,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             "success": True,
             "data": details,
             "mode": "single",
+            "from_cache": cache_flag(place),
         }
 
     async def _execute_batch(
@@ -759,8 +669,12 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             distance_source = implicit_loc.source
 
         # Fetch all places in parallel
-        async def fetch_single(pid: str) -> tuple[str, dict[str, Any] | None, str | None]:
-            """Fetch single place, return (place_id, place_data, error)."""
+        cache_flags: dict[str, bool | None] = {}
+
+        async def fetch_single(
+            pid: str,
+        ) -> tuple[str, dict[str, Any] | None, str | None, bool | None]:
+            """Return one place's id, details, failure kind and cache provenance."""
             try:
                 place = await client.get_place_details(
                     place_id=pid,
@@ -785,23 +699,11 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                     "google_maps_url": place.get("googleMapsUri"),
                 }
 
-                # Calculate distance
-                if (
-                    center_lat is not None
-                    and center_lon is not None
-                    and distance_source is not None
-                    and place_lat is not None
-                    and place_lon is not None
-                ):
-                    distance_result = calculate_distance_sync(
-                        origin_lat=center_lat,
-                        origin_lon=center_lon,
-                        dest_lat=place_lat,
-                        dest_lon=place_lon,
-                        source=distance_source,
-                        language=language,
+                details.update(
+                    distance_fields(
+                        place_lat, place_lon, center_lat, center_lon, distance_source, language
                     )
-                    details.update(distance_result.to_dict())
+                )
 
                 # Contact info
                 if place.get("nationalPhoneNumber"):
@@ -817,21 +719,24 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                 # Status + primary type (a closed place must be visible in batch too)
                 _surface_status_and_identity(place, details)
 
-                return (pid, details, None)
-            except Exception as e:
-                logger.warning("get_place_details_batch_item_failed", place_id=pid, error=str(e))
-                return (pid, None, str(e))
+                return (pid, details, None, cache_flag(place))
+            except Exception as error:
+                # Its kind, never its words: a provider's text can quote the request (ADR-317).
+                kind = type(error).__name__
+                logger.warning("get_place_details_batch_item_failed", place_id=pid, error_type=kind)
+                return (pid, None, kind, None)
 
         results = await asyncio.gather(*[fetch_single(pid) for pid in place_ids])
 
         # Collect successful places and errors
         places: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
-        for pid, place_data, error in results:
+        for pid, place_data, error, from_cache in results:
             if place_data:
                 places.append(place_data)
+                cache_flags[place_data.get("id", "")] = from_cache
             if error:
-                errors.append({"place_id": pid, "error": error})
+                errors.append({"place_id": pid, "error_type": error})
 
         logger.info(
             "get_place_details_batch_success",
@@ -847,6 +752,8 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             "place_ids": place_ids,
             "mode": "batch",
             "errors": errors if errors else None,
+            "from_cache": any_cached(cache_flags.values()),
+            "cache_flags": cache_flags,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -875,6 +782,8 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             output = self.build_places_output(
                 places=places,
                 operation="details",
+                from_cache=result.get("from_cache", False),
+                cache_flags=result.get("cache_flags"),
             )
 
             # Build batch summary
@@ -899,6 +808,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         output = self.build_places_output(
             places=[details],
             operation="details",
+            from_cache=result.get("from_cache", False),
         )
         output.metadata["mode"] = "single"
         return output
@@ -908,59 +818,6 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 _get_place_details_tool_instance = GetPlaceDetailsTool()
 
 
-@connector_tool(
-    name="get_place_details",
-    agent_name=AGENT_PLACE,
-    context_domain=CONTEXT_DOMAIN_PLACES,
-    category="read",
-)
-async def get_place_details_tool(
-    place_id: Annotated[str | None, "Google Place ID (single mode)"] = None,
-    place_ids: Annotated[
-        list[str] | None,
-        "List of Google Place IDs (batch mode for multi-ordinal queries)",
-    ] = None,
-    force_refresh: Annotated[bool, "Force refresh from API (bypass cache)"] = False,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Get detailed information about one or more places.
-
-    Supports both single and batch modes:
-    - Single: place_id="abc123" → fetch one place
-    - Batch: place_ids=["abc123", "def456"] → fetch multiple places in parallel
-
-    MULTI-ORDINAL FIX (2026-01-01): Added batch mode for multi-reference queries.
-    Example: "details of 1 and 2" → place_ids=["id1", "id2"]
-
-    Retrieves comprehensive details including:
-    - Name, address, coordinates
-    - Phone number, website
-    - Opening hours
-    - Reviews and ratings
-    - Photos
-
-    Args:
-        place_id: Google Place ID for single mode (obtained from search results)
-        place_ids: List of Google Place IDs for batch mode
-        force_refresh: Force refresh from API (bypass cache)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        Complete place details
-
-    Examples:
-        - get_place_details(place_id="ChIJLU7jZClu5kcR4PcOy...")
-        - get_place_details(place_ids=["ChIJ1...", "ChIJ2..."])
-    """
-    return await _get_place_details_tool_instance.execute(
-        runtime=runtime,
-        place_id=place_id,
-        place_ids=place_ids,
-        force_refresh=force_refresh,
-    )
-
-
 # ============================================================================
 # TOOL 4: LIST PLACES (Class-based with OAuth)
 # ============================================================================
@@ -968,9 +825,7 @@ async def get_place_details_tool(
 
 class ListPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
     """
-    List places tool using ConnectorTool architecture with global API Key.
-
-    Allows listing places from cache or recent searches without new API calls.
+    Refuse a Places request that supplies no searchable criterion.
     """
 
     connector_type = ConnectorType.GOOGLE_PLACES
@@ -1027,34 +882,6 @@ class ListPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 
 # Create tool instance
 _list_places_tool_instance = ListPlacesTool()
-
-
-@connector_tool(
-    name="list_places",
-    agent_name=AGENT_PLACE,
-    context_domain=CONTEXT_DOMAIN_PLACES,
-    category="read",
-)
-async def list_places_tool(
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    limit: Annotated[int, "Maximum number of results (default: 10)"] = 10,
-) -> UnifiedToolOutput:
-    """
-    List recently viewed or cached places.
-
-    Useful for retrieving context without performing a new search.
-
-    Args:
-        runtime: Tool runtime (injected)
-        limit: Maximum results to return
-
-    Returns:
-        List of places
-    """
-    return await _list_places_tool_instance.execute(
-        runtime=runtime,
-        limit=limit,
-    )
 
 
 # ============================================================================
@@ -1394,6 +1221,11 @@ async def get_places_tool(
     min_rating: float | None = None,
     price_levels: list[str] | None = None,
     force_refresh: bool = False,
+    detail_level: Annotated[
+        PlacesDetailLevel,
+        "Search tier: full (default) or lite (identity/address/location/status, cheaper). "
+        "Place ID lookups require full; lite is supported only for searches.",
+    ] = PLACES_DETAIL_LEVEL_FULL,
 ) -> UnifiedToolOutput:
     """
     Get places with full details - unified search and retrieval.
@@ -1402,7 +1234,7 @@ async def get_places_tool(
 
     Architecture Simplification (2026-01):
     - Replaces search_places_tool + get_place_details_tool
-    - Always returns FULL place details (name, address, hours, reviews)
+    - Search offers full details or the cheaper identity-only lite tier.
     - Supports query mode (search) OR ID mode (direct fetch)
 
     Modes:
@@ -1430,6 +1262,7 @@ async def get_places_tool(
             PRICE_LEVEL_INEXPENSIVE, PRICE_LEVEL_MODERATE,
             PRICE_LEVEL_EXPENSIVE, PRICE_LEVEL_VERY_EXPENSIVE
         force_refresh: Bypass cache (default False).
+        detail_level: Search tier; ID and batch-ID lookups require full.
 
     Returns:
         UnifiedToolOutput with registry items containing place data.
@@ -1439,38 +1272,43 @@ async def get_places_tool(
         - get_places_tool(query="restaurant", min_rating=4.0)
         - get_places_tool(query="bar", price_levels=["PRICE_LEVEL_MODERATE"])
     """
+    if detail_level not in (PLACES_DETAIL_LEVEL_FULL, PLACES_DETAIL_LEVEL_LITE):
+        return UnifiedToolOutput.failure(
+            message="detail_level must be full or lite.", error_code="INVALID_INPUT"
+        )
+    # Empty criteria do not select a provider mode or consume a paid API call.
+    criteria = normalized_criteria(query, location, place_type, place_id, place_ids)
+    valid, _ = validate_required_params("get_places_tool", criteria)
+    if not valid:
+        return await _list_places_tool_instance.execute(runtime=runtime)
     # Route to appropriate implementation based on parameters
-    if place_id or place_ids:
+    if criteria["place_id"] or criteria["place_ids"]:
+        if detail_level != PLACES_DETAIL_LEVEL_FULL:
+            return UnifiedToolOutput.failure(
+                message="Place ID lookups require detail_level='full'; lite is search-only.",
+                error_code="INVALID_INPUT",
+            )
         # ID mode: direct fetch with full details
         return await _get_place_details_tool_instance.execute(
             runtime=runtime,
-            place_id=place_id,
-            place_ids=place_ids,
+            place_id=criteria["place_id"],
+            place_ids=criteria["place_ids"],
             force_refresh=force_refresh,
         )
-    elif query or place_type or location:
-        # Query/Type/Location mode: search + full details
-        return await _search_places_tool_instance.execute(
-            runtime=runtime,
-            query=query or "",
-            location=location,
-            max_results=max_results,
-            place_type=place_type,
-            radius_meters=radius_meters,
-            open_now=open_now,
-            min_rating=min_rating,
-            price_levels=price_levels,
-            force_refresh=force_refresh,
-        )
-    else:
-        # No criteria supplied: the list tool returns an explicit business error
-        # (F033) rather than a fake empty success — Places needs a criterion.
-        return await _list_places_tool_instance.execute(
-            runtime=runtime,
-            max_results=max_results,
-            radius_meters=radius_meters,
-            force_refresh=force_refresh,
-        )
+    # The shared declaration admitted a query, type or location criterion.
+    return await _search_places_tool_instance.execute(
+        runtime=runtime,
+        query=criteria["query"] or "",
+        location=criteria["location"],
+        max_results=max_results,
+        place_type=criteria["place_type"],
+        radius_meters=radius_meters,
+        open_now=open_now,
+        min_rating=min_rating,
+        price_levels=price_levels,
+        force_refresh=force_refresh,
+        detail_level=detail_level,
+    )
 
 
 # ============================================================================

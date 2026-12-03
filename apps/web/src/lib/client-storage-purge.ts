@@ -22,10 +22,12 @@ import {
   GEOLOCATION_REACTIVATION_DISMISSED_KEY,
   LAST_LOCATION_PUSH_TS_KEY,
   MEETING_RECORDER_STATE_KEY,
+  NEWS_COMMANDS_STORAGE_KEY,
 } from '@/lib/constants';
 
 /** Keys in `sessionStorage` cleared on logout. */
 export const SENSITIVE_SESSION_STORAGE_KEYS: readonly string[] = [
+  NEWS_COMMANDS_STORAGE_KEY,
   DEBUG_METRICS_HISTORY_KEY,
   // Banner-dismissal marker: account-linked decision under a global key —
   // account B must not inherit A's "don't offer reactivation this session".

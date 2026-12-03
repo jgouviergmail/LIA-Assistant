@@ -12,6 +12,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { emulateChromeBlur } from '@/__tests__/chrome-focus';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { ApplicationHandoff } from '@/lib/workbench/handoff';
 import type { TvBroadcast } from '@/types/media';
 import { broadcast } from './fixtures';
@@ -216,21 +218,30 @@ describe('the reminder', () => {
   });
 
   it('says what was set in place of the button, which hands the keyboard on', async () => {
-    const { user } = renderWithProviders(<Harness />);
-
-    await user.click(remindButton()!);
-
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'media.tv.reminder.set{"time":"20:50","minutes":5}'
-      )
-    );
-    expect(remindButton()).toBeNull();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: 'media.tv.calendar.add' })
-      )
-    );
+    const restoreBlur = emulateChromeBlur();
+    try {
+      const { user } = renderWithProviders(
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>Broadcast</DialogTitle>
+            <DialogDescription>Programme details</DialogDescription>
+            <Harness />
+          </DialogContent>
+        </Dialog>
+      );
+      await user.click(remindButton()!);
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent(
+          'media.tv.reminder.set{"time":"20:50","minutes":5}'
+        )
+      );
+      expect(remindButton()).toBeNull();
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'media.tv.calendar.add' })).toHaveFocus()
+      );
+    } finally {
+      restoreBlur();
+    }
   });
 
   it("names the person's zone when it is not the guide's", async () => {

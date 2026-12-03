@@ -24,6 +24,12 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 #: Whose initiative a reading keeps — the register tabs' own vocabulary
 #: (``RegisterOrigin``), pinned to it by a test.
@@ -113,6 +119,9 @@ get_my_activity_catalogue_manifest = ToolManifest(
             required=False,
             description=ACTIVITY_ORIGIN_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(ACTIVITY_ORIGINS))],
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps the acts of one origin: the chat, a routine or a sweep"
+            ),
         ),
         ParameterSchema(
             name="status",
@@ -131,10 +140,16 @@ get_my_activity_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.effect_activity_max_actions),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="period", type="object", description="from, to, timezone"),
+        OutputFieldSchema(
+            path="period",
+            type="object",
+            description="from, to, timezone",
+            semantic_disposition=SemanticDisposition("description", "The period the read covers"),
+        ),
         OutputFieldSchema(
             path="period.from",
             type="string",
@@ -155,11 +170,19 @@ get_my_activity_catalogue_manifest = ToolManifest(
             description="User timezone",
             semantic_type="timezone",
         ),
-        OutputFieldSchema(path="actions", type="array", description="The newest actions"),
+        OutputFieldSchema(
+            path="actions",
+            type="array",
+            description="The newest actions",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="actions[].action",
             type="string",
             description="What was done, in words",
+            semantic_disposition=SemanticDisposition(
+                "description", "What the act did, in the register's vocabulary"
+            ),
         ),
         OutputFieldSchema(
             path="actions[].status",
@@ -177,24 +200,31 @@ get_my_activity_catalogue_manifest = ToolManifest(
             path="actions_total",
             type="integer",
             description="EXACT count of matching actions",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="actions_by_status",
             type="object",
             description="EXACT count per outcome",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="consultations",
             type="array",
             description="Reads per kind of data, exact",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="consultations_total",
             type="integer",
             description="EXACT count of reads",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
-            path="count", type="integer", description="EXACT actions + consultations"
+            path="count",
+            type="integer",
+            description="EXACT actions + consultations",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=600, est_cost_usd=0.0, est_latency_ms=150),

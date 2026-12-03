@@ -50,6 +50,7 @@ export function DocumentsCard({
   const tools = useHomeTools();
   return (
     <BriefingCard<DocumentsData>
+      kind="documents"
       titleKey="dashboard.briefing.cards.documents.title"
       icon={<FileText className="h-5 w-5" />}
       tone="indigo"

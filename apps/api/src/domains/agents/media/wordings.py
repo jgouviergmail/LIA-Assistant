@@ -25,6 +25,11 @@ from src.domains.media.countries import MEDIA_COUNTRIES
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_windows import SLICE_BOUNDS, TimeSlice
 
+WATCHLIST_SCOPE_DESCRIPTION = (
+    "Independent list: cinema for cinema films, stream for streaming films. "
+    "Use the list the person named or the Stream context of the film; defaults to cinema."
+)
+
 _SERVED = ", ".join(sorted(MEDIA_COUNTRIES))
 
 COUNTRY_DESCRIPTION = (

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The dashboard's logo menu with the header's actions (below `dock`, 1064 px).
+ * The dashboard's logo menu with the header's actions (below `dock`, 1184 px).
  *
  * On a phone the header has no width for its action controls (ADR-259,
  * measured), so each one the instance offers becomes an entry of the logo

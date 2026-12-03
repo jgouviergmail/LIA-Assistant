@@ -11,10 +11,16 @@ import type { MediaAiCosted } from '@/types/media';
 
 export function MediaAiCost({ costed }: { costed: MediaAiCosted }) {
   const { t } = useTranslation();
+  if (costed.costKnown === false) {
+    return <p className="text-px-10 text-muted-foreground">{t('media.ai.cost.unknown')}</p>;
+  }
   if (costed.held) {
     return <p className="text-px-10 text-muted-foreground">{t('media.ai.cost.held')}</p>;
   }
   return costed.usage ? (
-    <LLMUsageBadge usage={costed.usage} label={t('media.ai.cost.label')} />
+    <LLMUsageBadge
+      usage={costed.usage}
+      label={t(costed.replayed ? 'media.ai.cost.original' : 'media.ai.cost.label')}
+    />
   ) : null;
 }

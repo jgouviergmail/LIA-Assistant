@@ -28,7 +28,7 @@ PERSONAL_MCP_DELETE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_personal_mcp",
-    tool_category="system",
+    tool_category="delete",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["delete personal MCP server", "remove personal MCP connection"],

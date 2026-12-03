@@ -111,6 +111,9 @@ export interface AppConfig {
     // Its AI (lot H): the deployment ceiling of every AI control of the page; the
     // effective state is `capabilities.media_ai`.
     media_ai_enabled?: boolean;
+    /** Deployment ceilings; the effective operator values live in capabilities. */
+    news_enabled?: boolean;
+    news_ai_enabled?: boolean;
     // Telephony — what mounts its routes. A stored key stays removable under
     // the operator's switch (ADR-280); the effective state is `capabilities.telephony`.
     telephony_enabled?: boolean;

@@ -162,6 +162,22 @@ async function ready() {
 }
 
 describe('briefing reads and recovery', () => {
+  it.each([false, true])('News signals only reread a visible card, hidden=%s', async hidden => {
+    const bundle = response();
+    bundle.cards.news = { ...emptySection(), status: hidden ? 'hidden' : 'empty' };
+    get.mockResolvedValue(initialOf(bundle));
+    post.mockResolvedValue(bundle);
+    const { result } = renderHook(() => useBriefing());
+    await waitFor(() => expect(result.current.text).toBeDefined());
+    const paidReads = text.mock.calls.length;
+    await act(async () => publishApplicationResources('one', new Set(['news'])));
+    if (hidden) expect(post).not.toHaveBeenCalled();
+    else
+      await waitFor(() =>
+        expect(post.mock.calls.map(call => call[0])).toEqual(['/briefing/sections/news/refresh'])
+      );
+    expect(text).toHaveBeenCalledTimes(paidReads);
+  });
   it('rejects a pre-suspension POST after Activity restores the same enabled hook instance', async () => {
     let visible = true;
     const wrapper = ({ children }: { children: ReactNode }) => (

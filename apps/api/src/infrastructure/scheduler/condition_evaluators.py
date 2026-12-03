@@ -31,6 +31,8 @@ never faster than the one cache there is.
   when the source refused and not at all when nothing was there to open;
 - **never raising** — an unreadable source is an ERROR named on the verdict
   (``not_configured`` / ``unavailable``), never « the condition is not met ».
+  A source that failed is logged by its own code (``SOURCE_FAILURES``); any
+  other exception is a defect of the check, logged with its traceback.
 
 Boot-time completeness (ADR-085): the registries are asserted against
 ``CONDITION_TYPES`` at import — the scheduler imports this module at boot, so a
@@ -53,7 +55,7 @@ import structlog
 from src.core.config import settings
 from src.core.i18n import normalize_language
 from src.core.time_utils import now_utc, resolve_user_timezone
-from src.domains.briefing.exceptions import ConnectorNotConfiguredError
+from src.domains.briefing.exceptions import ConnectorAccessError, ConnectorNotConfiguredError
 from src.domains.briefing.forecast_alert import (
     ForecastAlertRule,
 )
@@ -92,6 +94,18 @@ WEATHER_CONDITION_SOURCE: Final[str] = "Google Weather"
 
 #: The consultation surface every check files under (``consultation_surfaces``).
 CONSULTATION_SURFACE: Final[str] = "routine_condition"
+
+#: How a source a check asked says it failed, each in a bounded ``error_code``:
+#: the briefing readers wrap every transport and provider failure in
+#: ``ConnectorAccessError``, a watched page says ``PageUnreadableError``
+#: (ADR-387). Anything else an evaluator raises is a defect of the check itself,
+#: logged with its traceback: from v6.0.0 every page read raised a ``TypeError``
+#: (a plain client handed to a pinned request), logged like a refusal and shown
+#: to the person as « the source did not answer » (found 2026-11-30).
+SOURCE_FAILURES: Final[tuple[type[ConnectorAccessError], type[PageUnreadableError]]] = (
+    ConnectorAccessError,
+    PageUnreadableError,
+)
 
 #: The section of that surface each condition type opens.
 CONDITION_SECTIONS: Final[Mapping[str, str]] = {
@@ -361,8 +375,10 @@ async def _eval_page_change(user: User, params: dict[str, Any]) -> ConditionVerd
     """Each line of a watched public page, keyed by what it says (ADR-387).
 
     Read with no model and as nobody in particular: a public page reads the
-    same for anyone. A line that leaves and comes back is news again — the
-    routine's ledger is a snapshot (``SNAPSHOT_CONDITION_TYPES``).
+    same for anyone. Only the lines both of the check's readings show are facts
+    (``read_page``): a line drawn anew for each request is never news. A line
+    that leaves and comes back is news again — the routine's ledger is a
+    snapshot (``SNAPSHOT_CONDITION_TYPES``).
     """
     contains = params.get("contains")
     reading = await read_page(
@@ -450,14 +466,24 @@ async def evaluate_condition(
             # Nothing was there to open (no connector, no location): not a
             # consultation, and something the person can fix.
             return ConditionVerdict(error="not_configured")
-        except Exception as exc:
+        except SOURCE_FAILURES as exc:
             _record(user, section, started, failed=True)
             logger.warning(
                 "routine_condition_evaluation_failed",
                 condition_type=condition_type,
                 error_type=type(exc).__name__,
-                # How a watched page refused, in its bounded vocabulary (ADR-387).
-                error_code=exc.reason if isinstance(exc, PageUnreadableError) else None,
+                # How the source failed, in its own bounded vocabulary.
+                error_code=exc.error_code,
+            )
+            return ConditionVerdict(error="unavailable")
+        except Exception as exc:
+            _record(user, section, started, failed=True)
+            # Not a source's answer: the check itself broke, and only its
+            # traceback says where (the person still reads « could not be read »).
+            logger.exception(
+                "routine_condition_evaluation_unexpected_error",
+                condition_type=condition_type,
+                error_type=type(exc).__name__,
             )
             return ConditionVerdict(error="unavailable")
         _record(user, section, started, failed=False)

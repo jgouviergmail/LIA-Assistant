@@ -17,9 +17,12 @@ from src.domains.agents.calendar.answer_manifest import (
     EVENT_ANSWERS,
     respond_to_event_catalogue_manifest,
 )
+from src.domains.agents.draft_source import capture_source_target
 from src.domains.agents.tools.calendar_answer_tools import RespondToEventTool
 from src.domains.agents.tools.calendar_draft_execution import execute_event_answer_draft
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = pytest.mark.unit
 
@@ -29,10 +32,16 @@ TEAM = "team@group.calendar.google.com"
 
 
 def _client(**answers: Any) -> Any:
-    client = MagicMock()
+    client = MagicMock(
+        connector_type=ConnectorType.GOOGLE_CALENDAR,
+        close=AsyncMock(),
+        credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
+        list_calendars=AsyncMock(return_value={"items": [{"id": TEAM, "primary": True}]}),
+    )
     client.respond_to_event = AsyncMock(return_value={"id": "e1"})
     client.get_event = AsyncMock(
         return_value={
+            "id": "e1",
             "summary": "Weekly sync",
             "start": {"dateTime": "2026-11-05T09:00:00Z"},
             "organizer": {"email": "ana@example.org"},
@@ -41,6 +50,15 @@ def _client(**answers: Any) -> Any:
     )
     client.configure_mock(**answers)
     return client
+
+
+@pytest.fixture(autouse=True)
+def owner_preference(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the stored preference is external; the real alias resolver reads the provider."""
+    monkeypatch.setattr(
+        "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
+        AsyncMock(return_value="primary"),
+    )
 
 
 class TestTheManifest:
@@ -66,6 +84,9 @@ class TestTheCall:
         client.respond_to_event.assert_not_awaited()
         client.get_event.assert_awaited_once_with("e1", TEAM)
         assert result == {
+            "source_target": capture_source_target(
+                client, ConnectorType.GOOGLE_CALENDAR, item_id="e1", container_id=TEAM
+            ),
             "event_id": "e1",
             "response": "tentative",
             "calendar_id": TEAM,
@@ -81,11 +102,11 @@ class TestTheCall:
             client, USER, event_id="e1", response="accepted"
         )
 
-        client.get_event.assert_awaited_once_with("e1", "primary")
+        client.get_event.assert_awaited_once_with("e1", TEAM)
 
     @pytest.mark.parametrize("named", [{"attendees": [{"self": True}]}, {"myResponse": "declined"}])
     async def test_the_person_is_found_on_every_provider(self, named: dict[str, Any]) -> None:
-        client = _client(get_event=AsyncMock(return_value=named))
+        client = _client(get_event=AsyncMock(return_value={"id": "e1", **named}))
 
         result = await RespondToEventTool().execute_api_call(
             client, USER, event_id="e1", response="accepted"
@@ -112,7 +133,9 @@ class TestTheCall:
         client.get_event.assert_not_awaited()
 
     async def test_an_event_that_does_not_name_the_person_asks_nobody_anything(self) -> None:
-        client = _client(get_event=AsyncMock(return_value={"attendees": [{"email": "a@x"}]}))
+        client = _client(
+            get_event=AsyncMock(return_value={"id": "e1", "attendees": [{"email": "a@x"}]})
+        )
 
         result = await RespondToEventTool().execute_api_call(
             client, USER, event_id="e1", response="accepted"
@@ -122,7 +145,7 @@ class TestTheCall:
 
     async def test_an_organiser_has_no_invitation_to_answer(self) -> None:
         """Google lists the organiser among the attendees, marked ``self`` like anyone."""
-        event = {"organizer": {"self": True}, "attendees": [{"self": True}]}
+        event = {"id": "e1", "organizer": {"self": True}, "attendees": [{"self": True}]}
         client = _client(get_event=AsyncMock(return_value=event))
 
         result = await RespondToEventTool().execute_api_call(
@@ -143,13 +166,14 @@ class TestTheCalendar:
     async def test_a_named_calendar_is_read_and_kept_by_its_id(self) -> None:
         client = _client()
         with patch(
-            f"{TOOLS}.resolve_calendar_name", AsyncMock(return_value="cal-work")
+            "src.domains.agents.calendar.draft_target.resolve_calendar_name",
+            AsyncMock(return_value="cal-work"),
         ) as resolved:
             result = await RespondToEventTool().execute_api_call(
                 client, USER, event_id="e1", response="accepted", calendar_id="Travail"
             )
 
-        resolved.assert_awaited_once_with(client, "Travail")
+        resolved.assert_awaited_once_with(client=client, name="Travail", fallback="Travail")
         client.get_event.assert_awaited_once_with("e1", "cal-work")
         assert result["calendar_id"] == "cal-work"
 
@@ -179,7 +203,7 @@ class TestTheCalendar:
         ):
             await tool.execute_api_call(client, USER, event_id="e1", response="accepted")
 
-        client.get_event.assert_awaited_once_with("e1", "primary")
+        client.get_event.assert_awaited_once_with("e1", TEAM)
 
 
 class TestTheConfirmedAnswer:
@@ -206,7 +230,14 @@ class TestTheConfirmedAnswer:
             AsyncMock(return_value=(client, "google_calendar")),
         ):
             result = await execute_event_answer_draft(
-                {"event_id": "e1", "response": "declined", "calendar_id": "work"},
+                {
+                    "event_id": "e1",
+                    "response": "declined",
+                    "calendar_id": "work",
+                    "source_target": capture_source_target(
+                        client, ConnectorType.GOOGLE_CALENDAR, item_id="e1", container_id="work"
+                    ).model_dump(mode="json"),
+                },
                 USER,
                 MagicMock(),
             )

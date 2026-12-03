@@ -280,6 +280,7 @@ export default function SpaceDetailPage({ params }: SpaceDetailPageProps) {
           <EmptyState icon={FileText} description={t('spaces.documents.empty')} />
         ) : (
           <DocumentsSection
+            spaceId={spaceId}
             documents={space.documents}
             otherSpaces={otherSpaces}
             deleting={deleting}

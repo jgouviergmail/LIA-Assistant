@@ -234,14 +234,93 @@ describe('type cards', () => {
     for (const name of ['Future Slot', 'Radio Script Writer', 'Router']) {
       expect(screen.getByText(name)).toBeTruthy();
     }
+    // A rubric's heading says its name, then how many slots it holds.
     const headings = screen
       .getAllByRole('heading', { level: 4 })
       .map(heading => heading.textContent);
     expect(headings).toEqual([
-      'settings.admin.llmConfig.categories.pipeline',
-      'settings.admin.llmConfig.categories.radio',
-      'settings.admin.llmConfig.categories.future_family',
+      'settings.admin.llmConfig.categories.pipeline1',
+      'settings.admin.llmConfig.categories.radio1',
+      'settings.admin.llmConfig.categories.future_family1',
     ]);
+    // Each rubric is a named region holding its own cards, and only them.
+    const radio = screen.getByRole('region', {
+      name: /settings\.admin\.llmConfig\.categories\.radio/,
+    });
+    expect(within(radio).getByText('Radio Script Writer')).toBeTruthy();
+    expect(within(radio).queryByText('Router')).toBeNull();
+  });
+
+  it('files the slots of one rubric together, in the order the API lists them', () => {
+    renderSection([
+      typeConfig('jev_execution_mode', 'Automatic execution engine (Jev)', { category: 'jev' }),
+      typeConfig('news_translation', 'News Translation', { category: 'inform' }),
+      typeConfig('news_article', 'News Article', { category: 'inform' }),
+      typeConfig('jev_parameter_kind', 'Guarded parameter values (Jev)', { category: 'jev' }),
+    ]);
+    const inform = screen.getByRole('region', {
+      name: /settings\.admin\.llmConfig\.categories\.inform/,
+    });
+    const jev = screen.getByRole('region', { name: /settings\.admin\.llmConfig\.categories\.jev/ });
+    expect(within(inform).getByText('News Translation')).toBeTruthy();
+    expect(within(inform).getByText('News Article')).toBeTruthy();
+    expect(within(jev).getByText('Automatic execution engine (Jev)')).toBeTruthy();
+    expect(within(jev).getByText('Guarded parameter values (Jev)')).toBeTruthy();
+    // What informs is drawn before the native decisions, whatever order the list came in.
+    expect(inform.compareDocumentPosition(jev) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('provider keys (owner, 2026-12-01)', () => {
+  const KEYS: ProviderKeyStatus[] = [
+    {
+      provider: 'openai',
+      display_name: 'OpenAI',
+      has_db_key: true,
+      masked_key: 'sk-…abcd',
+      updated_at: '2026-12-01T10:00:00Z',
+    },
+    {
+      provider: 'anthropic',
+      display_name: 'Anthropic',
+      has_db_key: false,
+      masked_key: null,
+      updated_at: null,
+    },
+  ];
+
+  function renderWithKeys() {
+    setLLMConfigMock([typeConfig('router', 'Router')], METADATA);
+    llmConfigState.current = { ...llmConfigState.current, providers: KEYS };
+    return render(<AdminLLMConfigSection lng="en" />);
+  }
+
+  it('folds the keys by default, saying how many are set', () => {
+    renderWithKeys();
+    const fold = screen.getByText('settings.admin.llmConfig.providers.title').closest('details');
+    expect(fold).not.toBeNull();
+    expect(fold).not.toHaveAttribute('open');
+    // The count is the fold's own: read without opening it.
+    expect(
+      within(fold as HTMLElement).getByText('settings.admin.llmConfig.providers.count')
+    ).toBeTruthy();
+    // The slots are what the screen opens on.
+    expect(screen.getByText('Router')).toBeVisible();
+  });
+
+  it('opens on a press and offers every provider its key', () => {
+    renderWithKeys();
+    const summary = screen.getByText('settings.admin.llmConfig.providers.title').closest('summary');
+    fireEvent.click(summary as HTMLElement);
+    const fold = (summary as HTMLElement).closest('details') as HTMLDetailsElement;
+    fold.open = true;
+    fireEvent(fold, new Event('toggle'));
+    expect(within(fold).getByText('OpenAI')).toBeTruthy();
+    expect(within(fold).getByText('sk-…abcd')).toBeTruthy();
+    expect(within(fold).getByText('settings.admin.llmConfig.providers.notConfigured')).toBeTruthy();
+    expect(
+      within(fold).getAllByRole('button', { name: 'settings.admin.llmConfig.providers.edit' })
+    ).toHaveLength(2);
   });
 });
 

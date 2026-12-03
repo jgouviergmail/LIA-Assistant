@@ -33,9 +33,7 @@ from pydantic import JsonValue
 from src.core.config import settings
 from src.core.constants import (
     EXECUTION_ENGINES,
-    EXECUTION_MODE_REACT,
     MCP_ITERATIVE_TASK_SUFFIX,
-    MCP_REFERENCE_TOOL_NAME,
     MCP_USER_TOOL_NAME_PREFIX,
 )
 from src.core.context import UserMCPToolsContext, user_mcp_tools_ctx
@@ -77,10 +75,6 @@ if TYPE_CHECKING:
     from src.domains.user_mcp.repository import UserMCPServerRepository
 
 logger = structlog.get_logger(__name__)
-
-#: A standard server's ``read_me`` is offered to the ReAct loop only: the pipeline
-#: planner receives its content instead (spec 2026-10-21 §5.5b, E10).
-_READ_ME_MODES = frozenset({EXECUTION_MODE_REACT})
 
 
 # ============================================================================
@@ -263,7 +257,8 @@ def _register_prepared(
     if prepared.outcome != "ready" or prepared.entry is None:
         _log_absent(server, prepared, user_id)
         return
-    hitl_required = resolve_server_confirmation(server.hitl_required, account_confirmation).always
+    confirmation = resolve_server_confirmation(server.hitl_required, account_confirmation)
+    hitl_required = confirmation.always
     register = (
         _register_user_iterative_server
         if dedicated_agents_available() and server.iterative_mode
@@ -280,6 +275,7 @@ def _register_prepared(
             domain,
             server_prefix,
             tool_choices=tool_choices,
+            follow_declarations=confirmation.authorizes_declared_non_destructive,
         )
     except Exception:
         logger.warning(
@@ -329,9 +325,10 @@ def _register_user_standard_server(
     server_prefix: str | None = None,
     *,
     tool_choices: Mapping[str, StoredToolChoice] = NO_TOOL_CHOICES,
+    follow_declarations: bool = False,
 ) -> None:
     """Register usable individuals and describe exactly those current capabilities."""
-    confirmations = ServerToolConfirmations(hitl_required, tool_choices)
+    confirmations = ServerToolConfirmations(hitl_required, tool_choices, follow_declarations)
     registered: list[Mapping[str, object]] = []
     from src.domains.agents.tools.tool_registry import list_tool_names
 
@@ -375,11 +372,7 @@ def _register_user_standard_server(
                 annotations=tool_data.get("annotations"),
                 output_schema=tool_data.get("output_schema"),
                 server_key=str(server.id),
-                execution_modes=(
-                    _READ_ME_MODES
-                    if tool_data["name"] == MCP_REFERENCE_TOOL_NAME
-                    else EXECUTION_ENGINES
-                ),
+                execution_modes=EXECUTION_ENGINES,
             )
             ctx.tool_manifests.append(manifest)
             ctx.tool_instances[adapter.name] = adapter
@@ -470,6 +463,7 @@ def _register_user_iterative_server(
     server_prefix: str | None = None,
     *,
     tool_choices: Mapping[str, StoredToolChoice] = NO_TOOL_CHOICES,
+    follow_declarations: bool = False,
 ) -> None:
     """Register a user MCP server in iterative (ReAct) mode.
 
@@ -486,7 +480,7 @@ def _register_user_iterative_server(
         embeddings_cache: Pre-computed embeddings from DB.
         tool_choices: The tools' own choices, applied to each individual.
     """
-    confirmations = ServerToolConfirmations(hitl_required, tool_choices)
+    confirmations = ServerToolConfirmations(hitl_required, tool_choices, follow_declarations)
     from src.domains.agents.tools.mcp_react_tools import (
         account_scope_note,
         iterative_task_tool_description,
@@ -752,10 +746,11 @@ def _build_user_tool_manifest(
 
     Args:
         server_domain: Per-server domain slug (e.g., "mcp_huggingface_hub").
-        annotations: Server-declared behaviour hints, believed only where
-            they tighten a decision (see ``declared_tool_category``).
+        annotations: Server-declared behaviour hints: they name the tool's category
+            (``declared_tool_category``) and grant nothing by themselves.
         execution_modes: The modes that may run the tool (ADR-249).
-        standing_approval: The person's « never ask » for this tool (spec 2026-10-30 D6).
+        standing_approval: Authority resolved from a valid per-tool choice or
+            the selected follow-declarations strategy.
     """
     from src.infrastructure.mcp.registration import (
         build_mcp_tool_manifest,

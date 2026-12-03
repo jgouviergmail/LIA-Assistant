@@ -19,6 +19,7 @@ interface HealthCardProps {
 export function HealthCard({ section, isRefreshing, onRefresh, staggerIndex }: HealthCardProps) {
   return (
     <BriefingCard<HealthData>
+      kind="health"
       titleKey="dashboard.briefing.cards.health.title"
       icon={<Heart className="h-5 w-5" />}
       tone="red"

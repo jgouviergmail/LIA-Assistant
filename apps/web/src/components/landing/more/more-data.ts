@@ -1,10 +1,10 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 136 cards in
+ * Single source of truth for the "/more" small-attentions page: 139 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
  * ANTI-REGRESSION CONTRACT: the guard test
- * `__tests__/more-content-coverage.test.ts` asserts the structure (136 unique
+ * `__tests__/more-content-coverage.test.ts` asserts the structure (139 unique
  * cards, icon/scene-label completeness), the level contract (keys disjoint
  * from the editorial landing's REQUIRED_FEATURE_KEYS — this page presents
  * craft, one level below capabilities), and the i18n content (every
@@ -182,6 +182,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'card_compose',
       'card_opens_tool',
       'mail_standing',
+      'bubble_origin',
       'code_scroll',
       'full_width_phone',
       'followup_chips',
@@ -244,6 +245,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'history_search',
       'template_library',
       'mail_label_source',
+      'mail_made_marks',
       'sync_count',
       'mobile_logo_nav',
       'header_dock',
@@ -294,6 +296,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'music_makes_way',
       'voices_react',
       'server_escape_hatch',
+      'tick_in_place',
     ],
   },
   {
@@ -479,6 +482,9 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   quiet_first_look: MailOpen,
   health_dials: Activity,
   value_with_source: BadgeCheck,
+  bubble_origin: MessageCircleHeart,
+  mail_made_marks: MailOpen,
+  tick_in_place: ListChecks,
 };
 
 /**
@@ -623,4 +629,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   quiet_first_look: ['unread'],
   health_dials: ['steps', 'pulse'],
   value_with_source: ['value', 'source', 'quote'],
+  bubble_origin: ['interest', 'reminder'],
+  mail_made_marks: ['sender', 'event'],
+  tick_in_place: ['task', 'done'],
 };

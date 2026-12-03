@@ -18,6 +18,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # AGENT MANIFEST
@@ -51,6 +56,9 @@ _LIGHT_NAME_PARAM = ParameterSchema(
     type="string",
     required=True,
     description="Name or ID of the light (e.g., 'Bedroom lamp', 'Living room').",
+    semantic_disposition=SemanticDisposition(
+        "control", "A Hue light by its name or id, resolved by the tool"
+    ),
 )
 
 _ROOM_NAME_PARAM = ParameterSchema(
@@ -58,6 +66,9 @@ _ROOM_NAME_PARAM = ParameterSchema(
     type="string",
     required=True,
     description="Name or ID of the room or zone (e.g., 'Living room', 'TV corner').",
+    semantic_disposition=SemanticDisposition(
+        "control", "A Hue room by its name or id, resolved by the tool"
+    ),
 )
 
 _SCENE_NAME_PARAM = ParameterSchema(
@@ -65,6 +76,9 @@ _SCENE_NAME_PARAM = ParameterSchema(
     type="string",
     required=True,
     description="Name or ID of the scene (e.g., 'Movie', 'Relax', 'Energize').",
+    semantic_disposition=SemanticDisposition(
+        "control", "A Hue scene by its name or id, resolved by the tool"
+    ),
 )
 
 _ON_PARAM = ParameterSchema(
@@ -72,6 +86,7 @@ _ON_PARAM = ParameterSchema(
     type="boolean",
     required=False,
     description="Turn on (true) or off (false). Leave empty to keep current state.",
+    semantic_disposition=BEHAVIOUR_SWITCH,
 )
 
 _BRIGHTNESS_PARAM = ParameterSchema(
@@ -79,6 +94,7 @@ _BRIGHTNESS_PARAM = ParameterSchema(
     type="integer",
     required=False,
     description="Brightness 0-100%. Leave empty to keep current.",
+    semantic_disposition=SemanticDisposition("control", "Brightness to set, in percent"),
 )
 
 _MOTION_PARAM = ParameterSchema(
@@ -88,6 +104,7 @@ _MOTION_PARAM = ParameterSchema(
     description=(
         "True plays the scene in motion, false holds it still. Leave empty to show it as it stands."
     ),
+    semantic_disposition=BEHAVIOUR_SWITCH,
 )
 
 _COLOR_PARAM = ParameterSchema(
@@ -95,6 +112,9 @@ _COLOR_PARAM = ParameterSchema(
     type="string",
     required=False,
     description="Color name (red, blue, warm_white) or CIE 'x,y'. Leave empty to keep current.",
+    semantic_disposition=SemanticDisposition(
+        "control", "A colour by name or hex code, read by the tool"
+    ),
 )
 
 # ============================================================================
@@ -103,6 +123,7 @@ _COLOR_PARAM = ParameterSchema(
 
 list_hue_lights_catalogue_manifest = ToolManifest(
     name="list_hue_lights_tool",
+    tool_category="search",
     agent=AGENT_HUE,
     description=(
         "**Tool: list_hue_lights_tool** - List all Philips Hue lights with state.\n"
@@ -123,7 +144,12 @@ list_hue_lights_catalogue_manifest = ToolManifest(
         # tools post their own structured_data, hence their different keys.
         # A "lights[0].name" reference resolved to nothing (ADR-121: never
         # declare an output without checking the real payload).
-        OutputFieldSchema(path="hues", type="array", description="List of lights"),
+        OutputFieldSchema(
+            path="hues",
+            type="array",
+            description="List of lights",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="hues[].light_id",
             type="string",
@@ -133,8 +159,22 @@ list_hue_lights_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="hues[].name", type="string", description="Light name", semantic_type="Text"
         ),
-        OutputFieldSchema(path="hues[].is_on", type="boolean", description="On/off state"),
-        OutputFieldSchema(path="hues[].brightness", type="number", description="Brightness %"),
+        OutputFieldSchema(
+            path="hues[].is_on",
+            type="boolean",
+            description="On/off state",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
+        OutputFieldSchema(
+            path="hues[].brightness",
+            type="number",
+            description="Brightness %",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=50, est_tokens_out=500, est_cost_usd=0.001, est_latency_ms=300),
     permissions=PermissionProfile(
@@ -173,8 +213,22 @@ control_hue_light_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="name", type="string", description="Light name", semantic_type="Text"
         ),
-        OutputFieldSchema(path="on", type="boolean", description="New state"),
-        OutputFieldSchema(path="brightness", type="number", description="New brightness"),
+        OutputFieldSchema(
+            path="on",
+            type="boolean",
+            description="New state",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
+        OutputFieldSchema(
+            path="brightness",
+            type="number",
+            description="New brightness",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=200, est_cost_usd=0.001, est_latency_ms=400),
     permissions=PermissionProfile(
@@ -200,6 +254,7 @@ control_hue_light_catalogue_manifest = ToolManifest(
 
 list_hue_rooms_catalogue_manifest = ToolManifest(
     name="list_hue_rooms_tool",
+    tool_category="search",
     agent=AGENT_HUE,
     description=(
         "**Tool: list_hue_rooms_tool** - List all Philips Hue rooms and zones.\n"
@@ -214,11 +269,23 @@ list_hue_rooms_catalogue_manifest = ToolManifest(
     ],
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="rooms", type="array", description="List of rooms"),
+        OutputFieldSchema(
+            path="rooms",
+            type="array",
+            description="List of rooms",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="rooms[].name", type="string", description="Room name", semantic_type="Text"
         ),
-        OutputFieldSchema(path="rooms[].kind", type="string", description="Room or zone"),
+        OutputFieldSchema(
+            path="rooms[].kind",
+            type="string",
+            description="Room or zone",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the group is a room or a zone"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=50, est_tokens_out=300, est_cost_usd=0.001, est_latency_ms=300),
     permissions=PermissionProfile(
@@ -258,9 +325,30 @@ control_hue_room_catalogue_manifest = ToolManifest(
         OutputFieldSchema(
             path="name", type="string", description="Room name", semantic_type="Text"
         ),
-        OutputFieldSchema(path="on", type="boolean", description="New state"),
-        OutputFieldSchema(path="brightness", type="number", description="New brightness"),
-        OutputFieldSchema(path="color", type="string", description="New color"),
+        OutputFieldSchema(
+            path="on",
+            type="boolean",
+            description="New state",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
+        OutputFieldSchema(
+            path="brightness",
+            type="number",
+            description="New brightness",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
+        OutputFieldSchema(
+            path="color",
+            type="string",
+            description="New color",
+            semantic_disposition=SemanticDisposition(
+                "description", "The state the device or service reports after the call"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=200, est_cost_usd=0.001, est_latency_ms=500),
     permissions=PermissionProfile(
@@ -282,6 +370,7 @@ control_hue_room_catalogue_manifest = ToolManifest(
 
 list_hue_scenes_catalogue_manifest = ToolManifest(
     name="list_hue_scenes_tool",
+    tool_category="search",
     agent=AGENT_HUE,
     description=(
         "**Tool: list_hue_scenes_tool** - List available Philips Hue scenes.\n"
@@ -296,7 +385,12 @@ list_hue_scenes_catalogue_manifest = ToolManifest(
     ],
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="scenes", type="array", description="List of scenes"),
+        OutputFieldSchema(
+            path="scenes",
+            type="array",
+            description="List of scenes",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="scenes[].name", type="string", description="Scene name", semantic_type="Text"
         ),

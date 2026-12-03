@@ -16,11 +16,12 @@ import { WorldPlaces } from './WorldPlaces';
 /** The chapters shown by a capture of the application; the others take a scene. */
 const CHAPTER_CAPTURES: Partial<Record<ChapterId, ApplicationView>> = {
   tools: 'tools',
-  studio: 'writing',
-  practice: 'language_quarter',
   act: 'meetings',
   know: 'relations',
   grow: 'knowledge',
+  inform: 'media',
+  document: 'writing',
+  practice: 'language_quarter',
   world: 'world',
 };
 

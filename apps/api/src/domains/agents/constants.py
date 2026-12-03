@@ -79,6 +79,8 @@ AGENT_HEALTH = "health_agent"  # Health Metrics — unified agent (v1.17.2)
 AGENT_TELEPHONY = "telephony_agent"  # Outbound calls + their history (ADR-193)
 AGENT_BROADCAST = "broadcast_agent"  # The TV guide of the person's country (Media section)
 AGENT_FILM = "film_agent"  # The films at the cinema, and any film TMDB knows (Media section)
+AGENT_SERIES = "series_agent"  # Series in Stream and TMDB's catalogue
+AGENT_NEWS_ARTICLE = "news_article_agent"  # Prepared personal News, read-only
 
 # Per-server MCP domain prefix (evolution F2.2)
 # Each user MCP server gets its own domain: mcp_<slugified_server_name>
@@ -105,6 +107,8 @@ ALL_AGENTS = [
     AGENT_HUE,  # Philips Hue smart lighting (Smart Home)
     AGENT_BROADCAST,  # The TV guide (Media section)
     AGENT_FILM,  # The cinema and TMDB's films (Media section)
+    AGENT_NEWS_ARTICLE,
+    AGENT_SERIES,
 ]
 
 # ============================================================================
@@ -168,6 +172,8 @@ CONTEXT_DOMAIN_HEALTH_SIGNALS = "health_signals"  # v1.17.2 Health Metrics
 CONTEXT_DOMAIN_TICKETS = "tickets"  # Workboard tickets (ADR-276), = the domain result_key
 CONTEXT_DOMAIN_BROADCASTS = "broadcasts"  # TV broadcasts (Media), = the domain result_key
 CONTEXT_DOMAIN_FILMS = "films"  # Films (Media), = the domain result_key
+CONTEXT_DOMAIN_NEWS_ARTICLES = "news_articles"
+CONTEXT_DOMAIN_SERIES = "series"
 
 # Web Search sources (used by unified_web_search_tool)
 WEB_SEARCH_SOURCE_PERPLEXITY = "perplexity"
@@ -611,6 +617,8 @@ __all__ = [
     "AGENT_HUE",
     "AGENT_BROADCAST",
     "AGENT_FILM",
+    "AGENT_NEWS_ARTICLE",
+    "AGENT_SERIES",
     "MCP_DOMAIN_PREFIX",
     "ALL_AGENTS",
     # Tool names
@@ -640,6 +648,8 @@ __all__ = [
     "CONTEXT_DOMAIN_HUE",
     "CONTEXT_DOMAIN_BROADCASTS",
     "CONTEXT_DOMAIN_FILMS",
+    "CONTEXT_DOMAIN_NEWS_ARTICLES",
+    "CONTEXT_DOMAIN_SERIES",
     "WEB_SEARCH_SOURCE_PERPLEXITY",
     "WEB_SEARCH_SOURCE_BRAVE",
     "WEB_SEARCH_SOURCE_WIKIPEDIA",

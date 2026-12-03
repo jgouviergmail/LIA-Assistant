@@ -26,7 +26,12 @@ from src.core.security.utils import decrypt_data, encrypt_data
 from src.domains.llm.models import LLMModelKindEnum
 from src.domains.llm_config.authorization import lock_current_admin
 from src.domains.llm_config.cache import LLMConfigOverrideCache
-from src.domains.llm_config.constants import LLM_DEFAULTS, LLM_PROVIDERS, LLM_TYPES_REGISTRY
+from src.domains.llm_config.constants import (
+    LLM_DEFAULTS,
+    LLM_DISPLAY_ORDER,
+    LLM_PROVIDERS,
+    LLM_TYPES_REGISTRY,
+)
 from src.domains.llm_config.decision_validation import (
     validate_decision_config,
     validate_decision_model,
@@ -328,12 +333,17 @@ class LLMConfigService:
     # --- LLM Type Configs ---
 
     async def get_all_configs(self) -> list[LLMTypeConfig]:
-        """Get all LLM type configs with effective values (defaults + overrides)."""
+        """Get all LLM type configs with effective values (defaults + overrides).
+
+        Listed in the order the admin screen draws them (`LLM_DISPLAY_ORDER`): rubric by
+        rubric, the slots of one feature following each other.
+        """
         result = await self.db.execute(select(LLMConfigOverride))
         db_overrides = {row.llm_type: row for row in result.scalars().all()}
 
         configs = []
-        for llm_type, metadata in LLM_TYPES_REGISTRY.items():
+        for llm_type in LLM_DISPLAY_ORDER:
+            metadata = LLM_TYPES_REGISTRY[llm_type]
             defaults = llm_defaults_for_slot(llm_type)
 
             db_row = db_overrides.get(llm_type)

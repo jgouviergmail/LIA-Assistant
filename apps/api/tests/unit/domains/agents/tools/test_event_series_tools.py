@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel
 
 from src.core.recurrence import RecurrenceSpec
 from src.domains.agents.calendar.event_options import event_options
@@ -21,6 +23,7 @@ from src.domains.agents.calendar.event_series import (
     EVENT_SCOPE_PARAMETER,
     readable_series,
 )
+from src.domains.agents.draft_source import capture_source_target
 from src.domains.agents.drafts.models import Draft, DraftType
 from src.domains.agents.tools.calendar_draft_execution import (
     execute_event_delete_draft,
@@ -33,6 +36,8 @@ from src.domains.agents.tools.calendar_tools import (
     update_event_tool,
 )
 from src.domains.agents.tools.common import ToolErrorCode
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = pytest.mark.unit
 
@@ -48,7 +53,7 @@ def _card(kind: DraftType, content: dict[str, Any]) -> str:
 def _resolving(client: MagicMock) -> Any:
     return patch(
         "src.domains.connectors.provider_resolver.resolve_client_for_category",
-        AsyncMock(return_value=(client, MagicMock())),
+        AsyncMock(return_value=(client, ConnectorType.GOOGLE_CALENDAR)),
     )
 
 
@@ -155,16 +160,23 @@ class TestExecution:
     def _client(self) -> MagicMock:
         answers = {"e1_1": self.occurrence, "e1": self.master}
         return MagicMock(
+            close=AsyncMock(),
+            credentials=ConnectorCredentials(access_token="unused", account_binding="synthetic"),
             get_event=AsyncMock(side_effect=lambda event_id, calendar_id: answers[event_id]),
             update_event=AsyncMock(return_value={"id": "e1", "summary": "Retro"}),
             delete_event=AsyncMock(return_value={}),
         )
 
-    def _calendar(self) -> Any:
-        return patch(
-            "src.domains.agents.tools.calendar_draft_execution._resolve_calendar_id",
-            AsyncMock(return_value="primary"),
-        )
+    def _bound(self, client: MagicMock) -> dict[str, object]:
+        return {
+            "calendar_id": "calendar@example.org",
+            "source_target": capture_source_target(
+                client,
+                ConnectorType.GOOGLE_CALENDAR,
+                item_id="e1_1",
+                container_id="calendar@example.org",
+            ).model_dump(mode="json"),
+        }
 
     @pytest.mark.parametrize(
         ("start", "end"),
@@ -179,10 +191,11 @@ class TestExecution:
     ) -> None:
         client = self._client()
 
-        with _resolving(client), self._calendar():
+        with _resolving(client):
             await execute_event_update_draft(
                 {
                     "event_id": "e1_1",
+                    **self._bound(client),
                     "scope": "series",
                     "moves_series": True,
                     "summary": "Retro",
@@ -207,10 +220,11 @@ class TestExecution:
     async def test_a_series_renamed_keeps_its_times_out_of_the_request(self) -> None:
         client = self._client()
 
-        with _resolving(client), self._calendar():
+        with _resolving(client):
             await execute_event_update_draft(
                 {
                     "event_id": "e1_1",
+                    **self._bound(client),
                     "scope": "series",
                     "summary": "Retro",
                     "start_datetime": "2027-01-11T09:00:00",
@@ -228,20 +242,22 @@ class TestExecution:
     async def test_a_change_of_an_occurrence_stays_one(self) -> None:
         client = self._client()
 
-        with _resolving(client), self._calendar():
+        with _resolving(client):
             await execute_event_update_draft(
-                {"event_id": "e1_1", "summary": "Retro", "timezone": ZONE}, USER, MagicMock()
+                {"event_id": "e1_1", **self._bound(client), "summary": "Retro", "timezone": ZONE},
+                USER,
+                MagicMock(),
             )
 
         assert client.update_event.await_args.kwargs["event_id"] == "e1_1"
-        client.get_event.assert_not_awaited()
+        client.get_event.assert_awaited_once_with("e1_1", "calendar@example.org")
 
     async def test_a_deletion_reaches_the_series(self) -> None:
         client = self._client()
 
-        with _resolving(client), self._calendar():
+        with _resolving(client):
             await execute_event_delete_draft(
-                {"event_id": "e1_1", "scope": "series"}, USER, MagicMock()
+                {"event_id": "e1_1", **self._bound(client), "scope": "series"}, USER, MagicMock()
             )
 
         assert client.delete_event.await_args.kwargs["event_id"] == "e1"
@@ -258,7 +274,10 @@ class TestWhatADraftKeeps:
 
 class TestItsWords:
     def test_a_new_event_s_manifest_and_schema_offer_the_rule(self) -> None:
-        offered = create_event_tool.tool_call_schema.model_json_schema()["properties"]
+        assert isinstance(create_event_tool, BaseTool)
+        schema = create_event_tool.tool_call_schema
+        assert isinstance(schema, type) and issubclass(schema, BaseModel)
+        offered = schema.model_json_schema()["properties"]
 
         assert {item.name for item in EVENT_REPEAT_PARAMETERS} <= set(offered)
 

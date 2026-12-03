@@ -1,14 +1,12 @@
 'use client';
 
 /**
- * « My list »: the films the person keeps to watch, newest first, each with when it is
- * next on TV in their country's guide.
+ * « My list »: independent Cinema records, newest first, without a TV-guide dependency.
  *
  * The list is read by pages, each its own read, and states how many it holds and the
  * ceiling it is held to. A change made anywhere (a poster's bookmark, the film's page)
  * re-reads it in place: a film taken out leaves it, the total stays exact, and the
- * keyboard stays on the list (`useFocusKeeper`). A guide that could not be read says
- * nothing of a film's broadcasts, never « not on TV ».
+ * keyboard stays on the list (`useFocusKeeper`).
  */
 
 import { useRef, useState, type ReactNode } from 'react';
@@ -19,12 +17,9 @@ import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { RetryButton } from '@/components/ui/retry-button';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { useWatchlist } from '@/hooks/useMedia';
-import { Bookmark, CalendarClock, RefreshCw } from '@/lib/icons';
-import { languageOf } from '@/i18n/settings';
-import { formatDate } from '@/lib/format';
-import { guideTime, guideUntil } from '@/lib/media/format';
+import { Bookmark, RefreshCw } from '@/lib/icons';
 import type { WatchlistItem } from '@/types/media';
-import { PosterRow, ReleaseLine } from './CinemaFilmCard';
+import { SavedWorkRow } from './SavedWorkRow';
 import type { FilmPreview } from './CinemaFilmDialog';
 import { useArrivingPageFocus } from './use-arriving-page-focus';
 import type { WatchlistWriter } from './use-watchlist-writer';
@@ -42,60 +37,13 @@ export function previewOf(item: WatchlistItem): FilmPreview {
   };
 }
 
-/** When the film is next on TV, on its guide's clock; « none » only when read whole. */
-function NextAiring({
-  item,
-  zone,
-  coveredUntil,
-}: {
-  item: WatchlistItem;
-  zone: string | null;
-  coveredUntil: string | null;
-}) {
-  const { t, i18n } = useTranslation();
-  const lang = languageOf(i18n.language);
-  const next = item.next_airing;
-  if (next) {
-    const start = next.broadcast.start_at;
-    return (
-      <span className="inline-flex items-start gap-1.5">
-        <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-        <span>
-          {t('media.cinema.film.airing', {
-            channel: next.channel.name,
-            day: formatDate(start, lang, {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-              ...(zone ? { timeZone: zone } : {}),
-            }),
-            time: guideTime(start, lang, zone),
-          })}
-        </span>
-      </span>
-    );
-  }
-  if (item.airings_total === 0 && coveredUntil) {
-    return (
-      <span className="text-muted-foreground">
-        {t('media.cinema.film.on_tv_none', { when: guideUntil(coveredUntil, lang, zone) })}
-      </span>
-    );
-  }
-  return null;
-}
-
 function KeptPosters({
   items,
-  zone,
-  coveredUntil,
   eager,
   writer,
   onOpen,
 }: {
   items: WatchlistItem[];
-  zone: string | null;
-  coveredUntil: string | null;
   eager: boolean;
   writer: WatchlistWriter;
   onOpen: (film: FilmPreview) => void;
@@ -103,20 +51,13 @@ function KeptPosters({
   return (
     <>
       {items.map((item, index) => (
-        <PosterRow
+        <SavedWorkRow
           key={item.tmdb_id}
-          tmdbId={item.tmdb_id}
-          title={item.title}
-          posterUrl={item.poster_url}
+          work={{ ...item, ref: { kind: 'movie', tmdb_id: item.tmdb_id } }}
           eager={eager && index < EAGER_POSTERS}
           onOpen={() => onOpen(previewOf(item))}
           writer={writer}
-        >
-          <ReleaseLine date={item.release_date} />
-          <p className="text-xs">
-            <NextAiring item={item} zone={zone} coveredUntil={coveredUntil} />
-          </p>
-        </PosterRow>
+        />
       ))}
     </>
   );
@@ -158,16 +99,7 @@ function WatchlistSlice({
     );
   }
   if (slice.loading || !slice.data) return <>{skeleton}</>;
-  return (
-    <KeptPosters
-      items={slice.data.items}
-      zone={slice.data.zone}
-      coveredUntil={slice.data.covered_until}
-      eager={false}
-      writer={writer}
-      onOpen={onOpen}
-    />
-  );
+  return <KeptPosters items={slice.data.items} eager={false} writer={writer} onOpen={onOpen} />;
 }
 
 interface WatchlistViewProps {
@@ -244,14 +176,7 @@ export function WatchlistView({ writer, grid, skeleton, onOpen, onBrowse }: Watc
           />
         ) : null}
         <div className={grid}>
-          <KeptPosters
-            items={page.items}
-            zone={page.zone}
-            coveredUntil={page.covered_until}
-            eager
-            writer={writer}
-            onOpen={onOpen}
-          />
+          <KeptPosters items={page.items} eager writer={writer} onOpen={onOpen} />
           {Array.from({ length: extraPages }, (_, index) => (
             <WatchlistSlice
               key={index}

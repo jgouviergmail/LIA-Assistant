@@ -1444,6 +1444,95 @@ describe('useChat — HITL approval card decisions (Lot 1 P1-V1)', () => {
     });
   });
 
+  it('sends one decision when two land before the card re-renders (native semantics lot 7)', async () => {
+    // A key held down, a double tap, a voice answer beside a click: two calls in the same
+    // task, before the commit that marks the card as submitting.
+    scriptStream([ROUTER_CHUNK, CARD_INTERRUPT]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('Réponds au mail de Marc');
+    });
+
+    scriptStream([token('Brouillon prêt'), done()]);
+    await act(async () => {
+      await Promise.all([
+        result.current.submitHitlDecision('select', 'Le numéro 2', undefined, 2),
+        result.current.submitHitlDecision('select', 'Le numéro 1', undefined, 1),
+      ]);
+    });
+
+    expect(h.streamChat).toHaveBeenCalledTimes(2); // the turn, then ONE decision
+    const resumeReq = h.streamChat.mock.calls[1][0] as { hitl_decision?: Record<string, unknown> };
+    expect(resumeReq.hitl_decision).toEqual({
+      message_id: 'hitl_card_1',
+      action: 'select',
+      selected_index: 2,
+    });
+  });
+
+  it('a decision whose send failed can be given again (native semantics lot 7)', async () => {
+    scriptStream([ROUTER_CHUNK, CARD_INTERRUPT]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('Réponds au mail de Marc');
+    });
+
+    h.streamChat.mockImplementationOnce(
+      async (_req: unknown, _onChunk: OnChunk, onError: OnError) => {
+        onError(new Error('network down'));
+      }
+    );
+    await act(async () => {
+      await result.current.submitHitlDecision('select', 'Le numéro 2', undefined, 2);
+    });
+    expect(result.current.hitl.status).toBe('awaiting');
+
+    scriptStream([token('Brouillon prêt'), done()]);
+    await act(async () => {
+      await result.current.submitHitlDecision('select', 'Le numéro 2', undefined, 2);
+    });
+
+    expect(h.streamChat).toHaveBeenCalledTimes(3); // the turn, the failed send, the retry
+    const retry = h.streamChat.mock.calls[2][0] as { hitl_decision?: Record<string, unknown> };
+    expect(retry.hitl_decision).toEqual({
+      message_id: 'hitl_card_1',
+      action: 'select',
+      selected_index: 2,
+    });
+  });
+
+  it('a decision whose socket stalls keeps its card until the rejoined run settles it', async () => {
+    // The run carries on server-side (useChat's stall branch rejoins it): re-arming the card
+    // would leave it awaiting for a decision already being carried out.
+    const { ChatStreamError } =
+      await vi.importActual<typeof import('@/lib/api/chat')>('@/lib/api/chat');
+    scriptStream([ROUTER_CHUNK, CARD_INTERRUPT]);
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.sendMessage('Réponds au mail de Marc');
+    });
+
+    h.fetchActiveRun.mockResolvedValueOnce({ active: true, stream_id: 'stream-stalled' });
+    scriptReattach([token('Brouillon prêt')], [done()]);
+    h.streamChat.mockImplementationOnce(
+      async (_req: unknown, _onChunk: OnChunk, onError: OnError) => {
+        onError(
+          new ChatStreamError(
+            'StreamStalledError',
+            'errors.chat.stream_stalled',
+            'The connection went silent.'
+          )
+        );
+      }
+    );
+    await act(async () => {
+      await result.current.submitHitlDecision('select', 'Le numéro 2', undefined, 2);
+    });
+
+    expect(h.reattachStream).toHaveBeenCalled();
+    expect(result.current.hitl.status).toBe('none');
+  });
+
   it('submitHitlDecision is a no-op when no card is awaiting', async () => {
     scriptStream([done()]);
     const { result } = renderHook(() => useChat());

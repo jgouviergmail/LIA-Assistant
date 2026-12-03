@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from src.core.exceptions import ConnectorAPIError
+from src.domains.briefing.constants import BRIEFING_TASKS_PAGES_MAX
 from src.domains.briefing.exceptions import (
     ConnectorAccessError,
     ConnectorNotConfiguredError,
@@ -53,6 +54,7 @@ def _settings(**overrides):
         "briefing_max_tasks_items": 5,
         "briefing_tasks_horizon_days": 7,
         "briefing_max_documents_items": 5,
+        "api_max_items_per_request": 25,
     }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
@@ -70,6 +72,9 @@ def _tasks_env(tasks, *, resolved=True, more_lists=False):
         answer = pages[list_id]
         if isinstance(answer, Exception):
             raise answer
+        if isinstance(answer, tuple):
+            # A list read page after page: each page's token names the next one's place.
+            return answer[int(kwargs.get("page_token") or 0)]
         return answer if isinstance(answer, dict) else {"items": answer}
 
     client = MagicMock()
@@ -138,13 +143,27 @@ class TestFetchTasks:
 
         assert [t.title for t in data.items] == ["j-3", "j-1", "j+1", "j+2"]
 
-    async def test_capped_to_settings_limit(self):
-        tasks = [_task(f"t{i}", i) for i in range(8)]
-        _, patches = _tasks_env(tasks)
+    async def test_the_coming_week_is_never_cut_by_the_late_tasks(self):
+        """Owner, 2026-12-02 (« to anticipate »): today and the next seven days stand beside
+        the late tasks; only the late ones are held to the count, and every one is counted."""
+        late = [_task(f"late{i}", -30 + i) for i in range(8)]
+        coming = [_task(f"j+{i}", i) for i in range(8)]
+        _, patches = _tasks_env([*late, *coming])
 
         data = await _fetch(patches)
 
-        assert len(data.items) == 5
+        assert [t.title for t in data.items] == [
+            *(f"late{i}" for i in range(5)),
+            *(f"j+{i}" for i in range(8)),
+        ]
+        assert data.overdue_count == 8
+
+    async def test_a_task_past_the_window_a_provider_hands_back_is_not_shown(self):
+        _, patches = _tasks_env([_task("in a week", 7), _task("in eight days", 8)])
+
+        data = await _fetch(patches)
+
+        assert [t.title for t in data.items] == ["in a week"]
 
     async def test_a_routine_reads_the_whole_page_not_the_cards_cut(self):
         # Oldest overdue first: behind five older ones, the task that became
@@ -196,26 +215,45 @@ class TestFetchTasks:
         assert len(routine.items) == 6
         assert routine.overdue_count == 6
 
-    async def test_each_list_is_asked_one_page_of_open_tasks_within_the_horizon(self):
+    async def test_each_list_is_asked_its_open_tasks_up_to_the_day_after_the_window(self):
+        """The bound is the start of the day after the window, in UTC, from the person's
+        today (``tasks_card.provider_due_max``): never « now + 7 × 24 h »."""
         env, patches = _tasks_env([_task("x", 1)])
-        expected = datetime.now(UTC) + timedelta(days=7)
+        after_window = (datetime.now(TZ) + timedelta(days=8)).date()
 
         await _fetch(patches)
 
         asked = env.client.list_tasks.await_args.kwargs
-        assert asked["max_results"] == 5 * 4
+        assert asked["max_results"] == 25
         assert (asked["show_completed"], asked["show_hidden"]) == (False, False)
-        due_max = datetime.strptime(asked["due_max"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
-        assert abs(due_max - expected) < timedelta(minutes=1)
+        assert asked["due_max"] == f"{after_window.isoformat()}T00:00:00Z"
         assert env.client.list_tasks.await_count == 1
 
-    async def test_a_list_holding_more_than_its_page_makes_the_card_partial(self):
+    async def test_a_list_is_read_page_after_page(self):
+        """A reader of a window drains its pages (ADR-185 amendment 2026-11-15): the week
+        a first page left out still reaches the card."""
+        env, patches = _tasks_env(
+            {
+                "list-perso": (
+                    {"items": [_task("late", -40)], "next_page_token": "1"},
+                    {"items": [_task("tomorrow", 1)], "next_page_token": None},
+                )
+            }
+        )
+
+        data = await _fetch(patches)
+
+        assert env.client.list_tasks.await_count == 2
+        assert [t.title for t in data.items] == ["late", "tomorrow"]
+        assert data.partial is False
+
+    async def test_a_list_holding_more_than_its_pages_makes_the_card_partial(self):
         page = {"items": [_task("x", 1)], "next_page_token": "more"}
         env, patches = _tasks_env({"list-perso": page})
 
         data = await _fetch(patches)
 
-        assert env.client.list_tasks.await_count == 1
+        assert env.client.list_tasks.await_count == BRIEFING_TASKS_PAGES_MAX
         assert data.partial is True
 
     async def test_more_lists_than_were_read_makes_the_card_partial(self):

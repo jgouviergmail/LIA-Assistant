@@ -16,11 +16,13 @@
  * page asked for during a refresh is not appended to the listing that is about
  * to replace it. A re-read nobody asked for (`unasked`) takes nothing away: it
  * leaves alone a listing of several pages, a page still on its way and a failed
- * listing, and it keeps what is on screen when it fails. `replaceItem` applies
- * an optimistic or confirmed change to one row — `null` removes it — without a
- * read.
+ * listing, and it keeps what is on screen when it fails. A refresh kept from an
+ * earlier key — an act still on its way when the screen moved on — reads what is
+ * on screen now: read for a key nobody shows, it would take the screen's own
+ * read's place and leave it loading. `replaceItem` applies an optimistic or
+ * confirmed change to one row — `null` removes it — without a read.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
 import apiClient, { type QueryParamValue } from '@/lib/api-client';
@@ -125,6 +127,12 @@ interface Shown<T> {
   onePage: boolean;
 }
 
+/** The key committed on screen, and the refresh made for it. */
+interface OnScreen {
+  key: string | null;
+  refresh: ((options?: RereadOptions) => Promise<void>) | null;
+}
+
 /** @returns What `listing` shows of `key`: nothing at all while it holds another key's. */
 function shownOf<T>(listing: Listing<T> | null, key: string | null): Shown<T> {
   if (listing === null || listing.key !== key) {
@@ -175,6 +183,7 @@ export function useWorkbenchPage<T extends { id: string }>(
   // The key whose next page is being read, set synchronously: two « more »
   // asked before a render must not both read (and append) the same page.
   const moreInFlight = useRef<string | null>(null);
+  const onScreen = useRef<OnScreen>({ key, refresh: null });
 
   useEffect(() => {
     if (key === null || path === null) return;
@@ -198,7 +207,9 @@ export function useWorkbenchPage<T extends { id: string }>(
   const { current, nextToken, onePage: onePageShown } = shown;
 
   const refresh = useCallback(
-    async ({ unasked = false }: RereadOptions = {}) => {
+    async (options: RereadOptions = {}): Promise<void> => {
+      if (key !== onScreen.current.key) return onScreen.current.refresh?.(options);
+      const { unasked = false } = options;
       if (key === null || path === null) return;
       if (unasked && (!onePageShown || moreInFlight.current === key)) return;
       const listingId = ++generation.current;
@@ -216,6 +227,11 @@ export function useWorkbenchPage<T extends { id: string }>(
     },
     [key, path, queryKey, onePageShown]
   );
+
+  // Committed with the screen: a refresh kept from an earlier render finds the key it shows.
+  useLayoutEffect(() => {
+    onScreen.current = { key, refresh };
+  }, [key, refresh]);
 
   const loadMore = useCallback(async () => {
     if (key === null || path === null || !nextToken || refreshing.current) return;

@@ -1,0 +1,119 @@
+{
+  "review_date": "2026-12-01",
+  "date_basis": "Europe/Paris",
+  "scope": "Owning source snapshot captured after the experiments; not a whole-repository or pre/post change attestation",
+  "files": [
+    {
+      "path": "apps/api/src/domains/writing/assist_jobs.py",
+      "sha256": "46fe104573a7f3fa252faa02709a3219fc2b68c1b8f9c9133f31c1dc440aa357"
+    },
+    {
+      "path": "apps/api/src/domains/proactive_discussions/finance_permit.py",
+      "sha256": "393e6c2941444b3a140b341638b8ab5f07d86dca533793f939e67d16e93fac1b"
+    },
+    {
+      "path": "apps/api/src/domains/proactive_discussions/finance_models.py",
+      "sha256": "b0bcaa179883acb432d482d7dd6f5e7f23eb1aafaa1fb23a707990729e9429ef"
+    },
+    {
+      "path": "apps/api/src/domains/proactive_discussions/finance_repository.py",
+      "sha256": "c4a4276d6525acffc46f55d8e621da81456ce0cbcb6c2f2d5141bee857e59b64"
+    },
+    {
+      "path": "apps/api/src/infrastructure/database/owner_lock.py",
+      "sha256": "c8e5d4012a8364a32d1fc571302ad63836a45cc00dff56c546915beae09a64ed"
+    },
+    {
+      "path": "apps/api/src/infrastructure/llm/single_attempt.py",
+      "sha256": "4985d4ea793fd3eff34a07ec1228ec7997df45af7512b2ea3ffba8820a865bb8"
+    },
+    {
+      "path": "apps/api/src/infrastructure/llm/usage_guard.py",
+      "sha256": "4bad5db38671ef52b95058db7e00de770cd7b0d77a95b0a00f8250ac4674a216"
+    },
+    {
+      "path": "apps/api/src/infrastructure/llm/providers/retry_policy.py",
+      "sha256": "30966f7fa390a085debb2d268e5c5b3116b99a27c77f8f1293f8b6bb158632a4"
+    },
+    {
+      "path": "apps/api/src/domains/usage_limits/cost_bearers.py",
+      "sha256": "6eeec79ec1369a755fe2a6fc4f2c5728b8fb474a16e40378e9a6975bca8a1284"
+    },
+    {
+      "path": "apps/api/src/domains/usage_limits/instance_spend.py",
+      "sha256": "06f8d1a567a1c0bc09f15317f82eba908d0699f04ea6dd038a8bd219298e4e70"
+    },
+    {
+      "path": "apps/api/src/domains/usage_limits/instance_budget.py",
+      "sha256": "bcf53813bcac6d10440287e3f447032ec4acbf0061ecdbd8d40c2d921b8b3da2"
+    },
+    {
+      "path": "apps/api/src/domains/chat/service.py",
+      "sha256": "52895d42198198133df56fdc6eaa3d62ae7639c67055041d5de5710cbdb717f8"
+    },
+    {
+      "path": "apps/api/src/domains/chat/tracking_persistence.py",
+      "sha256": "f57ab29a58d37622206ea295341c3689f98602722ddc62d2c06972fcc3768a2e"
+    },
+    {
+      "path": "apps/api/src/domains/chat/tracking_batch.py",
+      "sha256": "73133e0344bf6e84f991ac3331d4719be262bbcd7f0da0a40e0ce0406b436c6d"
+    },
+    {
+      "path": "apps/api/src/domains/chat/batch_models.py",
+      "sha256": "805c834494d21a06f8b91c445628bb878dd9a1d5490a9efe30c075e7bf343098"
+    },
+    {
+      "path": "apps/api/src/domains/chat/batch_repository.py",
+      "sha256": "806e704bcfa57618205392189efa1e705ef27c27b80f07086cbc487990e6b57a"
+    },
+    {
+      "path": "apps/api/src/infrastructure/proactive/tracking.py",
+      "sha256": "0ef6ceaea9c05da60f3e7cb2c6700758ed22c671ac9a0145560482329e4e3759"
+    },
+    {
+      "path": "apps/api/src/infrastructure/scheduler/usage_batch_recovery.py",
+      "sha256": "299b83cf60fbbb2a3075f80f689d68da2b889b8ebcefd6926b58248f4dc5934b"
+    },
+    {
+      "path": "apps/api/src/infrastructure/startup/scheduler_usage_batches.py",
+      "sha256": "21beb00875adef1ea0a68d19a4e5b0dbcb9595c55115cc580e1c4b2eccca1f44"
+    },
+    {
+      "path": "apps/api/src/domains/users/user_data_map.py",
+      "sha256": "e9b9c704d5590c4105b7ea615273bea7cacc1289fe42fcd74a1c25760ab8cd35"
+    },
+    {
+      "path": "apps/api/tests/integration/domains/chat/test_usage_batch_replay.py",
+      "sha256": "d9f06ea1284cbe07bb8a2caebe5146a5687ef5de7deaa350397c4f9a162c5229"
+    },
+    {
+      "path": "apps/api/tests/unit/domains/writing/test_assist_jobs.py",
+      "sha256": "cc18ce3aced8f4c32cc6808899aa67870b157836dfe50bb873ed99814ed6e47f"
+    },
+    {
+      "path": "apps/api/tests/unit/domains/proactive_discussions/test_spend_permit.py",
+      "sha256": "8c0d04975095d28fe6567419b3c8cc3b574f7b12767715cb624c9a8a521689fc"
+    },
+    {
+      "path": "apps/api/tests/unit/domains/usage_limits/test_instance_spend.py",
+      "sha256": "00dabbad66a1afcf7db36a5e5673bae08f43f0d99a950dafb23f2bb9f3ba2e78"
+    },
+    {
+      "path": "apps/api/tests/unit/domains/usage_limits/test_cost_bearer_declaration.py",
+      "sha256": "4f19fba489bae0502ffaf32286dc82d9daa2cd5e85a7fd46d0b2dd9a876cf05a"
+    },
+    {
+      "path": "apps/api/tests/unit/infrastructure/llm/test_single_attempt.py",
+      "sha256": "1a1945e17548527b06ca5d79433754765f525c35d8cdba2ff8a7de9e3b6b8fd8"
+    },
+    {
+      "path": "apps/api/tests/unit/infrastructure/llm/test_usage_guard_at_every_chokepoint.py",
+      "sha256": "956d23517e6b0f4b58c36550082966cbda4a5f3a92b1110932ee2b5c483e3963"
+    },
+    {
+      "path": "apps/api/tests/unit/infrastructure/llm/providers/test_retry_policy.py",
+      "sha256": "8c5ed785b26ec8bab3ec2288ecd54ca723c3aa52ca474d1e28014455a8bc7584"
+    }
+  ]
+}

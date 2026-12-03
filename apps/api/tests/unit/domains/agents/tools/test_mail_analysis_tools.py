@@ -212,9 +212,10 @@ class TestWhatTheModelReads:
             _panel(rows=[_row(event_on=date(2026, 12, 2), event_was_on=date(2026, 12, 1))])
         )
 
+        # A whole day is its own leaf: an instant consumer is never handed its midnight.
         assert _data(output)["rows"][0]["appointment"] == {
-            "start": "2026-12-02",
-            "moved_from": "2026-12-01",
+            "day": "2026-12-02",
+            "moved_from_day": "2026-12-01",
         }
 
     async def test_what_the_mail_brings_and_the_money_it_states(self) -> None:

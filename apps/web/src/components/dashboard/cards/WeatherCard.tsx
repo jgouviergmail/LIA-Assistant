@@ -84,6 +84,7 @@ export function WeatherCard({ section, isRefreshing, onRefresh, staggerIndex }: 
   const lng = (i18n.language || 'fr').split('-')[0];
   return (
     <BriefingCard<WeatherData>
+      kind="weather"
       titleKey="dashboard.briefing.cards.weather.title"
       icon={<CloudSun className="h-5 w-5" />}
       tone="sky"

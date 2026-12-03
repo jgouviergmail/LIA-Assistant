@@ -4,7 +4,7 @@ import pytest
 
 from src.domains.llm.models import LLMModelKindEnum
 from src.domains.llm_config.constants import (
-    CATEGORY_SPECIALIZED,
+    CATEGORY_CREATION,
     LLM_DEFAULTS,
     LLM_TYPES_REGISTRY,
 )
@@ -16,7 +16,7 @@ class TestDocumentGenerationLLMType:
 
     def test_registered_with_chat_kind(self) -> None:
         meta = LLM_TYPES_REGISTRY["document_generation"]
-        assert meta.category == CATEGORY_SPECIALIZED
+        assert meta.category == CATEGORY_CREATION
         assert meta.required_kind == LLMModelKindEnum.chat
         assert meta.description_key == "settings.admin.llmConfig.types.document_generation"
 

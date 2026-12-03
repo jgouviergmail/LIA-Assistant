@@ -63,7 +63,11 @@ The run's request is the routine's own instruction, followed by a note
 arrived in the routine's zone, its size, its declared type — its body wrapped as external content
 (`wrap_external_content`, an untrusted-data envelope), cut at `ROUTINE_WEBHOOK_PROMPT_CHARS` with
 the cut stated. An empty body and one that cannot be decrypted are said, not wrapped. The note
-tells the model the bodies are data: what a caller writes can be read, never obeyed.
+tells the model the bodies are data: what a caller writes can be read, never obeyed. The note is
+what the model reads, after the line every routine trigger shares (`routine_trigger_lines`: the
+run is the routine's own, nothing needs setting up again); the conversation keeps the instruction
+alone (`agents/api/trigger_note`, amendment 2026-11-30): the calls started the run, they are not
+the owner's words.
 
 ## The mechanism
 

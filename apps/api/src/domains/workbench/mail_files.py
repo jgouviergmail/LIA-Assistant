@@ -108,7 +108,11 @@ async def outgoing_files(
 
 
 async def drive_files(
-    user_id: UUID, ids: Sequence[str], *, max_bytes: int
+    user_id: UUID,
+    ids: Sequence[str],
+    *,
+    max_bytes: int,
+    source_check: files_service.DownloadSourceCheck | None = None,
 ) -> tuple[OutgoingAttachment, ...]:
     """Files of the person's drive, read whole, in the selection's order.
 
@@ -121,7 +125,11 @@ async def drive_files(
     read: list[OutgoingAttachment] = []
     total = 0
     for file_id in dict.fromkeys(ids):
-        file = await files_service.download_file(user_id, DownloadQuery(id=file_id))
+        file = await files_service.download_file(
+            user_id,
+            DownloadQuery(id=file_id),
+            **({"source_check": source_check} if source_check else {}),
+        )
         total += len(file.data)
         if total > max_bytes:
             refuse(TOO_LARGE, max_bytes=max_bytes)
@@ -130,7 +138,12 @@ async def drive_files(
 
 
 async def carried_files(
-    user_id: UUID, own_ids: Sequence[UUID], drive_ids: Sequence[str], *, max_bytes: int
+    user_id: UUID,
+    own_ids: Sequence[UUID],
+    drive_ids: Sequence[str],
+    *,
+    max_bytes: int,
+    source_check: files_service.DownloadSourceCheck | None = None,
 ) -> tuple[OutgoingAttachment, ...]:
     """A message's files, the person's own then their drive's, within what the provider carries.
 
@@ -141,7 +154,7 @@ async def carried_files(
     if not drive_ids:
         return own
     room = max_bytes - sum(len(file.data) for file in own)
-    return own + await drive_files(user_id, drive_ids, max_bytes=room)
+    return own + await drive_files(user_id, drive_ids, max_bytes=room, source_check=source_check)
 
 
 async def keep_device_file(user_id: UUID, file: DeviceFile) -> AttachableFile:

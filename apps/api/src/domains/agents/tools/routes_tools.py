@@ -44,6 +44,7 @@ from src.domains.agents.data_registry.models import (
 )
 from src.domains.agents.tools.location_resolution import (
     ResolvedLocation,
+    location_request,
     resolve_implicit_location,
     resolve_location,
 )
@@ -65,7 +66,6 @@ from src.domains.agents.tools.routes_formatting import (
 )
 from src.domains.agents.tools.runtime_helpers import (
     extract_coordinates,
-    get_original_user_message,
     get_user_preferences,
     handle_tool_exception,
 )
@@ -744,7 +744,7 @@ async def get_route_tool(
     ] = None,
     waypoints: Annotated[
         list[str] | None,
-        "Intermediate stops (max 25). Example: ['Dijon', 'Mâcon']",
+        f"Intermediate stops (max {settings.routes_max_waypoints} nonempty stops after trimming). Example: ['Dijon', 'Mâcon']",
     ] = None,
     optimize_waypoints: Annotated[
         bool,
@@ -752,6 +752,7 @@ async def get_route_tool(
     ] = False,
     user_message: Annotated[
         str,
+        InjectedToolArg,
         "Original user message for context detection",
     ] = "",
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
@@ -805,13 +806,9 @@ async def get_route_tool(
                 if tz:
                     user_timezone = tz
 
-        # Get original user message if not provided
-        if not user_message and runtime:
-            user_message = get_original_user_message(runtime)
-
         # Resolve origin
         resolved_origin, origin_error = await _resolve_origin(
-            runtime, origin, user_message, language
+            runtime, origin, location_request(runtime, language), language
         )
 
         if origin_error:
@@ -1171,11 +1168,11 @@ async def get_route_tool(
 async def get_route_matrix_tool(
     origins: Annotated[
         list[str],
-        "List of starting points (max 25). Examples: ['Paris', 'Lyon', 'Marseille']",
+        f"Nonempty starting addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Paris', 'Lyon']",
     ],
     destinations: Annotated[
         list[str],
-        "List of destinations (max 25). Examples: ['Nice', 'Bordeaux']",
+        f"Nonempty destination addresses; origins x destinations <= {settings.routes_max_matrix_elements}. Example: ['Nice', 'Bordeaux']",
     ],
     travel_mode: Annotated[
         str | None,

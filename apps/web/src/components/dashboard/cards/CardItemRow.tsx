@@ -36,6 +36,8 @@ type RowTarget = { onSelect: () => void; href?: never } | { href: string; onSele
 export type CardItemRowProps = RowTarget & {
   /** What the CLICK does — the row's accessible name. */
   ariaLabel: string;
+  /** Sourced details read after the action's name (times, summary, rating). */
+  descriptionId?: string;
   /**
    * The item's own words, shown in the bubble.
    *
@@ -57,6 +59,7 @@ export type CardItemRowProps = RowTarget & {
 
 export function CardItemRow({
   ariaLabel,
+  descriptionId,
   tooltip,
   onSelect,
   href,
@@ -82,11 +85,22 @@ export function CardItemRow({
       <Tooltip>
         <TooltipTrigger asChild>
           {href !== undefined ? (
-            <DashboardLink href={href} aria-label={ariaLabel} className={itemClass}>
+            <DashboardLink
+              href={href}
+              aria-label={ariaLabel}
+              aria-describedby={descriptionId}
+              className={itemClass}
+            >
               {children}
             </DashboardLink>
           ) : (
-            <button type="button" onClick={onSelect} aria-label={ariaLabel} className={itemClass}>
+            <button
+              type="button"
+              onClick={onSelect}
+              aria-label={ariaLabel}
+              aria-describedby={descriptionId}
+              className={itemClass}
+            >
               {children}
             </button>
           )}

@@ -18,6 +18,30 @@ beforeEach(() => {
 });
 
 describe('application account queries', () => {
+  it('does not report a refresh failure when an acknowledged write supersedes its pending read', async () => {
+    get.mockResolvedValueOnce({ value: 'initial' });
+    const { result } = renderHook(() =>
+      useApplicationAccountQuery<{ value: string }>('/news/preferences', 'test')
+    );
+    await waitFor(() => expect(result.current.data?.value).toBe('initial'));
+    const pending = Promise.withResolvers<{ value: string }>();
+    get.mockReturnValueOnce(pending.promise);
+    let completed: Promise<boolean> | undefined;
+    act(() => {
+      completed = result.current.refetch().then(
+        () => true,
+        () => false
+      );
+    });
+    act(() => {
+      result.current.acceptData({ value: 'acknowledged' });
+    });
+    await act(async () => {
+      pending.resolve({ value: 'older snapshot' });
+      expect(await completed).toBe(true);
+    });
+    expect(result.current.data).toEqual({ value: 'acknowledged' });
+  });
   it('accepts ordered server patches, cancels an older read and ignores an obsolete owner', async () => {
     get.mockResolvedValueOnce({ count: 1, note: 'first' });
     const { result, rerender } = renderHook(() =>

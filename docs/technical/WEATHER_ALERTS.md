@@ -95,7 +95,9 @@ that refuses what changed meanwhile and re-checks the rule ceiling.
 ## Accounting, privacy, observability
 
 - The sweep and the preview run in `out_of_turn_spend`; their Google calls are declared on
-  the spend roads; both surfaces record their consultation and their decision.
+  the spend roads; both surfaces record their consultation and their decision. The sweep's
+  notifications are claimed under the same authorship as its run (`scheduled`: the person
+  set the rules), never as LIA's initiative (ADR-263 amendment 2026-12-03).
 - The three tables are classified in the user data map and removed by the account purge
   (the deletion is logical: nothing cascades).
 - `weather_alerts_sweep_people_total{outcome}` and

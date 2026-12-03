@@ -22,6 +22,7 @@ from src.domains.connectors.clients.outlook_mailbox_settings_mixin import (
     MailboxSettingsNotGrantedError,
 )
 from src.domains.connectors.models import ConnectorType
+from tests.helpers.draft_sources import opened_source, source_client, source_content
 
 pytestmark = pytest.mark.unit
 
@@ -29,7 +30,7 @@ USER = uuid4()
 
 
 def _outlook(**answers: Any) -> Any:
-    mailbox = MagicMock(spec=MicrosoftOutlookClient)
+    mailbox = source_client(ConnectorType.MICROSOFT_OUTLOOK, spec=MicrosoftOutlookClient)
     for name, answer in answers.items():
         setattr(mailbox, name, AsyncMock(return_value=answer))
     return mailbox
@@ -46,8 +47,8 @@ def _deps() -> Any:
 def _confirmed(client: Any) -> Any:
     return patch.object(
         tools,
-        "resolve_client_for_category",
-        AsyncMock(return_value=(client, ConnectorType.MICROSOFT_OUTLOOK)),
+        "open_active_client",
+        opened_source(client),
     )
 
 
@@ -79,16 +80,22 @@ class TestTheResponder:
     def test_an_open_end_is_a_real_error_on_outlook(self) -> None:
         token = active_connector_types_ctx.set(frozenset({ConnectorType.MICROSOFT_OUTLOOK.value}))
         try:
-            assert tools._vacation_limits("2027-07-01", "") == "end_date_required"
-            assert tools._vacation_limits("2027-07-01", "2027-07-02") is None
-            assert tools._vacation_limits("", "") is None
+            assert (
+                tools._vacation_limits("2027-07-01", "", ConnectorType.MICROSOFT_OUTLOOK)
+                == "end_date_required"
+            )
+            assert (
+                tools._vacation_limits("2027-07-01", "2027-07-02", ConnectorType.MICROSOFT_OUTLOOK)
+                is None
+            )
+            assert tools._vacation_limits("", "", ConnectorType.MICROSOFT_OUTLOOK) is None
         finally:
             active_connector_types_ctx.reset(token)
 
     def test_gmail_keeps_its_open_end(self) -> None:
         token = active_connector_types_ctx.set(frozenset({ConnectorType.GOOGLE_GMAIL.value}))
         try:
-            assert tools._vacation_limits("2027-07-01", "") is None
+            assert tools._vacation_limits("2027-07-01", "", ConnectorType.GOOGLE_GMAIL) is None
         finally:
             active_connector_types_ctx.reset(token)
 
@@ -96,14 +103,17 @@ class TestTheResponder:
         client = _outlook(update_vacation={})
         with _confirmed(client):
             result = await tools.execute_vacation_responder_draft(
-                {
-                    "enable": True,
-                    "subject": "",
-                    "body": "Away",
-                    "start_date": "2027-07-01",
-                    "end_date": "2027-07-02",
-                    "user_timezone": "UTC",
-                },
+                source_content(
+                    client,
+                    {
+                        "enable": True,
+                        "subject": "",
+                        "body": "Away",
+                        "start_date": "2027-07-01",
+                        "end_date": "2027-07-02",
+                        "user_timezone": "UTC",
+                    },
+                ),
                 USER,
                 _deps(),
             )
@@ -120,7 +130,9 @@ class TestAConnectionWithoutTheRight:
         client.update_vacation = AsyncMock(side_effect=MailboxSettingsNotGrantedError())
 
         with _confirmed(client):
-            result = await tools.execute_vacation_responder_draft({"enable": False}, USER, _deps())
+            result = await tools.execute_vacation_responder_draft(
+                source_content(client, {"enable": False}), USER, _deps()
+            )
 
         assert result == connector_not_activated_refusal(ConnectorType.MICROSOFT_OUTLOOK)
 
@@ -147,7 +159,11 @@ class TestARule:
         client = _outlook(create_filter={"id": "r1"})
         with _confirmed(client):
             result = await tools.execute_email_filter_draft(
-                {"criteria": {"from": "a@example.org"}, "mark_as_read": True}, USER, _deps()
+                source_content(
+                    client, {"criteria": {"from": "a@example.org"}, "mark_as_read": True}
+                ),
+                USER,
+                _deps(),
             )
 
         assert result == {"success": True, "filter_id": "r1"}
@@ -167,7 +183,7 @@ class TestARule:
         client = _outlook(delete_filter=None)
         with _confirmed(client):
             result = await tools.execute_email_filter_delete_draft(
-                {"filter_id": "r1"}, USER, _deps()
+                source_content(client, {"filter_id": "r1"}, item_id="r1"), USER, _deps()
             )
 
         assert result == {"success": True, "filter_id": "r1"}

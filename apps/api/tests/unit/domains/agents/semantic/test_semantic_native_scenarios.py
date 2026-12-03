@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -34,6 +34,14 @@ from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.routes_formatting import _format_route_response
 from src.domains.agents.tools.tasks_tools import CreateTaskDraftTool
 from src.domains.connectors.clients.google_routes_client import TravelMode
+from src.domains.connectors.clients.google_tasks_client import GoogleTasksClient
+from src.domains.connectors.clients.normalizers.microsoft_calendar_normalizer import (
+    normalize_graph_event,
+)
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from src.domains.connectors.session_scope import DetachedConnectorService
+from tests.helpers.draft_sources import source_client
 from tests.helpers.runtime_context import make_tool_runtime
 from tests.unit.domains.agents.registry.reference_harness import completed_step
 
@@ -105,10 +113,9 @@ def _arguments(
 
 
 @contextmanager
-def _runtime() -> Iterator[None]:
-    token = _current_runtime.set(
-        make_tool_runtime(user_id=_USER, thread_id="simulation", store=MagicMock())
-    )
+def _runtime(tool: CreateEventDraftTool) -> Iterator[None]:
+    token = _current_runtime.set(None)
+    tool.runtime = make_tool_runtime(user_id=_USER, thread_id="simulation", store=MagicMock())
     try:
         yield
     finally:
@@ -116,8 +123,21 @@ def _runtime() -> Iterator[None]:
 
 
 async def _calendar_draft(arguments: dict[str, object]) -> dict[str, object]:
-    with _runtime():
-        result = await CreateEventDraftTool().execute_api_call(MagicMock(), _USER, **arguments)
+    tool = CreateEventDraftTool()
+    client = source_client(
+        ConnectorType.GOOGLE_CALENDAR,
+        list_calendars=AsyncMock(
+            return_value={"items": [{"id": "calendar@example.org", "primary": True}]}
+        ),
+    )
+    with (
+        _runtime(tool),
+        patch(
+            "src.domains.agents.calendar.draft_target.resolve_owner_calendar_id",
+            AsyncMock(return_value="primary"),
+        ),
+    ):
+        result = await tool.execute_api_call(client, _USER, **arguments)
     return dict(result)
 
 
@@ -150,7 +170,9 @@ async def test_contact_address_reaches_native_mail_and_calendar_without_name_loo
         },
         contact,
     )
-    mail = await SendEmailDraftTool().execute_api_call(MagicMock(), _USER, **mail_args)
+    mail = await SendEmailDraftTool().execute_api_call(
+        source_client(ConnectorType.GOOGLE_GMAIL), _USER, **mail_args
+    )
     assert mail["to"] == "ada@example.com"
     event_args = _arguments(
         contracts,
@@ -257,7 +279,12 @@ async def test_explicit_mail_subject_and_body_survive_task_draft_preparation(
         {"title": "$steps.source.emails[0].subject", "notes": "$steps.source.emails[0].body"},
         mail,
     )
-    draft = await CreateTaskDraftTool().execute_api_call(MagicMock(), _USER, **args)
+    task_client = GoogleTasksClient(
+        _USER,
+        ConnectorCredentials(access_token="unit", account_binding="mail-to-task"),
+        DetachedConnectorService(),
+    )
+    draft = await CreateTaskDraftTool().execute_api_call(task_client, _USER, **args)
     assert draft["title"] == "Review contract" and draft["notes"] == "Check section 3"
 
 
@@ -267,12 +294,17 @@ def test_calendar_location_and_instant_feed_routes_and_forecast_without_unit_dri
     provider_instant = "2026-10-07T09:00:00-04:00"
     event = ToolOutputMixin().build_events_output(
         [
-            {
-                "id": "event-a",
-                "location": "10 rue de Rivoli, Paris",
-                "start": {"dateTime": provider_instant, "timeZone": "America/New_York"},
-                "end": {"dateTime": "2026-10-07T10:00:00-04:00"},
-            }
+            normalize_graph_event(
+                {
+                    "id": "event-a",
+                    "location": {
+                        "displayName": "Meeting room",
+                        "address": {"street": "10 rue de Rivoli", "city": "Paris"},
+                    },
+                    "start": {"dateTime": provider_instant, "timeZone": "America/New_York"},
+                    "end": {"dateTime": "2026-10-07T10:00:00-04:00"},
+                }
+            )
         ],
         user_timezone="Europe/Paris",
     )

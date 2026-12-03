@@ -1,0 +1,14 @@
+{
+  "source": "Researchers reported 12 observations, not 20. The result remains uncertain.",
+  "source_language": "en",
+  "targets": {
+    "en": "Researchers reported 12 observations, not 20. The result remains uncertain.",
+    "fr": "Les chercheurs ont rapporté 12 observations, et non 20. Le résultat reste incertain.",
+    "de": "Die Forschenden berichteten über 12 Beobachtungen, nicht über 20. Das Ergebnis bleibt unsicher.",
+    "es": "Los investigadores comunicaron 12 observaciones, no 20. El resultado sigue siendo incierto.",
+    "it": "I ricercatori hanno riportato 12 osservazioni, non 20. Il risultato rimane incerto.",
+    "zh-CN": "研究人员报告了12次观测，而不是20次。结果仍不确定。"
+  },
+  "invariants": ["12 observations", "negation of 20", "uncertainty preserved", "attribution to researchers"],
+  "qualification": "Synthetic semantic oracle; not independent human or provider qualification."
+}

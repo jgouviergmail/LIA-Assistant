@@ -90,7 +90,8 @@ export interface MailActs {
  * @param open - The open message.
  * @param folder - The listing: where a message sent away comes back to.
  * @param onUnread - What changed in the listing's unread figure, by how much.
- * @param onSent - A message left a folder: the figures are read again.
+ * @param onSent - A message left a folder, or was deleted for good: what showed it (the
+ *   figures, the inbox analysis) is read again.
  */
 export function useMailActs(
   lng: Language,
@@ -202,9 +203,11 @@ export function useMailActs(
       const outcome = await bulk('forever', () => mail.deleteForever(ids));
       if (!outcome) return [];
       report(outcome, 'workbench.mail.deleted_forever');
+      // Gone for good: whatever showed it — a figure, the inbox analysis — is read again.
+      onSent();
       return outcome.done;
     },
-    [bulk, mail, report]
+    [bulk, mail, onSent, report]
   );
 
   const emptyTrash = useCallback(async () => {

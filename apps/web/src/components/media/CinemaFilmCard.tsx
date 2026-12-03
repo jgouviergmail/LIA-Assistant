@@ -5,9 +5,8 @@
  *
  * The poster carries what a glance needs: what TMDB's members gave the film, on the
  * poster's foot, and the bookmark that keeps it, in its corner. Under it, the title — the
- * card's way in, a button stretched over the card — and the lines its list adds (when it
- * comes out, when it is next on TV). Three posters hold a phone's width, so a screen
- * shows a shelf of them rather than two.
+ * card's way in, a button stretched over the card — and its release date when relevant.
+ * The shared poster grid adapts its density to the available width and the reader's font.
  */
 
 import type { ReactNode } from 'react';
@@ -22,7 +21,11 @@ import { MediaImage } from './MediaImage';
 import type { WatchlistWriter } from './use-watchlist-writer';
 import { WatchToggle } from './WatchToggle';
 
-export function FilmRating({ film }: { film: Pick<CinemaFilm, 'vote_average' | 'vote_count'> }) {
+export function FilmRating({
+  film,
+}: {
+  film: { vote_average: number | null; vote_count: number | null };
+}) {
   const { t, i18n } = useTranslation();
   const lang = languageOf(i18n.language);
   if (film.vote_average === null) {
@@ -38,12 +41,14 @@ export function FilmRating({ film }: { film: Pick<CinemaFilm, 'vote_average' | '
       <span className="font-semibold">
         {t('media.cinema.film.rating', { rating: ratingLabel(film.vote_average, lang) })}
       </span>
-      <span className="text-muted-foreground">
-        {t('media.cinema.film.votes', {
-          count: film.vote_count,
-          formatted: formatNumber(film.vote_count, lang),
-        })}
-      </span>
+      {film.vote_count !== null ? (
+        <span className="text-muted-foreground">
+          {t('media.cinema.film.votes', {
+            count: film.vote_count,
+            formatted: formatNumber(film.vote_count, lang),
+          })}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -75,6 +80,9 @@ function PosterRating({ rating }: { rating: number }) {
 
 interface PosterCardProps {
   tmdbId: number;
+  /** A qualified identity for another work namespace, preserving legacy film focus keys. */
+  identity?: string;
+  bookmark?: ReactNode;
   title: string;
   posterUrl: string | null;
   /** What TMDB's members gave it, drawn on the poster; `null` draws nothing. */
@@ -90,6 +98,8 @@ interface PosterCardProps {
 
 export function PosterCard({
   tmdbId,
+  identity,
+  bookmark,
   title,
   posterUrl,
   rating = null,
@@ -101,22 +111,30 @@ export function PosterCard({
   return (
     <article className="group relative flex min-w-0 flex-col gap-1.5">
       <div className="relative overflow-hidden rounded-surface border bg-card shadow-[var(--lia-shadow-sm)] transition-shadow group-hover:shadow-[var(--lia-shadow-md)]">
-        <MediaImage src={posterUrl} icon={Film} eager={eager} className="aspect-[2/3] w-full" />
+        <MediaImage
+          src={posterUrl}
+          icon={Film}
+          fit="contain"
+          eager={eager}
+          className="aspect-[2/3] w-full"
+        />
         {rating !== null ? <PosterRating rating={rating} /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-0.5">
-        <h2 className="line-clamp-2 text-[0.8125rem] font-semibold leading-snug sm:text-sm">
+        <h2 className="text-sm font-semibold leading-snug">
           <button
             type="button"
             onClick={onOpen}
-            {...focusKeyProps('film', String(tmdbId))}
-            className="text-left after:absolute after:inset-0 after:rounded-surface hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+            {...focusKeyProps('film', identity ?? String(tmdbId))}
+            className="block w-full text-left transition-colors after:absolute after:inset-0 after:rounded-surface hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
-            {title}
+            {/* WebKit does not clamp native button content; the text owns its line box. */}
+            <span className="line-clamp-3 break-words">{title}</span>
           </button>
         </h2>
         {children}
       </div>
+      {bookmark}
       {writer ? (
         <WatchToggle
           writer={writer}
@@ -132,11 +150,12 @@ export function PosterCard({
 
 /**
  * A film as a row: its poster flush with the row's edge, then its title and the lines its
- * list adds. The person's own list reads as rows — each film says when it comes out and when
- * it is next on TV, which three narrow posters side by side have no room for.
+ * list adds. The person's cinema list reads as rows, with room for its release date.
  */
 export function PosterRow({
   tmdbId,
+  identity,
+  bookmark,
   title,
   posterUrl,
   eager,
@@ -147,22 +166,29 @@ export function PosterRow({
   return (
     <article className="relative flex min-w-0 overflow-hidden rounded-surface border bg-card shadow-[var(--lia-shadow-sm)] transition-shadow hover:shadow-[var(--lia-shadow-md)]">
       <div className="relative min-h-[7.5rem] w-20 shrink-0 self-stretch sm:w-24">
-        <MediaImage src={posterUrl} icon={Film} eager={eager} className="absolute inset-0" />
+        <MediaImage
+          src={posterUrl}
+          icon={Film}
+          fit="contain"
+          eager={eager}
+          className="absolute inset-0"
+        />
       </div>
       {/* The bookmark sits in the row's corner: the words leave it its room. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 pr-12">
-        <h2 className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug">
+        <h2 className="text-[0.9375rem] font-semibold leading-snug">
           <button
             type="button"
             onClick={onOpen}
-            {...focusKeyProps('film', String(tmdbId))}
-            className="text-left after:absolute after:inset-0 after:rounded-surface hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+            {...focusKeyProps('film', identity ?? String(tmdbId))}
+            className="block w-full text-left transition-colors after:absolute after:inset-0 after:rounded-surface hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
           >
-            {title}
+            <span className="line-clamp-3 break-words">{title}</span>
           </button>
         </h2>
         {children}
       </div>
+      {bookmark}
       {writer ? (
         <WatchToggle
           writer={writer}

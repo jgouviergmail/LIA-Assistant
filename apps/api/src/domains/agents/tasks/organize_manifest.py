@@ -14,6 +14,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.tasks.parameter_descriptions import (
     TASK_LIST_NAMED_DESCRIPTION,
     TASK_LIST_OF_TASK_DESCRIPTION,
@@ -41,7 +42,15 @@ rename_task_list_catalogue_manifest = ToolManifest(
             description=TASK_LIST_NAMED_DESCRIPTION,
             semantic_type="task_list_id",
         ),
-        ParameterSchema(name="title", type="string", required=True, description="Its new name"),
+        ParameterSchema(
+            name="title",
+            type="string",
+            required=True,
+            description="Its new name",
+            semantic_disposition=SemanticDisposition(
+                "description", "The list's new title, as the person words it"
+            ),
+        ),
     ],
     outputs=[
         OutputFieldSchema(

@@ -25,7 +25,11 @@ from src.domains.briefing.exceptions import ConnectorNotConfiguredError
 from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.cinema_service import CinemaUnavailable
 from src.domains.media.schemas import GuideState, TvAiringResponse
+from src.domains.media.stream_api import work_response
+from src.domains.media.stream_tonight import StreamTonight, StreamTonightPick
 from src.domains.media.tv_airings import FilmAirings, GuideAirings
+from src.domains.media.works import WorkRef
+from tests.unit.domains.media.test_stream_selection import _work
 from tests.unit.domains.media.tonight_doubles import (
     ARTE,
     DAY,
@@ -38,6 +42,63 @@ from tests.unit.domains.media.tonight_doubles import (
 )
 
 pytestmark = pytest.mark.unit
+
+
+async def test_stream_keeps_typed_list_and_preferences_without_feeding_series_to_tv(
+    card: dict[str, Any],
+) -> None:
+    series = WorkRef(kind="tv", tmdb_id=42)
+    card["series"] = [series]
+    card["kept"] = [42]
+    card["preferences"] = SimpleNamespace(
+        country="FR", favorite_channels=[], stream_kind="tv", favorite_stream_tv_genres=[18]
+    )
+    card["stream"] = StreamTonight(
+        state="used",
+        complete=False,
+        picks=(StreamTonightPick(work=work_response(_work(42, "tv")), source="kept"),),
+    )
+    data = await _fetch()
+    assert data.stream == card["stream"]
+    assert card["airings_asked"] == [("FR", [42])]
+    code, lang, refs, preferences = card["stream_asked"][0]
+    assert (code, lang, refs) == ("FR", "fr", (WorkRef(kind="movie", tmdb_id=42), series))
+    assert preferences.stream_kind == "tv" and preferences.favorite_stream_tv_genres == [18]
+
+
+async def test_unread_stream_prevents_an_empty_claim(card: dict[str, Any]) -> None:
+    card["main"] = guide([])
+    card["cinema"] = listing()
+    data = await _fetch()
+    assert data.stream.state == "not_prepared"
+    assert _has_content(data)
+
+
+async def test_cached_home_never_serves_expired_stream_picks(
+    card: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from src.domains.briefing import section_outcomes
+    from src.domains.briefing.schemas import CardSection
+
+    card["stream"] = StreamTonight(
+        state="used",
+        complete=True,
+        fresh_until=NOW,
+        picks=(StreamTonightPick(work=work_response(_work(42, "tv")), source="selection"),),
+    )
+    data = await _fetch()
+    raw = CardSection(status="ok", data=data, generated_at=NOW).model_dump_json()
+    redis = AsyncMock()
+    redis.get.return_value = raw
+    monkeypatch.setattr(section_outcomes, "get_redis_cache", AsyncMock(return_value=redis))
+    restored = await section_outcomes.read_section("test:stream")
+    assert restored is not None and type(restored.data) is type(data)
+    assert restored.data.stream.state == "stale" and not restored.data.stream.picks
+    assert restored.data.film == data.film
+    redis.set.assert_not_called()
+
 
 USER = uuid4()
 COVERED = datetime(2026, 11, 30, tzinfo=UTC)
@@ -76,8 +137,10 @@ def card(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def load_preferences(db: object, user_id: object) -> object:
         return held["preferences"]
 
-    async def kept_ids(db: object, user_id: object) -> list[int]:
-        return list(held["kept"])
+    async def kept_work_refs(db: object, user_id: object) -> list[WorkRef]:
+        return [WorkRef(kind="movie", tmdb_id=value) for value in held["kept"]] + held.get(
+            "series", []
+        )
 
     async def airings_of(code: str, tmdb_ids: list[int], **asked: Any) -> GuideAirings | None:
         choices_closed()
@@ -88,7 +151,7 @@ def card(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(media_card, "is_capability_enabled", enabled)
     monkeypatch.setattr(media_card, "get_db_context", a_session)
     monkeypatch.setattr(media_card, "load_preferences", load_preferences)
-    monkeypatch.setattr(media_card, "kept_ids", kept_ids)
+    monkeypatch.setattr(media_card, "kept_work_refs", kept_work_refs)
     monkeypatch.setattr(media_card, "airings_of", airings_of)
     monkeypatch.setattr(media_card, "now_utc", lambda: NOW)
     return held
@@ -161,6 +224,8 @@ class TestTonight:
         card["main"] = guide([])
         card["cinema"] = listing()
 
+        card["stream"] = StreamTonight(state="empty", complete=True)
+
         data = await _fetch()
 
         assert (data.broadcasts, data.film, data.cinema_state) == ([], None, "empty")
@@ -171,6 +236,7 @@ class TestTonight:
     ) -> None:
         card["main"] = guide([])
         card["cinema"] = CinemaUnavailable("no_key")
+        card["stream"] = StreamTonight(state="empty", complete=True)
 
         data = await _fetch()
 

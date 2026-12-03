@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
+from src.core.context import get_request_tool_manifests
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.shared.markdown_literal import untrusted_markdown
 from src.infrastructure.observability.logging import get_logger
@@ -225,8 +226,9 @@ async def run_skill_runner(
     )
     # Wrapped so the runner collects the registry items (frames, images) the
     # tools emit: without the wrappers, rich skill outputs never reach the page.
+    offered = {manifest.name: manifest for manifest in get_request_tool_manifests()}
     tools = [
-        ReactToolWrapper(original_tool=t)
+        ReactToolWrapper(original_tool=t, manifest=offered.get(t.name))
         for t in (skills_isolated_tools if third_party else skills_runner_tools)
     ]
     run = ReactSubAgentRunner(

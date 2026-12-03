@@ -1676,8 +1676,12 @@
       "summary": "Un document se lit désormais en entier, par morceaux annoncés, au lieu d'être coupé sans le dire. Un PDF scanné, la photo d'une page ou un Word fait de scans collés est lu par un modèle d'IA qui lit les images, page par page, partout où LIA lit un document : espaces de connaissances, fichiers du Drive, pièces jointes. Ce que cela coûte est compté pour la personne et chaque lecture est inscrite au registre ; une page qui n'a pas pu être lue est nommée."
     },
     "401": {
-      "title": "La télé et le cinéma, sans heure fausse",
-      "summary": "LIA lit le programme TV de chaque pays à une source déclarée, vérifiée sur des émissions à heure fixe, et les films à l’affiche chez TMDB ; la page, l’assistant et ses cartes lisent les mêmes faits, et ce que LIA ne sait pas est dit, jamais deviné. Un film gardé dans ta liste t’est signalé au plus une fois par journée télé, à tes heures, quand il passe."
+      "title": "TV, cinéma et Stream : faits datés et reçus IA durables",
+      "summary": "LIA lit le programme TV de chaque pays à une source déclarée, vérifiée sur des émissions à heure fixe, et les films à l’affiche chez TMDB ; la page, l’assistant et ses cartes lisent les mêmes faits, et ce que LIA ne sait pas est dit, jamais deviné. Un film gardé dans ta liste t’est signalé au plus une fois par journée télé, à tes heures, quand il passe. Stream conserve ses films et séries dans une liste indépendante de Cinéma, avec des identités typées et des offres régionales datées. Une admission partagée borne le travail fournisseur ; les reçus IA durables empêchent la répétition automatique des issues incertaines."
+    },
+    "402": {
+      "title": "News : des sources choisies, des coûts tracés",
+      "summary": "News réunit tes sources, sujets et copies conservées dans un flux lisible dans ta langue. Les textes déjà dans cette langue restent inchangés. Chaque aide IA est choisie, ses citations sont vérifiées et son coût est enregistré ; une réponse fournisseur inconnue n'est jamais relancée automatiquement."
     }
   }
 }

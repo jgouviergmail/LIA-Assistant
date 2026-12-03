@@ -27,13 +27,6 @@ mcp_user_catalogue_publications_total = Counter(
     "Conditional writes of a personal MCP catalogue snapshot, by outcome",
     ["outcome"],
 )
-# outcome: fetched | empty | failed | timed_out | busy — a personal server's read_me
-# fetched at real use (spec 2026-10-21 §5.5b); busy = another worker holds the claim.
-mcp_user_reference_fetches_total = Counter(
-    "mcp_user_reference_fetches_total",
-    "Personal MCP read_me fetches at real use, by outcome",
-    ["outcome"],
-)
 # One personal server's preparation for a turn (spec 2026-10-21 §5.3).
 # source: catalogue (memory or persisted snapshot, no network) | network
 # outcome: ready | paused | failed | timed_out

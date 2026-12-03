@@ -89,6 +89,15 @@ PromptName = Literal[
     "world_companion_places",
     "focus_coach_prompt",
     "writing_assist_prompt",
+    "news_translation_prompt",
+    "news_assist_prompt",
+    "news_assist_forms",
+    "news_factcheck_claims_prompt",
+    "news_factcheck_verdicts_prompt",
+    "news_factcheck_sources",
+    "news_factcheck_reflexes",
+    "jev_news_conditions",
+    "jev_news_condition_rules",
     "writing_assist_lines",
     "writing_operation_lines",
     "world_public_translator_prompt",
@@ -149,6 +158,9 @@ PromptName = Literal[
     "routine_webhook_lines",
     # ADR-387: what a routine watching a web page is shown of that page.
     "page_watch_lines",
+    # ADR-387 amendment 2026-11-30: what every run started by its routine's own
+    # trigger reads before the note (its watch already runs).
+    "routine_trigger_lines",
     "requested_outcome_directive",
     "requested_outcomes_directive",
     "psyche_efficacy_directive",

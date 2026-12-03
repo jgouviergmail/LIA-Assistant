@@ -6,7 +6,9 @@
  * here, once. The deployment ceiling mounts a section's routes and the
  * operator's switch can still close them (ADR-280): every gated destination
  * is offered where the instance offers it now, so a destination the operator
- * switched off is a dead link nowhere. The header spelled four of the six by
+ * switched off is a dead link nowhere. News retains a passive archive door
+ * when its published spending switch is off; its acts have their own guard.
+ * The header spelled four of the six by
  * hand and read the meetings and the knowledge spaces from their ceilings;
  * the world's list read the ceilings alone.
  */
@@ -22,6 +24,7 @@ import {
 } from '@/lib/dashboard-nav';
 import { isSectionAvailable, SETTINGS_SEARCH_META } from '@/lib/settings-search';
 import { mediaAvailable } from '@/lib/media/availability';
+import { newsRecordsAvailable } from '@/lib/news/availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import { smsAvailable } from '@/lib/sms/availability';
@@ -50,8 +53,11 @@ export function offeredDestinations(
     theatre_enabled: theatreAvailable(config),
     world_enabled: worldAvailable(config),
     media_enabled: mediaAvailable(config),
+    news_enabled: newsRecordsAvailable(config),
     workbench_enabled: workbenchAvailable(config),
-    sms_enabled: smsAvailable(config),
+    // The SMS are a section of « Tools », right after the mailbox (owner, 2026-12-01):
+    // the row draws their own door only where the instance offers them and no tools.
+    sms_enabled: smsAvailable(config) && !workbenchAvailable(config),
     meetings_enabled: meetingsAvailable(config),
     workboard_enabled: workboardAvailable(config),
     rag_spaces_enabled: ragSpacesAvailable(config),

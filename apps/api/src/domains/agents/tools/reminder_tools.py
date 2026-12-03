@@ -232,8 +232,8 @@ async def create_reminder_tool(
     until_date: Annotated[str | None, RECURRENCE_DOCS["until_date"]] = None,
     max_occurrences: Annotated[int | None, RECURRENCE_DOCS["max_occurrences"]] = None,
     starting_on: Annotated[str | None, RECURRENCE_DOCS["starting_on"]] = None,
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Create a reminder, once or repeating.
 
@@ -447,8 +447,8 @@ def _listing_summary(count: int, names: list[str], day: str | None) -> str:
 async def list_reminders_tool(
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
     on_day: Annotated[str | None, ON_DAY_DESCRIPTION] = None,
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """List pending reminders for the user.
 
@@ -588,8 +588,8 @@ async def cancel_reminder_tool(
         "Reminder ID (UUID), or 'next' for the upcoming reminder",
     ],
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    user_timezone: str = DEFAULT_USER_DISPLAY_TIMEZONE,
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = DEFAULT_USER_DISPLAY_TIMEZONE,
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Cancel a pending reminder (creates draft for user confirmation).
 

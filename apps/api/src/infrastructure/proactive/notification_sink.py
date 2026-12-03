@@ -17,7 +17,7 @@ from typing import Any
 
 import structlog
 
-from src.domains.shared.proactive_sink import install_proactive_notifier
+from src.domains.shared.proactive_sink import NotificationAuthorship, install_proactive_notifier
 
 logger = structlog.get_logger(__name__)
 
@@ -31,6 +31,7 @@ async def dispatch_proactive_notification(
     target_id: str,
     metadata: dict[str, Any],
     run_id: str,
+    source: NotificationAuthorship,
     title: str | None = None,
     occurrence: str | None = None,
 ) -> bool:
@@ -49,6 +50,8 @@ async def dispatch_proactive_notification(
         metadata: Bounded payload for the frontend's action row.
         title: An explicit title, or None for the localised default.
         run_id: The run this belongs to, shared with the registers.
+        source: Who set the act in motion, declared by the caller: the claim
+            carries it unchanged.
         occurrence: Which of the run's notifications this is, when it speaks
             more than once — each is its own claimed action (ADR-263).
 
@@ -69,6 +72,7 @@ async def dispatch_proactive_notification(
             user_id=user.id,
             run_id=run_id,
             task_type=task_type,
+            source=source,
             occurrence=occurrence,
         ) as notified:
             result = await NotificationDispatcher().dispatch(

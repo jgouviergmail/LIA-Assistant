@@ -64,6 +64,15 @@ from src.domains.chat.models import TokenUsageLog
 from src.domains.conversations.models import Conversation, ConversationMessage
 from src.domains.users.models import User
 from src.infrastructure.database import get_db_context
+from src.infrastructure.observability.table_volume_metrics import (
+    sync_discussion_volume as _sync_discussion_volume_from_db,
+)
+from src.infrastructure.observability.table_volume_metrics import (
+    sync_ledger_volume as _sync_ledger_volume_from_db,
+)
+from src.infrastructure.observability.table_volume_metrics import (
+    sync_media_receipt_volume,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -244,44 +253,6 @@ async def _sync_effect_orphans_from_db(db: AsyncSession) -> None:
     effect_claimed_orphans.set(await EffectLedgerRepository(db).count_claimed_orphans(threshold))
 
 
-async def _sync_ledger_volume_from_db(db: AsyncSession) -> None:
-    """Transport what the two transparency registers occupy to their gauges.
-
-    No purge job ships with them (owner arbitration, 2026-09-04: keep
-    everything, delete it with the account, and watch the growth). This is what
-    makes the day a purge becomes necessary a measured day.
-
-    Args:
-        db: Session of the periodic sync.
-    """
-    from src.domains.agents.effects.volume import ledger_volume
-    from src.infrastructure.observability.metrics_effects import ledger_bytes, ledger_rows
-
-    for volume in await ledger_volume(db):
-        ledger_rows.labels(table=volume.table).set(volume.rows)
-        ledger_bytes.labels(table=volume.table).set(volume.size_bytes)
-
-
-async def _sync_discussion_volume_from_db(db: AsyncSession) -> None:
-    """Transport what the proactive discussions' execution tables occupy (AC-034a).
-
-    They leave only with the account: their retention is decided on this figure,
-    like the registers' (AC-034b).
-
-    Args:
-        db: Session of the periodic sync.
-    """
-    from src.domains.proactive_discussions.volume import discussion_volume
-    from src.infrastructure.observability.metrics_proactive_discussions import (
-        proactive_discussion_table_bytes,
-        proactive_discussion_table_rows,
-    )
-
-    for volume in await discussion_volume(db):
-        proactive_discussion_table_rows.labels(table=volume.table).set(volume.rows)
-        proactive_discussion_table_bytes.labels(table=volume.table).set(volume.size_bytes)
-
-
 async def _sync_ledger_chain_from_db(db: AsyncSession) -> None:
     """Publish the notary's backlog and the width of its window.
 
@@ -396,6 +367,13 @@ async def update_lifetime_metrics() -> None:
                     await _sync_discussion_volume_from_db(db)
                 except Exception as exc:
                     logger.warning("discussion_volume_sync_failed", error_type=type(exc).__name__)
+
+                try:
+                    await sync_media_receipt_volume(db)
+                except Exception as exc:
+                    logger.warning(
+                        "media_receipt_volume_sync_failed", error_type=type(exc).__name__
+                    )
 
                 # ADR-263 lot 5: the notary's backlog and the width of the
                 # window in which a rewrite leaves no trace. Same isolation.

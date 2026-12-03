@@ -22,6 +22,7 @@ import { capabilityAvailable, capabilityMounted } from '@/lib/capability-availab
 import { useHapticsSupported } from '@/lib/haptics';
 import { peersAvailable } from '@/lib/peers/image-share';
 import { mediaMounted } from '@/lib/media/availability';
+import { newsRecordsAvailable } from '@/lib/news/availability';
 import { radioAvailable } from '@/lib/radio/availability';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import type { SettingsInstanceFlag, SettingsSearchAvailability } from '@/lib/settings-search';
@@ -45,6 +46,7 @@ export function settingsCapabilityVerdicts(config: AppConfig | null): SettingsCa
     radioEnabled: radioAvailable(config),
     // The person's Media choices are a record: shown under the operator's switch (ADR-280).
     mediaEnabled: mediaMounted(config),
+    newsEnabled: newsRecordsAvailable(config),
     openLoopsEnabled: capabilityAvailable(config, 'open_loops'),
     peersEnabled: peersAvailable(config),
     liveEnabled: capabilityAvailable(config, 'live'),

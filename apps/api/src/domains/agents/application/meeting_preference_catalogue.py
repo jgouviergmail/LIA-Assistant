@@ -26,8 +26,9 @@ MEETING_PREFERENCE_READ_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_meetings",
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
+    initiative_eligible=False,
     display=DisplayMetadata(emoji="🎙️", i18n_key="get_lia_meeting_preferences", category="tool"),
 )
 MEETING_PREFERENCE_UPDATE_MANIFEST = ToolManifest(
@@ -47,7 +48,7 @@ MEETING_PREFERENCE_UPDATE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_meetings",
-    tool_category="system",
+    tool_category="update",
     mutation_policy="draft",
     initiative_eligible=False,
     display=DisplayMetadata(emoji="🎙️", i18n_key="update_lia_meeting_preferences", category="tool"),

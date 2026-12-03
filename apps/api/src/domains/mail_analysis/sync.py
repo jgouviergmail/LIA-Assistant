@@ -180,7 +180,9 @@ async def reconcile(
             added=await items.add(user_id, source, rows, now=now),
             answered=len(answered),
             left=await items.mark_left(user_id, source, gone, now=now),
-            returned=await items.bring_back(user_id, source, returned, now=now),
+            # A mail moved out while the inbox was listed is still in the listing: not
+            # given back by it (the act's own word stands, `shared/inbox_moves`).
+            returned=await items.bring_back(user_id, source, returned, now=now, left_by=now),
             other_mailboxes=await items.leave_other_mailboxes(user_id, source, now=now),
             unreadable=read.unreadable,
             complete=listing.complete,

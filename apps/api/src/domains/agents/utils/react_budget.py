@@ -91,7 +91,7 @@ REACT_TURN_KEYS_OWNED_BY_SETUP: frozenset[str] = frozenset({"react_max_iteration
 
 
 class ReactTurnReset(TypedDict):
-    """The accumulators of the ReAct loop, typed as the state declares them.
+    """Turn accumulators, including semantic proof shared by both engines.
 
     A ``TypedDict`` rather than ``dict[str, Any]`` so that ``**react_turn_reset()``
     is accepted inside the ``MessagesState`` constructor under MyPy strict, and so
@@ -111,6 +111,8 @@ class ReactTurnReset(TypedDict):
     semantic_value_bindings: list[dict[str, object]]
     semantic_source_observations: dict[str, dict[str, object]]
     semantic_source_valid_after: str | None
+    semantic_source_revision: str | None
+    semantic_registry_proofs: dict[str, dict[str, object]]
     react_scripts: list[dict[str, Any]]
     react_activated_skills: list[str]
     react_recovery_passes: list[dict[str, Any]]
@@ -119,7 +121,7 @@ class ReactTurnReset(TypedDict):
 
 
 def react_turn_reset() -> ReactTurnReset:
-    """What a ReAct turn STARTS with — the values the router writes at turn start.
+    """What a turn STARTS with — the values the router writes for both engines.
 
     A function rather than a constant so that every call hands out FRESH
     containers: the router's return is merged into the state, and a shared
@@ -153,6 +155,8 @@ def react_turn_reset() -> ReactTurnReset:
         semantic_value_bindings=[],
         semantic_source_observations={},
         semantic_source_valid_after=None,
+        semantic_source_revision=None,
+        semantic_registry_proofs={},
         # ADR-327: the skills the loop activated this turn — read by the response
         # node, which must not run the runner for what the loop already ran.
         react_activated_skills=[],

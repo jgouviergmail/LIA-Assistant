@@ -52,6 +52,7 @@ from src.core.constants import (
     WORKBENCH_TASK_NOTES_MAX_CHARS,
     WORKBENCH_TASK_TITLE_MAX_CHARS,
 )
+from src.domains.connectors.clients.calendar_targets import OCCURRENCE_IDS
 from src.domains.connectors.clients.normalizers.microsoft_contacts_normalizer import (
     GRAPH_ADDRESSES_PER_KIND_MAX,
     GRAPH_BUSINESS_PHONES_MAX,
@@ -198,7 +199,6 @@ PROVIDER_FEATURES: Final[dict[ConnectorType, frozenset[WorkbenchFeature]]] = {
             WorkbenchFeature.ALL_DAY,
             WorkbenchFeature.CONFERENCE,
             WorkbenchFeature.NOTIFY_ATTENDEES,
-            WorkbenchFeature.OCCURRENCE_EDIT,
             WorkbenchFeature.EVENT_MOVE,
             WorkbenchFeature.EVENT_MOVE_WITH_GUESTS,
             WorkbenchFeature.CALENDAR_MANAGEMENT,
@@ -210,7 +210,6 @@ PROVIDER_FEATURES: Final[dict[ConnectorType, frozenset[WorkbenchFeature]]] = {
         {
             WorkbenchFeature.ALL_DAY,
             WorkbenchFeature.CONFERENCE,
-            WorkbenchFeature.OCCURRENCE_EDIT,
             WorkbenchFeature.EVENT_MOVE,
             WorkbenchFeature.CALENDAR_MANAGEMENT,
         }
@@ -256,6 +255,11 @@ PROVIDER_FEATURES: Final[dict[ConnectorType, frozenset[WorkbenchFeature]]] = {
     ConnectorType.GOOGLE_DRIVE: frozenset({WorkbenchFeature.EXPORT, WorkbenchFeature.FILE_VIEWS}),
     ConnectorType.PHILIPS_HUE: frozenset({WorkbenchFeature.SCENES}),
 }
+
+# Publish the same provider fact that guards assistant and workbench writes.
+for _provider, _has_occurrence_ids in OCCURRENCE_IDS.items():
+    if _has_occurrence_ids:
+        PROVIDER_FEATURES[_provider] |= {WorkbenchFeature.OCCURRENCE_EDIT}
 
 #: The text bounds the tasks routes refuse beyond (Google Tasks' documented maxima).
 _TASK_TEXT_BOUNDS: Final = {

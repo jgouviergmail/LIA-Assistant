@@ -1,139 +1,180 @@
 'use client';
 
-/**
- * The ONE writer of the person's watch list, on every surface that keeps a film or takes
- * it out (a poster's bookmark, the film's page, the list itself).
- *
- * A change shows at once: each « To watch » reads the server's films with the person's
- * last word laid over them. One film's saves leave ONE at a time, and only the last word
- * given meanwhile follows the one under way — when the server does not hold it already —
- * so the list ends on what the person last asked whatever the network reorders. A keep past the published ceiling is refused at
- * once, with that ceiling (the API holds it too, and its 409 says the same); a keep
- * the ceiling admits because a film is being taken out follows that drop, so that the
- * server counts the list once the drop is committed. A failed
- * save does not stay on screen: the film shows what the server holds again and the
- * failure is said.
- */
-
-import { useRef, useState } from 'react';
+/** One typed writer: last intent wins, removals settle before additions spend their places. */
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { UseApiQueryResult } from '@/hooks/useApiQuery';
-import { useDropFilm, useKeepFilm } from '@/hooks/useMedia';
+import { useDropWork, useKeepWork } from '@/hooks/useMediaWorklist';
 import { ApiError } from '@/lib/api-client';
-import type { WatchlistIds } from '@/types/media';
+import { workKey, type WatchlistScope, type WorkRef, type WorklistIds } from '@/types/media-stream';
 
-/** The films kept once a save is confirmed: a film kept comes first (newest first). */
-export function withSaved(ids: WatchlistIds, tmdbId: number, kept: boolean): WatchlistIds {
-  const others = ids.tmdb_ids.filter(id => id !== tmdbId);
-  return { ...ids, tmdb_ids: kept ? [tmdbId, ...others] : others };
+/** A confirmed mutation updates one typed identity and the chosen list's exact count. */
+export function withSaved(ids: WorklistIds, ref: WorkRef, kept: boolean): WorklistIds {
+  const others = ids.refs.filter(item => workKey(item) !== workKey(ref));
+  const refs = kept ? [ref, ...others] : others;
+  return { ...ids, refs, total: refs.length };
 }
 
-/** How many films the list holds with the person's last words laid over the server's. */
-export function keptCount(saved: ReadonlySet<number>, words: ReadonlyMap<number, boolean>): number {
+/** Apply last intents to server-confirmed membership, without counting one item twice. */
+export function keptCount<K>(saved: ReadonlySet<K>, words: ReadonlyMap<K, boolean>): number {
   let count = saved.size;
-  for (const [tmdbId, kept] of words) {
-    if (kept && !saved.has(tmdbId)) count += 1;
-    if (!kept && saved.has(tmdbId)) count -= 1;
+  for (const [key, kept] of words) {
+    if (kept && !saved.has(key)) count += 1;
+    if (!kept && saved.has(key)) count -= 1;
   }
   return count;
 }
 
-export function useWatchlistWriter(ids: UseApiQueryResult<WatchlistIds>) {
+export function useWatchlistWriter(
+  ids: UseApiQueryResult<WorklistIds>,
+  scope: WatchlistScope = 'stream'
+) {
   const { t } = useTranslation();
-  const { mutate: keep } = useKeepFilm();
-  const { mutate: drop } = useDropFilm();
-  // The person's last word on each film, shown until its saves have answered.
-  const [shownWords, setShownWords] = useState<ReadonlyMap<number, boolean>>(() => new Map());
-  // The same words, read at once: two presses before a render build on each other.
-  const words = useRef(new Map<number, boolean>());
-  // The word not sent yet, by film, and the films whose save is on its way.
-  const queued = useRef(new Map<number, boolean>());
-  const sending = useRef(new Set<number>());
-  // The drops on their way: a keep waits for them (a drop never waits: no cycle).
-  const dropping = useRef(new Map<number, Promise<unknown>>());
-  // Each settled change re-reads the list's pages in place (`useWatchlist`'s `version`).
+  const { mutate: keep } = useKeepWork();
+  const { mutate: drop } = useDropWork();
+  const [shownWords, setShownWords] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const words = useRef(new Map<string, boolean>());
+  const queued = useRef(new Map<string, boolean>());
+  const sending = useRef(new Set<string>());
+  const dropping = useRef(new Map<string, Promise<unknown>>());
+  const confirmed = useRef(new Set<string>());
+  const reconcile = useRef(false);
+  const lifetime = useRef<AbortController | null>(null);
   const [version, setVersion] = useState(0);
-
   const saved = ids.data;
-  const max = saved?.watchlist_max;
-  const savedSet = new Set(saved?.tmdb_ids ?? []);
+  const max = saved?.maximum;
+  const savedSet = new Set(saved?.refs.map(workKey) ?? []);
 
-  const takeQueued = (tmdbId: number): boolean | undefined => {
-    const word = queued.current.get(tmdbId);
-    queued.current.delete(tmdbId);
+  useEffect(() => {
+    confirmed.current = new Set(saved?.refs.map(workKey) ?? []);
+  }, [saved]);
+  useEffect(() => {
+    const owner = new AbortController();
+    lifetime.current = owner;
+    return () => {
+      owner.abort();
+      lifetime.current = null;
+    };
+  }, []);
+
+  const takeQueued = (key: string): boolean | undefined => {
+    const word = queued.current.get(key);
+    queued.current.delete(key);
     return word;
   };
 
-  /** Sends a film's words in turn; `held`: what the server holds before the first. */
-  const flush = async (tmdbId: number, held: boolean) => {
-    sending.current.add(tmdbId);
-    let holds = held;
-    let failure: unknown = null;
-    for (let word = takeQueued(tmdbId); word !== undefined; word = takeQueued(tmdbId)) {
-      if (word === holds) {
-        // The server holds the person's last word already: nothing to send, nothing failed.
-        failure = null;
-        continue;
-      }
-      const kept = word;
-      try {
-        if (kept) {
-          await Promise.allSettled([...dropping.current.values()]);
-          await keep(`/media/watchlist/${tmdbId}`);
-        } else {
-          const leaving = drop(`/media/watchlist/${tmdbId}`);
-          dropping.current.set(tmdbId, leaving);
-          try {
-            await leaving;
-          } finally {
-            dropping.current.delete(tmdbId);
-          }
-        }
-        ids.acceptUpdate(current => (current ? withSaved(current, tmdbId, kept) : current));
-        holds = kept;
-        failure = null;
-      } catch (error) {
-        // A later word follows: it is sent, and its own answer decides what is said.
-        failure = error;
-      }
+  const send = async (ref: WorkRef, kept: boolean, owner: AbortController) => {
+    const key = workKey(ref);
+    const endpoint =
+      scope === 'cinema'
+        ? `/media/watchlist/${ref.tmdb_id}`
+        : `/media/watchlist/works/${ref.kind}/${ref.tmdb_id}`;
+    if (kept) {
+      await keep(endpoint, undefined, { signal: owner.signal });
+      return;
     }
-    sending.current.delete(tmdbId);
-    words.current.delete(tmdbId);
+    const leaving = drop(endpoint, undefined, { signal: owner.signal });
+    dropping.current.set(key, leaving);
+    try {
+      await leaving;
+    } finally {
+      dropping.current.delete(key);
+    }
+  };
+
+  const settle = (key: string, failure: unknown) => {
+    sending.current.delete(key);
+    words.current.delete(key);
     setShownWords(current => {
       const next = new Map(current);
-      next.delete(tmdbId);
+      next.delete(key);
       return next;
     });
     setVersion(current => current + 1);
-    if (failure === null) return;
-    const full = failure instanceof ApiError && failure.status === 409 && max !== undefined;
-    toast.error(full ? t('media.watchlist.full', { max }) : t('media.watchlist.failed'));
+    if (failure !== null) {
+      reconcile.current = true;
+      const full = failure instanceof ApiError && failure.status === 409 && max !== undefined;
+      toast.error(full ? t('media.watchlist.full', { max }) : t('media.watchlist.failed'));
+    }
+    // Wait for other writes too: their acceptUpdate would otherwise cancel this read.
+    if (reconcile.current && sending.current.size === 0) {
+      reconcile.current = false;
+      void ids.refetch();
+    }
   };
 
-  const toggle = (tmdbId: number) => {
-    const kept = !(words.current.get(tmdbId) ?? savedSet.has(tmdbId));
-    if (kept && max !== undefined && keptCount(savedSet, words.current) >= max) {
+  const flush = async (ref: WorkRef, held: boolean, owner: AbortController) => {
+    const key = workKey(ref);
+    sending.current.add(key);
+    let holds = held;
+    let failure: unknown = null;
+    for (
+      let word = takeQueued(key);
+      word !== undefined && !owner.signal.aborted;
+      word = takeQueued(key)
+    ) {
+      if (word) {
+        await Promise.allSettled([...dropping.current.values()]);
+        word = takeQueued(key) ?? word;
+      }
+      if (owner.signal.aborted) return;
+      if (word === holds && failure === null) continue;
+      const kept = word;
+      try {
+        await send(ref, kept, owner);
+        if (owner.signal.aborted) return;
+        if (kept) confirmed.current.add(key);
+        else confirmed.current.delete(key);
+        ids.acceptUpdate(current => (current ? withSaved(current, ref, kept) : current));
+        holds = kept;
+        failure = null;
+      } catch (error) {
+        failure = error;
+      }
+    }
+    if (owner.signal.aborted) return;
+    settle(key, failure);
+  };
+
+  const set = (ref: WorkRef, kept: boolean) => {
+    const owner = lifetime.current;
+    if (!saved || !owner || owner.signal.aborted) return;
+    if (scope === 'cinema' && ref.kind !== 'movie') return;
+    const key = workKey(ref);
+    const held = words.current.get(key) ?? confirmed.current.has(key);
+    if (kept === held) return;
+    if (kept && max !== undefined && keptCount(confirmed.current, words.current) >= max) {
       toast.error(t('media.watchlist.full', { max }));
       return;
     }
-    words.current.set(tmdbId, kept);
-    queued.current.set(tmdbId, kept);
-    setShownWords(current => new Map(current).set(tmdbId, kept));
-    if (!sending.current.has(tmdbId)) void flush(tmdbId, savedSet.has(tmdbId));
+    words.current.set(key, kept);
+    queued.current.set(key, kept);
+    setShownWords(current => new Map(current).set(key, kept));
+    if (!sending.current.has(key)) void flush(ref, confirmed.current.has(key), owner);
   };
 
   return {
-    /** Whether the films kept were read: until then no « To watch » can be trusted. */
     ready: saved !== undefined,
-    /** Whether the person keeps the film, their last word laid over the server's. */
-    isKept: (tmdbId: number): boolean => shownWords.get(tmdbId) ?? savedSet.has(tmdbId),
-    /** The ceiling a keep is held to (the API's `watchlist_max`), once read. */
     max,
-    /** Moves on each settled change: the list's pages re-read on it. */
     version,
-    toggle,
+    has: (ref: WorkRef): boolean => shownWords.get(workKey(ref)) ?? savedSet.has(workKey(ref)),
+    set,
+    toggle: (ref: WorkRef) =>
+      set(ref, !(words.current.get(workKey(ref)) ?? confirmed.current.has(workKey(ref)))),
   };
 }
 
-export type WatchlistWriter = ReturnType<typeof useWatchlistWriter>;
+export type WorklistWriter = ReturnType<typeof useWatchlistWriter>;
+
+/** Legacy film components use the same writer through an explicit movie adapter. */
+export function movieWriter(writer: WorklistWriter) {
+  return {
+    ready: writer.ready,
+    max: writer.max,
+    version: writer.version,
+    isKept: (tmdbId: number) => writer.has({ kind: 'movie', tmdb_id: tmdbId }),
+    toggle: (tmdbId: number) => writer.toggle({ kind: 'movie', tmdb_id: tmdbId }),
+  };
+}
+export type WatchlistWriter = ReturnType<typeof movieWriter>;

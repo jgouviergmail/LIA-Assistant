@@ -29,18 +29,36 @@ def delivery_retry_delay(value: str | None) -> int:
         ``DELIVERY_RETRY_AFTER_DEFAULT_SECONDS`` and ``DELIVERY_RETRY_AFTER_MAX_SECONDS``;
         the default when nothing readable was stated.
     """
-    text = (value or "").strip()
-    if not text:
-        return DELIVERY_RETRY_AFTER_DEFAULT_SECONDS
-    try:
-        seconds = (
-            int(text)
-            if text.isdecimal()
-            else int((parsedate_to_datetime(text) - datetime.now(UTC)).total_seconds())
-        )
-    except ValueError, TypeError, OverflowError:
+    seconds = retry_after_seconds(value, now=datetime.now(UTC))
+    if seconds is None:
         return DELIVERY_RETRY_AFTER_DEFAULT_SECONDS
     return max(DELIVERY_RETRY_AFTER_DEFAULT_SECONDS, min(DELIVERY_RETRY_AFTER_MAX_SECONDS, seconds))
 
 
-__all__ = ["delivery_retry_delay"]
+def retry_after_seconds(value: str | None, *, now: datetime) -> int | None:
+    """Parse a publisher delay without imposing one consumer's retry ceiling.
+
+    Args:
+        value: Bounded HTTP header, seconds or HTTP date.
+        now: Explicit aware instant, shared with the caller's scheduling decision.
+
+    Returns:
+        Nonnegative delay or None when no usable server delay was declared.
+    """
+    if now.tzinfo is None:
+        raise ValueError("retry_after_requires_aware_instant")
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        seconds = (
+            int(text)
+            if text.isdecimal()
+            else int((parsedate_to_datetime(text) - now).total_seconds())
+        )
+    except ValueError, TypeError, OverflowError:
+        return None
+    return max(0, seconds)
+
+
+__all__ = ["delivery_retry_delay", "retry_after_seconds"]

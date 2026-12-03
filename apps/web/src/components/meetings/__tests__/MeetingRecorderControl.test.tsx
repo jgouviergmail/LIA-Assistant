@@ -83,6 +83,8 @@ describe('MeetingRecorderControl', () => {
     const button = screen.getByRole('button', { name: 'meetings.header.stop' });
     expect(button).toHaveAttribute('aria-pressed', 'true');
     const dot = screen.getByTestId('header-recording-dot');
+    // Recording, the control shows the recording dot, never the recorder at rest.
+    expect(dot).toHaveAttribute('data-icon-name', 'Disc');
     expect(dot).toHaveAttribute('data-icon-style', style);
     expect(dot).toHaveClass('text-destructive', 'animate-pulse');
     expect(dot).toHaveAttribute('fill', 'none');
@@ -109,6 +111,8 @@ describe('MeetingRecorderControl', () => {
     );
     const record = screen.getByRole('button', { name: 'meetings.header.record' });
     expect(record).toHaveAttribute('aria-pressed', 'false');
+    // At rest it is the recorder itself: a cassette, in every style.
+    expect(record.querySelector('svg')).toHaveAttribute('data-icon-name', 'CassetteTape');
     expect(record.querySelector('svg')).not.toHaveClass('text-destructive', 'animate-pulse');
     expect(screen.queryByText('2:05')).toBeNull();
     await user.click(record);

@@ -12,12 +12,22 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from src.core.recurrence import RecurrenceSpec
-from src.domains.agents.registry.catalogue import ParameterSchema
-from src.domains.agents.registry.recurrence_parameters import RECURRENCE_DOCS
+from src.domains.agents.registry.catalogue import ParameterConstraint, ParameterSchema
+from src.domains.agents.registry.recurrence_parameters import (
+    RECURRENCE_DOCS,
+    RECURRENCE_RULE_PART,
+)
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 EVENT_SCOPE_DESCRIPTION: Final = (
     "'series' reaches every occurrence of a repeating event, and asks it only when the person "
-    "said so; omit it to reach this occurrence alone. A new time keeps the series' first day."
+    "said so; omit it or use 'occurrence' to reach this occurrence alone. "
+    "An unrepresentable occurrence (including CalDAV) is refused, never widened to its series. "
+    "A new time keeps the series' first day; schedule changes with explicit dates or "
+    "exceptions that cannot be preserved are refused."
+)
+EVENT_SCOPE_DISPOSITION: Final = SemanticDisposition(
+    "control", "Select one occurrence or the explicitly requested whole series"
 )
 _REPEAT_FIELDS: Final = (
     ("repeat", "string"),
@@ -30,11 +40,38 @@ _REPEAT_FIELDS: Final = (
     ("max_occurrences", "integer"),
 )
 EVENT_REPEAT_PARAMETERS: Final = tuple(
-    ParameterSchema(name=name, type=kind, required=False, description=RECURRENCE_DOCS[name])
+    ParameterSchema(
+        name=name,
+        type=kind,
+        required=False,
+        description=RECURRENCE_DOCS[name],
+        # The series' last day is a civil day, like a reminder's or a routine's.
+        semantic_type="Date" if name == "until_date" else None,
+        semantic_disposition=None if name == "until_date" else RECURRENCE_RULE_PART,
+        schema=(
+            {
+                "type": "array",
+                "items": {
+                    "type": "integer",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Selector interpreted by the recurrence engine",
+                    },
+                },
+            }
+            if kind == "array"
+            else None
+        ),
+    )
     for name, kind in _REPEAT_FIELDS
 )
 EVENT_SCOPE_PARAMETER: Final = ParameterSchema(
-    name="scope", type="string", required=False, description=EVENT_SCOPE_DESCRIPTION
+    name="scope",
+    type="string",
+    required=False,
+    description=EVENT_SCOPE_DESCRIPTION,
+    semantic_disposition=EVENT_SCOPE_DISPOSITION,
+    constraints=[ParameterConstraint(kind="enum", value=["occurrence", "series"])],
 )
 
 

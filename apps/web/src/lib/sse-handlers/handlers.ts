@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { logger } from '@/lib/logger';
 import { generateFallbackHitlQuestion } from '@/lib/hitl-utils';
 import { normalizeHitlPayload } from '@/lib/hitl-payload';
+import { decodeRegistryItems } from '@/lib/registry-decode';
 import { generateUUID } from '@/lib/utils';
 import {
   addToTally,
@@ -27,7 +28,6 @@ import {
   ChatStreamChunk,
   DoneMetadata,
   ToolApprovalMetadata,
-  RegistryUpdateMetadata,
   DebugMetrics,
   VoiceAudioChunk,
   BrowserScreenshotData,
@@ -278,27 +278,21 @@ function buildProgressContent(
 // ============================================================================
 
 /**
- * Handle registry_update: LARS registry data arrives BEFORE tokens
+ * Handle registry_update: LARS registry data arrives BEFORE tokens.
+ *
+ * Read at the door (native semantics lot 7, `lib/registry-decode.ts`): a kind a newer API
+ * names, or an entry that is not an item, never reaches the registry, and is said here.
  */
 export function handleRegistryUpdate(chunk: ChatStreamChunk, context: SSEHandlerContext): void {
   const { dispatch, withContext } = context;
-  const registryMetadata = chunk.metadata as RegistryUpdateMetadata;
+  // What the wire carried, whatever the declared type says: `in` throws on a string.
+  const metadata: unknown = chunk.metadata;
+  const raw =
+    typeof metadata === 'object' && metadata !== null && 'items' in metadata
+      ? metadata.items
+      : undefined;
 
-  if (registryMetadata?.items && typeof registryMetadata.items === 'object') {
-    dispatch({
-      type: 'REGISTRY_UPDATE',
-      payload: { items: registryMetadata.items },
-    });
-
-    logger.debug(
-      'chat_registry_update',
-      withContext({
-        component: 'useChat',
-        item_count: registryMetadata.count || Object.keys(registryMetadata.items).length,
-        item_types: [...new Set(Object.values(registryMetadata.items).map(item => item.type))],
-      })
-    );
-  } else {
+  if (!raw || typeof raw !== 'object') {
     logger.warn(
       'chat_registry_update_invalid',
       withContext({
@@ -306,7 +300,28 @@ export function handleRegistryUpdate(chunk: ChatStreamChunk, context: SSEHandler
         metadata: chunk.metadata,
       })
     );
+    return;
   }
+
+  const { items, unknownKinds, malformed } = decodeRegistryItems(raw);
+  if (unknownKinds.length > 0 || malformed > 0) {
+    logger.warn(
+      'chat_registry_items_set_aside',
+      withContext({ component: 'useChat', unknown_kinds: unknownKinds, malformed })
+    );
+  }
+  const kept = Object.values(items);
+  if (kept.length === 0) return;
+
+  dispatch({ type: 'REGISTRY_UPDATE', payload: { items } });
+  logger.debug(
+    'chat_registry_update',
+    withContext({
+      component: 'useChat',
+      item_count: kept.length,
+      item_types: [...new Set(kept.map(item => item.type))],
+    })
+  );
 }
 
 /**

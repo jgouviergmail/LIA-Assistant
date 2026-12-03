@@ -30,7 +30,6 @@ from typing import Final, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
-import httpx
 import structlog
 
 from src.domains.radio.newsroom.catalogue import CATALOGUE, CatalogueFeed
@@ -38,6 +37,7 @@ from src.domains.radio.newsroom.fetch import FetchOutcome, FetchResult, fetch_pu
 from src.domains.radio.newsroom.fulltext import extract_article
 from src.domains.radio.newsroom.parse import ParsedItem, parse_feed
 from src.domains.radio.newsroom.robots import RobotsCache
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 logger = structlog.get_logger(__name__)
 
@@ -241,7 +241,7 @@ def _transient(result: FetchResult) -> bool:
 
 
 async def _read_feed(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     robots: RobotsCache,
     feed: FeedState,
     *,
@@ -266,7 +266,7 @@ async def _read_feed(
 
 
 async def _read_article(
-    client: httpx.AsyncClient, robots: RobotsCache, job: TextJob, limits: CollectorLimits
+    client: PinnedAsyncClient, robots: RobotsCache, job: TextJob, limits: CollectorLimits
 ) -> tuple[str | None, bool]:
     """The article's text (or None), and whether that answer is final."""
     if not await robots.allows(client, job.url):
@@ -297,7 +297,7 @@ def _kept_since(now: datetime, limits: CollectorLimits) -> datetime:
 
 async def _feeds_phase(
     store: NewsroomStore,
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     robots: RobotsCache,
     *,
     now: datetime,
@@ -354,7 +354,7 @@ async def _feeds_phase(
 
 async def _texts_phase(
     store: NewsroomStore,
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     robots: RobotsCache,
     *,
     limits: CollectorLimits,
@@ -390,7 +390,7 @@ async def _texts_phase(
 
 async def collect_pass(
     store: NewsroomStore,
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     robots: RobotsCache,
     *,
     now: datetime,

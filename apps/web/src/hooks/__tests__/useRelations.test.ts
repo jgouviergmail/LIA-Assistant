@@ -46,6 +46,10 @@ vi.mock('@/hooks/useApiQuery', async () => {
           await response.refetch();
           return true;
         },
+        refetchOutcome: async () => {
+          await response.refetch();
+          return 'accepted';
+        },
         setData: response.setData ?? vi.fn(),
       };
     },

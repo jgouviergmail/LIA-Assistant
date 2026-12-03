@@ -17,6 +17,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    READ_PART,
+)
 
 _desc = (
     "**Tool: get_email_attachment_tool** - Read ONE attachment of a message.\n"
@@ -41,6 +46,7 @@ _desc = (
 
 get_email_attachment_catalogue_manifest = ToolManifest(
     name="get_email_attachment_tool",
+    tool_category="search",
     agent="email_agent",
     description=_desc,
     semantic_keywords=[
@@ -82,6 +88,9 @@ get_email_attachment_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description="What to look for in the attachment (optional).",
+            semantic_disposition=SemanticDisposition(
+                "control", "What to look for in the attachment; never an identifier"
+            ),
         ),
         ParameterSchema(
             name="part",
@@ -89,6 +98,7 @@ get_email_attachment_catalogue_manifest = ToolManifest(
             required=False,
             description="1-based part of a long text (def: 1; see parts)",
             constraints=[ParameterConstraint(kind="minimum", value=1)],
+            semantic_disposition=READ_PART,
         ),
     ],
     outputs=[
@@ -104,22 +114,43 @@ get_email_attachment_catalogue_manifest = ToolManifest(
             description="MIME type read from the bytes",
             semantic_type="file_mime_type",
         ),
-        OutputFieldSchema(path="route", type="string", description="text | vision"),
+        OutputFieldSchema(
+            path="route",
+            type="string",
+            description="text | vision",
+            semantic_disposition=SemanticDisposition(
+                "description", "How the attachment was read: as text, or by the vision slot"
+            ),
+        ),
         OutputFieldSchema(
             path="text",
             type="string",
             description="The reading, one part (external content)",
             semantic_type="file_content",
         ),
-        OutputFieldSchema(path="part", type="integer", description="The part served"),
-        OutputFieldSchema(path="parts", type="integer", description="Number of parts"),
         OutputFieldSchema(
-            path="pages_read", type="integer", description="Pages the vision slot saw"
+            path="part",
+            type="integer",
+            description="The part served",
+            semantic_disposition=READ_PART,
+        ),
+        OutputFieldSchema(
+            path="parts",
+            type="integer",
+            description="Number of parts",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="pages_read",
+            type="integer",
+            description="Pages the vision slot saw",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="pages_total",
             type="integer",
             description="Pages the attachment holds (more than pages_read means a cut)",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(

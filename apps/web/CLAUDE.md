@@ -7,7 +7,7 @@ Scoped guidance for the Next.js frontend. The root `CLAUDE.md` (including its Sy
 - Next.js 16 (App Router), React 19, TypeScript strict, Tailwind, react-i18next, vitest.
 - Tests: `task test:frontend` (or `pnpm test` from `apps/web/`). Lint/format: `task lint:frontend` / `task format:frontend`.
 - **Never validate runtime behavior with a local `pnpm build`/`pnpm dev` outside the workflow** — runtime validation goes through the Docker dev container (`lia-web-dev`). Static validation uses `task lint:frontend`; when types, tests, `tsconfig`, or generated declarations change, also run the clean host check `pnpm exec tsc --noEmit --incremental false` so a stale incremental cache cannot mask diagnostics. The pre-commit hook runs `eslint`, `tsc` and the i18n parity check from the host.
-- After any `pnpm add`/`pnpm remove` inside the container, re-sync the host lockfile (root `CLAUDE.md` → Dev Container Pitfalls #1) or the prod build breaks on `--frozen-lockfile`. `task lint:frontend` refuses a host `node_modules` that differs from the lockfile (`pnpm lockfile:installed`); `pnpm install --frozen-lockfile` from the root re-aligns it.
+- Change dependencies on the host: development mounts the root workspace inputs read-only and its entrypoint repairs stale packages with a frozen install (root `CLAUDE.md` → Dev Container Pitfalls #1). `task lint:frontend` refuses a host `node_modules` that differs from the lockfile (`pnpm lockfile:installed`); `pnpm install --frozen-lockfile` from the root re-aligns it.
 
 ## Audit quality gates (security excluded)
 

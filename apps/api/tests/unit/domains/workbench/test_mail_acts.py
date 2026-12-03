@@ -22,6 +22,7 @@ from src.core.exceptions import BaseAPIException
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.mail_moves import MailPlace
 from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import InboxMoves, install_inbox_listener
 from src.domains.workbench import mail_acts
 from src.domains.workbench.schemas.mail import (
     MessageSelection,
@@ -183,6 +184,85 @@ class TestForGood:
         assert refused.value.detail["code"] == "not_supported_by_provider"
         client.delete_emails_forever.assert_not_awaited()
         client.empty_trash.assert_not_awaited()
+
+
+def _heard() -> list[InboxMoves]:
+    """What the inbox analysis would hear: a listener of the test's own on the shared seam."""
+    heard: list[InboxMoves] = []
+
+    async def listener(moves: InboxMoves) -> None:
+        heard.append(moves)
+
+    install_inbox_listener(listener)
+    return heard
+
+
+def _outlook(**acts: Any) -> MagicMock:
+    """An Outlook client naming no account (the empty binding), with the acts given."""
+    return MagicMock(connector_type=ConnectorType.MICROSOFT_OUTLOOK, credentials=None, **acts)
+
+
+class TestTheInboxIsTold:
+    """What a move did to the inbox reaches the analysis at once (owner request 2026-12-03:
+    « when I delete a mail in Tools › Mail, it must leave the analysed mails »)."""
+
+    async def test_mails_sent_out_of_the_inbox_are_said_by_the_ids_they_had(self) -> None:
+        heard = _heard()
+        client = _outlook(
+            move_emails=AsyncMock(
+                return_value={
+                    "updated": ["m1"],
+                    "failed": [{"id": "m2", "status": "not_found"}],
+                    "moved": {"m1": "new-1"},
+                }
+            )
+        )
+        with _door(client, ConnectorType.MICROSOFT_OUTLOOK):
+            await mail_acts.move_messages(
+                USER, MoveRequest(message_ids=["m1", "m2"], to="system:trash")
+            )
+
+        # Only what moved: a message the provider refused is still where it was.
+        assert heard == [InboxMoves(USER, "microsoft_outlook", "", left=("m1",))]
+
+    async def test_mails_brought_back_are_said_by_their_ids_now(self) -> None:
+        heard = _heard()
+        client = _outlook(
+            move_emails=AsyncMock(
+                return_value={"updated": ["m1"], "failed": [], "moved": {"m1": "new-1"}}
+            )
+        )
+        with _door(client, ConnectorType.MICROSOFT_OUTLOOK):
+            await mail_acts.move_messages(
+                USER, MoveRequest(message_ids=["m1"], to="system:inbox", origin="system:trash")
+            )
+
+        assert heard == [InboxMoves(USER, "microsoft_outlook", "", back=("new-1",))]
+
+    async def test_mails_deleted_for_good_left_the_inbox(self) -> None:
+        heard = _heard()
+        client = _outlook(
+            delete_emails_forever=AsyncMock(return_value={"updated": ["m1"], "failed": []})
+        )
+        with _door(client, ConnectorType.MICROSOFT_OUTLOOK):
+            await mail_acts.delete_forever(USER, MessageSelection(message_ids=["m1"]))
+
+        assert heard == [InboxMoves(USER, "microsoft_outlook", "", left=("m1",))]
+
+    async def test_a_listener_that_fails_never_fails_the_act(self) -> None:
+        async def broken(moves: InboxMoves) -> None:
+            raise RuntimeError("database unreachable")
+
+        install_inbox_listener(broken)
+        client = _outlook(
+            move_emails=AsyncMock(return_value={"updated": ["m1"], "failed": [], "moved": {}})
+        )
+        with _door(client, ConnectorType.MICROSOFT_OUTLOOK):
+            outcome = await mail_acts.move_messages(
+                USER, MoveRequest(message_ids=["m1"], to="system:archive")
+            )
+
+        assert outcome.done == ["m1"]
 
 
 class TestTheSelection:

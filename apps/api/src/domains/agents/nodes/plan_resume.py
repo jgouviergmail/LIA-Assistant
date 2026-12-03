@@ -55,6 +55,8 @@ from src.domains.agents.orchestration.held_steps import (
     told_after_the_answer,
 )
 from src.domains.agents.orchestration.plan_schemas import FOR_EACH_ITEM_INFIX, for_each_parent_id
+from src.domains.agents.semantic.param_guard import config_with_binding_evidence
+from src.domains.agents.semantic.plan_proof_scope import plan_proof_config, plan_proof_scope
 from src.domains.agents.tools.mcp_task_record import settled_line
 
 if TYPE_CHECKING:
@@ -146,7 +148,9 @@ async def resume_held_steps(
     from src.domains.agents.orchestration.parallel_executor import execute_plan_parallel
 
     held_plan: dict[str, Any] = dict(state.get(STATE_KEY_HELD_PLAN) or {})
-    decision, shown = await _settle_decision(state, config, run_id)
+    config = plan_proof_config(config_with_binding_evidence(config, state))
+    with plan_proof_scope(config):
+        decision, shown = await _settle_decision(state, config, run_id)
     records = _records(decision, shown)
     completed = dict(state.get(STATE_KEY_COMPLETED_STEPS) or {})
     pending: dict[str, list[str]] = held_plan.get("pending") or {}

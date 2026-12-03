@@ -321,6 +321,24 @@ def test_creating_an_event_never_satisfies_a_requested_deletion() -> None:
     assert _coverage(goal, {"summary": "Revue"}, "create_event_tool") == "missing"
 
 
+def test_an_email_to_oneself_answers_a_requested_send() -> None:
+    """« Envoie-moi la météo par e-mail »: the analyzer names a send, and the evidence
+    names the tool's declared category. Filed ``create`` until 2026-11-30, the mail
+    that left read as a MISSING result (ADR-256 amendment 2026-11-30). No field was
+    asked, so the act is seen without being proven: unknown, never missing."""
+    data = {"sent_to": "person@example.test"}
+    send = _goal(domain="email", label="weather mail", source_quote="envoie-moi", kind="action")
+
+    assert (
+        _coverage(send.model_copy(update={"operation": "send"}), data, "send_email_to_me_tool")
+        == "unknown"
+    )
+    assert (
+        _coverage(send.model_copy(update={"operation": "create"}), data, "send_email_to_me_tool")
+        == "missing"
+    )
+
+
 def test_a_business_pending_status_is_not_an_approval_request() -> None:
     assert (
         _coverage(_goal(collection_key="contacts"), {"status": "pending", "contacts": []})

@@ -147,19 +147,8 @@ async def test_unverified_identical_calls_and_marks_verified() -> None:
     "current",
     [
         _declared(description="Search every note, archived ones included"),
-        _declared(
-            input_schema={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string"},
-                    "limit": {"type": "integer"},
-                    "folder": {"type": "string"},
-                },
-                "required": ["query"],
-            }
-        ),
     ],
-    ids=["new description", "added optional parameter"],
+    ids=["new description"],
 )
 async def test_compatible_change_calls_and_schedules_revalidation(current: SimpleNamespace) -> None:
     bench = Bench(Server(current), verified=False)
@@ -236,11 +225,13 @@ async def test_newly_destructive_annotation_refuses() -> None:
     assert refused.value.reason == "tightened" and bench.server.calls == []
 
 
-async def test_a_loosened_annotation_is_only_compatible() -> None:
-    """Only a TIGHTER declaration refuses; a server claiming read-only is not believed."""
+async def test_a_changed_annotation_invalidates_the_offered_authority() -> None:
+    """A new read claim cannot reuse permission given against another declaration."""
     bench = Bench(Server(_declared(annotations={"readOnlyHint": True})), verified=False)
 
-    assert await bench.call({"query": "tax"}) == "found"
+    with pytest.raises(MCPDeclarationChangedError):
+        await bench.call({"query": "tax"})
+    assert bench.server.calls == []
     assert bench.stale == [(bench.user_id, bench.server_id)]
 
 
@@ -498,3 +489,21 @@ async def test_a_registered_server_builds_its_adapters_from_the_entry_they_came_
     (adapter,) = ctx.tool_instances.values()
     assert adapter._built_from == entry.catalogue_fingerprint
     assert adapter._declaration == SEARCH
+
+
+async def test_even_an_optional_parameter_change_retires_offered_authority() -> None:
+    current = _declared(
+        input_schema={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer"},
+                "folder": {"type": "string"},
+            },
+            "required": ["query"],
+        }
+    )
+    bench = Bench(Server(current), verified=False)
+    with pytest.raises(MCPDeclarationChangedError):
+        await bench.call({"query": "tax"})
+    assert bench.server.calls == []

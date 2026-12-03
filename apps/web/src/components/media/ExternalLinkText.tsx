@@ -26,7 +26,8 @@ export function ExternalLinkText({ href, children, opensIn, className }: Externa
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        'inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        // Never underlined (owner, 2026-12-01): the arrow says it is a link, the pointer changes its colour.
+        'inline-flex items-center gap-1 text-primary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
         className
       )}
     >

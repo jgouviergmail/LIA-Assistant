@@ -14,6 +14,8 @@ from src.infrastructure.mcp.user_context import (
     user_mcp_session,
 )
 
+pytestmark = pytest.mark.usefixtures("isolated_mcp_embedding_boundaries")
+
 
 def _adapter_double(name: str) -> MagicMock:
     """An adapter double that honours the production contract a turn checks:
@@ -86,7 +88,7 @@ class TestSetupUserMCPTools:
         """Should return None when pool is not initialized."""
         mock_settings.mcp_user_enabled = True
         mock_repo = AsyncMock()
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Test"
         server.url = "https://example.com"
@@ -109,7 +111,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Failing Server"
         server.url = "https://fail.example.com"
@@ -144,7 +146,9 @@ class TestSetupUserMCPTools:
         from src.infrastructure.mcp.rate_limit import MCPServerPausedError
 
         mock_settings.mcp_user_enabled = True
-        server = MagicMock(id=uuid4(), url="https://down.example.com", timeout_seconds=30)
+        server = MagicMock(
+            user_id=uuid4(), id=uuid4(), url="https://down.example.com", timeout_seconds=30
+        )
         server.name = "Down Server"
         mock_repo = AsyncMock()
         mock_repo.get_enabled_active_for_user = AsyncMock(return_value=[server])
@@ -175,7 +179,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Good Server"
         server.url = "https://good.example.com"
@@ -224,7 +228,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "HuggingFace"
         server.url = "https://hf.example.com"
@@ -273,7 +277,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -370,7 +374,7 @@ class TestSetupUserMCPTools:
 
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -438,7 +442,7 @@ class TestSetupUserMCPTools:
     ) -> None:
         mock_settings.mcp_user_enabled = True
         mock_settings.mcp_hitl_required = True
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -487,7 +491,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Excalidraw"
         server.url = "https://mcp.excalidraw.com"
@@ -568,7 +572,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = True
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.app"
@@ -628,7 +632,7 @@ class TestSetupUserMCPTools:
         mock_settings.mcp_hitl_required = True
         mock_settings.mcp_react_enabled = False
 
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "TestServer"
         server.url = "https://example.com"
@@ -791,7 +795,7 @@ class TestToolRegistrationFailuresAreVisible:
 
     @staticmethod
     def _server(*, iterative: bool):
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.example"
@@ -951,7 +955,7 @@ class TestToolMetadataReachesTheAdapter:
 
     @staticmethod
     def _server(*, iterative: bool):
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Era banque"
         server.url = "https://mcp.era.example"
@@ -1057,7 +1061,7 @@ class TestAccountScopePublication:
     """
 
     def _server(self, auth_type: str) -> MagicMock:
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = "Github"
         server.url = "https://api.githubcopilot.com/mcp/x/repos/readonly"
@@ -1152,7 +1156,7 @@ class TestRegistrationFailure:
 
     @staticmethod
     def _server(name: str) -> MagicMock:
-        server = MagicMock()
+        server = MagicMock(user_id=uuid4())
         server.id = uuid4()
         server.name = name
         server.url = f"https://{name.lower()}.example.com"

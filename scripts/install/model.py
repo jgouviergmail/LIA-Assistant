@@ -179,6 +179,9 @@ class PublicAnswers:
     # Media (ADR-401): the TV guide needs no key; its cinema needs the instance's
     # TMDB key, a separate private answer.
     media: bool = False
+    # News (ADR-402): each person's chosen sources, read in their language; no
+    # instance credential, each paid act billed to its person.
+    news: bool = False
 
 
 @dataclass(frozen=True)

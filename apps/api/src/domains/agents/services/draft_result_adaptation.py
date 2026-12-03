@@ -11,32 +11,10 @@ from src.core.i18n import resolve_language
 from src.core.i18n_api_messages import APIMessages
 from src.core.i18n_draft_refusals import get_draft_refusal_message
 from src.core.tool_outcome import error_code_of, explicit_success
+from src.domains.agents.effects.known_failures import raised_failure as raised_failure
 from src.domains.agents.services.draft_execution_result import DraftExecutionResult
-from src.domains.agents.tools.common import ToolErrorCode, connector_not_activated_refusal
-from src.domains.connectors.errors import ConnectorRevokedError
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.connectors.models import ConnectorType, get_connector_display_name
-from src.infrastructure.email.smtp_outcome import SMTPPartialAcceptanceError
-
-
-def raised_failure(error: BaseException) -> dict[str, object]:
-    """The facts an executor's exception carries for its card, never its text.
-
-    A message may quote a provider, a URL or a mailbox (ADR-303): the card
-    reads a typed fact when the exception carries one and the generic sentence
-    otherwise.
-
-    Args:
-        error: What the executor raised.
-
-    Returns:
-        The refusal the card reads — a partial SMTP acceptance, or the
-        connector a revocation names — and ``{}`` for anything else.
-    """
-    if isinstance(error, SMTPPartialAcceptanceError):
-        return error.to_failure()
-    if isinstance(error, ConnectorRevokedError):
-        return connector_not_activated_refusal(error.connector_type)
-    return {}
 
 
 def refusal_message(result: Mapping[str, object], language: str) -> str:

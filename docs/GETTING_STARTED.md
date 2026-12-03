@@ -6,9 +6,11 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v6.0.0
+**Compatibility**: LIA v6.1.0
 
 ## Table of Contents
+
+For the optional News workspace, start with the [user guide](guides/GUIDE_NEWS.md) and [operational contract](technical/NEWS.md). Enable the deployment capability deliberately, then let each account choose its own sources and collection/AI preferences.
 
 - [Project Overview](#project-overview)
 - [Prerequisites](#prerequisites)
@@ -59,7 +61,7 @@ model the same way, or switch it off and the authored lines speak. Full environm
 World; the guided installer and minimal production template keep it off by
 default. See [World activation, architecture and qualification limits](technical/WORLD_PROTOTYPE.md).
 
-**Writing, the personal growth spaces and Media are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, and `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md) and [Media](technical/MEDIA.md).
+**Writing, the personal growth spaces, Media and News are optional.** The installer asks about each and leaves them off until the operator opts in: `writing` sets `WRITING_ENABLED` and `WRITING_DOCX_ENABLED` (Word editing self-hosts SuperDoc's DOCX engine, a separately licensed proprietary component fetched at build time), `personal_growth` sets `FOCUS_ENABLED`, `FOCUS_COACHING_ENABLED`, `THEATRE_ENABLED` and `LANGUAGE_QUARTER_ENABLED`, `media` sets `MEDIA_ENABLED` and `MEDIA_AI_ENABLED`, and `news` sets `NEWS_ENABLED` and `NEWS_AI_ENABLED`. Media then asks for the instance's TMDB key, hidden and optional: skipped, the TV guide works and the cinema says it is not configured. None of them adds a Compose service or a boot step; the ordinary migrations create their tables and their model slots come from the native registry. See [Writing](technical/WRITING_WORKSPACE.md), [Focus](technical/FOCUS.md), [Theatre](technical/THEATRE.md), [Language Quarter](technical/LANGUAGE_QUARTER.md), [Media](technical/MEDIA.md) and [News](technical/NEWS.md).
 
 **Interactive place maps are optional.** At initial setup, the installer can collect a browser Maps API key and a production Cloud map ID together. Leave both empty to skip; the Position card still lists the places. These inputs stay in the private `.env`, outside public installer state and LLM bootstrap data. Restrict the browser key by HTTP referrer and API; enable the required Google Maps services in your own project. Do not use `DEMO_MAP_ID` in production. Later changes are made in that private environment file; the installer preserves existing operator values. Loading the interactive map requires a click after its cost is shown. No additional service or migration is needed. See [HTML cards](technical/HTML_CARDS.md).
 
@@ -75,15 +77,15 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 
 | | |
 |---|---|
-| Tool domains | 27 (routable domains of `DOMAIN_REGISTRY`, measured 2026-11-28) |
-| Tools | 356 (native tool manifests in the catalogue, measured 2026-11-28) |
+| Tool domains | 38 (routable domains of `DOMAIN_REGISTRY`, measured 2026-12-03) |
+| Tools | 370 (native tool manifests in the catalogue, measured 2026-12-03) |
 | LLM providers (text) | 7 — OpenAI, Anthropic, DeepSeek, Google Gemini, Qwen, Perplexity, Ollama |
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 706 |
-| Grafana dashboards | 33 |
-| Built-in FAQ knowledge base | 637 questions in six languages; the English help corpus is indexed at startup |
+| Prometheus metrics | 714 |
+| Grafana dashboards | 34 |
+| Built-in FAQ knowledge base | 647 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
@@ -179,7 +181,7 @@ Production reference platform: Raspberry Pi 5 (linux/arm64) — all images are m
 | **Microsoft Azure** | Microsoft 365 connectors (Outlook, Calendar, Contacts, To Do, OneDrive) | [portal.azure.com](https://portal.azure.com/) |
 | **Firebase** | Push notifications (FCM) | [console.firebase.google.com](https://console.firebase.google.com/) |
 | **ElevenLabs** | Premium STT (Scribe) + TTS | [elevenlabs.io](https://elevenlabs.io/) |
-| **Fish Audio** | Premium TTS (S2, drama-3) + STT + voice cloning and design | [fish.audio](https://fish.audio/) |
+| **Fish Audio** | Premium TTS (S2, S3, drama-3) + STT + voice cloning and design | [fish.audio](https://fish.audio/) |
 | **Perplexity** | AI-powered web search | [perplexity.ai/settings/api](https://www.perplexity.ai/settings/api) |
 | **Telegram** | Multi-channel chat (bot via @BotFather) | [t.me/BotFather](https://t.me/BotFather) |
 | **Simli** | Speaking avatar — each person connects their own key and opts in in Settings | [simli.com](https://www.simli.com/) |
@@ -1823,7 +1825,7 @@ In development the equivalent is `task db:seed:sql` (or `task db:reset`), which 
 
 ### Observability
 
-- [ ] Grafana up (http://localhost:3001) — 33 dashboards load
+- [ ] Grafana up (http://localhost:3001) — 34 dashboards load
 - [ ] Prometheus up (http://localhost:9090)
 - [ ] Langfuse up in dev (http://localhost:3002) if started via `task dev:langfuse` with `LANGFUSE_ENABLED=true`
 

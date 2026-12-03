@@ -22,6 +22,7 @@ from src.core.exceptions import ConnectorAPIError
 from src.domains.agents.constants import AGENT_FILE, CONTEXT_DOMAIN_FILES
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
+from src.domains.agents.draft_source import confirmed_source_target
 from src.domains.agents.drafts import FileShareDraftInput, create_file_share_draft
 from src.domains.agents.drive.share_manifest import (
     FILE_SHARE_ROLES,
@@ -32,10 +33,14 @@ from src.domains.agents.drive.share_manifest import (
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import capture_preview_source
+from src.domains.agents.tools.drive_draft_source import preview_file_id
 from src.domains.agents.tools.mailbox_draft_base import refusal
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.connectors.clients.google_drive_client import GoogleDriveClient
+from src.domains.connectors.clients.lifetime import owned_client
+from src.domains.connectors.clients.protocols import FilesClientProtocol
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
@@ -71,7 +76,7 @@ class ShareFileTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
     async def execute_api_call(
         self,
-        client: GoogleDriveClient,
+        client: FilesClientProtocol,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -88,8 +93,15 @@ class ShareFileTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             if error.upstream_status_code == status.HTTP_404_NOT_FOUND:
                 return refusal(ToolErrorCode.NOT_FOUND, "That item is not on the drive any more.")
             raise
+        file_id = preview_file_id(item, file_id)
         logger.info("file_share_drafted", user_id=str(user_id))
-        return {"file_id": file_id, "email": email, "role": role, "name": item.get("name")}
+        return {
+            "file_id": file_id,
+            "email": email,
+            "role": role,
+            "name": item.get("name"),
+            "source_target": capture_preview_source(client, item_id=file_id),
+        }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """The card that asks; a refusal is said."""
@@ -125,9 +137,13 @@ async def execute_file_share_draft(
     role = draft_content.get("role")
     if role not in FILE_SHARE_ROLES:
         raise ValueError("The card holds no role a drive knows.")
-    client, _resolved_type = await resolve_client_for_category("files", user_id, deps)
-    file_id = str(draft_content["file_id"])
-    await client.share_with(file_id, str(draft_content["email"]), role)
+    client, resolved_type = await resolve_client_for_category("files", user_id, deps)
+    async with owned_client(client):
+        source = confirmed_source_target(
+            draft_content, client, resolved_type, item_id=draft_content.get("file_id")
+        )
+        file_id = source.item_id
+        await client.share_with(file_id, str(draft_content["email"]), role)
     logger.info("file_share_draft_executed", user_id=str(user_id))
     return {"success": True, "file_id": file_id}
 

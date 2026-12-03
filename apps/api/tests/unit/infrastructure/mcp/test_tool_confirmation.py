@@ -205,12 +205,15 @@ class TestTheManifest:
         assert requires_confirmation(manifest) is False, "the loop does not ask"
 
     @pytest.mark.parametrize("tool", [_READ, _ADDITIVE, {**_READ, "annotations": None}])
-    def test_never_on_a_tool_owing_nothing_keeps_owing_nothing(self, tool: dict[str, Any]) -> None:
+    def test_valid_never_satisfies_the_unknown_effect_confirmation(
+        self, tool: dict[str, Any]
+    ) -> None:
         manifest = _manifest(tool, resolve_tool_confirmation(_ASK.always, _never(tool), tool))
         plain = _manifest(tool, resolve_tool_confirmation(_DECLARED.always, None, tool))
 
-        assert manifest.approved_in_advance is False
-        assert manifest.mutation_policy == plain.mutation_policy
+        assert manifest.approved_in_advance is True
+        assert requires_confirmation(plain) is True
+        assert manifest.mutation_policy == plain.mutation_policy == "confirm"
         assert requires_confirmation(manifest) is False
 
     def test_always_on_a_declared_read_asks_before_every_call(self) -> None:

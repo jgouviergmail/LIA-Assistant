@@ -20,6 +20,14 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    CUT_FLAG,
+    EXACT_COUNT,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 from src.domains.diagnostics.logql import ALLOWED_LEVELS, DiagService
 
 _PERMISSIONS = PermissionProfile(
@@ -59,11 +67,31 @@ platform_health_catalogue_manifest = ToolManifest(
     ),
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="overall", type="string", description="ok/degraded/critical"),
-        OutputFieldSchema(path="checks", type="array", description="Per-check results"),
-        OutputFieldSchema(path="active_alerts", type="array", description="Firing alerts"),
         OutputFieldSchema(
-            path="open_incidents", type="integer", description="Exact open-incident count"
+            path="overall",
+            type="string",
+            description="ok/degraded/critical",
+            semantic_disposition=SemanticDisposition(
+                "description", "The platform's overall health verdict"
+            ),
+        ),
+        OutputFieldSchema(
+            path="checks",
+            type="array",
+            description="Per-check results",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="active_alerts",
+            type="array",
+            description="Firing alerts",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="open_incidents",
+            type="integer",
+            description="Exact open-incident count",
+            semantic_disposition=RESULT_COLLECTION,
         ),
     ],
     cost=_cost(1500),
@@ -98,6 +126,9 @@ platform_metrics_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Curated catalogue key (see tool description for the full list).",
+            semantic_disposition=SemanticDisposition(
+                "control", "One of the declared metric queries, by its id"
+            ),
         ),
         ParameterSchema(
             name="window_minutes",
@@ -108,12 +139,32 @@ platform_metrics_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=1440),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "How far back the samples go, in minutes"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="samples", type="array", description="Label sets + exact values"),
-        OutputFieldSchema(path="unit", type="string", description="Value unit"),
-        OutputFieldSchema(path="total_samples", type="integer", description="Exact sample count"),
+        OutputFieldSchema(
+            path="samples",
+            type="array",
+            description="Label sets + exact values",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="unit",
+            type="string",
+            description="Value unit",
+            semantic_disposition=SemanticDisposition(
+                "description", "The unit the values beside it are expressed in"
+            ),
+        ),
+        OutputFieldSchema(
+            path="total_samples",
+            type="integer",
+            description="Exact sample count",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=_cost(800),
     permissions=_PERMISSIONS,
@@ -148,6 +199,9 @@ platform_logs_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="enum", value=[s.value for s in DiagService]),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "One of the declared services, by its name"
+            ),
         ),
         ParameterSchema(
             name="level",
@@ -157,6 +211,9 @@ platform_logs_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="enum", value=sorted(ALLOWED_LEVELS)),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps the log lines from one level up"
+            ),
         ),
         ParameterSchema(
             name="event",
@@ -166,6 +223,9 @@ platform_logs_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="pattern", value=r"^[a-z0-9_.]{1,64}$"),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps the log lines of one event name"
+            ),
         ),
         ParameterSchema(
             name="minutes",
@@ -176,6 +236,9 @@ platform_logs_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=DIAGNOSTICS_LOKI_MAX_RANGE_HOURS * 60),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "How far back the read goes, in minutes"
+            ),
         ),
         ParameterSchema(
             name="limit",
@@ -186,13 +249,27 @@ platform_logs_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=0),
                 ParameterConstraint(kind="maximum", value=DIAGNOSTICS_LOKI_MAX_LINES),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="lines", type="array", description="Compact log entries"),
-        OutputFieldSchema(path="count", type="integer", description="Exact returned count"),
         OutputFieldSchema(
-            path="truncated", type="boolean", description="True when the cap was hit"
+            path="lines",
+            type="array",
+            description="Compact log entries",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="count",
+            type="integer",
+            description="Exact returned count",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="truncated",
+            type="boolean",
+            description="True when the cap was hit",
+            semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=_cost(1200),
@@ -230,6 +307,7 @@ platform_incidents_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="When listing, include resolved incidents too.",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
@@ -238,6 +316,7 @@ platform_incidents_catalogue_manifest = ToolManifest(
             type="array",
             description="Incident summaries (list view)",
             nullable=True,
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="incidents[].id",
@@ -254,7 +333,11 @@ platform_incidents_catalogue_manifest = ToolManifest(
             nullable=True,
         ),
         OutputFieldSchema(
-            path="total", type="integer", description="Exact total count (list view)", nullable=True
+            path="total",
+            type="integer",
+            description="Exact total count (list view)",
+            nullable=True,
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="id",
@@ -282,6 +365,9 @@ platform_incidents_catalogue_manifest = ToolManifest(
             type="object",
             description="Stored diagnosis (detail view, absent until diagnosed)",
             nullable=True,
+            semantic_disposition=SemanticDisposition(
+                "description", "What the diagnosis found, in its own words"
+            ),
         ),
     ],
     cost=_cost(600),

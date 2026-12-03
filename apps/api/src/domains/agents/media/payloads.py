@@ -250,13 +250,8 @@ def airings_note(total: object, film: dict[str, Any]) -> str:
     return " Where it airs on TV is not known (the guide could not be read, or is identifying it)."
 
 
-def watchlist_film_payload(
-    item: WatchlistItemResponse, *, zone: ZoneInfo | None = None, country: str | None = None
-) -> dict[str, Any]:
-    """A film the person keeps, as the model reads it and its card draws it.
-
-    ``airings_total`` is ``None`` when the guide was not read: « not known », never 0.
-    """
+def watchlist_film_payload(item: WatchlistItemResponse) -> dict[str, Any]:
+    """A retained film's own facts, without unrelated TV-guide commentary."""
     return {
         "id": f"film_{item.tmdb_id}",
         "tmdb_id": item.tmdb_id,
@@ -268,10 +263,4 @@ def watchlist_film_payload(
         "tmdb_url": f"{_TMDB_FILM_PAGE}{item.tmdb_id}",
         "kept": True,
         "added_at": item.added_at.isoformat(),
-        "next_airing": (
-            airing_payload(item.next_airing, zone=zone, country=country)
-            if item.next_airing
-            else None
-        ),
-        "airings_total": item.airings_total,
     }

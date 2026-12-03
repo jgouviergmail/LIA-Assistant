@@ -41,6 +41,9 @@ CURRENT_CORE_PROVIDER_IDS: tuple[str, ...] = ("anthropic", "deepseek")
 #: does not require, held equal to the post-seed derivation by the anti-drift
 #: test.
 OPTIONAL_SEEDED_CAPABILITIES: dict[str, str] = {
+    "news_translation": "openai",
+    "news_article": "openai",
+    "news_curator": "openai",
     "evaluator": "openai",
     "image_generation": "openai",
     "voice_transcription": "elevenlabs",

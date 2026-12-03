@@ -42,6 +42,7 @@ from src.domains.agents.calendar.event_options import (
     readable_changes,
 )
 from src.domains.agents.constants import DEFAULT_CONTACT_NAME
+from src.domains.agents.draft_source import preserve_source_target
 from src.domains.agents.drive.share_manifest import FILE_SHARE_ROLES
 from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.instrumentation import create_instrumented_config
@@ -313,6 +314,7 @@ class DraftModificationService:
             modified_draft = preserve_composition_binding(
                 original_draft, {**original_draft, **modified_content}
             )
+            modified_draft = preserve_source_target(original_draft, modified_draft)
             if draft_type == "application_action":
                 from src.domains.agents.application.draft_editing import rebuild_application_draft
 

@@ -108,7 +108,11 @@ no failure (decision 33).
    extends it by the pause. Between two programmes the station's music plays
    alone for `segment_gap_s` (`RADIO_SEGMENT_GAP_SECONDS`, fixed when the session
    starts, counted by every projection of the running order — decision 36); a
-   news flash never waits for it.
+   news flash never waits for it. **Next** (the bar's button, the system's « next »
+   key) cuts the programme on air and airs the next ready one at once, with no rest,
+   or lets the music fill until it is ready; offered only while a programme plays,
+   never over a flash; the next report places the player past it, so it is filed as
+   heard (decision 46).
 5. **End**: the loop ends on its reason; the audio of a session nobody will
    finish (the listener stopped, nobody listens) is discarded at once; a
    session that ended on its timer keeps its audio for the player to play its

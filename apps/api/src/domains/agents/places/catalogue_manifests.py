@@ -4,7 +4,7 @@ Optimized for orchestration efficiency.
 
 Architecture Simplification (2026-01):
 - get_places_tool replaces search_places_tool + get_place_details_tool
-- Always returns full place content (hours, phone, reviews)
+- Full place content by default; a lite search tier is also available
 - Supports query mode (text search) OR ID mode (direct fetch) OR proximity mode
 """
 
@@ -26,7 +26,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
-from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.registry.value_contracts import SemanticDisposition, SemanticFieldRole
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # 1. GET PLACES (Unified - replaces search + details)
@@ -85,6 +91,7 @@ _get_places_desc = (
     "- `detail_level='full'` (default): ratings, hours, contact, reviews, price\n"
     "- `detail_level='lite'`: identity, address, location, status only (cheaper API tier).\n"
     "  Use 'lite' when the answer only needs names/addresses (counting, listing, mapping).\n"
+    "  Search only: place_id/place_ids lookups require 'full'.\n"
     "\n"
     "**RETURNS**: Full place info (name, address, phone, hours, reviews, distance_km, "
     "business_status when closed, features, price_range, etc.)."
@@ -92,6 +99,7 @@ _get_places_desc = (
 
 get_places_catalogue_manifest = ToolManifest(
     name="get_places_tool",
+    tool_category="search",
     agent="place_agent",
     description=_get_places_desc,
     # Discriminant phrases - Local place discovery (CONCEPT-based, not instance-based)
@@ -191,6 +199,7 @@ get_places_catalogue_manifest = ToolManifest(
                 "Place type or name to search (e.g., 'monoprix', 'Italian restaurants', 'pharmacy'). "
                 "Do NOT include location here - use 'location' parameter instead."
             ),
+            semantic_disposition=FREE_QUERY,
         ),
         # Location parameter - city, postal code, address, neighborhood
         ParameterSchema(
@@ -215,6 +224,7 @@ get_places_catalogue_manifest = ToolManifest(
         ParameterSchema(
             name="place_ids",
             type="array",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "place_id"}},
             required=False,
             description="Multiple place IDs for batch fetch.",
             semantic_type="place_id",
@@ -236,6 +246,7 @@ get_places_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=settings.places_tool_default_max_results)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="radius_meters",
@@ -273,21 +284,37 @@ get_places_catalogue_manifest = ToolManifest(
         ParameterSchema(
             name="price_levels",
             type="array",
+            schema={
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "x-semantic-disposition": {
+                        "category": "control",
+                        "reason": "Provider price-level selector validated against the shared Places vocabulary",
+                    },
+                },
+            },
             required=False,
             description=(
                 "Price level filter list. Valid values: "
                 + ", ".join(sorted(PLACES_VALID_PRICE_LEVELS - {"PRICE_LEVEL_FREE"}))
                 + ". Example: 'cheap' → ['PRICE_LEVEL_INEXPENSIVE']"
             ),
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps the places of the price levels listed"
+            ),
         ),
         ParameterSchema(
             name="detail_level",
             type="string",
             required=False,
+            semantic_disposition=SemanticDisposition(
+                "control", "Selects the provider field mask and billing tier for a place search."
+            ),
             description=(
                 "'full' (default: ratings, hours, contact, reviews) or 'lite' "
                 "(identity/address/location/status only — cheaper API tier; use for "
-                "counting, listing or mapping places)"
+                "counting, listing or mapping places). Search only: place_id/place_ids require full."
             ),
             constraints=[
                 ParameterConstraint(
@@ -295,6 +322,15 @@ get_places_catalogue_manifest = ToolManifest(
                     value=[PLACES_DETAIL_LEVEL_FULL, PLACES_DETAIL_LEVEL_LITE],
                 )
             ],
+        ),
+        ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            semantic_disposition=SemanticDisposition(
+                "control", "Selects whether this read bypasses the provider response cache."
+            ),
+            description="Bypass the Places response cache for searches and ID lookups (default false).",
         ),
     ],
     outputs=[
@@ -358,6 +394,9 @@ get_places_catalogue_manifest = ToolManifest(
             type="array",
             nullable=True,
             description="Opening hours, one string per weekday",
+            semantic_disposition=SemanticDisposition(
+                "description", "When the place is open, as its provider says"
+            ),
         ),
         OutputFieldSchema(
             path="places[].reviews",
@@ -394,6 +433,9 @@ get_places_catalogue_manifest = ToolManifest(
             path="places[].types",
             type="array",
             description="Raw Google Places type codes",
+            semantic_disposition=SemanticDisposition(
+                "description", "The place's kinds, as its provider lists them"
+            ),
         ),
         OutputFieldSchema(
             path="places[].types[]",
@@ -402,7 +444,11 @@ get_places_catalogue_manifest = ToolManifest(
             semantic_type="place_type",
         ),
         OutputFieldSchema(
-            path="places[].location", type="object", nullable=True, description="Place coordinates"
+            path="places[].location",
+            type="object",
+            nullable=True,
+            description="Place coordinates",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="places[].location.lat",
@@ -430,14 +476,22 @@ get_places_catalogue_manifest = ToolManifest(
             type="object",
             nullable=True,
             description="Exact price range {start, end, currency} when published",
+            semantic_disposition=SemanticDisposition(
+                "description", "The place's price range, as its provider says"
+            ),
         ),
         OutputFieldSchema(
             path="places[].features",
             type="array",
             nullable=True,
             description="Attribute keys (dine_in, takeout, serves_vegetarian_food, ...)",
+            semantic_disposition=SemanticDisposition(
+                "description", "What the place offers, as its provider lists it"
+            ),
         ),
-        OutputFieldSchema(path="count", type="integer", description="Count"),
+        OutputFieldSchema(
+            path="count", type="integer", description="Count", semantic_disposition=EXACT_COUNT
+        ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=800, est_cost_usd=0.008, est_latency_ms=600),
     permissions=PermissionProfile(
@@ -477,6 +531,7 @@ _location_desc = (
 
 get_current_location_catalogue_manifest = ToolManifest(
     name="get_current_location_tool",
+    tool_category="search",
     agent="place_agent",
     description=_location_desc,
     # Discriminant phrases - Current location identification
@@ -492,6 +547,7 @@ get_current_location_catalogue_manifest = ToolManifest(
             path="locations",
             type="array",
             description="Array of location results (typically 1 item)",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="locations[].formatted_address",
@@ -514,6 +570,9 @@ get_current_location_catalogue_manifest = ToolManifest(
             type="string",
             nullable=True,
             description="Country",
+            semantic_disposition=SemanticDisposition(
+                "description", "The country of the position, by its name"
+            ),
         ),
         OutputFieldSchema(
             path="locations[].postal_code",

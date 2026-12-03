@@ -11,4 +11,4 @@ export const APP_VERSION: string = pkg.version;
  * Last update timestamp displayed on the landing page.
  * Updated manually with each release.
  */
-export const LAST_UPDATED = '2026-11-28T20:59:48';
+export const LAST_UPDATED = '2026-12-03T18:35:38';

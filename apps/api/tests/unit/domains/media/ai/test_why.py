@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
@@ -28,7 +29,7 @@ from src.core.constants import (
 from src.core.exceptions import BaseAPIException
 from src.core.i18n_types import Language
 from src.domains.connectors.clients.tmdb_client import TmdbError
-from src.domains.media.ai import why, works
+from src.domains.media.ai import door, why, works
 from src.domains.media.ai.answers import TranslatedText, WorkBrief
 from src.domains.media.ai.errors import MEDIA_AI_FAILED, MEDIA_AI_NOTHING_TO_TRANSLATE
 from src.domains.media.ai.schemas import WorkRequest
@@ -41,14 +42,15 @@ from src.domains.media.schemas import (
     TvChannelResponse,
 )
 from src.domains.media.tv_genres import TvGenre
+from src.domains.media.works import WorkRef
 from tests.unit.domains.media.ai.conftest import DoorDoubles, outcome_count
 
 pytestmark = pytest.mark.unit
 
 NOW = datetime(2026, 11, 27, 18, 0, tzinfo=UTC)
 START = NOW + timedelta(hours=2)
-FILM = WorkRequest(film=550)
-BROADCAST = WorkRequest(channel="arte.fr", start=START)
+FILM = WorkRequest(request_id=uuid4(), film=550)
+BROADCAST = WorkRequest(request_id=uuid4(), channel="arte.fr", start=START)
 
 
 class TestTheReference:
@@ -63,7 +65,7 @@ class TestTheReference:
     )
     def test_it_names_a_film_or_a_broadcast_whole(self, asked: dict[str, Any]) -> None:
         with pytest.raises(ValidationError):
-            WorkRequest(**asked)
+            WorkRequest(request_id=uuid4(), **asked)
 
 
 class TestHowLongItIsKept:
@@ -334,10 +336,56 @@ class TestWhatTheWorkReadRefuses:
     async def test_a_start_out_of_the_guide_s_reach_is_a_422(
         self, read: dict[str, Any], doubles: DoorDoubles, feature: str
     ) -> None:
-        far = WorkRequest(channel="arte.fr", start=NOW + timedelta(days=60))
+        far = WorkRequest(request_id=uuid4(), channel="arte.fr", start=NOW + timedelta(days=60))
 
         with pytest.raises(BaseAPIException) as refused:
             await (_why(far) if feature == "why" else _translate(far))
 
         assert refused.value.status_code == 422
         assert read["prompts"] == []
+
+
+class TestWhatTheClickSaysItRead:
+    """The catalogue a work comes from is what the register says the click read."""
+
+    @pytest.mark.parametrize(
+        ("reference", "section"),
+        [
+            (FILM, "film"),
+            (WorkRequest(request_id=uuid4(), work=WorkRef(kind="movie", tmdb_id=7)), "film"),
+            (WorkRequest(request_id=uuid4(), work=WorkRef(kind="tv", tmdb_id=7)), "series"),
+            (BROADCAST, "guide"),
+        ],
+    )
+    def test_a_work_reads_as_the_catalogue_it_comes_from(
+        self, reference: WorkRequest, section: str
+    ) -> None:
+        assert works.work_section(reference) == section
+
+    @pytest.mark.parametrize(("reference", "section"), [(FILM, "film"), (BROADCAST, "guide")])
+    async def test_a_paid_brief_files_the_work_it_read(
+        self,
+        read: dict[str, Any],
+        doubles: DoorDoubles,
+        monkeypatch: pytest.MonkeyPatch,
+        reference: WorkRequest,
+        section: str,
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+        await _why(reference)
+
+        [row] = filed
+        assert (row["surface"], list(row["opened"])) == ("media_ai", [section])
+
+    async def test_a_paid_translation_files_the_work_it_read(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+        await why.translate_work(FILM, user_id=uuid.uuid4(), language="fr", code="FR", now=NOW)
+
+        [row] = filed
+        assert list(row["opened"]) == ["film"]

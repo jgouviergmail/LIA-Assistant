@@ -37,6 +37,7 @@ import { useAppConfig } from '@/hooks/useAppConfig';
 import { useAuth } from '@/hooks/useAuth';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
 import { useMailAnalysis } from '@/hooks/useMailAnalysis';
+import { useMailRecordMarks } from '@/hooks/useMailRecordMarks';
 import { useMailReplyMarks } from '@/hooks/useMailReplyMarks';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTaskListNames } from '@/hooks/useTaskListNames';
@@ -259,7 +260,14 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
     (delta: number) => adjustCount(address.folder, delta),
     [address.folder, adjustCount]
   );
-  const acts = useMailActs(lng, mail, open, address.folder, unreadMoved, rereadCounts);
+  const { refresh: rereadAnalysis } = analysis;
+  // A message that left a folder moves the figures — and, out of the inbox or back into it,
+  // the analysis, which the act told itself (owner request 2026-12-03): both read again, in place.
+  const sent = useCallback(() => {
+    rereadCounts();
+    void rereadAnalysis({ unasked: true });
+  }, [rereadCounts, rereadAnalysis]);
+  const acts = useMailActs(lng, mail, open, address.folder, unreadMoved, sent);
   // A selection ticks lines, and a sort weighs them: another listing, or another way of drawing
   // it, lets go of both.
   const listingKey = JSON.stringify([listing, grouping]);
@@ -874,6 +882,13 @@ function MessagesColumn({
     mail.messages.items,
     limits.page_size
   );
+  // What was made from each mail (an event, a task, a reminder): LIA's own record, any folder.
+  const madeOf = useMailRecordMarks(
+    true,
+    mail.messages.read,
+    mail.messages.items,
+    limits.page_size
+  );
   // A selection ticks lines, by their names: a reply arriving in a conversation keeps its tick.
   // Every act below takes the messages they stand for.
   const lineIds = lines.map(line => line.key);
@@ -939,6 +954,7 @@ function MessagesColumn({
         whenOf={whenOf}
         labelName={id => labels?.find(label => label.id === id)?.name ?? undefined}
         replyMarkOf={replyMarkOf}
+        madeOf={madeOf}
         hrefOf={address.messageHref}
         onOpen={address.openMessage}
         onToggle={(message, range) => toggle(lineOf(message), range ? lineIds : undefined)}

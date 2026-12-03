@@ -144,7 +144,7 @@ export function BroadcastTitle({
         type="button"
         onClick={() => onOpen(broadcast)}
         aria-describedby={describedBy}
-        className="line-clamp-3 text-left after:absolute after:inset-0 after:rounded-surface hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring sm:line-clamp-2"
+        className="line-clamp-3 text-left transition-colors after:absolute after:inset-0 after:rounded-surface hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring sm:line-clamp-2"
       >
         {broadcast.title}
       </button>
@@ -190,7 +190,7 @@ export function TvBroadcastLine({
           type="button"
           onClick={() => onOpen(broadcast)}
           aria-describedby={facts}
-          className="text-left font-medium after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
+          className="text-left font-medium transition-colors after:absolute after:inset-0 after:rounded-lg hover:text-primary focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           {broadcast.title}
         </button>

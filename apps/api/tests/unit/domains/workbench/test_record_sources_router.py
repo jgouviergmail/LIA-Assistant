@@ -26,6 +26,8 @@ from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.workbench import record_sources
 from src.domains.workbench import router as router_module
 from src.domains.workbench.schemas.record_sources import (
+    MailMark,
+    MailMarks,
     MailWayBack,
     RecordSourceOut,
     RecordSources,
@@ -67,6 +69,11 @@ async def http(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[tuple[AsyncClie
         "record": AsyncMock(return_value=kept),
         "sources_of": AsyncMock(return_value=RecordSources(items=[])),
         "way_back": AsyncMock(return_value=MailWayBack(status="gone")),
+        "mail_marks": AsyncMock(
+            return_value=MailMarks(
+                items=[MailMark(id="m-1", kinds=[RecordSourceKind.EVENT, RecordSourceKind.TASK])]
+            )
+        ),
     }
     with patch.multiple(record_sources, **services):
         async with AsyncClient(transport=ASGITransport(app), base_url="http://test") as client:
@@ -147,3 +154,43 @@ async def test_a_source_is_kept_under_the_write_window(http: tuple[AsyncClient, 
     # Nothing the page could choose about the mail travels: the server reads its headers.
     refused = await client.post("/workbench/record-sources", json={**body, "subject": "x"})
     assert refused.status_code == 422
+
+
+async def test_a_page_of_mails_asks_its_marks_under_the_read_window(
+    http: tuple[AsyncClient, Any],
+) -> None:
+    client, seen = http
+    body = {"messages": [{"id": "m-1", "rfc_id": "<m-1@example.com>"}, {"id": "m-2"}]}
+
+    answer = await client.post("/workbench/record-sources/mail-marks", json=body)
+
+    assert answer.status_code == 200
+    assert answer.json() == {"items": [{"id": "m-1", "kinds": ["event", "task"]}]}
+    (user_id, request), _ = seen.mail_marks.await_args
+    assert user_id == seen.user.id
+    assert [(ref.id, ref.rfc_id) for ref in request.messages] == [
+        ("m-1", "<m-1@example.com>"),
+        ("m-2", None),
+    ]
+    assert "auth:workbench_read:user:" in seen.limiter.acquire.await_args.kwargs["key"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"messages": []},
+        {"messages": [{"id": f"m-{n}"} for n in range(WORKBENCH_RECORD_SOURCES_LOOKUP_MAX + 1)]},
+        {"messages": [{"id": "has space"}]},
+        {"messages": [{"id": "m-1", "subject": "x"}]},
+    ],
+    ids=["no mail", "past one read", "an id of the wrong shape", "a field off the contract"],
+)
+async def test_marks_asked_off_the_contract_are_refused_before_anything_is_read(
+    http: tuple[AsyncClient, Any], body: dict[str, Any]
+) -> None:
+    client, seen = http
+
+    answer = await client.post("/workbench/record-sources/mail-marks", json=body)
+
+    assert answer.status_code == 422
+    seen.mail_marks.assert_not_awaited()

@@ -12,6 +12,11 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    FREE_QUERY,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # 1. PERPLEXITY SEARCH
@@ -24,6 +29,7 @@ _search_desc = (
 )
 perplexity_search_catalogue_manifest = ToolManifest(
     name="perplexity_search_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="perplexity_agent",
     description=_search_desc,
@@ -51,6 +57,7 @@ perplexity_search_catalogue_manifest = ToolManifest(
             required=True,
             description="Search query",
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="recency",
@@ -64,13 +71,19 @@ perplexity_search_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description="Include URLs (def: True)",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     # Registry-backed: the answer hangs off the `perplexitys` context entry, it
     # is never a top-level key. `related_queries` was advertised but the tool
     # does not carry the provider's follow-up questions into its payload at all.
     outputs=[
-        OutputFieldSchema(path="perplexitys", type="array", description="Answer entries"),
+        OutputFieldSchema(
+            path="perplexitys",
+            type="array",
+            description="Answer entries",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="perplexitys[].answer",
             type="string",
@@ -83,7 +96,12 @@ perplexity_search_catalogue_manifest = ToolManifest(
             description="Question asked",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="perplexitys[].citations", type="array", description="Sources"),
+        OutputFieldSchema(
+            path="perplexitys[].citations",
+            type="array",
+            description="Sources",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="perplexitys[].citations[].url",
             type="string",
@@ -123,6 +141,7 @@ _ask_desc = (
 )
 perplexity_ask_catalogue_manifest = ToolManifest(
     name="perplexity_ask_tool",
+    tool_category="readonly",
     mutation_policy="read",
     agent="perplexity_agent",
     description=_ask_desc,
@@ -144,6 +163,7 @@ perplexity_ask_catalogue_manifest = ToolManifest(
             required=True,
             description="Complex question",
             constraints=[ParameterConstraint(kind="min_length", value=5)],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="context",
@@ -157,7 +177,12 @@ perplexity_ask_catalogue_manifest = ToolManifest(
     # advertised but never produced: the provider does not return one and the
     # tool invents none.
     outputs=[
-        OutputFieldSchema(path="perplexitys", type="array", description="Answer entries"),
+        OutputFieldSchema(
+            path="perplexitys",
+            type="array",
+            description="Answer entries",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="perplexitys[].answer",
             type="string",
@@ -170,7 +195,12 @@ perplexity_ask_catalogue_manifest = ToolManifest(
             description="Question asked",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="perplexitys[].citations", type="array", description="Sources"),
+        OutputFieldSchema(
+            path="perplexitys[].citations",
+            type="array",
+            description="Sources",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="perplexitys[].citations[].url",
             type="string",

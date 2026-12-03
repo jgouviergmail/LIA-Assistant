@@ -12,9 +12,10 @@ Following the DRY principle, these functions are centralized here
 to avoid code duplication across executor modules.
 """
 
-from typing import Any
+import json
 
 import structlog
+from pydantic import BaseModel
 
 logger = structlog.get_logger(__name__)
 
@@ -88,7 +89,7 @@ def coerce_string_to_list(value: str) -> list[str]:
     return cleaned
 
 
-def is_list_type(type_hint: Any) -> bool:
+def is_list_type(type_hint: object) -> bool:
     """
     Check if type hint is a list type (list, List, list[str], etc.).
 
@@ -106,7 +107,7 @@ def is_list_type(type_hint: Any) -> bool:
     import types
     import typing
 
-    def unwrap_annotated(hint: Any) -> Any:
+    def unwrap_annotated(hint: object) -> object:
         """Strip an ``Annotated[X, ...]`` wrapper down to ``X``.
 
         Pydantic keeps the wrapper in ``field.annotation`` (e.g. the MCP
@@ -114,7 +115,8 @@ def is_list_type(type_hint: Any) -> bool:
         also survives inside union members — without unwrapping, an optional
         MCP array parameter stops being detected as a list.
         """
-        return typing.get_args(hint)[0] if typing.get_origin(hint) is typing.Annotated else hint
+        args: tuple[object, ...] = typing.get_args(hint)
+        return args[0] if typing.get_origin(hint) is typing.Annotated else hint
 
     type_hint = unwrap_annotated(type_hint)
     origin = typing.get_origin(type_hint)
@@ -134,7 +136,76 @@ def is_list_type(type_hint: Any) -> bool:
     return False
 
 
+def _legacy_wire_value(value: object, expected_type: object, key: str) -> object:
+    """Retain the established MCP JSON, numeric and list adaptations."""
+    if expected_type is str and isinstance(value, int):
+        return str(value)
+    if expected_type is int and isinstance(value, float):
+        return int(value)
+    if is_list_type(expected_type) and isinstance(value, str):
+        return coerce_string_to_list(value)
+    if expected_type is str and isinstance(value, list | dict):
+        encoded = json.dumps(value)
+        logger.debug(
+            "type_coercion_json_to_str",
+            key=key,
+            original_type=type(value).__name__,
+            json_length=len(encoded),
+        )
+        return encoded
+    return value
+
+
+def coerce_args_to_schema(
+    args: dict[str, object], tool_schema: type, *, native: bool = False
+) -> dict[str, object]:
+    """
+    Coerce argument types to match tool schema.
+
+    Issue #53 FIX: Added coercion for comma-separated strings to lists.
+    Issue #55 FIX: Robust handling of LLM-generated separator patterns.
+
+    Uses shared coercion utilities from type_coercion module (DRY principle).
+
+    Args:
+        args: Resolved arguments
+        tool_schema: Tool input schema (Pydantic BaseModel).
+        native: Preserve JSON value kinds for the shared native admission door.
+            The default retains the historical MCP wire adaptations.
+
+    Returns:
+        Arguments with coerced types
+    """
+    if not issubclass(tool_schema, BaseModel):
+        return args
+
+    # Get field types from schema
+    field_types = {name: field.annotation for name, field in tool_schema.model_fields.items()}
+
+    coerced: dict[str, object] = {}
+    for key, value in args.items():
+        if key not in field_types:
+            coerced[key] = value
+            continue
+
+        expected_type = field_types[key]
+        if native:
+            # Preserve native value identity. The shared admission model owns
+            # lossless conversions; JSON serialization/truncation is MCP-only.
+            coerced[key] = (
+                coerce_string_to_list(value)
+                if is_list_type(expected_type) and isinstance(value, str)
+                else value
+            )
+            continue
+
+        coerced[key] = _legacy_wire_value(value, expected_type, key)
+
+    return coerced
+
+
 __all__ = [
+    "coerce_args_to_schema",
     "coerce_string_to_list",
     "is_list_type",
 ]

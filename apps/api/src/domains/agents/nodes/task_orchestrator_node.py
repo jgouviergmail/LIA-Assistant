@@ -25,7 +25,6 @@ References:
     - orchestration/parallel_executor.py: asyncio.gather wave execution
 """
 
-from functools import lru_cache
 from typing import Any
 
 import structlog
@@ -299,53 +298,6 @@ async def task_orchestrator_node(state: MessagesState, config: RunnableConfig) -
 # ============================================================================
 # Phase 5: Tool Registry Builder
 # ============================================================================
-
-
-@lru_cache(maxsize=1)
-def _build_tool_registry() -> dict[str, Any]:
-    """
-    Build the tool_registry (mapping tool_name → tool_function).
-
-    The tool_registry is required for PlanExecutor to execute
-    tools directly without going through agents.
-
-    Returns:
-        Dict {tool_name: tool_function}
-
-    Note:
-        This function imports all available tools from tools/__init__.py.
-        Any new tool added in tools/ will be automatically available.
-        The result is cached so the registry is not rebuilt on every call.
-    """
-    from src.domains.agents.tools import (
-        get_contact_details_tool,
-        get_context_list,
-        get_context_state,
-        list_active_domains,
-        list_contacts_tool,
-        # Context Tools
-        resolve_reference,
-        # Google Contacts Tools
-        search_contacts_tool,
-        set_current_item,
-    )
-
-    registry = {
-        # Google Contacts
-        "search_contacts_tool": search_contacts_tool,
-        "list_contacts_tool": list_contacts_tool,
-        "get_contact_details_tool": get_contact_details_tool,
-        # Context
-        "resolve_reference": resolve_reference,
-        "list_active_domains": list_active_domains,
-        "set_current_item": set_current_item,
-        "get_context_state": get_context_state,
-        "get_context_list": get_context_list,
-    }
-
-    logger.debug("tool_registry_built", tool_count=len(registry), tools=list(registry.keys()))
-
-    return registry
 
 
 # ============================================================================

@@ -29,6 +29,7 @@ import type { ReactNode } from 'react';
 
 import type { LucideIcon } from '@/lib/icons';
 import { MoreHorizontal } from '@/lib/icons';
+import { cn } from '@/lib/utils';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -92,7 +93,10 @@ function ToolbarButton({
       disabled={action.disabled}
       isLoading={action.loading}
       aria-disabled={action.blocked || undefined}
-      className={className}
+      className={cn(
+        'h-auto min-h-8 max-w-full whitespace-normal py-1.5 [overflow-wrap:anywhere]',
+        className
+      )}
     >
       <Icon className="hidden h-4 w-4 sm:mr-1 sm:block" aria-hidden="true" />
       {action.label}
@@ -118,7 +122,7 @@ export function SectionToolbar({
           right-aligned second row instead of bleeding past the card edge
           (measured 2026-08-05; the parent's wrap cannot help, it only wraps
           the count line against this whole group). */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
         <ToolbarButton action={primary} variant="default" />
         {pinned.map(action => (
           <ToolbarButton key={action.key} action={action} variant="default" />

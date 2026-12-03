@@ -30,12 +30,6 @@ const names = [
   'settings-administration-llm',
   'faq',
 ];
-const legacyNames = {
-  'chat-debug-panel': 'chat - debug panel',
-  'chat-interactive-skills': 'chat - interactive skills',
-  'settings-features-memory': 'settings-features - memory',
-  'settings-features-psyche': 'settings-features - psyche',
-};
 const allNames = [...names, 'dashboard-wide', 'dashboard-narrow'];
 const sha256 = buffer => crypto.createHash('sha256').update(buffer).digest('hex');
 if (mode !== 'validate') fs.mkdirSync(output, { recursive: true });
@@ -294,14 +288,13 @@ if (['capture', 'typecheck'].includes(mode)) {
     console.log('Public campaign reports and image hashes validated without publication.');
     process.exit(0);
   }
-  for (const name of names) {
-    for (const destination of [
-      `docs/assets/screenshot-${name}.png`,
-      `apps/web/public/screenshots/${name}.png`,
-      `apps/web/public/screenshots/v2/${legacyNames[name] ?? name}.png`,
-    ])
-      fs.copyFileSync(path.join(output, `${name}.png`), path.join(repo, destination));
-  }
+  // One published copy of each capture: the `docs/assets/screenshot-*` and `screenshots/v2/`
+  // duplicates were withdrawn (2026-12), and nothing reads them any more.
+  for (const name of names)
+    fs.copyFileSync(
+      path.join(output, `${name}.png`),
+      path.join(repo, `apps/web/public/screenshots/${name}.png`)
+    );
   for (const name of ['dashboard-wide', 'dashboard-narrow'])
     fs.copyFileSync(
       path.join(output, `${name}.png`),

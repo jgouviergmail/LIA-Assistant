@@ -225,3 +225,38 @@ account's and a system space listing nothing), on the web `KnowledgeDocumentPick
 `useAttachableSpaces.test.ts`, `useAttachableDocuments.test.ts`, and the hermetic journey
 `e2e/smoke/chat-knowledge-attachment.spec.ts` (1280 and 390 px: the spaces first, the paused one
 badged, the documents read for the chosen space alone).
+
+## Amendment 2026-12-03 — a file of the person's drive, and one dialog for every caller
+
+- **The « + » offers the drive's files (owner request).** Where the Tools are on and the
+  attachments too (`composerFeatureFlags.driveFilesEnabled`: each file becomes an upload, so both
+  switches close it), « File from your storage (Files) » follows the knowledge spaces' entry. The
+  picker reads the Tools' own listing (`/workbench/files`): the top of the drive, a folder opening
+  IN the list with a way back that names where the person stands, a search over the whole drive,
+  the next page read when asked (a drive states no total, so no hint quotes one). A picture, a
+  document whose extension the instance publishes, or a Google document whose FIRST export format
+  is one, can be ticked; any other file is listed with its reason (`chatRefusalOf`). With no drive
+  connected the picker says so and links the connectors. Each pick is copied through
+  `POST /workbench/files/to-chat` ([ADR-369](ADR-369-Workbench-The-Persons-Own-Door-To-Their-Services.md)
+  amendment 2026-12-03): read whole by the Tools' download, then filed as the person's upload.
+- **One dialog, its act its caller's.** `components/pickers/SourcePickerDialog.tsx` searches a
+  source, states a cut page, bounds the selection by its act and hands the picks over; a row
+  either is picked or OPENS a step (`openOf`), and a source may read its next page on demand
+  (`more`). It calls no route: `AttachSourcePickerDialog` (the chat) attaches each pick as a copy,
+  Rédaction opens ONE pick as a draft ([ADR-398](ADR-398-Writing-Proposals-Need-Revision-Authority.md)
+  amendment 2026-12-03). The two sources are shared — `components/pickers/knowledge-source.tsx`,
+  `components/pickers/drive-source.tsx`.
+- **The spaces' door is read where the copy route is spelt, and handed down** (ADR-280). The
+  route that copies a space's document (`/attachments/from-knowledge-document`) is closed by the
+  spaces' switch, so the module that calls it reads the door and passes the verdict to the source
+  (`SpacesDoor`); the source reads nothing before it is known, says an unreadable configuration,
+  and stops every read once the switch is off. `capability-callers.guard.test.ts` holds it: a
+  module reaching a closed route with no door on its import chain fails the build — it caught
+  both the first draft of this split (the spaces' door had moved below the route) and a writing
+  picker that reached an attachments route through the chat's dialog.
+
+Guards: `DriveFilePickerDialog.test.tsx` (the folder, the way back and its focus, the copy, a
+refusal by its reason, the next page, the search, no drive, each switch off), `chat-composer-capabilities.test.ts`,
+`ComposerAttachmentsControl.test.tsx` (the entry's place and focus return),
+`KnowledgeDocumentPickerDialog.test.tsx` and `OwnedSourcePickers.test.tsx` (unchanged
+behaviour), `tests/unit/domains/workbench/test_files_to_chat.py`.

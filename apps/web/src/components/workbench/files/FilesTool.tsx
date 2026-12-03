@@ -27,6 +27,8 @@ import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useWorkbenchFiles } from '@/hooks/useWorkbenchFiles';
 import { useWorkbenchItem, type WorkbenchItemState } from '@/hooks/useWorkbenchItem';
+import { useOpenInWriting } from '@/hooks/useOpenInWriting';
+import { WRITING_API } from '@/hooks/useWriting';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -227,6 +229,8 @@ function FilePane({
     open.item,
     availability.limits.download_max_bytes
   );
+  // A copy of the file opened in Rédaction, where it opens that format (owner request 2026-12-03).
+  const writing = useOpenInWriting(lng, `${WRITING_API}/from-drive`);
   const { address, inTrash } = screen;
   if (!address.file) {
     return (
@@ -270,6 +274,14 @@ function FilePane({
         }
         onCopyLink={copyLink}
         onEdited={onEdited}
+        writing={
+          open.item && !inTrash && writing.canOpen(open.item.name)
+            ? {
+                onOpen: () => open.item && void writing.open({ file_id: open.item.id }),
+                busy: writing.pending !== null,
+              }
+            : undefined
+        }
         onAsk={file => ask(t('workbench.ask.file', { name: file.name }))}
         assist={assist}
         assistPanel={assistPanel}

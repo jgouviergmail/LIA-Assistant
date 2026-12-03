@@ -98,7 +98,7 @@ Yes. Your document spaces are now an **active domain**: beyond the automatic con
 The « Documents » briefing card also shows your latest modified files, on Google Drive or OneDrive — one click to summarize in chat, or open directly in your drive.
 
 ## Can I download, move or delete several documents?
-Yes. Every document in a space offers **Download** — the original file, under its original name — and ticks to act on several at once. A selection can be **downloaded as one zip archive**, **moved to another space** or **deleted** in one go.
+Yes. Every document in a space offers **Download** — the original file, under its original name — and ticks to act on several at once. A selection can be **downloaded as one zip archive**, **moved to another space** or **deleted** in one go. Where Writing is offered, a text, Markdown or Word document also carries **Open in Writing**, left of its download: a copy of it opens as your draft in Writing, the space untouched.
 
 A move takes everything with it: the row, the index the search reads and the file itself — after which the document answers from its new space, and only from there. What stays put is what LIA maintains for you: documents synced from a drive folder (Google Drive or OneDrive) and meeting minutes, which belong to their source.
 

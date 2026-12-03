@@ -61,6 +61,7 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 
+from src.core.content_source import observe_content_source
 from src.core.i18n import get_locale_for_language, resolve_language
 from src.core.i18n_api_messages import APIMessages
 from src.core.i18n_types import SupportedLanguage
@@ -437,6 +438,9 @@ class ConnectorTool[ClientType](_ToolLoggerMixin, LanguagePropagationMixin, ABC)
                 )
 
                 # Step 5: Execute API call (subclass-specific logic)
+                observe_content_source(
+                    client, effective_connector_type.value, self.functional_category
+                )
                 result = await self.execute_api_call(client, user_uuid, **kwargs)
 
                 # Step 6: Format response (Data Registry or legacy mode); a failure

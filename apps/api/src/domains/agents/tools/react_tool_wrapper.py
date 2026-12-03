@@ -31,11 +31,17 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal, TypeGuard
 
 import structlog
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, ToolException
+from langgraph.errors import GraphBubbleUp
 from pydantic import BaseModel, PrivateAttr
 
 from src.core.annotation_projection import model_annotations
 from src.core.field_names import FIELD_ITEMS_FOUND, FIELD_ITEMS_SHOWN
+from src.domains.agents.registry.catalogue import ToolManifest
+from src.domains.agents.registry.semantic_role_projection import native_role_schema
+from src.domains.agents.registry.value_contracts import SemanticContractError
+from src.domains.agents.tools.input_validation import validated_tool_input
+from src.domains.agents.tools.output import UnifiedToolOutput
 from src.infrastructure.mcp.gated_tool import EffectGatedMCPTool
 
 logger = structlog.get_logger(__name__)
@@ -486,38 +492,58 @@ class ReactToolWrapper(BaseTool):
     _original_tool: BaseTool = PrivateAttr()
     _accumulated_registry: dict[str, Any] = PrivateAttr(default_factory=dict)
     _hitl_required: bool = PrivateAttr(default=False)
+    _semantic_manifest: ToolManifest | None = PrivateAttr(default=None)
 
     def __init__(
         self,
         original_tool: BaseTool,
         *,
         hitl_required: bool = False,
+        manifest: ToolManifest | None = None,
     ) -> None:
         """Initialize wrapper from a BaseTool.
 
         Args:
             original_tool: The original tool to wrap.
             hitl_required: Whether this tool requires HITL approval (mutation tool).
+            manifest: The explicitly offered native contract, never a global lookup.
         """
+        if manifest is not None and manifest.name != original_tool.name:
+            raise SemanticContractError("A native role needs the exact callable identity")
         super().__init__(
             name=original_tool.name,
             description=original_tool.description,
             args_schema=original_tool.args_schema,
+            handle_tool_error=True,
         )
         self._original_tool = original_tool
         self._hitl_required = hitl_required
+        self._semantic_manifest = manifest
 
     @property
     def tool_call_schema(self) -> dict[str, Any] | type[BaseModel]:
-        """Retain the wrapped tool's schema, including MCP argument aliases."""
-        return self._original_tool.tool_call_schema
+        """Publish native constraints without maintenance metadata; retain MCP's wire."""
+        schema = self._original_tool.tool_call_schema
+        if isinstance(self._original_tool, EffectGatedMCPTool):
+            return schema
+        if isinstance(schema, type) and issubclass(schema, BaseModel):
+            return native_role_schema(schema.model_json_schema(), self._semantic_manifest)
+        return (
+            native_role_schema(schema, self._semantic_manifest)
+            if isinstance(schema, dict)
+            else schema
+        )
 
     def _to_args_and_kwargs(
         self, tool_input: str | dict[str, Any], tool_call_id: str | None
     ) -> tuple[tuple[str, ...], dict[str, Any]]:
-        """Keep MCP wire names through this wrapper's LangChain invocation."""
+        """Admit native raw values before SDK coercion; keep MCP's wire parser."""
         if isinstance(self._original_tool, EffectGatedMCPTool):
             return self._original_tool._to_args_and_kwargs(tool_input, tool_call_id)
+        if isinstance(tool_input, dict):
+            admitted = validated_tool_input(self._original_tool, tool_input)
+            if isinstance(admitted, UnifiedToolOutput):
+                raise ToolException(admitted.message)
         return super()._to_args_and_kwargs(tool_input, tool_call_id)
 
     @property
@@ -532,8 +558,9 @@ class ReactToolWrapper(BaseTool):
         invokes its coroutine with the injected ToolRuntime in the same task,
         preserving ContextVar side channels. The node then
         calls wrapper._process_result(). This _arun() method is kept because
-        LangChain's bind_tools() requires BaseTool subclasses to implement it,
-        and it serves as a fallback path without ToolRuntime injection.
+        LangChain's bind_tools() requires BaseTool subclasses to implement it.
+        Sub-agent ToolNode calls use this path with injected runtime arguments
+        and the SDK's ambient RunnableConfig.
 
         Args:
             **kwargs: Tool arguments.
@@ -542,26 +569,22 @@ class ReactToolWrapper(BaseTool):
             String representation of the tool result for ReAct LLM context.
         """
         try:
-            # Note: when called via _arun(), no config is available.
-            # For proper ToolRuntime injection, use _original_tool.ainvoke(args, config=config)
-            # directly from the node (see react_execute_tools_node).
+            # ToolNode already injected runtime into kwargs. The SDK propagates
+            # its RunnableConfig through the current task's invocation context.
             result = await self._original_tool.ainvoke(kwargs)
         except asyncio.CancelledError:
             # A user stop must cancel the whole ReAct loop, never become a
             # tool-error string the agent reasons about.
             raise
-        except BaseException as exc:
-            error_msg = str(exc)
-            if hasattr(exc, "exceptions"):
-                for sub in exc.exceptions:
-                    error_msg = str(sub)
+        except GraphBubbleUp:
+            raise
+        except Exception as exc:
             logger.warning(
                 "react_tool_wrapper_error",
                 tool_name=self.name,
-                error=error_msg,
                 error_type=type(exc).__name__,
             )
-            return f"ERROR: {error_msg}"
+            raise ToolException("INTERNAL_ERROR: The tool failed.") from None
 
         return self._process_result(result)
 

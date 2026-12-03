@@ -508,12 +508,13 @@ jamais par excès de prudence — une carte inutile est une carte qu'on cesse de
 lire.
 
 `assert_mutation_policy_completeness` refuse le démarrage sur une omission. Seule
-la catégorie `search` est exemptée : elle vient d'un nom explicite
-(`get_`/`search_`/`list_`), alors que `readonly` est le **repli** de l'inférence
-— et c'est là que se trouvaient `claude_server_task_tool`, `run_python_tool` et
-`delegate_to_sub_agent_tool`. Un outil `readonly`/`system` qui ne lit vraiment
-que déclare donc `read` : une affirmation vraie et bon marché, au lieu d'un
-silence hérité.
+la catégorie **déclarée** `search` est exemptée de politique ; un nom `get_`,
+`search_` ou `list_` ne suffit plus. Tout natif déclare `tool_category`, ce que
+vérifie `assert_tool_category_completeness`. Une politique `read` exige `search`
+ou `readonly`, sauf `system` pour les outils de contexte de `SYSTEM_TOOL_NAMES` ;
+une politique d'acte exige une catégorie d'acte. Un outil `readonly` ou `system`
+qui ne fait que lire déclare donc `read`. Le registre ne déduit plus la catégorie
+d'un natif de son nom (ADR-256, amendement 2026-11-30 c).
 
 Un outil MCP tiers ne déclare jamais sa politique : elle est **dérivée** de ce
 que le serveur annonce (`derive_mcp_mutation_policy`, `infrastructure/mcp/confirmation.py`),
@@ -1102,7 +1103,8 @@ qui n'est pas SemVer.
 ```python
 # Ajouter la description manquante (déclaration directe, v1.21.16+)
 manifest = ToolManifest(
-    name="get_my_items_tool",  # a get_/search_/list_ name: the search category
+    name="get_my_items_tool",
+    tool_category="search",  # Every native tool declares its category
     agent="my_agent",
     description="Tool description here",  # ✅ Ajouté
     parameters=[ParameterSchema(name="param1", type="string", required=True, description="...")],
@@ -1125,11 +1127,10 @@ from src.domains.agents.registry.catalogue import (
 )
 
 SEARCH_CONTACTS_MANIFEST = ToolManifest(
-    # A made-up tool. Its ``search_`` name gives it the ``search`` category, the
-    # one category that declares no mutation_policy: any other category needs a
-    # mutation_policy, and a name following no convention also declares its
-    # tool_category — or the boot refuses the catalogue.
+    # Every native tool declares its category. Only the declared search
+    # category is exempt from mutation_policy (ADR-256); the name proves nothing.
     name="search_contacts_example_tool",
+    tool_category="search",
     agent="contact_agent",
     description="Search contacts by name, e-mail or phone number",
     parameters=[

@@ -20,7 +20,11 @@ import pytest
 from pydantic import ValidationError
 
 from src.core.config import settings
-from src.core.constants import WORKBENCH_TASK_UPCOMING_DAYS, WORKBENCH_TASKS_CLEAR_MAX
+from src.core.constants import (
+    TASK_LISTS_READ_MAX,
+    WORKBENCH_DUE_TASKS_PAGES_MAX,
+    WORKBENCH_TASKS_CLEAR_MAX,
+)
 from src.core.exceptions import BaseAPIException, ConnectorAPIError
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.task_details import TaskDetails, TaskLeftBehindError
@@ -92,16 +96,49 @@ def _reading(*dues: str | None) -> MagicMock:
     )
 
 
+def _item(task_id: str, due: str | None = None, *, done: bool = False) -> dict[str, Any]:
+    """A task as the client answers it: done or still to do, dated or not."""
+    return {
+        "id": task_id,
+        "title": task_id.upper(),
+        "status": "completed" if done else "needsAction",
+        **({"due": due} if due else {}),
+    }
+
+
+def _two_walks(to_do: list[dict[str, Any]], every: Any) -> MagicMock:
+    """One list: asked for what is to do, it gives ``to_do``; asked for its done tasks too, ``every``.
+
+    ``every`` is a page, a callable of the call's arguments, or the failure the call raises.
+    """
+
+    async def read(list_id: str, **kwargs: Any) -> dict[str, Any]:
+        if not kwargs["show_completed"]:
+            return {"items": to_do, "next_page_token": None}
+        if isinstance(every, Exception):
+            raise every
+        return every(kwargs) if callable(every) else every
+
+    return MagicMock(
+        list_task_lists=AsyncMock(return_value={"items": [{"id": "l1"}], "next_page_token": None}),
+        list_tasks=AsyncMock(side_effect=read),
+    )
+
+
 class TestViews:
     NOW = datetime(2026, 11, 5, 23, 30, tzinfo=UTC)  # Already the 6th in Paris.
 
-    async def _view(self, view: str, client: MagicMock) -> ViewTasks:
+    async def _view(
+        self, view: str, client: MagicMock, *, show_completed: bool = False
+    ) -> ViewTasks:
         with (
             _door(client),
             patch.object(tasks_service, "now_utc", return_value=self.NOW),
         ):
             return await tasks_service.read_task_view(
-                USER, PARIS, TaskViewQuery(view=view)  # type: ignore[arg-type]
+                USER,
+                PARIS,
+                TaskViewQuery(view=view, show_completed=show_completed),  # type: ignore[arg-type]
             )
 
     async def _read(self, view: str, client: MagicMock) -> list[date | None]:
@@ -119,41 +156,48 @@ class TestViews:
 
         assert await self._read("overdue", client) == [date(2019, 1, 1), date(2026, 11, 5)]
 
-    async def test_upcoming_starts_tomorrow_and_stops_at_the_bound(self) -> None:
-        last = date.fromordinal(date(2026, 11, 6).toordinal() + WORKBENCH_TASK_UPCOMING_DAYS)
-        beyond = date.fromordinal(last.toordinal() + 1)
+    async def test_upcoming_starts_tomorrow_and_reaches_as_far_as_a_task_goes(self) -> None:
+        """Every day after today, however far: no horizon (owner, 2026-12-02)."""
         client = _reading(
             "2026-11-06T00:00:00.000Z",
+            "2031-05-01T00:00:00.000Z",
             "2026-11-07T00:00:00.000Z",
-            f"{last.isoformat()}T00:00:00.000Z",
-            f"{beyond.isoformat()}T00:00:00.000Z",
+            None,
+            "2027-12-24T00:00:00.000Z",
         )
 
-        assert await self._read("upcoming", client) == [date(2026, 11, 7), last]
+        assert await self._read("upcoming", client) == [
+            date(2026, 11, 7),
+            date(2027, 12, 24),
+            date(2031, 5, 1),
+        ]
 
-    async def test_the_timeline_is_the_three_views_together(self) -> None:
-        """What is late, today's and the days ahead up to the bound: nothing else, in time order."""
-        last = date.fromordinal(date(2026, 11, 6).toordinal() + WORKBENCH_TASK_UPCOMING_DAYS)
-        beyond = date.fromordinal(last.toordinal() + 1)
+    async def test_the_timeline_is_every_task_to_do_late_today_ahead_then_undated(self) -> None:
+        """« All » holds whatever is still to do, however far and dated or not (owner, 2026-12-02)."""
         client = _reading(
-            f"{beyond.isoformat()}T00:00:00.000Z",
-            f"{last.isoformat()}T00:00:00.000Z",
+            "2031-05-01T00:00:00.000Z",
             None,
             "2026-11-06T00:00:00.000Z",
             "2019-01-01T00:00:00.000Z",
         )
 
-        assert await self._read("timeline", client) == [date(2019, 1, 1), date(2026, 11, 6), last]
+        assert await self._read("timeline", client) == [
+            date(2019, 1, 1),
+            date(2026, 11, 6),
+            date(2031, 5, 1),
+            None,
+        ]
 
-    async def test_the_timeline_holds_exactly_what_the_three_views_hold(self) -> None:
-        last = date.fromordinal(date(2026, 11, 6).toordinal() + WORKBENCH_TASK_UPCOMING_DAYS)
+    async def test_the_timeline_holds_the_three_views_and_the_undated_as_all_tasks_does(
+        self,
+    ) -> None:
         dues = [
             "2019-01-01T00:00:00.000Z",
             "2026-11-05T00:00:00.000Z",
             "2026-11-06T00:00:00.000Z",
             "2026-11-07T00:00:00.000Z",
-            f"{last.isoformat()}T00:00:00.000Z",
-            f"{date.fromordinal(last.toordinal() + 1).isoformat()}T00:00:00.000Z",
+            "2026-11-13T00:00:00.000Z",
+            "2031-05-01T00:00:00.000Z",
             None,
         ]
 
@@ -163,7 +207,152 @@ class TestViews:
             for day in await self._read(view, _reading(*dues))
         ]
 
-        assert await self._read("timeline", _reading(*dues)) == apart
+        timeline = await self._read("timeline", _reading(*dues))
+        assert timeline == [*apart, None]
+        assert timeline == await self._read("all", _reading(*dues))
+
+    async def test_the_done_tasks_are_read_in_a_walk_of_their_own_when_asked(self) -> None:
+        client = _two_walks(
+            [_item("o1")],
+            {"items": [_item("o1"), _item("d1", done=True)], "next_page_token": None},
+        )
+
+        found = await self._view("all", client, show_completed=True)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [
+            ("o1", False),
+            ("d1", True),
+        ]
+        asked = [
+            (call.kwargs["show_completed"], call.kwargs["show_hidden"])
+            for call in client.list_tasks.await_args_list
+        ]
+        assert asked == [(False, False), (True, True)]
+        assert (found.truncated, found.failed) == (False, [])
+
+    async def test_without_them_nothing_done_is_asked_or_kept(self) -> None:
+        """A provider answering a done task unasked: the view shows what is to do, nothing else."""
+        client = _reading()
+        client.list_tasks.return_value = {
+            "items": [_item("o1"), _item("d1", done=True)],
+            "next_page_token": None,
+        }
+
+        found = await self._view("all", client)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [("o1", False)]
+        assert client.list_tasks.await_count == 1
+
+    async def test_done_tasks_never_hide_one_still_to_do(self) -> None:
+        """A list holding more done tasks than the pages read keeps every task to do in view."""
+        pages = iter(range(1000))
+
+        def endless(kwargs: dict[str, Any]) -> dict[str, Any]:
+            return {"items": [_item(f"d{next(pages)}", done=True)], "next_page_token": "more"}
+
+        client = _two_walks([_item("o1"), _item("o2", "2026-11-09T00:00:00.000Z")], endless)
+
+        found = await self._view("all", client, show_completed=True)
+
+        assert [task.id for task in found.tasks if not task.completed] == ["o2", "o1"]
+        assert sum(task.completed for task in found.tasks) == WORKBENCH_DUE_TASKS_PAGES_MAX
+        assert found.truncated is True
+
+    async def test_a_task_done_between_the_two_walks_shows_once_done(self) -> None:
+        client = _two_walks(
+            [_item("t1")], {"items": [_item("t1", done=True)], "next_page_token": None}
+        )
+
+        found = await self._view("all", client, show_completed=True)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [("t1", True)]
+
+    async def test_a_task_reopened_between_the_two_walks_shows_once_to_do(self) -> None:
+        """Done when the first walk ran, open when the second did: the later read says it."""
+        client = _two_walks([], {"items": [_item("t1")], "next_page_token": None})
+
+        found = await self._view("all", client, show_completed=True)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [("t1", False)]
+
+    async def test_a_day_s_view_keeps_its_days_for_the_done_tasks_too(self) -> None:
+        """« Today » with what is done: today's to do and today's done, nothing else."""
+        today, late = "2026-11-06T00:00:00.000Z", "2026-11-01T00:00:00.000Z"
+        client = _two_walks(
+            [_item("o-today", today), _item("o-late", late)],
+            {
+                "items": [
+                    _item("d-today", today, done=True),
+                    _item("d-late", late, done=True),
+                    _item("d-undated", done=True),
+                ],
+                "next_page_token": None,
+            },
+        )
+
+        found = await self._view("today", client, show_completed=True)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [
+            ("o-today", False),
+            ("d-today", True),
+        ]
+
+    async def test_a_list_whose_done_tasks_were_not_read_is_named_once(self) -> None:
+        down = ConnectorAPIError(connector_type="google_tasks", status_code=503, detail="down")
+
+        async def read(list_id: str, **kwargs: Any) -> dict[str, Any]:
+            if list_id == "home" or kwargs["show_completed"]:
+                raise down
+            return {"items": [_item("w1")], "next_page_token": None}
+
+        client = MagicMock(
+            list_task_lists=AsyncMock(
+                return_value={"items": [{"id": "home"}, {"id": "work"}], "next_page_token": None}
+            ),
+            list_tasks=AsyncMock(side_effect=read),
+        )
+
+        found = await self._view("all", client, show_completed=True)
+
+        assert [(task.id, task.completed) for task in found.tasks] == [("w1", False)]
+        assert found.failed == ["home", "work"]
+
+    async def test_a_view_reads_every_page_of_lists(self) -> None:
+        """The lists are walked through the one door every reader uses (ADR-185 amendment)."""
+        pages = {
+            None: {"items": [{"id": "home"}], "next_page_token": "p2"},
+            "p2": {"items": [{"id": "work"}], "next_page_token": None},
+        }
+
+        async def lists(max_results: int, page_token: str | None = None) -> dict[str, Any]:
+            return pages[page_token]
+
+        client = MagicMock(
+            list_task_lists=AsyncMock(side_effect=lists),
+            list_tasks=AsyncMock(
+                side_effect=lambda list_id, **_: {
+                    "items": [_item(list_id)],
+                    "next_page_token": None,
+                }
+            ),
+        )
+
+        found = await self._view("all", client)
+
+        assert sorted(task.list_id for task in found.tasks) == ["home", "work"]
+        assert found.truncated is False
+
+    async def test_lists_past_the_bound_are_a_cut(self) -> None:
+        listed = [{"id": f"l{index}"} for index in range(TASK_LISTS_READ_MAX)]
+        client = _client(
+            list_task_lists={"items": listed, "next_page_token": "more"},
+            list_tasks={"items": [], "next_page_token": None},
+        )
+
+        found = await self._view("all", client)
+
+        assert client.list_tasks.await_count == TASK_LISTS_READ_MAX
+        assert found.truncated is True
 
     async def test_all_gathers_every_open_task_whatever_its_day(self) -> None:
         """Dated ones in time order, however far; the undated after them."""
@@ -225,7 +414,7 @@ class TestViews:
 
         client = MagicMock(
             list_task_lists=AsyncMock(
-                return_value={"items": [{"id": "home"}, {"id": "work"}], "next_page_token": "more"}
+                return_value={"items": [{"id": "home"}, {"id": "work"}], "next_page_token": None}
             ),
             list_tasks=AsyncMock(side_effect=read),
         )
@@ -234,11 +423,15 @@ class TestViews:
 
         assert [task.id for task in found.tasks] == ["w1"]
         assert found.failed == ["home"]
-        assert found.truncated is True
+        assert found.truncated is False
 
     def test_a_view_nobody_named_is_refused(self) -> None:
         with pytest.raises(ValidationError):
             TaskViewQuery(view="someday")  # type: ignore[arg-type]
+
+    def test_a_view_shows_what_is_to_do_unless_the_done_tasks_are_asked(self) -> None:
+        assert TaskViewQuery(view="all").show_completed is False
+        assert TaskViewQuery(view="all", show_completed=True).show_completed is True
 
 
 class TestRenamingAList:

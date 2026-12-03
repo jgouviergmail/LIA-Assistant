@@ -362,7 +362,11 @@ rejeu. La couture `send_proactive_notification` porte un champ nommé
 n'a causée nomme l'acte qui l'a causée : le run d'un transfert est
 l'événement `ASSIGNED` lui-même (`ticket-event:<id>`, `event_run_id`), et la
 couture EXIGE un `run_id` — l'adaptateur substituait l'identifiant du ticket
-en silence.
+en silence. Elle exige aussi l'autorité (`source`, amendement ADR-263 du
+2026-12-03) : ce qu'un run dit à qui SUIT le ticket (désactivé par défaut) est
+sa propre instruction (`scheduled`), comme la décision et les lectures du run ;
+un transfert, qu'aucun drapeau ne filtre, est dit sans avoir été demandé et
+reste à l'initiative de LIA (`proactive`).
 
 ### Ce que la personne lit
 

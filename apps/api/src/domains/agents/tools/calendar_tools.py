@@ -1,37 +1,8 @@
-"""
-LangChain v1 tools for Google Calendar operations.
+"""Native calendar tools shared by Pipeline and ReAct.
 
-LOT 9: Complete Calendar tools migration to Data Registry architecture.
-
-Pattern:
-    @connector_tool
-    async def search_events_tool(
-        query: str,
-        runtime: ToolRuntime,
-    ) -> UnifiedToolOutput:
-        # Returns registry items for frontend rendering
-
-    @connector_tool
-    async def create_event_tool(
-        summary: str,
-        start_datetime: str,
-        end_datetime: str,
-        runtime: ToolRuntime,
-    ) -> UnifiedToolOutput:
-        # Creates draft → user confirms → event created
-
-Data Registry Mode:
-    - Read tools return UnifiedToolOutput with registry items
-    - Write tools return UnifiedToolOutput with draft (HITL confirmation via drafts module)
-    - Draft registry item contains event data
-    - LIAToolNode routes to draft_critique node for HITL
-    - User confirms/edits/cancels via HITL
-    - On confirm, action is executed via GoogleCalendarClient
-
-Migration (2025-12-30):
-    Migrated from StandardToolOutput to UnifiedToolOutput.
-    - All tool functions now return UnifiedToolOutput
-    - Draft functions delegated to drafts module (to be migrated separately)
+The unified read selects events by identifiers, query or time window and emits
+registry data. Mutations prepare confirmation drafts whose source and target are
+captured before review; registered executors revalidate them before provider I/O.
 """
 
 from datetime import timedelta
@@ -47,6 +18,13 @@ from src.core.config import get_settings, settings
 from src.core.constants import CALENDAR_WINDOW_READ_MAX, DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import get_locale_for_language
 from src.core.time_utils import normalize_to_rfc3339, now_utc
+from src.domains.agents.calendar.catalogue_manifests import (
+    EVENT_DAYS_AHEAD_DESCRIPTION,
+    EVENT_DAYS_AHEAD_DISPOSITION,
+)
+from src.domains.agents.calendar.draft_target import (
+    resolve_event_calendar,
+)
 from src.domains.agents.calendar.event_options import (
     ADD_CONFERENCE_UPDATE_DESCRIPTION,
     BUSY_DESCRIPTION,
@@ -62,6 +40,7 @@ from src.domains.agents.calendar.event_search import (
 )
 from src.domains.agents.calendar.event_series import (
     EVENT_SCOPE_DESCRIPTION,
+    EVENT_SCOPE_DISPOSITION,
     readable_series,
 )
 from src.domains.agents.calendar.event_times import (
@@ -80,6 +59,7 @@ from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
 )
 from src.domains.agents.context.schemas import ContextSaveMode
+from src.domains.agents.registry.read_reuse import READ_REFRESH_DESCRIPTION
 from src.domains.agents.registry.recurrence_parameters import RECURRENCE_DOCS
 from src.domains.agents.tools.base import ConnectorTool
 
@@ -94,8 +74,18 @@ from src.domains.agents.tools.calendar_draft_execution import (
     extract_conference_link,
 )
 from src.domains.agents.tools.calendar_list_tools import ListCalendarsTool, list_calendars_tool
-from src.domains.agents.tools.calendar_series import read_recurrence
+from src.domains.agents.tools.calendar_series import (
+    changes_event_bounds,
+    prepare_calendar_preview,
+    read_recurrence,
+    require_safe_preview,
+)
+from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_destination,
+    capture_preview_source,
+)
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import (
@@ -108,7 +98,9 @@ from src.domains.agents.tools.validation_helpers import (
     require_field,
     validate_positive_int_or_default,
 )
+from src.domains.connectors.clients.calendar_targets import EventScope
 from src.domains.connectors.clients.google_calendar_client import GoogleCalendarClient
+from src.domains.connectors.clients.protocols import CalendarClientProtocol
 from src.domains.connectors.models import ConnectorType
 from src.domains.connectors.preferences.resolver import resolve_calendar_name
 
@@ -170,7 +162,7 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
     - Returns rich event data for frontend cards
     - Supports time range filtering
     - Supports free text search query
-    - Results cached and stored in context
+    - Results stored in context; ReAct may reuse reads within its turn
     """
 
     connector_type = ConnectorType.GOOGLE_CALENDAR
@@ -417,92 +409,6 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
 _search_events_tool_instance = SearchEventsTool()
 
 
-@connector_tool(
-    name="search_events",
-    agent_name=AGENT_EVENT,
-    context_domain=CONTEXT_DOMAIN_EVENTS,
-    category="read",
-)
-async def search_events_tool(
-    query: Annotated[str | None, QUERY_CONTRACT] = None,
-    time_min: Annotated[
-        str | None,
-        "Start of time range in ISO format with timezone, e.g. '2025-01-15T00:00:00Z' (optional, defaults to NOW)",
-    ] = None,
-    time_max: Annotated[
-        str | None,
-        "End of time range in ISO format with timezone, e.g. '2025-01-31T23:59:59Z' "
-        f"(optional, defaults to now + {settings.calendar_tool_default_days_ahead} days)",
-    ] = None,
-    max_results: Annotated[
-        int | None, "Maximum number of events to return (defaults to settings, max 100)"
-    ] = None,
-    calendar_id: Annotated[
-        str,
-        "Calendar ID to search. Use 'primary' for main calendar, or calendar ID/name for specific calendars (e.g., 'family', 'work')",
-    ] = "primary",
-    fields: Annotated[
-        list[str] | None,
-        "List of event fields to return for optimization (optional). Example: ['summary', 'start', 'end', 'location']. If omitted, returns default search fields.",
-    ] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Search calendar events in Google Calendar.
-
-    IMPORTANT: By default, only returns FUTURE events (from now onwards).
-    Past events are never returned unless explicitly requesting a past time range.
-
-    Supports filtering by:
-    - Words found in the title, location, organizer or attendees (QUERY_CONTRACT)
-    - Time range (time_min, time_max)
-    - Specific calendar (calendar_id)
-
-    **Time Format:** ISO 8601 with timezone (e.g., '2025-01-15T10:00:00Z' or '2025-01-15T10:00:00+01:00')
-
-    **Calendar Selection:**
-    - "primary" = User's main calendar (default)
-    - Calendar name (e.g., "family", "work") = Specific calendar by name
-    - Full calendar ID (e.g., "abc123@group.calendar.google.com")
-
-    **Field Projection (optimization):**
-    - If fields is specified, only those fields are returned (reduces latency and tokens)
-    - "summary" is always included to ensure event titles are displayed
-    - Available fields: id, summary, start, end, location, attendees, organizer, description, etc.
-
-    **Examples:**
-    - Next 3 events: max_results=3 (time_min defaults to NOW)
-    - Search by text: query="meeting"
-    - Specific calendar: calendar_id="family", max_results=3
-    - Search by date range: time_min="2025-01-01T00:00:00Z", time_max="2025-01-31T23:59:59Z"
-    - Optimized search: fields=["summary", "start", "end"]
-
-    Args:
-        query: Words searched in the window (see ``QUERY_CONTRACT``).
-        time_min: Start of time range in ISO format (optional, defaults to NOW)
-        time_max: End of time range in ISO format (optional, defaults to the configured window)
-        max_results: Maximum number of events (default 10, max 100)
-        calendar_id: Calendar ID or name (default: "primary")
-        fields: List of fields to return (optional, for optimization)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with EVENT registry items for frontend rendering
-    """
-    # Delegate to tool instance
-    result = await _search_events_tool_instance.execute(
-        runtime=runtime,
-        query=query,
-        time_min=time_min,
-        time_max=time_max,
-        max_results=max_results,
-        calendar_id=calendar_id,
-        fields=fields,
-    )
-
-    return result
-
-
 # ============================================================================
 # TOOL 2: GET EVENT DETAILS (Read Operation - Data Registry LOT 9)
 # ============================================================================
@@ -549,9 +455,13 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
 
         # Determine mode: batch takes precedence
         if event_ids and len(event_ids) > 0:
-            return await self._execute_batch(client, user_id, event_ids, fields)
+            return await self._execute_batch(
+                client, user_id, event_ids, fields, kwargs.get("calendar_id")
+            )
         elif event_id:
-            return await self._execute_single(client, user_id, event_id, fields)
+            return await self._execute_single(
+                client, user_id, event_id, fields, kwargs.get("calendar_id")
+            )
         else:
             raise ValueError("Either event_id or event_ids must be provided")
 
@@ -561,13 +471,13 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         user_id: UUID,
         event_id: str,
         fields: list[str] | None,
+        requested_calendar: str | None = None,
     ) -> dict[str, Any]:
         """Execute single event details fetch."""
         from src.core.constants import (
             GOOGLE_CALENDAR_DETAILS_FIELDS,
             GOOGLE_CALENDAR_REQUIRED_FIELDS,
         )
-        from src.domains.connectors.preferences.owner_defaults import resolve_owner_calendar_id
 
         # Apply default fields and ensure required fields are always included
         # IMPORTANT: Always include "summary" to ensure event titles are displayed
@@ -577,10 +487,8 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
                 fields_to_use = [required_field] + list(fields_to_use)
 
         # Resolve default calendar from user preferences
-        calendar_id = await resolve_owner_calendar_id(
-            client=client,
-            owner_id=user_id,
-            connector_type=client.connector_type,
+        calendar_id = await resolve_event_calendar(
+            client, user_id, client.connector_type, requested_calendar
         )
 
         result = await client.get_event(
@@ -613,6 +521,7 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         user_id: UUID,
         event_ids: list[str],
         fields: list[str] | None,
+        requested_calendar: str | None = None,
     ) -> dict[str, Any]:
         """Execute batch event details fetch using asyncio.gather for parallelism.
 
@@ -624,7 +533,6 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             GOOGLE_CALENDAR_DETAILS_FIELDS,
             GOOGLE_CALENDAR_REQUIRED_FIELDS,
         )
-        from src.domains.connectors.preferences.owner_defaults import resolve_owner_calendar_id
 
         # Apply default fields
         fields_to_use = fields if fields else GOOGLE_CALENDAR_DETAILS_FIELDS
@@ -633,10 +541,8 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
                 fields_to_use = [required_field] + list(fields_to_use)
 
         # Resolve default calendar from user preferences
-        calendar_id = await resolve_owner_calendar_id(
-            client=client,
-            owner_id=user_id,
-            connector_type=client.connector_type,
+        calendar_id = await resolve_event_calendar(
+            client, user_id, client.connector_type, requested_calendar
         )
 
         # Fetch all events in parallel
@@ -773,68 +679,6 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
 _get_event_details_tool_instance = GetEventDetailsTool()
 
 
-@connector_tool(
-    name="get_event_details",
-    agent_name=AGENT_EVENT,
-    context_domain=CONTEXT_DOMAIN_EVENTS,
-    category="read",
-)
-async def get_event_details_tool(
-    event_id: Annotated[str | None, "Google Calendar event ID to retrieve (single mode)"] = None,
-    event_ids: Annotated[
-        list[str] | None,
-        "List of Google Calendar event IDs to retrieve (batch mode for multi-ordinal queries)",
-    ] = None,
-    fields: Annotated[
-        list[str] | None,
-        "List of event fields to return for optimization (optional). If omitted, returns all detail fields.",
-    ] = None,
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
-) -> UnifiedToolOutput:
-    """
-    Get detailed information for one or more calendar events.
-
-    Supports both single and batch modes:
-    - Single: event_id="abc123" → fetch one event
-    - Batch: event_ids=["abc123", "def456"] → fetch multiple events in parallel
-
-    MULTI-ORDINAL FIX (2026-01-01): Added batch mode for multi-reference queries.
-    Example: "details of 1 and 2" → event_ids=["id1", "id2"]
-
-    Returns complete event data including:
-    - Title (summary)
-    - Start/End datetime
-    - Description
-    - Location
-    - Attendees
-    - Organizer
-    - Conference link (if any)
-
-    **Field Projection (optimization):**
-    - If fields is specified, only those fields are returned (reduces latency and tokens)
-    - "summary" is always included to ensure event title is displayed
-
-    Use this after search_events_tool to get full details of specific events.
-
-    Args:
-        event_id: Google Calendar event ID for single mode (from search_events_tool results)
-        event_ids: List of Google Calendar event IDs for batch mode
-        fields: List of fields to return (optional, for optimization)
-        runtime: Tool runtime (injected)
-
-    Returns:
-        UnifiedToolOutput with EVENT registry items containing full event data
-    """
-    result = await _get_event_details_tool_instance.execute(
-        runtime=runtime,
-        event_id=event_id,
-        event_ids=event_ids,
-        fields=fields,
-    )
-
-    return result
-
-
 # ============================================================================
 # TOOL 3: CREATE EVENT (Write Operation - Draft/HITL - LOT 9)
 # ============================================================================
@@ -921,6 +765,11 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         if refused:
             return refused
 
+        calendar_id = await prepare_calendar_preview(
+            client, user_id, client.connector_type, calendar_id
+        )
+        source_target = capture_preview_destination(client, container_id=calendar_id)
+
         # Resolve attendee names to email addresses via centralized helper
         # "Jane Smith" → "jane.smith@example.com" via Google People API
         attendees = await resolve_recipients_to_emails(self.runtime, attendees_raw, "attendees")
@@ -949,6 +798,7 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
             "all_day": all_day,
             "recurrence": recurrence,
             "recurrence_text": recurrence_text,
+            "source_target": source_target,
             **readable_options(kwargs),
         }
 
@@ -957,6 +807,7 @@ class CreateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         from src.domains.agents.drafts import create_event_draft
 
         return create_event_draft(
+            source_target=result.get("source_target"),
             summary=result["summary"],
             start_datetime=result["start_datetime"],
             end_datetime=result["end_datetime"],
@@ -1114,7 +965,7 @@ class UpdateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
 
     async def execute_api_call(
         self,
-        client: GoogleCalendarClient,
+        client: CalendarClientProtocol,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -1151,9 +1002,19 @@ class UpdateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
                 calendar_id = await resolve_calendar_id_from_context(config, event_id)
 
         # Fetch current event for comparison (use resolved calendar_id or default to "primary")
+        calendar_id = await prepare_calendar_preview(
+            client, user_id, client.connector_type, calendar_id
+        )
         current_event = await client.get_event(
             event_id=event_id,
             calendar_id=calendar_id or "primary",
+        )
+        require_safe_preview(
+            event_id,
+            client.connector_type,
+            current_event,
+            kwargs.get("scope"),
+            changes=kwargs,
         )
 
         # Its shape decides how the model's days are read: an all-day event stays
@@ -1221,11 +1082,14 @@ class UpdateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
                 or None
             ),
             "current_event": current_event,
+            "source_target": capture_preview_source(
+                client, container_id=calendar_id, item_id=event_id
+            ),
             "all_day": all_day,
             # A second call would replace the link the guests already hold.
             "add_conference": bool(kwargs.get("add_conference"))
             and not extract_conference_link(current_event),
-            "moves_series": bool(kwargs.get("start_datetime")),
+            "moves_series": changes_event_bounds(kwargs),
             **readable_options(kwargs),
             **readable_series(kwargs),
         }
@@ -1235,6 +1099,7 @@ class UpdateEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         from src.domains.agents.drafts import create_update_event_draft
 
         return create_update_event_draft(
+            source_target=result.get("source_target"),
             event_id=result["event_id"],
             summary=result.get("summary"),
             start_datetime=result.get("start_datetime"),
@@ -1290,7 +1155,11 @@ async def update_event_tool(
     busy: Annotated[bool | None, BUSY_DESCRIPTION] = None,
     private: Annotated[bool | None, PRIVATE_DESCRIPTION] = None,
     add_conference: Annotated[bool, ADD_CONFERENCE_UPDATE_DESCRIPTION] = False,
-    scope: Annotated[str | None, EVENT_SCOPE_DESCRIPTION] = None,
+    scope: Annotated[
+        EventScope | None,
+        EVENT_SCOPE_DESCRIPTION,
+        EVENT_SCOPE_DISPOSITION,
+    ] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
@@ -1374,7 +1243,7 @@ class DeleteEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
 
     async def execute_api_call(
         self,
-        client: GoogleCalendarClient,
+        client: CalendarClientProtocol,
         user_id: UUID,
         **kwargs: Any,
     ) -> dict[str, Any]:
@@ -1396,10 +1265,14 @@ class DeleteEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
                 calendar_id = await resolve_calendar_id_from_context(config, event_id)
 
         # Fetch event details for confirmation display (use resolved calendar_id or default to "primary")
+        calendar_id = await prepare_calendar_preview(
+            client, user_id, client.connector_type, calendar_id
+        )
         event = await client.get_event(
             event_id=event_id,
             calendar_id=calendar_id or "primary",
         )
+        require_safe_preview(event_id, client.connector_type, event, kwargs.get("scope"))
 
         # Convert event dates from UTC to user timezone for HITL display consistency
         try:
@@ -1427,6 +1300,9 @@ class DeleteEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         return {
             "event_id": event_id,
             "event": event,
+            "source_target": capture_preview_source(
+                client, container_id=calendar_id, item_id=event_id
+            ),
             "send_updates": send_updates,
             "calendar_id": calendar_id,
             **readable_series(kwargs),
@@ -1445,6 +1321,7 @@ class DeleteEventDraftTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient])
         end = event.get("end", {})
 
         return create_delete_event_draft(
+            source_target=result.get("source_target"),
             event_id=result["event_id"],
             current_event=event,
             summary=event.get("summary"),
@@ -1481,7 +1358,11 @@ async def delete_event_tool(
         str | None,
         "Calendar where the event is located. If None or 'primary', uses user's default calendar preference.",
     ] = None,
-    scope: Annotated[str | None, EVENT_SCOPE_DESCRIPTION] = None,
+    scope: Annotated[
+        EventScope | None,
+        EVENT_SCOPE_DESCRIPTION,
+        EVENT_SCOPE_DISPOSITION,
+    ] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
@@ -1542,15 +1423,15 @@ async def get_events_tool(
     ] = None,
     days_ahead: Annotated[
         int | None,
-        "Relative window from now in days (e.g. 2 = today + tomorrow); "
-        "takes precedence over time_max when both are given",
+        EVENT_DAYS_AHEAD_DESCRIPTION,
+        EVENT_DAYS_AHEAD_DISPOSITION,
     ] = None,
     max_results: Annotated[
         int | None,
         f"Maximum number of events (default and cap: {settings.calendar_tool_default_max_results})",
     ] = None,
     calendar_id: Annotated[str | None, "Target calendar ID or name (default: primary)"] = None,
-    force_refresh: Annotated[bool, "Bypass the cache (default False)"] = False,
+    force_refresh: Annotated[bool, READ_REFRESH_DESCRIPTION] = False,
 ) -> UnifiedToolOutput:
     """
     Get calendar events with full details - unified search and retrieval.
@@ -1580,14 +1461,20 @@ async def get_events_tool(
                     Takes precedence over time_max if both are provided.
         max_results: Maximum results (default and cap: the calendar cap setting).
         calendar_id: Target calendar (default: primary).
-        force_refresh: Bypass cache (default False).
+        force_refresh: Read again instead of reusing this ReAct turn's earlier result.
 
     Returns:
         UnifiedToolOutput with registry items containing event data.
     """
     # Compute time_max from days_ahead (relative window, useful for plan_template)
     if days_ahead is not None:
-        time_max = (now_utc() + timedelta(days=days_ahead)).isoformat()
+        try:
+            time_max = (now_utc() + timedelta(days=days_ahead)).isoformat()
+        except OverflowError:
+            return UnifiedToolOutput.failure(
+                message="days_ahead must resolve to a representable calendar date.",
+                error_code=ToolErrorCode.INVALID_INPUT,
+            )
 
     # Route to appropriate implementation based on parameters
     if event_id or event_ids:

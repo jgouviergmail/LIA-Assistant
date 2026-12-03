@@ -40,6 +40,11 @@ why "recalculates" is the load-bearing word.
 One door: an email address and an explicit acceptance of the terms. The
 verification email activates the account.
 
+The confirmation page keeps the explicit result of its single request for the
+mounted link. Translation updates and React effect replays do not submit the
+single-use token again; a reused or invalid link on a later visit remains a
+refusal. The success message follows the API's activation decision.
+
 Federated sign-in (Google today, any provider tomorrow) is closed in three
 layers, because closing it in one is how it comes back:
 
@@ -314,7 +319,23 @@ hosts: the microphone button was there and did nothing.
 
 `tests/unit/test_demo_instance_capability_coherence.py` now recalculates the
 requirement from the flags. Switching a capability on without opening its host
-fails there; so does leaving a host open that no enabled capability needs.
+fails there. The shared proxy also allows `challenges.cloudflare.com` for
+Turnstile's server-side verification when the operator supplies a widget and
+enables `TURNSTILE_ENABLED`.
+
+The platform's Google services require `GOOGLE_API_KEY`, separately from the
+Gemini embedding key. The shared proxy allows the exact Weather, Places,
+Environment, Routes and Maps hosts, including city geocoding for weather
+requests. These are instance services (ADR-307): visitors activate nothing,
+and personal Google OAuth remains closed. A missing platform key leaves these
+services unavailable to every visitor.
+
+New demo accounts start with `execution_mode=auto` through
+`domains/users/demo_account_preferences.py`. A later manual choice remains a
+preference. BIP is the initial browser avatar; the demo web service forwards
+`DEMO_MODE_ENABLED` so the first document navigation sets the existing
+`lia_gender` preference to `male` only when that cookie is absent. Saved
+variants and other deployments retain their preferences.
 
 Today: speech synthesis works (Edge, free, no key — the client passes the
 egress proxy to its WebSocket, which aiohttp does not discover on its own);

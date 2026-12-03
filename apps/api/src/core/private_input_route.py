@@ -12,13 +12,17 @@ from src.core.exceptions import BaseAPIException
 
 
 class PrivateApplicationInputRoute(APIRoute):
+    def validation_response(self, error: RequestValidationError) -> Response:
+        """Return a content-free refusal; a domain may specialize its stable code."""
+        return JSONResponse(status_code=422, content={"detail": {"error_code": "INVALID_INPUT"}})
+
     def get_route_handler(self) -> Callable[[Request], Coroutine[None, None, Response]]:
         original = super().get_route_handler()
 
         async def handle(request: Request) -> Response:
             try:
                 response = await original(request)
-            except RequestValidationError:
+            except RequestValidationError as error:
                 # Count the failure without using private input or arbitrary body keys as labels.
                 with suppress(Exception):
                     from src.infrastructure.observability.metrics_errors import (
@@ -28,9 +32,7 @@ class PrivateApplicationInputRoute(APIRoute):
                     validation_errors_total.labels(
                         field="private_input", error_type="value_error"
                     ).inc()
-                response = JSONResponse(
-                    status_code=422, content={"detail": {"error_code": "INVALID_INPUT"}}
-                )
+                response = self.validation_response(error)
             except BaseAPIException as error:
                 error.headers = {**(error.headers or {}), "Cache-Control": "no-store"}
                 raise

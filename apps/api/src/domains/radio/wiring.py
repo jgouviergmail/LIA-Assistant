@@ -15,8 +15,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-import httpx
-
 from src.domains.radio.adapters import AccountSetupBuilder, LedgerCostReader, session_parts
 from src.domains.radio.budget import listener_budget
 from src.domains.radio.constants import LOOP_STOP_TIMEOUT_S, NEWSROOM_REQUEST_TIMEOUT_S
@@ -103,7 +101,7 @@ async def stop_radio_loops() -> None:
 
 
 @asynccontextmanager
-async def newsroom_client() -> AsyncIterator[httpx.AsyncClient]:
+async def newsroom_client() -> AsyncIterator[PinnedAsyncClient]:
     """An HTTP client for one discovery or one pass, closed when it ends.
 
     Redirections are followed by the newsroom's own fetch, hop by hop and

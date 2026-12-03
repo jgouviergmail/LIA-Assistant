@@ -55,6 +55,20 @@ export default defineConfig({
       // computed over the WHOLE include set — glob-matched files are NOT
       // subtracted from the global pool here.
       thresholds: {
+        // News identity, paid commands, reading races and owned invalidation: 92.77/87.03/95/97.87.
+        'src/{lib/news/*,hooks/{useNewsJob,useNewsMutation}}.ts': {
+          statements: 90,
+          branches: 85,
+          functions: 93,
+          lines: 95,
+        },
+        // Paid-gesture identities, recovery and monotonic waiting: 95.80/89.28/100/98.63.
+        'src/lib/media/{stream-clock,ai-session,ai-request}.ts': {
+          statements: 93,
+          branches: 87,
+          functions: 98,
+          lines: 96,
+        },
         // Native selection, lifecycle, command projection and view-only zoom: 98.06/92.36/100/100.
         'src/{lib/writing/native-{selection,formatting,host,build},hooks/{useWritingNativeDraft,useNativeWordZoom}}.ts':
           {

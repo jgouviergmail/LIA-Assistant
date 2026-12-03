@@ -42,7 +42,6 @@ from src.core.constants import (
     MCP_DEFAULT_RATE_LIMIT_WINDOW,
     MCP_HTTP_READ_TIMEOUT_SECONDS,
     MCP_HTTP_TIMEOUT_SECONDS,
-    MCP_REFERENCE_TOOL_NAME,
 )
 from src.infrastructure.mcp.schemas import (
     MCPDiscoveredTool,
@@ -79,7 +78,7 @@ class MCPClientManager:
         self._sessions: dict[str, Client] = {}
         self._exit_stacks: dict[str, AsyncExitStack] = {}
         self._discovered_tools: dict[str, list[MCPDiscoveredTool]] = {}
-        self._reference_content: dict[str, str] = {}  # server_name → read_me content
+        self._reference_content: dict[str, str] = {}  # server_name → handshake instructions
         self._call_timestamps: dict[str, deque[float]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -99,7 +98,7 @@ class MCPClientManager:
 
     @property
     def reference_content(self) -> dict[str, str]:
-        """Dict of server_name → read_me reference content (read-only snapshot)."""
+        """Dict of server_name → handshake instructions (read-only snapshot)."""
         return dict(self._reference_content)
 
     @property
@@ -306,50 +305,14 @@ class MCPClientManager:
 
         self._discovered_tools[server_name] = tools
 
-        # Auto-fetch read_me content (MCP convention: servers expose a read_me
-        # tool providing format reference documentation for the planner).
-        await self._fetch_reference_content(server_name, session, tools, timeout)
+        # Guidance arrives in the handshake; a tool name never grants authority.
+        instructions = getattr(session, "instructions", None)
+        if isinstance(instructions, str) and instructions:
+            self._reference_content[server_name] = instructions
+        else:
+            self._reference_content.pop(server_name, None)
 
         return tools
-
-    async def _fetch_reference_content(
-        self,
-        server_name: str,
-        session: Client,
-        tools: list[MCPDiscoveredTool],
-        timeout: int,
-    ) -> None:
-        """Auto-fetch read_me tool content for planner prompt injection.
-
-        MCP convention: servers exposing a ``read_me`` tool provide format
-        reference documentation. The content is cached per server and injected
-        into the planner prompt for better tool argument quality.
-        """
-        read_me_tool = next((t for t in tools if t.tool_name == MCP_REFERENCE_TOOL_NAME), None)
-        if not read_me_tool:
-            return
-
-        try:
-            result = await asyncio.wait_for(
-                session.call_tool(MCP_REFERENCE_TOOL_NAME, {}),
-                timeout=timeout,
-            )
-            if result.content:
-                for part in result.content:
-                    if hasattr(part, "text") and part.text:
-                        self._reference_content[server_name] = part.text
-                        logger.info(
-                            "mcp_admin_reference_fetched",
-                            server_name=server_name,
-                            content_chars=len(part.text),
-                        )
-                        break
-        except Exception:
-            logger.warning(
-                "mcp_admin_reference_fetch_failed",
-                server_name=server_name,
-                exc_info=True,
-            )
 
     async def call_tool(
         self,

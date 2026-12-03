@@ -27,6 +27,9 @@ import asyncio
 import json
 import math
 from collections.abc import Mapping
+from contextlib import nullcontext
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any, Final, Self
 
@@ -43,6 +46,7 @@ from src.core.constants import (
     TMDB_SLOT_WAIT_SECONDS,
     TMDB_TIMEOUT_SECONDS,
 )
+from src.domains.connectors.clients.tmdb_admission import AttemptAdmission
 from src.infrastructure.observability.metrics_media import media_tmdb_requests_total
 from src.infrastructure.rate_limiting.slot_waiter import wait_for_slot
 from src.infrastructure.utils.bounded_read import (
@@ -79,6 +83,14 @@ class TmdbError(Exception):
         self.status = status
 
 
+@dataclass(frozen=True, slots=True)
+class TmdbRead:
+    """One decoded answer and the start of the HTTP attempt that produced it."""
+
+    payload: dict[str, object]
+    observed_at: datetime
+
+
 def _retry_after(response: httpx.Response) -> float:
     """The wait a 429 asks for, bounded (an absent or unreadable header waits one second;
     ``nan`` reads as a float and compares false with everything, so it is unreadable too)."""
@@ -105,15 +117,21 @@ class TmdbClient:
     """The instance's TMDB reader, opened for one use."""
 
     def __init__(
-        self, api_key: str | None = None, *, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        api_key: str | None = None,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        admission: AttemptAdmission | None = None,
     ) -> None:
         """Bind the client to the instance key.
 
         Args:
             api_key: The key; ``settings.tmdb_api_key`` when omitted.
             transport: An HTTP transport (a test passes a mock one).
+            admission: Optional background authority called immediately before every attempt.
         """
         self._api_key = (settings.tmdb_api_key if api_key is None else api_key).strip()
+        self._admission = admission
         self._http = httpx.AsyncClient(
             base_url=TMDB_API_BASE_URL,
             timeout=TMDB_TIMEOUT_SECONDS,
@@ -146,11 +164,27 @@ class TmdbClient:
         Raises:
             TmdbError: No key, a refused or failed request, or an answer that is not JSON.
         """
+        return (await self.get_observed(path, params)).payload
+
+    async def get_observed(self, path: str, params: Mapping[str, str | int]) -> TmdbRead:
+        """Read an answer with its own attempt's timestamp, without client-global state.
+
+        Args:
+            path: TMDB endpoint, shared with the existing JSON-only door.
+            params: Public query parameters; credentials are added by the transport.
+
+        Returns:
+            The successful response and its immutable observation instant.
+
+        Raises:
+            TmdbError: A refused, failed, oversized or unreadable response.
+        """
         if not self._api_key:
             raise TmdbError(REASON_UNAUTHORIZED)
         endpoint = path.strip("/").split("/")[0] or "root"
         try:
-            payload = json.loads(await self._send(path, params))
+            body, observed_at = await self._send(path, params)
+            payload = json.loads(body)
         except TmdbError as exc:
             self._count(endpoint, exc.reason)
             raise
@@ -161,9 +195,9 @@ class TmdbClient:
             self._count(endpoint, REASON_UNREADABLE)
             raise TmdbError(REASON_UNREADABLE)
         self._count(endpoint, "ok")
-        return payload
+        return TmdbRead(payload=payload, observed_at=observed_at)
 
-    async def _send(self, path: str, params: Mapping[str, str | int]) -> bytes:
+    async def _send(self, path: str, params: Mapping[str, str | int]) -> tuple[bytes, datetime]:
         """The body of the first success, read within ``TMDB_RESPONSE_MAX_BYTES``."""
         query = {**params, "api_key": self._api_key}
         rate_limited = 0
@@ -171,13 +205,12 @@ class TmdbClient:
         while True:
             await self._shape()
             try:
-                async with self._http.stream("GET", path, params=query) as response:
-                    if response.is_success:
-                        return await read_bounded(response, TMDB_RESPONSE_MAX_BYTES)
-                    status, wait = response.status_code, _retry_after(response)
+                body, status, wait, observed_at = await self._attempt(path, query)
+                if body is not None:
+                    return body, observed_at
             except (BodyTooLargeError, httpx.DecodingError) as exc:
                 raise TmdbError(REASON_UNREADABLE) from exc
-            except httpx.HTTPError as exc:
+            except (TimeoutError, httpx.HTTPError) as exc:
                 raise TmdbError(REASON_TRANSPORT) from exc
             if status == _RATE_LIMITED and rate_limited < TMDB_RATE_LIMITED_ATTEMPTS:
                 rate_limited += 1
@@ -187,6 +220,32 @@ class TmdbClient:
                 server_failed = True
                 continue
             raise TmdbError(_reason_for(status), status)
+
+    async def _attempt(
+        self, path: str, query: Mapping[str, str | int]
+    ) -> tuple[bytes | None, int, float, datetime]:
+        """Admit after shaping, bound the whole body, and acknowledge actual closure."""
+        context = self._admission() if self._admission is not None else nullcontext(None)
+        async with context as permit:
+            if permit is not None:
+                permit.check()
+            observed_at = datetime.now(UTC)
+            response: httpx.Response | None = None
+            try:
+                # HTTPX's timeout bounds inactivity, not the entire response body.
+                async with (
+                    asyncio.timeout(TMDB_TIMEOUT_SECONDS),
+                    self._http.stream("GET", path, params=query) as response,
+                ):
+                    body = (
+                        await read_bounded(response, TMDB_RESPONSE_MAX_BYTES)
+                        if response.is_success
+                        else None
+                    )
+                    return body, response.status_code, _retry_after(response), observed_at
+            finally:
+                if permit is not None and response is not None:
+                    permit.closed = response.is_closed
 
     @staticmethod
     async def _shape() -> None:

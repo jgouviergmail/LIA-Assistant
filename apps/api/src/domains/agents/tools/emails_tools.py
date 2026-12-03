@@ -71,11 +71,22 @@ from src.domains.agents.emails.previous_reply import answered_fields
 from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_destination,
+    capture_preview_source,
+    require_preview_record,
+)
 from src.domains.agents.tools.email_address_validation import (
     validate_email_addresses,
     validate_send_email_inputs,
 )
-from src.domains.agents.tools.email_files import card_files, original_files, signed_body
+from src.domains.agents.tools.email_draft_formatting import forward_draft_output, reply_draft_output
+from src.domains.agents.tools.email_files import (
+    card_files,
+    original_files,
+    separate_file_sources,
+    signed_body,
+)
 from src.domains.agents.tools.email_reading import fetch_messages
 from src.domains.agents.tools.exceptions import (
     EmailValidationError,
@@ -93,7 +104,7 @@ from src.domains.agents.tools.runtime_helpers import (
     resolve_recipients_to_emails,
 )
 from src.domains.agents.tools.validation_helpers import validate_positive_int_or_default
-from src.domains.connectors.clients.email_compose import reply_recipients, reply_subject
+from src.domains.connectors.clients.email_compose import reply_recipients
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.mail_reply_states import attach_reply_states
 from src.domains.connectors.models import ConnectorType
@@ -775,18 +786,6 @@ async def get_emails_tool(
 # ============================================================================
 
 
-class SendEmailInput(BaseModel):
-    """Input schema for send_email_tool."""
-
-    to: str
-    subject: str | None = None  # Optional if content_instruction provided
-    body: str | None = None  # Optional if content_instruction provided
-    content_instruction: str | None = None  # For LLM-generated creative content
-    cc: str | None = None
-    bcc: str | None = None
-    is_html: bool = False
-
-
 class SendEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
     """
     Send email tool with Draft/HITL integration.
@@ -878,8 +877,10 @@ class SendEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # Centralized validation (DRY)
         validate_send_email_inputs(to, subject, body, cc, bcc)
-        files = await card_files(
-            client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+        files, source_dependencies = separate_file_sources(
+            await card_files(
+                client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+            )
         )
 
         # No PII at INFO: recipients/subjects are contents
@@ -894,10 +895,12 @@ class SendEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "to": to,
             "subject": subject,
             "body": await signed_body(user_id, body or "", is_html=is_html),
+            "source_target": capture_preview_destination(client),
             "cc": cc,
             "bcc": bcc,
             "is_html": is_html,
             "files": files,
+            "source_dependencies": source_dependencies,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -916,6 +919,8 @@ class SendEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # create_email_draft returns UnifiedToolOutput directly
         return create_email_draft(
+            source_target=result.get("source_target"),
+            source_dependencies=result.get("source_dependencies", []),
             to=result["to"],
             subject=result["subject"],
             body=result["body"],
@@ -1051,6 +1056,7 @@ class ReplyEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         # The original, in the provider-neutral vocabulary (ADR-287): Outlook and
         # iCloud carry no Gmail header tree, and their cards used to name nobody.
         original = await client.get_message(message_id)
+        require_preview_record(original, "id", message_id)
         # The person's words, else LIA's writer's; and what they already answered (ADR-379).
         words, previous = await reply_words(
             client,
@@ -1076,8 +1082,10 @@ class ReplyEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             reply_all=reply_all,
             reply_to=str(original.get("reply_to") or ""),
         )
-        files = await card_files(
-            client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+        files, source_dependencies = separate_file_sources(
+            await card_files(
+                client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+            )
         )
 
         logger.info(
@@ -1090,6 +1098,7 @@ class ReplyEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         return {
             "message_id": message_id,
             "body": await signed_body(user_id, body),
+            "source_target": capture_preview_source(client, item_id=message_id),
             "reply_all": reply_all,
             "original_subject": original_subject,
             "original_from": original_from,
@@ -1097,52 +1106,14 @@ class ReplyEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "cc": cc,
             "thread_id": original.get("threadId"),
             "files": files,
+            "source_dependencies": source_dependencies,
             # Whether the person already answered it (ADR-379): the card says so.
             **answered_fields(previous),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
-        """
-        Create email reply draft.
-
-        Returns UnifiedToolOutput with requires_confirmation=True.
-        Includes to/subject for draft preview display.
-        """
-        from src.domains.agents.drafts import DraftService
-        from src.domains.agents.drafts.models import EmailReplyDraftInput
-
-        if "error_code" in result:
-            # What LIA's writer could not do, said as the tool's refusal (ADR-303).
-            return UnifiedToolOutput.failure(
-                message=str(result["message"]), error_code=str(result["error_code"])
-            )
-        service = DraftService()
-
-        original_subject = result.get("original_subject", "")
-
-        # Create typed draft input for email reply
-        draft_input = EmailReplyDraftInput(
-            message_id=result["message_id"],
-            to=result["to"],
-            cc=result["cc"],
-            # The clients' own rule for a reply's subject; no subject stays none.
-            subject=reply_subject(original_subject) if original_subject else "",
-            body=result["body"],
-            reply_all=result["reply_all"],
-            original_subject=result.get("original_subject", ""),
-            original_from=result.get("original_from", ""),
-            thread_id=result.get("thread_id"),
-            files=result.get("files", []),
-            already_answered=result.get("already_answered", False),
-            answered_at=result.get("answered_at"),
-            user_language=self.get_user_language(),
-        )
-
-        # Use dedicated method for type safety
-        return service.create_email_reply_draft(
-            draft_input=draft_input,
-            source_tool="reply_email_tool",
-        )
+        """Build the typed confirmation card from the complete prepared content."""
+        return reply_draft_output(result, self.get_user_language())
 
 
 _reply_email_draft_tool_instance = ReplyEmailDraftTool()
@@ -1279,11 +1250,14 @@ class ForwardEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
         # The original, in the provider-neutral vocabulary (ADR-287): Outlook and
         # iCloud carry no Gmail header tree.
         original = await client.get_message(message_id)
+        require_preview_record(original, "id", message_id)
         original_subject = str(original.get("subject") or "")
         original_from = str(original.get("from") or "")
         attachments_info = original_files(original)
-        files = await card_files(
-            client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+        files, source_dependencies = separate_file_sources(
+            await card_files(
+                client, user_id, kwargs.get("file_names"), kwargs.get("drive_file_ids")
+            )
         )
 
         logger.info(
@@ -1297,53 +1271,19 @@ class ForwardEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "message_id": message_id,
             "to": to,
             "body": await signed_body(user_id, body or ""),
+            "source_target": capture_preview_source(client, item_id=message_id),
             "cc": cc,
             "original_subject": original_subject,
             "original_from": original_from,
             # Include attachments for draft preview display
             "attachments": attachments_info,
             "files": files,
+            "source_dependencies": source_dependencies,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
-        """
-        Create email forward draft.
-
-        Returns UnifiedToolOutput with requires_confirmation=True.
-        Includes attachments info for draft preview.
-        """
-        from src.domains.agents.drafts import DraftService
-        from src.domains.agents.drafts.models import EmailForwardDraftInput
-
-        service = DraftService()
-
-        # Build subject with Fwd: prefix for preview
-        original_subject = result.get("original_subject", "")
-        if original_subject and not original_subject.lower().startswith("fwd:"):
-            subject = f"Fwd: {original_subject}"
-        else:
-            subject = original_subject
-
-        # Create typed draft input for email forward
-        draft_input = EmailForwardDraftInput(
-            message_id=result["message_id"],
-            to=result["to"],
-            subject=subject,  # Include subject for draft preview
-            body=result.get("body", ""),
-            cc=result.get("cc"),
-            original_subject=result.get("original_subject", ""),
-            original_from=result.get("original_from", ""),
-            # Include attachments for draft preview display
-            attachments=result.get("attachments", []),
-            files=result.get("files", []),
-            user_language=self.get_user_language(),
-        )
-
-        # Use dedicated method for type safety
-        return service.create_email_forward_draft(
-            draft_input=draft_input,
-            source_tool="forward_email_tool",
-        )
+        """Build the typed confirmation card from the complete prepared content."""
+        return forward_draft_output(result, self.get_user_language())
 
 
 _forward_email_draft_tool_instance = ForwardEmailDraftTool()
@@ -1409,7 +1349,7 @@ class DeleteEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
     This tool creates a DRAFT that requires user confirmation before moving
     the email to trash. The email is NOT deleted until user confirms via HITL.
 
-    By default, emails are moved to TRASH (soft delete, recoverable for 30 days).
+    Emails are moved to TRASH (soft delete). Recovery depends on the mailbox provider.
     Permanent deletion is NOT exposed through this tool for safety.
 
     Flow:
@@ -1451,6 +1391,7 @@ class DeleteEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # Fetch email details to show user what will be deleted
         email = await client.get_message(message_id)
+        require_preview_record(email, "id", message_id)
         headers = email.get("payload", {}).get("headers", [])
         header_dict = {h.get("name", "").lower(): h.get("value", "") for h in headers}
 
@@ -1471,6 +1412,7 @@ class DeleteEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "message_id": message_id,
             "subject": subject,
             "from": from_addr,
+            "source_target": capture_preview_source(client, item_id=message_id),
             "date": date,
             "thread_id": email.get("threadId"),
         }
@@ -1486,6 +1428,7 @@ class DeleteEmailDraftTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
 
         # create_email_delete_draft returns UnifiedToolOutput directly
         return create_email_delete_draft(
+            source_target=result.get("source_target"),
             message_id=result["message_id"],
             subject=result.get("subject", ""),
             from_addr=result.get("from", ""),
@@ -1511,13 +1454,13 @@ async def delete_email_tool(
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
-    Delete an email in Gmail (with user confirmation).
+    Move an email to trash in the connected mailbox (with user confirmation).
 
     IMPORTANT: This tool creates a DRAFT that requires user confirmation.
     The email is NOT deleted until the user confirms via HITL.
 
-    Moves the email to TRASH (soft delete). Emails in trash can be
-    recovered for 30 days before permanent deletion by Gmail.
+    Moves the email to TRASH (soft delete). Recovery depends on the mailbox
+    provider; this tool guarantees no fixed retention period.
 
     Args:
         message_id: Gmail message ID to delete (required)

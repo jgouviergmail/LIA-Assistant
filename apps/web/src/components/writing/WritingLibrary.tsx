@@ -19,13 +19,25 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
-import { Archive, Check, FilePenLine, Plus, Upload } from '@/lib/icons';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Archive, Check, FilePenLine, HardDrive, Library, Plus, Upload } from '@/lib/icons';
 import { generateUUID } from '@/lib/utils';
-import { writingAvailable } from '@/lib/writing/availability';
+import { writingAvailable, writingExtensions } from '@/lib/writing/availability';
 import { writingSourceRefusal, type WritingSourceRefusal } from '@/lib/writing/source-refusal';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
+import { workbenchAvailable } from '@/lib/workbench/availability';
 import type { WritingCreate, WritingFormat, WritingSnapshot } from '@/types/writing';
 import { WritingDocumentList } from './WritingDocumentList';
+import {
+  WritingDrivePicker,
+  WritingKnowledgePicker,
+  type WritingImportPick,
+} from './WritingImportPickers';
 
 /** A creation or an import, and what it says when it fails without naming a cause. */
 interface SourceRequest {
@@ -61,9 +73,14 @@ function OwnedLibrary({ lng, owner }: { lng: Language; owner: string }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const pending = useRef<SourceRequest | null>(null);
   const locked = useRef(false);
-  const { page, create, upload } = useWritingLibrary(archived, offset);
+  const { page, create, upload, copy } = useWritingLibrary(archived, offset);
   const canWrite = writingAvailable(config);
   const word = config?.features?.writing_docx_enabled === true;
+  // What a copy can come from besides the device: each door read where it is offered (ADR-280).
+  const sources = {
+    knowledge: ragSpacesAvailable(config),
+    drive: workbenchAvailable(config),
+  };
   const root = `/${lng}/dashboard/writing`;
   const blocked = busy || managing;
 
@@ -98,6 +115,16 @@ function OwnedLibrary({ lng, owner }: { lng: Language; owner: string }) {
     void submit({ act: () => upload(`${WRITING_API}/import`, body), failure: IMPORT_FAILED });
   };
 
+  /** A copy of what the person holds: one command, replayed as is when it is tried again. */
+  const importPick = ({ source, ...fields }: WritingImportPick) => {
+    const path =
+      source === 'knowledge'
+        ? `${WRITING_API}/from-knowledge-document`
+        : `${WRITING_API}/from-drive`;
+    const body = { ...fields, command_id: generateUUID() };
+    void submit({ act: () => copy(path, body), failure: IMPORT_FAILED });
+  };
+
   const filter = (next: boolean) => {
     setArchived(next);
     setOffset(0);
@@ -122,16 +149,13 @@ function OwnedLibrary({ lng, owner }: { lng: Language; owner: string }) {
                 <Plus aria-hidden="true" />
                 {t('writing.new')}
               </Button>
-              <Button
-                variant="outline"
-                aria-disabled={blocked || undefined}
-                onClick={() => {
-                  if (!blocked) fileInput.current?.click();
-                }}
-              >
-                <Upload aria-hidden="true" />
-                {t('writing.import')}
-              </Button>
+              <ImportAction
+                lng={lng}
+                blocked={blocked}
+                sources={sources}
+                onDevice={() => fileInput.current?.click()}
+                onImport={importPick}
+              />
             </>
           )
         }
@@ -141,7 +165,7 @@ function OwnedLibrary({ lng, owner }: { lng: Language; owner: string }) {
         hidden
         type="file"
         aria-label={t('writing.import')}
-        accept={word ? '.txt,.md,.markdown,.docx' : '.txt,.md,.markdown'}
+        accept={writingExtensions(config).join(',')}
         onChange={event => {
           importDocument(event.currentTarget.files?.[0]);
           event.currentTarget.value = '';
@@ -210,6 +234,105 @@ function OwnedLibrary({ lng, owner }: { lng: Language; owner: string }) {
         onBusy={setManaging}
       />
     </section>
+  );
+}
+
+/**
+ * « Import »: the device's own picker in one press where it is the only source; a menu as soon as
+ * a knowledge space or the drive can give a copy too, each opening its picker (owner request
+ * 2026-12-03), whose ONE pick the library imports. Refused, never `disabled`, while the library
+ * is busy: the button keeps the keyboard.
+ */
+function ImportAction({
+  lng,
+  blocked,
+  sources,
+  onDevice,
+  onImport,
+}: {
+  lng: Language;
+  blocked: boolean;
+  sources: { knowledge: boolean; drive: boolean };
+  onDevice: () => void;
+  onImport: (pick: WritingImportPick) => void;
+}) {
+  const { t } = useTranslation(lng);
+  const [picker, setPicker] = useState<WritingImportPick['source'] | null>(null);
+  const trigger = (
+    <Button
+      variant="outline"
+      aria-disabled={blocked || undefined}
+      onClick={
+        sources.knowledge || sources.drive
+          ? undefined
+          : () => {
+              if (!blocked) onDevice();
+            }
+      }
+    >
+      <Upload aria-hidden="true" />
+      {t('writing.import')}
+    </Button>
+  );
+  if (!sources.knowledge && !sources.drive) return trigger;
+  const entries = [
+    { key: 'device', icon: Upload, label: t('writing.importFrom.device'), act: onDevice },
+    ...(sources.knowledge
+      ? [
+          {
+            key: 'knowledge',
+            icon: Library,
+            label: t('writing.importFrom.knowledge'),
+            act: () => setPicker('knowledge'),
+          },
+        ]
+      : []),
+    ...(sources.drive
+      ? [
+          {
+            key: 'drive',
+            icon: HardDrive,
+            label: t('writing.importFrom.drive'),
+            act: () => setPicker('drive'),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {entries.map(({ key, icon: Icon, label, act }) => (
+            <DropdownMenuItem
+              key={key}
+              onSelect={() => {
+                if (blocked) return;
+                // The task boundary the native file chooser needs, as the chat's « + » keeps it.
+                setTimeout(act, 0);
+              }}
+            >
+              <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
+              {label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {sources.knowledge && (
+        <WritingKnowledgePicker
+          open={picker === 'knowledge'}
+          onOpenChange={open => setPicker(open ? 'knowledge' : null)}
+          onPick={onImport}
+        />
+      )}
+      {sources.drive && (
+        <WritingDrivePicker
+          open={picker === 'drive'}
+          onOpenChange={open => setPicker(open ? 'drive' : null)}
+          onPick={onImport}
+        />
+      )}
+    </>
   );
 }
 

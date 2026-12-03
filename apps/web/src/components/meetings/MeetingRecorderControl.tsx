@@ -4,9 +4,10 @@
  * The recording controls outside the composer (ADR-259, owner decision 1).
  *
  * - `MeetingRecorderControl`: the header toggle from `dock` up — the shape of the
- *   voice and execution-mode toggles next to it. Record when idle; while a
- *   meeting is live it pulses red, shows the elapsed time where the row has
- *   room (`xl`) and stops on click.
+ *   voice and execution-mode toggles next to it. Idle, it shows the recorder itself (a
+ *   cassette: « record a meeting », owner 2026-12-02); while a meeting is live it shows
+ *   the recording dot, pulsing red, with the elapsed time where the row has room (`xl`),
+ *   and stops on click.
  * - `useMeetingRecorderMenuAction`: the same two commands as a menu entry for
  *   the logo menu below `dock`, plus the live state that turns the trigger red
  *   (composed with the header's other actions by `DashboardMobileNavMenu`).
@@ -14,7 +15,7 @@
  * Neither renders where the recorder is not offered (no provider, no support).
  */
 
-import { Disc } from '@/lib/icons';
+import { CassetteTape, Disc } from '@/lib/icons';
 
 import type { MobileNavAction } from '@/components/dashboard/MobileNavMenu';
 import { useMeetingRecorderContext } from '@/components/meetings/MeetingRecorderProvider';
@@ -64,7 +65,8 @@ export function useMeetingRecorderMenuAction(lng: Language): MeetingRecorderMenu
   return {
     action: {
       label: t(command.live ? 'meetings.header.stop' : 'meetings.header.record'),
-      icon: Disc,
+      // The recorder at rest; the recording dot while it runs.
+      icon: command.live ? Disc : CassetteTape,
       tone: command.live ? 'destructive' : 'default',
       disabled: command.busy,
       onSelect: command.run,
@@ -104,11 +106,15 @@ export function MeetingRecorderControl({ lng, className }: { lng: Language; clas
       aria-label={label}
       title={label}
     >
-      <Disc
-        className={cn('h-[1.2rem] w-[1.2rem]', command.live && 'text-destructive animate-pulse')}
-        aria-hidden="true"
-        data-testid={command.live ? 'header-recording-dot' : undefined}
-      />
+      {command.live ? (
+        <Disc
+          className="h-[1.2rem] w-[1.2rem] text-destructive animate-pulse"
+          aria-hidden="true"
+          data-testid="header-recording-dot"
+        />
+      ) : (
+        <CassetteTape className="h-[1.2rem] w-[1.2rem]" aria-hidden="true" />
+      )}
       {command.live && (
         <span className="hidden text-xs tabular-nums xl:inline">
           {formatElapsed(elapsedSeconds)}

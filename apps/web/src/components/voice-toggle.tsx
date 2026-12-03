@@ -12,8 +12,11 @@ import { useHydrated } from '@/hooks/useHydrated';
  * (<provider>) », the phone's own line in the browser (ADR-300 wave 4). One
  * icon for the voices, and they are EXCLUSIVE (owner decision 2026-09-19): starting
  * a session switches the spoken replies off without a word, the checkbox is
- * refused while a session is open, and the icon shows whichever voice is
- * on — the live waveform while a session runs, the speaker otherwise. The
+ * refused while a session is open. The menu's trigger is a face that speaks
+ * (owner, 2026-12-02: one glyph for every voice, where a speaker named the spoken
+ * replies alone); it is marked as an active control while a voice is on, and shows
+ * the live waveform while a session runs. The plain toggle — the spoken replies
+ * alone, where no live mode is offered — keeps its speaker, crossed when off. The
  * toast that greets a live session is the banner's, on the session's own
  * `live` status, because a click is a request and the session opens a
  * second later — or not at all (a refused microphone).
@@ -25,11 +28,12 @@ import { useHydrated } from '@/hooks/useHydrated';
  */
 
 import * as React from 'react';
-import { AudioLines, Radio, Volume2, VolumeX } from '@/lib/icons';
+import { AudioLines, Radio, Speech, Volume2, VolumeX, type LucideIcon } from '@/lib/icons';
 import { usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { ACTIVE_ICON_BUTTON_CLASS } from '@/components/ui/button-variants';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -114,23 +118,31 @@ function useSpokenRepliesToggle(lng: Language) {
   return { user, isEnabled, isLoading, toggle, disableQuietly };
 }
 
-function VoiceIcon({
-  isEnabled,
-  isLoading = false,
-  liveOpen = false,
-}: {
-  isEnabled: boolean;
-  /**
-   * The spoken-replies save is on its way. Passed by the menu's trigger only: the
-   * plain toggle is a busy `Button`, which draws its own spinner beside the glyph.
-   */
-  isLoading?: boolean;
-  liveOpen?: boolean;
-}) {
-  if (isLoading) return <LoadingSpinner className={ICON} />;
-  if (liveOpen) return <AudioLines className={`${ICON} text-primary transition-all`} />;
+/** The plain toggle's glyph: the speaker, crossed when the spoken replies are off. */
+function VoiceIcon({ isEnabled }: { isEnabled: boolean }) {
   if (isEnabled) return <Volume2 className={`${ICON} text-primary transition-all`} />;
   return <VolumeX className={`${ICON} text-muted-foreground transition-all`} />;
+}
+
+/**
+ * The voices' trigger: a face that speaks, the live waveform while a session runs. In the
+ * line style the glyph takes the theme's color while a voice is on; the colored styles
+ * keep their own paints, and the trigger's active mark says it.
+ */
+function VoicesIcon({
+  on,
+  isLoading,
+  liveOpen,
+}: {
+  on: boolean;
+  isLoading: boolean;
+  liveOpen: boolean;
+}) {
+  if (isLoading) return <LoadingSpinner className={ICON} />;
+  if (liveOpen) return <AudioLines className={` text-primary transition-all`} />;
+  return (
+    <Speech className={cn(ICON, 'transition-all', on ? 'text-primary' : 'text-muted-foreground')} />
+  );
 }
 
 /** The chat page is where a session lives; anywhere else, the menu navigates there first. */
@@ -167,6 +179,37 @@ interface LiveMenuProps {
   onOpenLiveWorkspace?(): boolean;
 }
 
+/**
+ * One live session of the menu. Refused in place, with its reason, while a session is open
+ * or a meeting holds the microphone.
+ */
+function LiveEntry({
+  icon: Icon,
+  label,
+  reason,
+  disabled,
+  onSelect,
+}: {
+  icon: LucideIcon;
+  label: string;
+  reason: string | null;
+  disabled: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <DropdownMenuItem
+      inset
+      disabled={disabled || reason !== null}
+      onSelect={onSelect}
+      title={reason ?? undefined}
+    >
+      <Icon aria-hidden="true" />
+      {label}
+      {reason && <span className="sr-only"> — {reason}</span>}
+    </DropdownMenuItem>
+  );
+}
+
 /** The voices in one menu: the spoken replies, a live session, a direct one where it can run. */
 function LiveMenu({
   lng,
@@ -198,12 +241,17 @@ function LiveMenu({
         <Button
           variant="ghost"
           size="sm"
-          className={cn(TRIGGER, className)}
+          className={cn(
+            TRIGGER,
+            'border border-transparent',
+            className,
+            (state.isEnabled || liveOpen) && ACTIVE_ICON_BUTTON_CLASS
+          )}
           disabled={disabled || !state.user}
           aria-label={t('voice.toggle.menu')}
           title={triggerTitle(t, liveOpen, state.isEnabled)}
         >
-          <VoiceIcon isEnabled={state.isEnabled} isLoading={state.isLoading} liveOpen={liveOpen} />
+          <VoicesIcon on={state.isEnabled} isLoading={state.isLoading} liveOpen={liveOpen} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -218,27 +266,21 @@ function LiveMenu({
           {t('voice.toggle.comments')}
           {liveOpen && <span className="sr-only"> — {t('voice.toggle.comments_live_busy')}</span>}
         </DropdownMenuCheckboxItem>
-        <DropdownMenuItem
-          inset
-          disabled={disabled || liveReason !== null}
+        <LiveEntry
+          icon={AudioLines}
+          label={t('voice.toggle.live_start', { provider: liveProviderLabel(provider) })}
+          reason={liveReason}
+          disabled={disabled}
           onSelect={() => startLive('delegated')}
-          title={liveReason ?? undefined}
-        >
-          <AudioLines aria-hidden="true" />
-          {t('voice.toggle.live_start', { provider: liveProviderLabel(provider) })}
-          {liveReason && <span className="sr-only"> — {liveReason}</span>}
-        </DropdownMenuItem>
+        />
         {directTools && (
-          <DropdownMenuItem
-            inset
-            disabled={disabled || liveReason !== null}
+          <LiveEntry
+            icon={Radio}
+            label={t('voice.toggle.live_direct_start', { provider: liveProviderLabel(provider) })}
+            reason={liveReason}
+            disabled={disabled}
             onSelect={() => startLive('direct')}
-            title={liveReason ?? undefined}
-          >
-            <Radio aria-hidden="true" />
-            {t('voice.toggle.live_direct_start', { provider: liveProviderLabel(provider) })}
-            {liveReason && <span className="sr-only"> — {liveReason}</span>}
-          </DropdownMenuItem>
+          />
         )}
       </DropdownMenuContent>
     </DropdownMenu>

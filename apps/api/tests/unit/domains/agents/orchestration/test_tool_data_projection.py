@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from langchain_core.tools import StructuredTool
 
 from src.core.field_names import FIELD_TOOL_DATA
 from src.domains.agents.orchestration import parallel_executor as pe
@@ -205,10 +206,12 @@ class TestItNeverFailsTheStep:
 
 
 async def _execute(output: UnifiedToolOutput, manifest: ToolManifest) -> dict[str, Any]:
-    async def _coroutine(**kwargs: Any) -> UnifiedToolOutput:
+    async def _coroutine() -> UnifiedToolOutput:
         return output
 
-    tool = SimpleNamespace(coroutine=_coroutine, args_schema=None, name="probe_tool")
+    tool = StructuredTool.from_function(
+        coroutine=_coroutine, name="probe_tool", description="Projection boundary fixture."
+    )
     registry = SimpleNamespace(get_tool=lambda name: tool)
     with (
         patch.object(pe.ToolRegistry, "get_instance", return_value=registry),

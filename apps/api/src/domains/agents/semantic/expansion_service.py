@@ -19,24 +19,27 @@ Domain vocabulary is SINGULAR throughout (contact, place, event, route),
 matching DOMAIN_REGISTRY and the ontology's source_domains.
 """
 
+from collections.abc import Collection, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
+import structlog
+
+from src.domains.agents.registry.semantic_schema_inventory import property_path
 from src.domains.agents.semantic.core_types import load_core_types
 from src.domains.agents.semantic.manifest_semantics import (
-    available_manifest,
     available_manifests,
     output_reference_path,
     parameter_reference,
+    parameter_semantic_leaves,
     parameter_semantic_types,
 )
 from src.domains.agents.semantic.semantic_type import is_semantic_pivot
 from src.domains.agents.semantic.type_registry import TypeRegistry, get_registry
-from src.infrastructure.observability.logging import get_logger
 
-logger = get_logger(__name__)
+logger = structlog.get_logger(__name__)
 
 if TYPE_CHECKING:
-    from src.domains.agents.registry.catalogue import ToolManifest
+    from src.domains.agents.registry.catalogue import ParameterSchema, ToolManifest
 
 
 class SemanticExpansionService:
@@ -263,7 +266,7 @@ class SemanticExpansionService:
             )
             return []
 
-        return type_def.source_domains
+        return list(type_def.source_domains)
 
     def get_types_for_domain(self, domain: str) -> set[str]:
         """
@@ -281,7 +284,7 @@ class SemanticExpansionService:
         """
         return self.registry.get_by_domain(domain)
 
-    def validate_expansion_logic(self) -> dict:
+    def validate_expansion_logic(self) -> dict[str, object]:
         """
         Validate that the ISO-FUNCTIONAL expansion logic is correct.
 
@@ -663,6 +666,7 @@ def generate_semantic_dependencies_for_prompt(
     include_jinja2_patterns: bool = True,
     *,
     manifests: list[ToolManifest] | None = None,
+    offered_consumers: Collection[str] | None = None,
 ) -> str:
     """
     Generate dynamic semantic dependencies section for planner prompt.
@@ -678,6 +682,8 @@ def generate_semantic_dependencies_for_prompt(
         domains: List of domain names (e.g., ["email", "contact"])
         include_jinja2_patterns: Whether to include Jinja2 reference examples
         manifests: Exact bound catalogue, when selection further narrows the request.
+        offered_consumers: The only tools a line may cite as consumers, when the reader can
+            call fewer tools than provide its values (the initiative: lot 6).
 
     Returns:
         Formatted string for prompt injection describing semantic dependencies.
@@ -774,6 +780,8 @@ def generate_semantic_dependencies_for_prompt(
             ) | manifest_consumers.get(type_name, set())
             if available_names is not None:
                 consumer_names &= available_names
+            if offered_consumers is not None:
+                consumer_names &= set(offered_consumers)
             consumers = sorted(consumer_names)
             if not providers or not consumers:
                 continue
@@ -914,6 +922,63 @@ def get_semantic_provider_tool_names(domains: list[str]) -> set[str]:
         return set()
 
 
+def _step_source(
+    step_id: str,
+    manifests: Mapping[str, ToolManifest],
+    step_tool_mapping: Mapping[str, str],
+) -> ToolManifest | None:
+    """Resolve a declared source, or an unambiguous legacy step name."""
+    if step_id in step_tool_mapping:
+        return manifests.get(step_tool_mapping[step_id])
+    matches = [
+        manifest
+        for name, manifest in manifests.items()
+        if name.removesuffix("_tool") in step_id or step_id in name.removesuffix("_tool")
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _matching_references(
+    parameter: ParameterSchema,
+    step_ids: list[str],
+    manifests: Mapping[str, ToolManifest],
+    step_tool_mapping: Mapping[str, str],
+) -> Iterator[str]:
+    """Read exact offered source fields in plan and manifest order."""
+    types = {kind for kind in parameter_semantic_types(parameter) if is_semantic_pivot(kind)}
+    if not types:
+        return
+    for step_id in step_ids:
+        source = _step_source(step_id, manifests, step_tool_mapping)
+        if source is None:
+            continue
+        for output in source.outputs:
+            if output.semantic_type not in types:
+                continue
+            reference = parameter_reference(step_id, output, parameter)
+            if reference is not None:
+                yield reference
+
+
+def _parameter_suggestions(
+    parameter: ParameterSchema,
+    step_ids: list[str],
+    manifests: Mapping[str, ToolManifest],
+    step_tool_mapping: Mapping[str, str],
+    limit: int,
+) -> list[str]:
+    """Bound suggestions without reading later sources after the budget is spent."""
+    suggestions: list[str] = []
+    if limit <= 0:
+        return suggestions
+    for reference in _matching_references(parameter, step_ids, manifests, step_tool_mapping):
+        if reference not in suggestions:
+            suggestions.append(reference)
+        if len(suggestions) >= limit:
+            break
+    return suggestions
+
+
 def generate_jinja2_suggestions(
     target_tool: str,
     target_param: str,
@@ -922,241 +987,116 @@ def generate_jinja2_suggestions(
     *,
     step_tool_mapping: dict[str, str] | None = None,
 ) -> list[str]:
-    """
-    Generate structured Jinja2 reference suggestions for a parameter.
-
-    This function creates actionable Jinja2 references that the planner can use
-    to link outputs from previous steps to inputs of subsequent steps based on
-    semantic_type matching.
+    """Suggest shape-compatible references for one exact consumer leaf.
 
     Args:
-        target_tool: Tool name for which to find parameter sources (e.g., "get_route_tool")
-        target_param: Parameter name to find sources for (e.g., "destination")
-        available_step_ids: List of step IDs that have already executed or are planned
-        max_suggestions: Maximum suggestions to return (default: 5)
-        step_tool_mapping: Optional mapping from step_id to tool_name for precise matching.
-            When provided, uses exact tool_name lookup instead of heuristic matching.
-            Format: {"search_contacts": "get_contacts_tool", "fetch_events": "get_events_tool"}
+        target_tool: Offered tool consuming the value.
+        target_param: Full parameter path, including object fields or array positions.
+        available_step_ids: Earlier steps whose outputs may supply the value.
+        max_suggestions: Maximum distinct suggestions; non-positive disables them.
+        step_tool_mapping: Exact step-to-tool mapping. A missing entry permits only
+            an unambiguous legacy name match.
 
     Returns:
-        List of Jinja2 reference strings like ["$steps.get_contacts.contacts[0].addresses[0].formattedValue"]
-
-    Example:
-        >>> suggestions = generate_jinja2_suggestions(
-        ...     target_tool="get_route_tool",
-        ...     target_param="destination",
-        ...     available_step_ids=["search_contacts", "fetch_events"],
-        ...     step_tool_mapping={
-        ...         "search_contacts": "get_contacts_tool",
-        ...         "fetch_events": "get_events_tool",
-        ...     },
-        ... )
-        >>> suggestions
-        ["$steps.search_contacts.contacts[0].addresses[0].formattedValue",
-         "$steps.fetch_events.events[0].location"]
+        Ordered references, with singleton array construction explicit where needed.
     """
-    suggestions: list[str] = []
-
+    if max_suggestions <= 0:
+        return []
     try:
         manifests = {manifest.name: manifest for manifest in available_manifests()}
-
-        target_manifest = manifests.get(target_tool)
-        if target_manifest is None:
-            logger.debug(
-                "jinja2_suggestions_tool_not_found",
-                target_tool=target_tool,
-                target_param=target_param,
-            )
+        manifest = manifests.get(target_tool)
+        if manifest is None:
             return []
-
-        # Find the parameter schema
-        target_param_schema = None
-        for param in target_manifest.parameters:
-            if param.name == target_param:
-                target_param_schema = param
-                break
-
-        if not target_param_schema or not target_param_schema.semantic_type:
-            logger.debug(
-                "jinja2_suggestions_no_semantic_type",
-                target_tool=target_tool,
-                target_param=target_param,
-                message="Parameter has no semantic_type",
-            )
-            return []
-
-        target_semantic_type = target_param_schema.semantic_type
-        if not is_semantic_pivot(target_semantic_type):
-            return []
-
-        # Search for matching outputs in available steps
-        for step_id in available_step_ids:
-            # Determine tool_name for this step
-            step_tool_name: str | None = None
-
-            if step_tool_mapping and step_id in step_tool_mapping:
-                # Precise matching via mapping
-                step_tool_name = step_tool_mapping[step_id]
-            else:
-                # Fallback: heuristic matching (step_id often contains tool name or vice versa)
-                for manifest in manifests.values():
-                    tool_name = manifest.name
-                    # Convention: step_id often matches tool_name pattern
-                    # e.g., step_id="get_contacts" matches tool_name="get_contacts_tool"
-                    tool_base = tool_name.replace("_tool", "")
-                    if tool_base in step_id or step_id in tool_base or tool_name == step_id:
-                        step_tool_name = tool_name
-                        break
-
-            if not step_tool_name:
-                logger.debug(
-                    "jinja2_suggestions_no_tool_for_step",
-                    step_id=step_id,
-                    target_tool=target_tool,
-                    target_param=target_param,
-                )
-                continue
-
-            # Get manifest for this step's tool
-            step_manifest = manifests.get(step_tool_name)
-            if step_manifest is None:
-                continue
-
-            # Search outputs for matching semantic_type
-            for output in step_manifest.outputs:
-                if output.semantic_type in parameter_semantic_types(target_param_schema):
-                    # Build Jinja2 reference
-                    # Handle array paths: contacts[].email → contacts[0].email
-                    jinja2_ref = parameter_reference(step_id, output, target_param_schema)
-                    if jinja2_ref is None:
-                        continue
-
-                    if jinja2_ref not in suggestions:
-                        suggestions.append(jinja2_ref)
-                        logger.debug(
-                            "jinja2_suggestion_found",
-                            target_tool=target_tool,
-                            target_param=target_param,
-                            source_step=step_id,
-                            source_tool=step_tool_name,
-                            source_path=output.path,
-                            semantic_type=target_semantic_type,
-                        )
-
-                    if len(suggestions) >= max_suggestions:
-                        break
-
-            if len(suggestions) >= max_suggestions:
-                break
-
-        if suggestions:
-            logger.info(
-                "jinja2_suggestions_generated",
-                target_tool=target_tool,
-                target_param=target_param,
-                semantic_type=target_semantic_type,
-                suggestion_count=len(suggestions),
-                suggestions=suggestions,
-            )
-
-        return suggestions
-
-    except Exception as e:
-        logger.warning(
-            "jinja2_suggestions_failed",
-            target_tool=target_tool,
-            target_param=target_param,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
+        for parameter in manifest.parameters:
+            for leaf in parameter_semantic_leaves(parameter, partial=True):
+                if leaf.path == target_param:
+                    return _parameter_suggestions(
+                        leaf.parameter,
+                        available_step_ids,
+                        manifests,
+                        step_tool_mapping or {},
+                        max_suggestions,
+                    )
         return []
+    except Exception as exc:
+        logger.warning("jinja2_suggestions_failed", error_type=type(exc).__name__)
+        return []
+
+
+def _argument_paths(value: object, path: str = "") -> Iterator[str]:
+    """Enumerate supplied nodes, including empty and null values, without changing them."""
+    if path:
+        yield path
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if isinstance(key, str):
+                yield from _argument_paths(child, property_path(path, key))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _argument_paths(child, f"{path}[{index}]")
+
+
+def _missing_parameter_leaves(
+    manifest: ToolManifest, arguments: object
+) -> Iterator[tuple[str, ParameterSchema]]:
+    """Offer only absent leaves of the viable branch, never overwrite a chosen value."""
+    if not isinstance(arguments, dict):
+        return
+    present = set(_argument_paths(arguments))
+    for parameter in manifest.parameters:
+        leaves = (
+            parameter_semantic_leaves(parameter, arguments[parameter.name], partial=True)
+            if parameter.name in arguments
+            else parameter_semantic_leaves(parameter, partial=True)
+        )
+        for leaf in leaves:
+            if leaf.path not in present:
+                yield parameter.name, leaf.parameter
 
 
 def generate_linking_hints_for_plan(
     plan_steps: list[dict[str, object]],
     max_suggestions_per_param: int = 3,
 ) -> dict[str, list[str]]:
-    """
-    Generate semantic linking hints for all parameters in a plan.
-
-    This function analyzes an execution plan and generates Jinja2 reference
-    suggestions for each parameter that has a semantic_type, based on outputs
-    from preceding steps.
+    """Suggest sources for missing leaves while retaining every supplied plan argument.
 
     Args:
-        plan_steps: List of step dictionaries with "step_id", "tool_name", "parameters"
-        max_suggestions_per_param: Maximum suggestions per parameter
+        plan_steps: Ordered steps with step_id, tool_name and optional parameters.
+        max_suggestions_per_param: Maximum references per outer argument, shared by its leaves.
 
     Returns:
-        Dictionary mapping "{step_id}.{param_name}" to list of Jinja2 suggestions.
-
-    Example:
-        >>> hints = generate_linking_hints_for_plan([
-        ...     {"step_id": "search_contacts", "tool_name": "get_contacts_tool", "parameters": {}},
-        ...     {"step_id": "send_message", "tool_name": "send_email_tool", "parameters": {"to": ""}},
-        ... ])
-        >>> hints
-        {"send_message.to": ["$steps.search_contacts.contacts[0].emailAddresses[0].value"]}
+        Step-qualified consumer paths mapped to ordered, shape-compatible sources.
     """
     hints: dict[str, list[str]] = {}
-
+    if max_suggestions_per_param <= 0:
+        return hints
     try:
-        # Build mapping of step_id → tool_name for precise matching
+        manifests = {manifest.name: manifest for manifest in available_manifests()}
         step_tool_mapping: dict[str, str] = {}
-        preceding_step_ids: list[str] = []
-
+        preceding: list[str] = []
         for step in plan_steps:
-            step_id = step.get("step_id", "")
-            tool_name = step.get("tool_name", "")
-
+            step_id, tool_name = step.get("step_id"), step.get("tool_name")
             if not isinstance(step_id, str) or not isinstance(tool_name, str):
                 continue
-            if not tool_name:
-                preceding_step_ids.append(step_id)
-                continue
-
-            # Build mapping for precise matching in generate_jinja2_suggestions
-            step_tool_mapping[step_id] = tool_name
-
-            manifest = available_manifest(tool_name)
-            if manifest is None:
-                preceding_step_ids.append(step_id)
-                continue
-
-            # For each parameter with semantic_type, generate suggestions
-            for param in manifest.parameters:
-                if not param.semantic_type:
-                    continue
-
-                # Only generate hints if there are preceding steps
-                if preceding_step_ids:
-                    suggestions = generate_jinja2_suggestions(
-                        target_tool=tool_name,
-                        target_param=param.name,
-                        available_step_ids=preceding_step_ids,
-                        max_suggestions=max_suggestions_per_param,
-                        step_tool_mapping=step_tool_mapping,
+            manifest = manifests.get(tool_name)
+            if manifest is not None:
+                remaining: dict[str, int] = {}
+                for argument, parameter in _missing_parameter_leaves(
+                    manifest, step.get("parameters", {})
+                ):
+                    suggestions = _parameter_suggestions(
+                        parameter,
+                        preceding,
+                        manifests,
+                        step_tool_mapping,
+                        remaining.setdefault(argument, max_suggestions_per_param),
                     )
-
                     if suggestions:
-                        hints[f"{step_id}.{param.name}"] = suggestions
-
-            # Add this step to preceding for next iteration
-            preceding_step_ids.append(step_id)
-
-        if hints:
-            logger.info(
-                "linking_hints_generated",
-                total_hints=len(hints),
-                hints_keys=list(hints.keys()),
-            )
-
+                        hints[f"{step_id}.{parameter.name}"] = suggestions
+                        remaining[argument] -= len(suggestions)
+            step_tool_mapping[step_id] = tool_name
+            preceding.append(step_id)
         return hints
-
-    except Exception as e:
-        logger.warning(
-            "linking_hints_failed",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
+    except Exception as exc:
+        logger.warning("linking_hints_failed", error_type=type(exc).__name__)
         return {}

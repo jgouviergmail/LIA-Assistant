@@ -518,30 +518,6 @@ class UserMCPClientPool:
         finally:
             entry.active_calls = max(0, entry.active_calls - 1)
 
-    async def fetch_reference(
-        self, user_id: UUID, server_id: UUID, timeout_seconds: int
-    ) -> str | None:
-        """Call a server's ``read_me`` over one ephemeral session (spec 2026-10-21 §5.5b).
-
-        The pool's own call path: cooling, rate limit and eviction protection
-        apply, and a server error is an error, never a reference.
-
-        Args:
-            user_id: The account.
-            server_id: The server, already in the pool.
-            timeout_seconds: The bound of the whole call.
-
-        Returns:
-            The reference text, or None when the answer carries none.
-
-        Raises:
-            Exception: Whatever the call raised (``TimeoutError`` past the bound).
-        """
-        text = await self.call_tool(
-            user_id, server_id, MCP_REFERENCE_TOOL_NAME, {}, timeout_seconds=timeout_seconds
-        )
-        return text or None
-
     async def read_resource(
         self,
         user_id: UUID,
@@ -743,7 +719,7 @@ class UserMCPClientPool:
         The whole discovery (connect, every ``tools/list`` page) is bounded by
         ``timeout_seconds`` via ``asyncio.wait_for`` so an unresponsive server
         cannot hang silently. It never calls ``read_me``: the reference is read
-        at real use (spec 2026-10-21 §5.5b).
+        only through its ordinary tool adapter and effect gate.
 
         Returns:
             The tools in canonical order, with what the server said about its

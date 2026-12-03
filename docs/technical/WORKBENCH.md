@@ -124,6 +124,18 @@ widths are a preference of the device (`stores/workbenchPanesStore.ts`). On a co
 runs the whole window: the dashboard layout gives it `PAGE_FRAME_WINDOW` (`lib/dashboard-nav.ts`)
 from `lg`, and every other page keeps the rail.
 
+Beside the connector tools, the row holds **sections**: pages of the person's own records in
+LIA, each declared once in `lib/workbench/sections.ts` with the tool it follows — the SMS after
+the mailbox (behind the SMS switch), the reminders after the tasks (no switch of their own). A
+section is no connector: `GET /workbench` knows nothing of it, its door is its own capability,
+and it keeps its place in the row whether or not the tool it follows is connected. Its page is
+the record's own screen in the Tools' frame (`components/workbench/sms/SmsTool.tsx`,
+`components/workbench/reminders/RemindersTool.tsx`): the reminders' page mounts the same
+`components/reminders/RemindersBoard.tsx` as the settings' section, with its leading act in the
+row's actions. A handover that proposes a reminder is received on that page where the instance
+offers the Tools, in the settings otherwise (`remindersHref`); done by hand there, it files no
+register row, like every gesture of the section.
+
 The tool's name is said by the open pill of the rail, which also names the vendor
 (`providerVendor`); the page's `h1` is for the outline and the ear, and the tool's actions follow
 the rail through a portal (`WorkbenchActionsSlot`), so a tool starts right under them: on the
@@ -175,13 +187,25 @@ default list is where a new task goes, not where the screen starts. A task anoth
 over therefore arrives on every list's tasks: its form still names the list it goes in, the view
 is read again once it exists, and a toast says where it went.
 
-The tasks of every list stand together in the views across the lists (owner, 2026-11-10). Beside
-« Today », « Overdue » and « Coming up », « All » (`?view=timeline`) gathers the three in time
-order, one titled stretch each, and « All tasks » (`?view=all`) holds every open task, dated or
-not, the undated last: a view like the others on the wire, which the pane draws at the head of
-the LISTS since that is what it is to the person. Every row names its list in a badge
+The tasks of every list stand together in the views across the lists (owner, 2026-11-10). A view
+is a rule on the account's days with no horizon (owner, 2026-12-02): « Today », « Overdue » (every
+day before today) and « Coming up » (every day after today, however far); « All »
+(`?view=timeline`) holds every task still to do in time order, one titled stretch each — late,
+today, coming up, then « No due date » —, and « All tasks » (`?view=all`) holds the same tasks as
+one list, the undated last: a view like the others on the wire, which the pane draws at the head
+of the LISTS since that is what it is to the person. The « Completed » switch is the screen's one
+switch, in a list's head as in every view (`CompletedSwitch`): on, a view is read with
+`show_completed=true` and draws what is done in a stretch of its own, last — a done task is never
+late, today's or coming up —, ticked so as to reopen it. The server reads what is still to do
+alone, then every task in a second walk (a task both read is the second's), each walk's cut
+stated: a list holding more done tasks than the pages read never hides one still to do. A tick
+in a view shows at once in its place (`useViewCompletion`, sharing the screen's one in-flight
+guard with the list and the detail) and stays so until the view shows an answer read after it
+(`useWorkbenchItem` ends a replaced re-read with the newer one); that read moves the task among
+what is done, back, or out, and the keyboard follows it (`useFocusKeeper`). Every row names its list in a badge
 (`TaskListBadge`, which the home's tasks card shares) and its day against the account's today
-(`TaskDueChip`, a list's own chip). The lists are walked through one door,
+(`TaskDueChip`, a list's own chip). The lists are listed page after page through the one door
+(`list_every_task_list`, within `TASK_LISTS_READ_MAX`) and read through
 `connectors/clients/task_lists.py::read_task_lists`, which the home's card reads too: a few lists
 at a time (`TASK_LISTS_READ_CONCURRENCY`), a failed list named and a cut one stated. Every other
 reader of a person's tasks goes through the same walk (`read_every_task_list`): the assistant's
@@ -263,7 +287,7 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | | `GET /contacts/member-of` · `PATCH` `DELETE /contacts/groups` | A contact's groups; they are chosen in its form: `POST` and `PATCH /contacts` carry `groups`, the whole set (a name nobody holds makes the group; one the provider refused comes back in `groups_not_applied`, 2026-11-26) |
 | | `POST /contacts/other/save` | Keeps a contact met in mail (`other_contacts`, Google) |
 | Tasks | `GET` `POST` `PATCH` `DELETE /tasks/lists` | Lists, the settings' default named |
-| | `GET /tasks/view` | What every list holds: for today, overdue or the days ahead, the three together (`timeline`), or every open task, dated or not (`all`) (`failed`, `truncated`) |
+| | `GET /tasks/view` | What every list holds: for today, every day before it or every day after it, every task in time order (`timeline`) or as one list (`all`), the done ones too with `show_completed` (`failed`, `truncated`) |
 | | `POST /tasks/selection/completed` · `/delete` · `/move` | An act on ticked tasks, each answered; a move says what each is called from now on |
 | | `POST /tasks/clear-completed` | Deletes what a list holds as done, within `WORKBENCH_TASKS_CLEAR_MAX` (`remaining`) |
 | | `POST /tasks/place` | A task after a sibling, or first (`task_order`, Google) |
@@ -276,6 +300,7 @@ All under `/api/v1/workbench`, behind the capability guard and the session cooki
 | | `GET /contacts/history` | Supply an `address` for mail and meetings, a `phone` for calls, or a `name` or `phone` for SMS. SMS matches the same identity as Relations, combines it with number matches and bounds the newest unique previews. Each source reports its status. Responses use `no-store`. |
 | Files | `GET /files` · `GET /files/file` | A folder, a view (`file_views`) or a drive-wide search, by cursor, in the `order` asked (refused beside a search or a view) · one item and its breadcrumb |
 | | `GET /files/download` · `GET /files/preview` | A file, a Google document exported · the best it can be read as (`previews`, under the read window) |
+| | `POST /files/to-chat` | A file read whole by the download, then filed as the person's upload in the discussion they write in (the attachments' switch too; ADR-369 amendment 2026-12-03) |
 | | `GET` `PUT /files/text` | A plain text read whole with its version, written back on it (`editable`) |
 | | `GET /files/quota` | What the account uses of its drive |
 | | `POST /files/upload` · `POST /files/from-mail` | A file sent to a folder, under `WORKBENCH_UPLOAD_MAX_BYTES` · a mail's attachment kept there, each once per submission |
@@ -306,6 +331,19 @@ An event, a task or a reminder created or changed from a mail keeps the mail it 
 it is now — by its id, else by its `Message-ID` after a move, in the trash said as such — and
 opens it here; a mail gone is said in plain words (`POST`/`GET /workbench/record-sources`,
 `GET /workbench/record-sources/{id}/mail`; ADR-369 amendment 2026-11-25).
+
+The other way round (owner, 2026-12-02), a mail's row says what was CREATED from it — an event,
+a task, a reminder, through « Ask LIA » in the reader or a gesture of the analysis — by its tool's
+glyph before its sender, one per kind whatever the number made, a conversation's row for any of
+its messages. The page asks its rows apart from its listing (`useMailRecordMarks`,
+`POST /workbench/record-sources/mail-marks`), each with its `Message-ID` (`MailSummary.rfc_id`) so
+a mail a move renamed is still met, in the mailbox read now only; LIA's own record answers, no
+provider is read, a failure marks nothing, and a source kept for a mail on screen asks its row
+again. Marks that would leave the sender and the time less than their width together (wider
+beside more than two marks) stand on a line of their own, before them: a name is never squeezed
+out (`MessageRow`, `marksBefore`).
+« Remind me » from the reader keeps the mail it was set from, through the Tools' assist host: the
+dialog, opened from the home too, keeps nothing of the Tools itself (ADR-369 amendment 2026-12-02).
 
 ## Original mail layout
 

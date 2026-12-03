@@ -20,6 +20,10 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    EXACT_COUNT,
+)
 
 # ============================================================================
 # Browser Navigate Tool Manifest
@@ -135,6 +139,7 @@ browser_navigate_catalogue_manifest = ToolManifest(
             path="interactive_count",
             type="integer",
             description="Number of interactive elements found",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(
@@ -234,6 +239,9 @@ browser_click_catalogue_manifest = ToolManifest(
             type="string",
             description="Element reference from accessibility tree (e.g., 'E3')",
             required=True,
+            semantic_disposition=SemanticDisposition(
+                "control", "An element reference from the same session's latest page snapshot"
+            ),
         ),
     ],
     outputs=[
@@ -291,6 +299,9 @@ browser_fill_catalogue_manifest = ToolManifest(
             type="string",
             description="Element reference for the form field (e.g., 'E2')",
             required=True,
+            semantic_disposition=SemanticDisposition(
+                "control", "An element reference from the same session's latest page snapshot"
+            ),
         ),
         ParameterSchema(
             name="value",
@@ -354,6 +365,9 @@ browser_press_key_catalogue_manifest = ToolManifest(
             type="string",
             description="Key to press (e.g., 'Enter', 'Tab', 'Escape')",
             required=True,
+            semantic_disposition=SemanticDisposition(
+                "control", "A keyboard key to press on the page"
+            ),
         ),
     ],
     outputs=[

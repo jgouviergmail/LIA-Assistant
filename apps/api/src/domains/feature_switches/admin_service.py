@@ -108,6 +108,7 @@ class CapabilitySwitchAdminService:
         spec = CAPABILITY_SPECS[capability]
         switch, setting = await read_setting_with_metadata(self.db, spec.setting_key)
         available = deployment_allows(capability)
+        owns_tools = bool(spec.agents or spec.tools or spec.binding_units)
         return CapabilitySwitchResponse(
             capability=capability.value,
             label_key=spec.label_key,
@@ -115,12 +116,11 @@ class CapabilitySwitchAdminService:
             deployment_available=available,
             # What the runtime actually enforces.
             effective_enabled=available and bool(switch),
-            enforced_in_catalogue=bool(spec.agents),
-            # Split since B7: five capabilities are enforced at a SERVICE
-            # chokepoint, and folding them into « routes » told an operator
-            # something the code does not do.
+            enforced_in_catalogue=owns_tools,
+            # Native owners also pass fresh admission at the invocation door.
+            # Route and internal-service enforcement remain distinct facts.
             enforced_on_routes=spec.route_enforced,
-            enforced_in_service=spec.service_enforced,
+            enforced_in_service=spec.service_enforced or owns_tools,
             family=spec.family,
             updated_by=setting.updated_by if setting else None,
             updated_at=setting.updated_at if setting else None,

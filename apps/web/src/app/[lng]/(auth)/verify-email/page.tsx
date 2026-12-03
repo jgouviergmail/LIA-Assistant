@@ -1,61 +1,64 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, XCircle } from '@/lib/icons';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Button } from '@/components/ui/button';
-import { apiClient } from '@/lib/api-client';
+import { ApiError, apiClient } from '@/lib/api-client';
 import { useTranslation } from 'react-i18next';
 
-type VerificationStatus = 'loading' | 'success' | 'error';
+type VerificationResult =
+  | { token: string; status: 'success'; isActive: boolean }
+  | { token: string; status: 'error'; message: string | null };
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const { t } = useTranslation();
-  const [status, setStatus] = useState<VerificationStatus>('loading');
-  const [errorMessage, setErrorMessage] = useState<string>('');
-
   const token = searchParams.get('token');
-  const [isActive, setIsActive] = useState(false);
+  const [result, setResult] = useState<VerificationResult | null>(null);
+  // Only this page lifetime remembers the outcome: never persist verification tokens.
+  const requests = useRef(new Map<string, Promise<boolean>>());
 
   useEffect(() => {
-    async function verifyEmail() {
-      if (!token) {
-        setStatus('error');
-        setErrorMessage(t('auth.verify_email.error_missing_token'));
-        return;
-      }
-
-      try {
-        // The endpoint returns the account it just verified. Reading
-        // `is_active` from it is the only honest way to tell the visitor what
-        // happens next: on a demonstrator the verified mail IS the approval
-        // and the account is already usable, while an ordinary instance
-        // queues it for an administrator. Announcing a wait that will never
-        // end sends a visitor away for good.
-        const verified = await apiClient.post<{ is_active?: boolean }>(
-          `/auth/verify-email?token=${encodeURIComponent(token)}`
-        );
-        setIsActive(Boolean(verified?.is_active));
-        setStatus('success');
-      } catch (error: unknown) {
-        setStatus('error');
-        if (error instanceof Error) {
-          // Try to extract message from API error
-          const apiError = error as { message?: string };
-          setErrorMessage(apiError.message || t('auth.verify_email.error_invalid_token'));
-        } else {
-          setErrorMessage(t('auth.verify_email.error_invalid_token'));
-        }
-      }
+    if (!token) return;
+    let active = true;
+    let pending = requests.current.get(token);
+    if (!pending) {
+      // The server consumes this token. Effect replays join the SAME request,
+      // including after it settled; changing the translation must never send it again.
+      pending = apiClient
+        .post<{ is_active?: boolean }>(`/auth/verify-email?token=${encodeURIComponent(token)}`)
+        .then(verified => Boolean(verified?.is_active));
+      requests.current.set(token, pending);
     }
 
-    verifyEmail();
-  }, [token, t]);
+    void pending.then(
+      isActive => {
+        if (active) setResult({ token, status: 'success', isActive });
+      },
+      (error: unknown) => {
+        if (!active) return;
+        const message =
+          error instanceof ApiError && error.status === 401
+            ? null
+            : error instanceof Error
+              ? error.message
+              : null;
+        setResult({ token, status: 'error', message });
+      }
+    );
+    // Aborting cannot undo consumption on the server. Ignore a departed view;
+    // a replay can still observe the original request's explicit result.
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-  if (status === 'loading') {
+  const current = result?.token === token ? result : null;
+
+  if (token && !current) {
     return (
       <div className="text-center space-y-6">
         <div className="flex justify-center">
@@ -67,7 +70,7 @@ function VerifyEmailContent() {
     );
   }
 
-  if (status === 'success') {
+  if (current?.status === 'success') {
     return (
       <div className="text-center space-y-6">
         <div className="flex justify-center">
@@ -75,12 +78,12 @@ function VerifyEmailContent() {
         </div>
         <h1 className="text-2xl font-bold text-success">{t('auth.verify_email.success_title')}</h1>
         <p className="text-muted-foreground">
-          {isActive
+          {current.isActive
             ? t('auth.verify_email.success_message_active')
             : t('auth.verify_email.success_message')}
         </p>
         <p className="text-sm text-muted-foreground">
-          {isActive
+          {current.isActive
             ? t('auth.verify_email.success_hint_active')
             : t('auth.verify_email.success_hint')}
         </p>
@@ -92,6 +95,10 @@ function VerifyEmailContent() {
   }
 
   // Error state
+  const errorMessage =
+    current?.status === 'error'
+      ? current.message || t('auth.verify_email.error_invalid_token')
+      : t('auth.verify_email.error_missing_token');
   return (
     <div className="text-center space-y-6">
       <div className="flex justify-center">

@@ -84,6 +84,8 @@ export interface ChatInputProps {
    * (the spaces capability is on). Off, the browser keeps its one-click picker.
    */
   knowledgeDocumentsEnabled?: boolean;
+  /** Whether the « + » also offers the files of the person's drive (the Tools and uploads are on). */
+  driveFilesEnabled?: boolean;
   /** Whether the « + » also offers the person's kept answers (the bookmark routes are mounted). */
   bookmarksEnabled?: boolean;
   /** Whether the « + » also offers the person's generated files. */
@@ -461,6 +463,7 @@ const ChatInputBody: React.FC<
   attachmentsEnabled = false,
   attachmentFormats,
   knowledgeDocumentsEnabled,
+  driveFilesEnabled,
   bookmarksEnabled,
   generatedFilesEnabled,
   meetingImportEnabled,
@@ -984,6 +987,7 @@ const ChatInputBody: React.FC<
             t={t}
             attachmentsEnabled={attachmentsEnabled}
             knowledgeDocumentsEnabled={knowledgeDocumentsEnabled}
+            driveFilesEnabled={driveFilesEnabled}
             bookmarksEnabled={bookmarksEnabled}
             generatedFilesEnabled={generatedFilesEnabled}
             meetingImportEnabled={meetingImportEnabled}

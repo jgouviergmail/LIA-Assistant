@@ -3,7 +3,6 @@
 from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING
 
-from src.core.constants import MCP_REFERENCE_TOOL_NAME
 from src.infrastructure.mcp.schemas import MCPDiscoveredTool
 from src.infrastructure.mcp.tool_aliases import allocate_tool_aliases
 from src.infrastructure.mcp.utils import is_app_only
@@ -52,13 +51,9 @@ def usable_admin_discoveries(
     tools: list[MCPDiscoveredTool],
     adapters: Mapping[str, MCPToolAdapter],
     aliases: Mapping[tuple[str, str], str],
-    *,
-    skip_reference: bool,
 ) -> list[MCPDiscoveredTool]:
     return [
         tool
         for tool in tools
-        if aliases[(server, tool.tool_name)] in adapters
-        and not is_app_only(tool.app_visibility)
-        and not (skip_reference and tool.tool_name == MCP_REFERENCE_TOOL_NAME)
+        if aliases[(server, tool.tool_name)] in adapters and not is_app_only(tool.app_visibility)
     ]

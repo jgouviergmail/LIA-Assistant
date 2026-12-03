@@ -23,6 +23,7 @@ from src.domains.agents.nodes.initiative_node import (
     _manifest_domain,
 )
 from src.domains.agents.orchestration.plan_schemas import ParameterItem, ParameterValue
+from src.domains.agents.registry.catalogue import ParameterSchema
 
 
 @pytest.mark.unit
@@ -146,7 +147,7 @@ class TestFormatHelpers:
         assert "cooking" not in result  # inactive filtered out
 
 
-def _manifest(name: str, agent: str, parameters: list | None = None) -> MagicMock:
+def _manifest(name: str, agent: str, parameters: list[ParameterSchema] | None = None) -> MagicMock:
     """Build a minimal tool manifest mock with real name/agent/parameters."""
     m = MagicMock()
     m.name = name
@@ -209,10 +210,15 @@ class TestBuildSemanticContext:
         service.registry = registry
         monkeypatch.setattr(svc_mod, "get_expansion_service", lambda: service)
 
-        deps_calls: list[tuple[list[str], bool]] = []
+        deps_calls: list[tuple[list[str], bool, set[str] | None]] = []
 
-        def _fake_deps(domains: list[str], include_jinja2_patterns: bool = True) -> str:
-            deps_calls.append((domains, include_jinja2_patterns))
+        def _fake_deps(
+            domains: list[str],
+            include_jinja2_patterns: bool = True,
+            *,
+            offered_consumers: set[str] | None = None,
+        ) -> str:
+            deps_calls.append((domains, include_jinja2_patterns, offered_consumers))
             return "DEPS_SECTION"
 
         monkeypatch.setattr(svc_mod, "generate_semantic_dependencies_for_prompt", _fake_deps)
@@ -222,8 +228,8 @@ class TestBuildSemanticContext:
         )
 
         assert deps == "DEPS_SECTION"
-        # Dependencies computed over executed + adjacent domains, without Jinja2
-        assert deps_calls == [(["email", "contact"], False)]
+        # Over executed + adjacent domains, without Jinja2, citing the offered tools alone
+        assert deps_calls == [(["email", "contact"], False, {"get_contact_tool"})]
         # Directional candidate: type from executed domain → available adjacent tool
         assert "email_address" in candidates
         assert "get_contact_tool" in candidates
@@ -310,8 +316,13 @@ class TestBuildSemanticContext:
             svc_mod, "generate_semantic_dependencies_for_prompt", lambda *a, **k: "DEPS"
         )
 
-        param = MagicMock()
-        param.semantic_type = "physical_address"
+        param = ParameterSchema(
+            name="location",
+            type="string",
+            required=False,
+            description="Search centre address",
+            semantic_type="physical_address",
+        )
         manifest = _manifest("get_places_tool", "place_agent", parameters=[param])
 
         _deps, candidates = _build_semantic_context(["contact"], [manifest])

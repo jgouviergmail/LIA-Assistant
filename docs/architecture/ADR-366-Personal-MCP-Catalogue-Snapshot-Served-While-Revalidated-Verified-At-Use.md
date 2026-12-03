@@ -115,3 +115,13 @@ unchanged tool keeps its vector.
 `apps/api/src/domains/user_mcp/catalogue_publication.py`,
 `apps/api/src/domains/agents/api/turn_preparation.py`, `apps/web/src/lib/sse-handlers/mcp-preparation.ts`.
 Spec: `docs/superpowers/specs/2026-10-21-chat-dashboard-latency-analysis.md` §5.1–§5.6.
+
+
+### Amendment 2026-11-30 — reference names grant no execution authority
+
+The automatic `read_me` RPC paths are removed from administrator discovery and personal
+planner preparation. Handshake instructions and stored guidance for the same catalogue
+remain available. The tool stays callable in both engines through the ordinary authority
+and effect gate, including existing standing choices. No automatic refresh is scheduled;
+its dead helper, counter and dashboard panel are removed. A convention naming documentation
+cannot prove that a third-party operation is read-only.

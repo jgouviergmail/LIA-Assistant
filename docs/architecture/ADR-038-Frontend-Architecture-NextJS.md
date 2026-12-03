@@ -544,6 +544,21 @@ export const queryClient = new QueryClient({
 - **SSE Client**: `apps/web/src/lib/api/chat.ts`
 - **i18n**: `apps/web/src/i18n/`
 
+## Amendment 2026-11-30 — the registry vocabulary is declared once and read at its doors
+
+The stream's `registry_update` and the history's `message_metadata.widgets` hand the web
+registry items. The web declared fourteen of the API's twenty-nine item kinds in a
+hand-written union and merged every item behind a type assertion, `BROADCAST`, `FILM`,
+`PLACE` or `TICKET` included (native semantics review, 2026-11-25, §11). The vocabulary is
+now declared once, in `apps/web/src/lib/registry-items.ts`, held to the API's
+`RegistryItemType` by `test_registry_item_type_frontend_sync.py`, and both doors read what
+they receive through `lib/registry-decode.ts`: a known kind is kept as sent, a kind a newer
+API names is set aside and counted (no widget binds to data nobody here has checked), what
+is not an item is dropped and counted, and the live door says both. The answer's words, which
+the server renders, are never touched: the backend's card corpus keeps rendering whole
+(`MarkdownContent.card-reference.test.tsx`), live and read back
+(`e2e/smoke/chat-registry-vocabulary.spec.ts`).
+
 ---
 
 **Fin de ADR-038** - Frontend Architecture Decision Record.

@@ -41,6 +41,10 @@ SECTION_REMINDERS_TTL_SECONDS = 60
 SECTION_HEALTH_TTL_SECONDS = 900  # 15 min — Shortcuts ingest cadence
 SECTION_FOR_YOU_TTL_SECONDS = 300  # 5 min — open loops / automation runs move
 SECTION_TASKS_TTL_SECONDS = 600  # 10 min — same natural change rate as agenda
+# The tasks card reads each list's window page after page (a reader of a window drains its
+# pages, ADR-185 amendment 2026-11-15), each page as large as a client allows: a list holding
+# more than this many pages is said cut (the card's « partial »), never passed over.
+BRIEFING_TASKS_PAGES_MAX: Final[int] = 5
 SECTION_DOCUMENTS_TTL_SECONDS = 600  # 10 min — Drive activity cadence
 # The workboard card is always live, for the reminders card's reason: a ticket
 # answered a moment ago must stop reading « waits on you » now, and the read is
@@ -55,6 +59,8 @@ SECTION_WORKBOARD_TTL_SECONDS = 60
 # lists coming from their own cache; a switch turned OFF hides the card at once, the page
 # reading the one verdict the header and the Media page share.
 SECTION_MEDIA_TTL_SECONDS = 120
+# News always reads its local snapshot. A positive TTL serves cache-only readers.
+SECTION_NEWS_TTL_SECONDS = 60
 
 # =============================================================================
 # Per-widget content limits (agenda/mails/birthdays/reminders item caps, agenda
@@ -98,6 +104,7 @@ SECTION_DOCUMENTS = "documents"
 SECTION_WORKBOARD = "workboard"
 SECTION_SMS = "sms"
 SECTION_MEDIA = "media"
+SECTION_NEWS = "news"
 
 SECTION_NAMES: tuple[str, ...] = (
     SECTION_WEATHER,
@@ -112,6 +119,7 @@ SECTION_NAMES: tuple[str, ...] = (
     SECTION_DOCUMENTS,
     SECTION_WORKBOARD,
     SECTION_MEDIA,
+    SECTION_NEWS,
 )
 
 # Sections the LLM greeting and synthesis never read. The threshold deciding
@@ -120,7 +128,15 @@ SECTION_NAMES: tuple[str, ...] = (
 # summarised card. The workboard card is the person's own board, shown as
 # exact counts and links; the synthesis was deliberately not extended to it.
 # The Media card is tonight's picks as the section chose them: nothing to summarise.
-SECTIONS_NOT_SUMMARISED: tuple[str, ...] = (SECTION_WORKBOARD, SECTION_SMS, SECTION_MEDIA)
+SECTIONS_NOT_SUMMARISED: tuple[str, ...] = (
+    SECTION_WORKBOARD,
+    SECTION_SMS,
+    SECTION_MEDIA,
+    SECTION_NEWS,
+)
+
+# A failed owned-record read cannot prove that cached content is still authorized.
+SECTIONS_REQUIRING_CURRENT_OWNERSHIP: tuple[str, ...] = (SECTION_NEWS,)
 
 # Default DISPLAY order of the grid (UXR Lot 5, B4) — mirrors the historical
 # TodayBriefing layout so users without stored preferences keep the exact
@@ -139,6 +155,7 @@ SECTION_DISPLAY_ORDER_DEFAULT: tuple[str, ...] = (
     SECTION_DOCUMENTS,
     SECTION_WORKBOARD,
     SECTION_MEDIA,
+    SECTION_NEWS,
 )
 
 # The only card a brand-new account sees (owner decision 2026-10-22): every
@@ -173,6 +190,7 @@ BRIEFING_SYNTHESIS_TARGET_PREFIX = "synthesis"
 # =============================================================================
 
 ERROR_CODE_CONNECTOR_NOT_CONFIGURED = "connector_not_configured"
+ERROR_CODE_NEWS_SOURCES_NOT_CONFIGURED = "news_sources_not_configured"
 # The source is there, the person's ADDRESS is not (weather): the frontend sends
 # them to their location settings rather than to the connectors.
 ERROR_CODE_LOCATION_NOT_CONFIGURED = "location_not_configured"

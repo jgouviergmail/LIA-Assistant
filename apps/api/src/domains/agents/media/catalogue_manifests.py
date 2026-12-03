@@ -1,9 +1,8 @@
 """Catalogue manifests of the Media section's agents and tools (lot F, 2026-11-27).
 
-Two agents, one per routable domain: ``broadcast_agent`` reads the TV guide of the
-person's country, ``film_agent`` the films at its cinema and any film TMDB knows.
+Three manifests, one per routable domain: broadcasts, films and series. No compiled agent.
 Registered by :func:`src.domains.agents.registry.catalogue_loader.initialize_catalogue`
-where the deployment mounts the section; the operator's switch removes both agents
+where the deployment mounts the section; the operator's switch removes all three agents
 from a turn's catalogue (``CapabilitySpec(MEDIA).agents``).
 
 Every bound a tool enforces is published here from the constant the tool reads
@@ -35,6 +34,7 @@ from src.domains.agents.media.output_schemas import (
     broadcast_outputs,
     film_outputs,
 )
+from src.domains.agents.media.stream_manifests import SERIES_AGENT_MANIFEST, STREAM_TOOL_MANIFESTS
 from src.domains.agents.media.watchlist_manifests import WATCHLIST_TOOL_MANIFESTS
 from src.domains.agents.media.wordings import (
     BROADCAST_CHANNEL_DESCRIPTION,
@@ -159,6 +159,7 @@ _TMDB_COST = CostProfile(est_tokens_in=80, est_tokens_out=600, est_cost_usd=0.0,
 
 get_tv_guide_catalogue_manifest = ToolManifest(
     name="get_tv_guide_tool",
+    tool_category="search",
     agent=AGENT_BROADCAST,
     description=(
         "**Tool: get_tv_guide_tool** — The TV guide of the person's country: what airs now, "
@@ -244,6 +245,7 @@ get_tv_guide_catalogue_manifest = ToolManifest(
 
 get_tv_broadcast_catalogue_manifest = ToolManifest(
     name="get_tv_broadcast_tool",
+    tool_category="search",
     agent=AGENT_BROADCAST,
     description=(
         "**Tool: get_tv_broadcast_tool** — One broadcast whole: its full description and "
@@ -296,6 +298,7 @@ get_tv_broadcast_catalogue_manifest = ToolManifest(
 
 list_cinema_films_catalogue_manifest = ToolManifest(
     name="list_cinema_films_tool",
+    tool_category="search",
     agent=AGENT_FILM,
     description=(
         "**Tool: list_cinema_films_tool** — Films at the cinema in the person's country: now "
@@ -373,10 +376,13 @@ list_cinema_films_catalogue_manifest = ToolManifest(
 
 search_films_catalogue_manifest = ToolManifest(
     name="search_films_tool",
+    tool_category="search",
     agent=AGENT_FILM,
     description=(
         "**Tool: search_films_tool** — Films TMDB knows for a title, most relevant first, "
-        "with the exact number found.\n"
+        "with the exact number found. Fresh cached regional offers accompany matches when "
+        "already observed; otherwise availability_source is not_requested, never absent. "
+        "Use get_film_details_tool to verify an individual film's offers.\n"
         "**Output**: `{films: [...], total, truncated}`."
     ),
     semantic_keywords=[
@@ -417,6 +423,7 @@ search_films_catalogue_manifest = ToolManifest(
 
 get_film_details_catalogue_manifest = ToolManifest(
     name="get_film_details_tool",
+    tool_category="search",
     agent=AGENT_FILM,
     description=(
         "**Tool: get_film_details_tool** — One film whole: synopsis (and its language when "
@@ -533,6 +540,7 @@ FILM_AGENT_MANIFEST = AgentManifest(
     ),
     tools=[
         "list_cinema_films_tool",
+        "list_stream_films_tool",
         "search_films_tool",
         "get_film_details_tool",
         "get_watchlist_tool",
@@ -545,7 +553,7 @@ FILM_AGENT_MANIFEST = AgentManifest(
     version="1.0.0",
 )
 
-MEDIA_AGENT_MANIFESTS = [BROADCAST_AGENT_MANIFEST, FILM_AGENT_MANIFEST]
+MEDIA_AGENT_MANIFESTS = [BROADCAST_AGENT_MANIFEST, FILM_AGENT_MANIFEST, SERIES_AGENT_MANIFEST]
 
 MEDIA_TOOL_MANIFESTS = [
     get_tv_guide_catalogue_manifest,
@@ -554,4 +562,5 @@ MEDIA_TOOL_MANIFESTS = [
     search_films_catalogue_manifest,
     get_film_details_catalogue_manifest,
     *WATCHLIST_TOOL_MANIFESTS,
+    *STREAM_TOOL_MANIFESTS,
 ]

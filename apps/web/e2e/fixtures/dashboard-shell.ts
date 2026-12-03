@@ -52,7 +52,24 @@ const psycheState = {
 /** Mirrors `LimitDetail` (src/types/usage-limits.ts). */
 const unlimited = { current: 0, limit: null, usage_pct: null, exceeded: false };
 
+/** The day's AI use of a section, as its page reads it before anything was spent. */
+const quietDay = {
+  day_start: '2026-12-02T00:00:00Z',
+  resets_at: '2026-12-03T00:00:00Z',
+  lines: [],
+  calls: 0,
+  input_tokens: 0,
+  output_tokens: 0,
+  cost_eur: '0',
+  allowance_eur: null,
+};
+
 export const dashboardShellMocks: MockRoute[] = [
+  { url: '**/api/v1/agents/runs/active', json: { active: false } },
+  // Two pages close on the day's AI use (News, Media): quiet unless a spec says otherwise.
+  { url: '**/api/v1/media/usage/today', json: quietDay },
+  { url: '**/api/v1/news/usage/today', json: quietDay },
+  { url: '**/api/v1/notifications/broadcasts/unread', json: { broadcasts: [] } },
   {
     url: '**/api/v1/tool-assists/selection',
     json: {

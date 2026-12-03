@@ -2094,9 +2094,14 @@
       "src": "a72df8aa53c6"
     },
     "401": {
-      "title": "La TV e il cinema, mai all’ora sbagliata",
-      "summary": "LIA legge la guida TV di ogni paese da una fonte dichiarata, verificata su programmi a orario fisso, e i film in sala da TMDB; la pagina, l’assistente e le sue schede leggono gli stessi fatti, e ciò che LIA non sa viene detto, mai indovinato. Un film tenuto nella tua lista viene annunciato al massimo una volta per giornata televisiva, nelle tue ore, quando va in onda.",
-      "src": "93bed5b3d64c"
+      "title": "TV, cinema e Stream: fatti datati e ricevute IA durature",
+      "summary": "LIA legge la guida TV di ogni paese da una fonte dichiarata, verificata su programmi a orario fisso, e i film in sala da TMDB; la pagina, l’assistente e le sue schede leggono gli stessi fatti, e ciò che LIA non sa viene detto, mai indovinato. Un film tenuto nella tua lista viene annunciato al massimo una volta per giornata televisiva, nelle tue ore, quando va in onda. Stream salva film e serie in una lista indipendente da Cinema, con identità tipizzate e offerte regionali datate. Un’ammissione condivisa limita le richieste al fornitore; le ricevute IA durature impediscono la ripetizione automatica di esiti incerti.",
+      "src": "fe51bfc389ce"
+    },
+    "402": {
+      "title": "News: fonti scelte e costi registrati",
+      "summary": "News riunisce fonti, argomenti e copie salvate in un flusso nella tua lingua. I testi già in quella lingua restano invariati. Ogni aiuto IA è scelto, le citazioni sono verificate e il costo registrato; un esito sconosciuto del fornitore non viene mai ripetuto automaticamente.",
+      "src": "b0028a73e975"
     }
   }
 }

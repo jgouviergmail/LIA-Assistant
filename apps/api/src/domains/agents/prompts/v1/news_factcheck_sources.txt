@@ -1,0 +1,45 @@
+# The reference sources a News fact-check may consult (owner's referential, 2026-12-02).
+# `key|domain|nature|site|name|usage`, one line per source, read by `parse_prompt_sections`
+# from `domains/news/factcheck/registry.py`, which refuses an unknown domain or nature and a
+# domain left with fewer sources than a check must choose.
+#
+# domain: news | statistics | law | science | transparency | climate
+# nature (what a passage from this source may establish, enforced by the code):
+#   primary    an authoritative primary source: one is enough to settle a fact
+#   agency     a press agency: one independent source; two concordant agencies settle a fact
+#   secondary  a sourced secondary publication or a single study: one independent source
+#   comparison compares how media cover a fact: qualifies a treatment, never settles a fact
+#   lead       a lead to confirm elsewhere: never a conclusion
+#   index      finds a publication: never evidence by itself
+# site: what a search is restricted to (a host, or a host and a path prefix).
+# usage: what the model is told of the source, in technical English.
+
+ap|news|agency|apnews.com|Associated Press (AP News)|Reference wire service with strong internal verification. Prefer it for a raw fact, an official statement, a toll or a count.
+reuters|news|agency|reuters.com|Reuters|Second reference wire service. Cross-check with AP: two concordant agencies are worth more than a press article.
+the_conversation|news|secondary|theconversation.com|The Conversation|Articles signed by academics, with sources. Useful for a scientific or economic fact explained, not for breaking news.
+ground_news|news|comparison|ground.news|Ground News|Aggregator showing how several media cover the same fact and their leaning. Detects a treatment bias or an omission.
+allsides|news|comparison|allsides.com|AllSides|Maps media bias. Qualifies the line of a cited outlet, never establishes a fact.
+
+owid|statistics|secondary|ourworldindata.org|Our World in Data|Long, internationally comparable series with explicit methodology. Ideal for a world figure or a multi-year trend.
+insee|statistics|primary|insee.fr|Insee|French primary source: population, employment, prices, housing. Use it for any figure about France.
+eurostat|statistics|primary|ec.europa.eu/eurostat|Eurostat|European primary source, series harmonised between member states. Use it for an EU comparison.
+world_bank|statistics|primary|data.worldbank.org|World Bank Open Data|Development indicators, GDP, demography, worldwide. Useful for a country outside the EU.
+data_gouv|statistics|primary|data.gouv.fr|data.gouv.fr|Open French public data, administrative datasets. Finds the raw data behind a quoted figure.
+
+legifrance|law|primary|legifrance.gouv.fr|Légifrance|Official text of French laws, decrees and codes. Absolute primary source for any legal statement.
+assemblee|law|primary|assemblee-nationale.fr|Assemblée nationale|Session records, adopted texts, roll-call votes. Use it to check who voted what.
+senat|law|primary|senat.fr|Sénat|The same for the upper house, plus committee reports.
+eur_lex|law|primary|eur-lex.europa.eu|EUR-Lex|European Union law: regulations, directives, case law. Primary source for any European regulatory fact.
+
+pubmed|science|secondary|pubmed.ncbi.nlm.nih.gov|PubMed|Reference database in medicine and biology. Check the type of study (randomised trial, cohort, single case) before citing a result.
+hal|science|secondary|hal.science|HAL|French open archive, all fields. Useful for French-language academic work.
+cochrane|science|primary|cochranelibrary.com|The Cochrane Library|Systematic reviews and meta-analyses: the highest level of evidence available, preferred over any single study.
+google_scholar|science|index|scholar.google.com|Google Scholar|Broad search that finds a publication or measures how it was taken up. A citation count is no proof of validity.
+
+annuaire_entreprises|transparency|primary|annuaire-entreprises.data.gouv.fr|L'Annuaire des Entreprises|Official legal data: registration number, directors, status, filed accounts. Primary source for the existence and legal standing of a French company.
+hatvp|transparency|primary|hatvp.fr|HATVP|Declarations of interests and assets of French public officials. Use it for any fact about an elected official's assets or conflicts of interest.
+icij|transparency|lead|offshoreleaks.icij.org|ICIJ Offshore Leaks Database|Entities and people found in leaked offshore documents. A lead to confirm: an occurrence is no proof of illegality.
+
+copernicus|climate|primary|climate.copernicus.eu|Copernicus Climate Change Service|European and world climate data, reanalyses, temperature series. Primary source for a record or an anomaly.
+ipcc|climate|primary|ipcc.ch|GIEC / IPCC|Assessment reports and underlying data. Reference for the consensus state of climate knowledge.
+dataclimat|climate|secondary|dataclimat.fr|DataClimat / Infoclimat|French weather and climate data, station by station. Useful for a local or national record.

@@ -85,6 +85,9 @@ def _install_fakes(
     expression_exception: BaseException | None = None,
     dial_error: BaseException | None = None,
 ) -> tuple[dict, object]:
+    # Capability admission has its own real-service tests; these scenarios
+    # exercise vendor orchestration under an already-admitted instance.
+    monkeypatch.setattr(svc, "require_capabilities_fresh_owned", AsyncMock(return_value=None))
     captured: dict = {}
     conn = elevenlabs_connector() if connector == "default" else connector
     captured["connector"] = conn

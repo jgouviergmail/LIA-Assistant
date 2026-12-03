@@ -63,6 +63,9 @@ class TestTheWriterAndTheInvalidatorAgree:
         deleted: list[str] = []
 
         class Redis:
+            async def eval(self, _script: str, _keys: int, *_args: str | int) -> int:
+                return 1
+
             async def delete(self, *keys: str) -> int:
                 deleted.extend(keys)
                 return len(keys)
@@ -75,9 +78,16 @@ class TestTheWriterAndTheInvalidatorAgree:
             for language in SUPPORTED_LANGUAGES:
                 deleted.clear()
                 written = _service(language, user_id)._cache_key(section)
-                with patch(
-                    "src.domains.push_channels.cache_invalidation.get_redis_cache",
-                    AsyncMock(return_value=Redis()),
+                cache = Redis()
+                with (
+                    patch(
+                        "src.domains.push_channels.cache_invalidation.get_redis_cache",
+                        AsyncMock(return_value=cache),
+                    ),
+                    patch(
+                        "src.domains.briefing.section_outcomes.get_redis_cache",
+                        AsyncMock(return_value=cache),
+                    ),
                 ):
                     await invalidate_for_provider(provider, user_id)
                 assert written in deleted, (

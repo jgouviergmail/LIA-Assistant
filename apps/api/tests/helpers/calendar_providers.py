@@ -50,7 +50,7 @@ from src.domains.connectors.clients.apple_calendar_client import AppleCalendarCl
 from src.domains.connectors.clients.google_calendar_client import GoogleCalendarClient
 from src.domains.connectors.clients.microsoft_calendar_client import MicrosoftCalendarClient
 from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.schemas import ConnectorCredentials
+from src.domains.connectors.schemas import AppleCredentials, ConnectorCredentials
 
 #: What a provider holds for one bound: an instant, or a day.
 Moment = datetime | date
@@ -67,6 +67,7 @@ class CalendarProvider(Protocol):
     """What a test asks of a simulated provider."""
 
     kind: ConnectorType
+    calendar_id: str
     refused: list[str]
 
     def held(self, event_id: str) -> tuple[Moment, Moment]:
@@ -136,6 +137,7 @@ class GoogleCalendar:
     """Google Calendar's ``events`` resource, as far as an event's bounds go."""
 
     kind = ConnectorType.GOOGLE_CALENDAR
+    calendar_id = "calendar-round-trip@example.org"
 
     def __init__(self, calendar_zone: str = "America/Los_Angeles") -> None:
         self.events: dict[str, dict[str, Any]] = {}
@@ -158,6 +160,8 @@ class GoogleCalendar:
         return google_moment(event["start"]), google_moment(event["end"])
 
     def _serve(self, request: httpx.Request) -> dict[str, Any]:
+        if request.method == "GET" and request.url.path.endswith("/users/me/calendarList"):
+            return {"items": [{"id": self.calendar_id, "summary": "Calendar", "primary": True}]}
         sent = _body(request)
         event_id = str(sent["id"]) if request.method == "POST" else _last_segment(request)
         if request.method in {"POST", "PATCH"}:
@@ -215,6 +219,7 @@ class Graph:
     """Microsoft Graph's ``event`` resource, as far as an event's bounds go."""
 
     kind = ConnectorType.MICROSOFT_CALENDAR
+    calendar_id = "calendar-round-trip"
 
     def __init__(self) -> None:
         self.events: dict[str, dict[str, Any]] = {}
@@ -237,6 +242,10 @@ class Graph:
         return graph_moment(event, "start"), graph_moment(event, "end")
 
     def _serve(self, request: httpx.Request) -> dict[str, Any]:
+        if request.method == "GET" and request.url.path.endswith("/me/calendars"):
+            return {
+                "value": [{"id": self.calendar_id, "name": "Calendar", "isDefaultCalendar": True}]
+            }
         if "outlook.timezone" in request.headers.get("Prefer", ""):
             raise Refused("this simulator answers in UTC, as Graph does when nothing is asked")
         posted = request.method == "POST"
@@ -324,10 +333,16 @@ class CalDavCollection:
     """A CalDAV calendar collection: it keeps the iCalendar text it is sent."""
 
     kind = ConnectorType.APPLE_CALENDAR
+    calendar_id = "https://calendar.example.test/round-trip/"
+    url = calendar_id
 
     def __init__(self) -> None:
         self.texts: dict[str, str] = {}
         self.refused: list[str] = []
+
+    async def get_display_name(self) -> str:
+        """The DAV calendar's name, read through the client's real awaitable door."""
+        return "Calendar"
 
     async def save_event(self, **properties: Any) -> CalDavObject:
         """A create, written by caldav's own writer as on a real collection."""
@@ -362,41 +377,55 @@ def _credentials() -> ConnectorCredentials:
         access_token="token",
         refresh_token="refresh",
         expires_at=datetime(2099, 1, 1, tzinfo=UTC),
+        account_binding="calendar-round-trip-account",
     )
 
 
 @contextlib.asynccontextmanager
-async def connected(name: str, user_id: UUID) -> AsyncIterator[tuple[Any, CalendarProvider]]:
+async def connected(
+    name: str, user_id: UUID, *, held: CalendarProvider | None = None
+) -> AsyncIterator[tuple[Any, CalendarProvider]]:
     """A REAL calendar client of provider ``name``, talking to its simulator only.
 
     Args:
         name: One of :data:`PROVIDERS`.
         user_id: The account the client acts for.
+        held: An existing simulated provider, when another independently owned client reads it.
 
     Yields:
         The client and the provider it talks to.
     """
     if name == "caldav":
-        collection = CalDavCollection()
-        apple = AppleCalendarClient(user_id, MagicMock(), MagicMock())
+        collection = CalDavCollection() if held is None else held
+        assert isinstance(collection, CalDavCollection)
+        apple = AppleCalendarClient(
+            user_id,
+            AppleCredentials(apple_id="calendar-round-trip@example.org", app_password="synthetic"),
+            MagicMock(),
+        )
+        apple._principal = MagicMock(get_calendars=AsyncMock(return_value=[collection]))
         breaker = MagicMock(
             check=AsyncMock(), record_success=AsyncMock(), record_failure=AsyncMock()
         )
         with (
             patch.object(apple, "_rate_limit", AsyncMock()),
             patch.object(apple, "_get_circuit_breaker", return_value=breaker),
-            patch.object(apple, "_get_calendar", AsyncMock(return_value=collection)),
             patch("asyncio.sleep", AsyncMock()),
         ):
-            yield apple, collection
+            try:
+                yield apple, collection
+            finally:
+                await apple.close()
         return
     provider: GoogleCalendar | Graph
     client: GoogleCalendarClient | MicrosoftCalendarClient
     if name == "google":
-        provider = GoogleCalendar()
+        assert held is None or isinstance(held, GoogleCalendar)
+        provider = GoogleCalendar() if held is None else held
         client = GoogleCalendarClient(user_id, _credentials(), MagicMock())
     else:
-        provider = Graph()
+        assert held is None or isinstance(held, Graph)
+        provider = Graph() if held is None else held
         client = MicrosoftCalendarClient(user_id, _credentials(), MagicMock())
     async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as http:
         client._http_client = http
@@ -405,4 +434,7 @@ async def connected(name: str, user_id: UUID) -> AsyncIterator[tuple[Any, Calend
             patch.object(client, "_is_circuit_breaker_enabled", return_value=False),
             patch("asyncio.sleep", AsyncMock()),
         ):
-            yield client, provider
+            try:
+                yield client, provider
+            finally:
+                await client.close()

@@ -13,6 +13,7 @@ from src.domains.proactive_discussions.finance_repository import SpendReservatio
 from src.domains.proactive_discussions.llm_contracts import DiscussionPhase
 from src.domains.proactive_discussions.run_types import SpendRefusal
 from src.infrastructure.cache.pricing_cache import get_cached_model_price
+from src.infrastructure.llm.cost_bounds import token_cost_bound
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 
 
@@ -33,8 +34,8 @@ class TariffBound(BaseModel):
     """The two per-token prices of one tariff row or time slot, finite and non-negative."""
 
     model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
-    input_unit_price: float = Field(ge=0)
-    output_unit_price: float = Field(ge=0)
+    input_unit_price: float = Field(ge=0, description="Published input tariff per million tokens")
+    output_unit_price: float = Field(ge=0, description="Published output tariff per million tokens")
 
 
 def upper_model_cost(config: LLMAgentConfig, input_tokens: int) -> Decimal:
@@ -73,10 +74,13 @@ def upper_model_cost(config: LLMAgentConfig, input_tokens: int) -> Decimal:
         )
     # Reserve the most expensive published time slot, all input uncached and
     # cache-written, plus tokenizer/provider framing margin. Actual usage wins.
-    return (
-        (incoming * Decimal(input_tokens) * write + outgoing * Decimal(config.max_tokens))
-        / Decimal(1_000_000)
-        * Decimal("1.25")
+    return token_cost_bound(
+        input_rate=incoming,
+        output_rate=outgoing,
+        input_tokens=input_tokens,
+        output_tokens=config.max_tokens,
+        cache_write_multiplier=write,
+        margin=Decimal("1.25"),
     )
 
 

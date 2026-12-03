@@ -18,14 +18,16 @@ import {
   Type,
   Heading,
   ArrowUpDown,
+  Link,
   PenLine,
   type LucideIcon,
 } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Disclosure } from '@/components/ui/disclosure';
+import { WordLinkDialog } from './WordLinkDialog';
 import { WordTextColor } from './WordTextColor';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -102,6 +104,52 @@ function FormatButton({
   );
 }
 
+/** What the link control is given: the address under the selection, and the act that sets it. */
+interface WordLink {
+  current: string | null;
+  onLink: (href: string | null, text?: string) => void;
+}
+
+/**
+ * « Link » and its dialog (owner request 2026-12-03): pressed while the selection is in a link,
+ * offered at a caret too — the dialog then asks the words. Absent where the editor gives no link.
+ */
+function WordLinkControl({
+  lng,
+  disabled,
+  hasSelection,
+  link,
+}: {
+  lng: Language;
+  disabled: boolean;
+  hasSelection: boolean;
+  link: WordLink | undefined;
+}) {
+  const { t } = useTranslation(lng);
+  const [linking, setLinking] = useState(false);
+  if (!link) return null;
+  return (
+    <>
+      <FormatButton
+        icon={Link}
+        label={t('writing.formatting.link')}
+        disabled={disabled}
+        pressed={link.current !== null}
+        onClick={() => setLinking(true)}
+      />
+      {linking && (
+        <WordLinkDialog
+          lng={lng}
+          hasSelection={hasSelection}
+          current={link.current}
+          onLink={link.onLink}
+          onClose={() => setLinking(false)}
+        />
+      )}
+    </>
+  );
+}
+
 export function WordFormatBar({
   lng,
   disabled,
@@ -110,6 +158,7 @@ export function WordFormatBar({
   paragraph,
   onFormat,
   onParagraph,
+  link,
   tools,
 }: {
   lng: Language;
@@ -119,6 +168,11 @@ export function WordFormatBar({
   paragraph?: WordParagraphFormatting | null;
   onFormat: (formatting: WordFormatting) => void;
   onParagraph: (formatting: WordParagraphFormatting) => void;
+  /**
+   * The link of the words (owner request 2026-12-03): the address of the one the selection is
+   * in, and the act that sets it — `text` at a caret only — or takes it off (`href` null).
+   */
+  link?: WordLink;
   /** What the editor places in the document or sets for its pages: the last row. */
   tools?: ReactNode;
 }) {
@@ -191,6 +245,8 @@ export function WordFormatBar({
               })
             }
           />
+          {/* A link wraps the selected words, or is written at the caret with its own words. */}
+          <WordLinkControl lng={lng} disabled={disabled} hasSelection={hasSelection} link={link} />
         </div>
         <div
           role="group"

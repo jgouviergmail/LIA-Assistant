@@ -16,11 +16,26 @@ them (ADR-184) — the contract's two bounds and the order's are read from the
 settings the service reads.
 """
 
+from dataclasses import asdict
+
 from src.core.config import settings
 from src.domains.agents.registry.catalogue import (
     OutputFieldSchema,
     ParameterConstraint,
     ParameterSchema,
+)
+from src.domains.agents.registry.output_declarations import outcome_output
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import CONFIRMATION_ENVELOPE
+
+#: A ticket named by its id OR its exact title: the tool resolves it on the caller's own
+#: board and refuses an ambiguous title, so no type forces an id on it (review §17).
+TICKET_DESIGNATION = SemanticDisposition(
+    "control", "A ticket of the caller's own board by id or exact title, resolved by the tool"
+)
+#: The owner's policy for a kept contract.
+_CLOSE_POLICY = SemanticDisposition(
+    "control", "Owner's policy: a kept contract closes the ticket, or waits for validation"
 )
 
 #: Said by both writing tools: what a contract is FOR, so a model writes
@@ -83,6 +98,7 @@ def close_when_met_parameter(description: str) -> ParameterSchema:
             "validation. Set it only when the user asks for it, and only with a "
             "contract."
         ),
+        semantic_disposition=_CLOSE_POLICY,
     )
 
 
@@ -105,9 +121,17 @@ def after_parameter(description: str) -> ParameterSchema:
         ),
         schema={
             "type": "array",
-            "items": {"type": "string", "maxLength": settings.workboard_title_max_chars},
+            "items": {
+                "type": "string",
+                "maxLength": settings.workboard_title_max_chars,
+                "x-semantic-disposition": asdict(TICKET_DESIGNATION),
+            },
             "maxItems": settings.workboard_max_predecessors_per_ticket,
         },
+        semantic_disposition=SemanticDisposition(
+            "control",
+            "The board's own order for this ticket; never a dependency between plan steps",
+        ),
     )
 
 
@@ -129,6 +153,7 @@ def contract_and_order_outputs() -> list[OutputFieldSchema]:
             path="ticket.close_when_met",
             type="boolean",
             description="Whether a kept contract closes the ticket by itself",
+            semantic_disposition=_CLOSE_POLICY,
         ),
         OutputFieldSchema(
             path="contract",
@@ -141,6 +166,9 @@ def contract_and_order_outputs() -> list[OutputFieldSchema]:
                 "nothing was judged; null when it was never checked. Never state a "
                 "point as met from anything else"
             ),
+            semantic_disposition=SemanticDisposition(
+                "description", "The contract's last verdict, decided by its check; not a plan step"
+            ),
         ),
         OutputFieldSchema(
             path="order",
@@ -150,6 +178,9 @@ def contract_and_order_outputs() -> list[OutputFieldSchema]:
                 "it (followed_by, the oldest first; followed_by_more counts the "
                 "rest exactly), by id, title and column, each with the EXACT "
                 "number the reader cannot see (*_hidden)"
+            ),
+            semantic_disposition=SemanticDisposition(
+                "description", "The ticket's order on the board; never a plan step dependency"
             ),
         ),
     ]
@@ -167,4 +198,27 @@ def waits_on_output() -> OutputFieldSchema:
         description=(
             "EXACT number of OPEN tickets it comes after: above 0, LIA does not " "take it yet"
         ),
+        semantic_disposition=SemanticDisposition(
+            "description", "Exact count of open tickets it waits for on the board"
+        ),
     )
+
+
+def confirmation_outputs(draft: str) -> list[OutputFieldSchema]:
+    """What a writing ticket tool returns: its verdict and the card the person confirms.
+
+    Args:
+        draft: What the confirmation card holds, for THIS tool.
+
+    Returns:
+        The two published outputs.
+    """
+    return [
+        outcome_output("Whether exact confirmation was prepared"),
+        OutputFieldSchema(
+            path="draft",
+            type="object",
+            description=draft,
+            semantic_disposition=CONFIRMATION_ENVELOPE,
+        ),
+    ]

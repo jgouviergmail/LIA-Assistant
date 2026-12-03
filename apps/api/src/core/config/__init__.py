@@ -70,6 +70,7 @@ from .mcp import MCPSettings
 from .media import MediaSettings
 from .meetings import MeetingsSettings
 from .mfa import MFASettings
+from .news import NewsSettings
 from .notifications import NotificationSettings
 from .ntfy import NtfySettings
 from .observability import ObservabilitySettings
@@ -174,6 +175,7 @@ class Settings(
     WeatherAlertsSettings,
     WorkbenchSettings,
     MailAnalysisSettings,
+    NewsSettings,
     MediaSettings,
     CalculationSettings,
     MFASettings,
@@ -577,6 +579,7 @@ __all__ = [
     "ConversationsSettings",
     "EmailShareSettings",
     "RadioSettings",
+    "NewsSettings",
     "SkillLibrarySettings",
     "WorkbenchSettings",
     "MailAnalysisSettings",

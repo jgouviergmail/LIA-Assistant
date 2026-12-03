@@ -28,6 +28,8 @@ export interface NativeEditorState {
   canRedo: boolean;
   /** The way every page stands; null before the first page is laid out, or when pages differ. */
   orientation: PageOrientation | null;
+  /** The address of the link under the selection or the caret; null where there is none. */
+  link: string | null;
 }
 export const EMPTY_NATIVE_STATE: NativeEditorState = {
   hasCursor: false,
@@ -38,6 +40,7 @@ export const EMPTY_NATIVE_STATE: NativeEditorState = {
   canUndo: false,
   canRedo: false,
   orientation: null,
+  link: null,
 };
 
 /** How long the editor may take to read back what a lifted finger selected. */
@@ -378,6 +381,18 @@ export class NativeWordSession {
       target: { kind: 'block' as const, nodeType: 'paragraph' as const, nodeId: point.blockId },
       offset: point.offset,
     };
+  }
+
+  /**
+   * A link on the selection, or a linked text at the caret; `href` null removes the link the
+   * selection is in (owner request 2026-12-03). The engine's own command: it wraps a selection,
+   * inserts `text` (else the address) at a caret, patches a link already there.
+   *
+   * @param href - The address, already normalised (`linkAddress`); null to remove the link.
+   * @param text - The words a caret receives as the link; the address when left out.
+   */
+  async link(href: string | null, text?: string) {
+    await this.command('link', text ? { href, text } : { href });
   }
 
   async table(rows: number, columns: number) {

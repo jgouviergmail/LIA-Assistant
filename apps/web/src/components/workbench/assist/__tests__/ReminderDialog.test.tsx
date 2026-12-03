@@ -148,4 +148,46 @@ describe('ReminderDialog', () => {
     await waitFor(() => expect(success).toHaveBeenCalledTimes(1));
     expect(post).toHaveBeenCalledTimes(1);
   });
+
+  it('hands the reminder made to its caller before it closes, and sends nothing more', async () => {
+    // Owner, 2026-12-02: the Tools keep the mail it was set from; the dialog keeps nothing.
+    const order: string[] = [];
+    const onCreated = vi.fn(() => order.push('created'));
+    const onClose = vi.fn(() => order.push('closed'));
+    const { user } = renderWithProviders(
+      <ReminderDialog
+        lng="en"
+        words="Call Ana back"
+        zone={ZONE}
+        onCreated={onCreated}
+        onClose={onClose}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'workbench.assist.remind.submit' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onCreated).toHaveBeenCalledWith({ id: 'r1' });
+    expect(order).toEqual(['created', 'closed']);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands nothing to its caller when the reminder could not be made', async () => {
+    post.mockRejectedValue(new Error('refused'));
+    const onCreated = vi.fn();
+    const { user } = renderWithProviders(
+      <ReminderDialog
+        lng="en"
+        words="Call Ana back"
+        zone={ZONE}
+        onCreated={onCreated}
+        onClose={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'workbench.assist.remind.submit' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('workbench.assist.remind.failed');
+    expect(onCreated).not.toHaveBeenCalled();
+  });
 });

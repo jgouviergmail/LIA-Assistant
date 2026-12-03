@@ -310,3 +310,114 @@ class TestTheClick:
         assert outcome_count("tonight", "error") == errors + 1
         assert outcome_count("tonight", "failed") == failures
         doubles.ceilings.assert_not_called()
+
+
+class TestWhatAClickReadIsFiled:
+    """A click's model writes about what the click read of the public catalogues — tonight's
+    picks, a broadcast in the guide, a film or a series on TMDB — as the News AI's model about
+    an article: the consultation register says so, beside the click's decision (lot H had
+    declared the section a non-reader, 2026-12-03)."""
+
+    @staticmethod
+    def _filed(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+        return filed
+
+    @staticmethod
+    async def _facts() -> str:
+        return "facts"
+
+    async def test_what_a_paid_click_read_is_filed_under_its_decision_s_run(
+        self, doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed = self._filed(monkeypatch)
+
+        async with media_ai_click(MediaAIFeature.WHY) as click:
+            assert await click.read(self._facts(), "film") == "facts"
+            await click.ask(user_id=USER, language="fr", slot="media_curator", work=_words)
+
+        [(_kind, billed)] = doubles.bills
+        [row] = filed
+        assert (row["surface"], row["user_id"], row["run_id"]) == (
+            "media_ai",
+            USER,
+            billed["run_id"],
+        )
+        assert list(row["opened"]) == ["film"]
+
+    async def test_a_paid_call_that_failed_still_files_what_it_read(
+        self, doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed = self._filed(monkeypatch)
+
+        async def failing(run: MediaAIRun) -> Said:
+            raise RuntimeError("broken")
+
+        with pytest.raises(BaseAPIException):
+            async with media_ai_click(MediaAIFeature.SEARCH) as click:
+                await click.read(self._facts(), "film", "series")
+                await click.ask(user_id=USER, language="fr", slot="media_curator", work=failing)
+
+        [row] = filed
+        assert list(row["opened"]) == ["film", "series"]
+
+    async def test_a_kept_answer_asked_no_model_and_files_no_read(
+        self, doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed = self._filed(monkeypatch)
+        doubles.redis.values["media:ai:why:fr:abc"] = Said(words="kept").model_dump_json()
+
+        async with media_ai_click(MediaAIFeature.WHY) as click:
+            await click.read(self._facts(), "guide")
+            await click.ask(
+                user_id=USER, language="fr", slot="media_curator", work=_words, kept=_kept()
+            )
+
+        assert filed == []
+
+    async def test_a_call_that_spent_nothing_files_no_read(
+        self, doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed = self._filed(monkeypatch)
+        doubles.spent.update({"in": 0, "out": 0})
+
+        async with media_ai_click(MediaAIFeature.TONIGHT) as click:
+            await click.read(self._facts(), "tonight")
+            await click.ask(user_id=USER, language="fr", slot="media_curator", work=_words)
+
+        assert filed == []
+
+    def test_each_catalogue_reads_as_its_own_domain(self) -> None:
+        from src.domains.agents.effects.user_data_readers import (
+            CONSULTATION_RECORDERS,
+            NOT_A_READER,
+        )
+        from src.domains.shared.consultation_surfaces import capability_domains
+
+        domains = capability_domains()
+        assert [domains[f"media_ai:{section}"] for section in ("tonight", "guide")] == [
+            "broadcast",
+            "broadcast",
+        ]
+        assert (domains["media_ai:film"], domains["media_ai:series"]) == ("film", "series")
+        assert CONSULTATION_RECORDERS["media_ai"] == "domains/media/ai/door.py"
+        assert "media_ai" not in NOT_A_READER
+
+
+async def test_a_cancellation_while_the_read_is_filed_never_costs_the_bill(
+    doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bill comes first: the register's write is the one a late cancellation may lose."""
+
+    def cancelled(**_row: Any) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(door, "record_surface_consultations", cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        async with media_ai_click(MediaAIFeature.WHY) as click:
+            await click.read(TestWhatAClickReadIsFiled._facts(), "film")
+            await click.ask(user_id=USER, language="fr", slot="media_curator", work=_words)
+
+    assert [kind for kind, _billed in doubles.bills] == ["billed"]

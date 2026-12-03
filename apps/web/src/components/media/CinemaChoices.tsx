@@ -35,14 +35,17 @@ import {
 import {
   AppliedFilters,
   FILTERS_BUTTON_FOCUS,
+  FilterField,
   FilterGroup,
   FiltersButton,
   FiltersPanel,
   MyGenresChip,
+  QuickFilters,
   type AppliedFilter,
 } from './MediaFilters';
 import { FittedSelect } from './FittedSelect';
 import { Segmented } from './Segmented';
+import { MediaQueryBar } from './MediaQueryBar';
 
 /** No filter at all: every film of the view. */
 export const WHOLE_CINEMA: CinemaCut = { genres: [], origin: null };
@@ -60,6 +63,8 @@ interface CinemaChoicesProps {
   onCut: (cut: CinemaCut) => void;
   /** What sits beside the selection (the section's AI). */
   beside?: ReactNode;
+  search?: ReactNode;
+  searching?: boolean;
 }
 
 /**
@@ -68,10 +73,12 @@ interface CinemaChoicesProps {
  */
 function appliedTo(
   cut: CinemaCut,
+  filterable: boolean,
   genreList: readonly CinemaGenre[],
   originName: (origin: NonNullable<CinemaCut['origin']>) => string,
   onCut: (cut: CinemaCut) => void
 ): AppliedFilter[] {
+  if (!filterable) return [];
   const applied: AppliedFilter[] = genreList
     .filter(genre => cut.genres.includes(genre.id))
     .map(genre => ({
@@ -90,7 +97,7 @@ function appliedTo(
 }
 
 /** The countries offered, in the alphabet of the reader's language. */
-function useOriginChoices() {
+export function useOriginChoices() {
   const { t, i18n } = useTranslation();
   const lang = languageOf(i18n.language);
   const named = (origins: readonly (typeof CINEMA_ORIGIN_COUNTRIES)[number][]) =>
@@ -104,6 +111,45 @@ function useOriginChoices() {
   };
 }
 
+/**
+ * The genres one by one, as the filters' panel offers them: none pressed means every genre.
+ * « My genres » is not among them: it stands on the page (owner, 2026-12-02).
+ */
+function GenreChips({
+  genreList,
+  genres,
+  onGenres,
+}: {
+  /** The genres the source names: none, and the group is not drawn. */
+  genreList: readonly CinemaGenre[];
+  genres: readonly number[];
+  onGenres: (next: readonly number[]) => void;
+}) {
+  const { t } = useTranslation();
+  if (genreList.length === 0) return null;
+  const flip = (id: number) =>
+    onGenres(genres.includes(id) ? genres.filter(genre => genre !== id) : [...genres, id]);
+  return (
+    <FilterGroup label={t('media.cinema.filters.genres')}>
+      <FilterChip
+        size="compact"
+        active={genres.length === 0}
+        label={t('media.cinema.filters.all_genres')}
+        onToggle={() => onGenres([])}
+      />
+      {genreList.map(genre => (
+        <FilterChip
+          key={genre.id}
+          size="compact"
+          active={genres.includes(genre.id)}
+          label={genre.name}
+          onToggle={() => flip(genre.id)}
+        />
+      ))}
+    </FilterGroup>
+  );
+}
+
 export function CinemaChoices({
   shownView,
   filterable,
@@ -113,6 +159,8 @@ export function CinemaChoices({
   onView,
   onCut,
   beside,
+  search,
+  searching = false,
 }: CinemaChoicesProps) {
   const { t } = useTranslation();
   const panel = useId();
@@ -128,9 +176,7 @@ export function CinemaChoices({
   const selection = isNowSelection(shownView) ? shownView : 'all';
   const genres = cut.genres;
   const setGenres = (next: readonly number[]) => onCut({ ...cut, genres: next });
-  const flip = (id: number) =>
-    setGenres(genres.includes(id) ? genres.filter(genre => genre !== id) : [...genres, id]);
-  const applied = filterable ? appliedTo(cut, genreList, origins.label, onCut) : [];
+  const applied = appliedTo(cut, filterable, genreList, origins.label, onCut);
   // The person's genres this list can read: a genre TMDB no longer lists filters nothing.
   const offered = new Set(genreList.map(genre => genre.id));
   const preferred = preferredGenres.filter(id => offered.has(id));
@@ -146,32 +192,29 @@ export function CinemaChoices({
         onChange={next => onView(cinemaViewOfMode(next, shownView))}
         className="lg:w-[30rem]"
       />
-      {mode === 'now' || beside || filterable ? (
-        // The selection never loses its words: when its chosen label does not fit beside the
-        // AI corner and « Filters », those two take the next row together, at its end.
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {mode === 'now' ? (
-            <FittedSelect
-              aria-label={t('media.cinema.filters.selection')}
-              value={selection}
-              chosen={t(`media.cinema.views.${selection}`)}
-              onChange={event => {
-                const next = NOW_SELECTIONS.find(option => option === event.target.value);
-                if (next) onView(next);
-              }}
-              className="flex-1"
-              selectClassName="sm:w-64"
-            >
-              {NOW_SELECTIONS.map(option => (
-                <option key={option} value={option}>
-                  {t(`media.cinema.views.${option}`)}
-                </option>
-              ))}
-            </FittedSelect>
-          ) : null}
-          {/* The two actions go together: on the next row, at its end, or both beside. */}
-          {beside || filterable ? (
-            <div className="flex shrink-0 items-center gap-2">
+      {mode === 'now' && !searching ? (
+        <FittedSelect
+          aria-label={t('media.cinema.filters.selection')}
+          value={selection}
+          chosen={t(`media.cinema.views.${selection}`)}
+          onChange={event => {
+            const next = NOW_SELECTIONS.find(option => option === event.target.value);
+            if (next) onView(next);
+          }}
+          className="sm:max-w-sm"
+        >
+          {NOW_SELECTIONS.map(option => (
+            <option key={option} value={option}>
+              {t(`media.cinema.views.${option}`)}
+            </option>
+          ))}
+        </FittedSelect>
+      ) : null}
+      {search || beside || filterable ? (
+        <MediaQueryBar
+          search={search}
+          actions={
+            <>
               {beside}
               {filterable ? (
                 <FiltersButton
@@ -181,40 +224,29 @@ export function CinemaChoices({
                   onToggle={() => setOpen(current => !current)}
                 />
               ) : null}
-            </div>
-          ) : null}
-        </div>
+            </>
+          }
+        />
       ) : null}
-      <AppliedFilters filters={applied} onClear={() => onCut(WHOLE_CINEMA)} />
-      <FiltersPanel id={panel} open={open && filterable}>
-        {genreList.length > 0 ? (
-          <FilterGroup label={t('media.cinema.filters.genres')}>
+      <QuickFilters
+        quick={
+          // Where this list takes a genre and the source named some: never a filter that
+          // would filter nothing.
+          filterable && genreList.length > 0 ? (
             <MyGenresChip preferred={preferred} applied={genres} onApply={setGenres} />
-            <FilterChip
-              size="compact"
-              active={genres.length === 0}
-              label={t('media.cinema.filters.all_genres')}
-              onToggle={() => setGenres([])}
-            />
-            {genreList.map(genre => (
-              <FilterChip
-                key={genre.id}
-                size="compact"
-                active={genres.includes(genre.id)}
-                label={genre.name}
-                onToggle={() => flip(genre.id)}
-              />
-            ))}
-          </FilterGroup>
-        ) : null}
+          ) : null
+        }
+      >
+        <AppliedFilters
+          filters={applied}
+          clearLabel={t('media.tv.filters.reset')}
+          onClear={() => onCut(WHOLE_CINEMA)}
+        />
+      </QuickFilters>
+      <FiltersPanel id={panel} open={open && filterable}>
+        <GenreChips genreList={genreList} genres={genres} onGenres={setGenres} />
         {/* One control, so no group around it: its own label, written as the groups' are. */}
-        <div>
-          <label
-            htmlFor={originField}
-            className="mb-1.5 block text-xs font-medium text-muted-foreground"
-          >
-            {t('media.cinema.filters.origin')}
-          </label>
+        <FilterField label={t('media.cinema.filters.origin')} htmlFor={originField}>
           <NativeSelect
             id={originField}
             value={cut.origin ?? ''}
@@ -240,7 +272,7 @@ export function CinemaChoices({
               ))}
             </optgroup>
           </NativeSelect>
-        </div>
+        </FilterField>
       </FiltersPanel>
     </div>
   );

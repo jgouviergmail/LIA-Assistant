@@ -111,6 +111,11 @@ def provider_answered(error: BaseException) -> bool:
     return _provider_status(error)[0] is not None
 
 
+def provider_status(error: BaseException) -> int | None:
+    """Return the provider's structural HTTP status through native SDK wrappers."""
+    return _provider_status(error)[0]
+
+
 def provider_refused(error: BaseException) -> bool:
     """Whether the failure is a deterministic refusal no resend of the request can heal.
 

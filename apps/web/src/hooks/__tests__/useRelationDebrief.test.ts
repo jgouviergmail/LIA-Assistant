@@ -27,7 +27,11 @@ vi.mock('@/hooks/useApiQuery', async () => {
       useEffect(() => {
         if (observed !== undefined) notify?.(observed);
       }, [observed, notify]);
-      return { ...result, refetchVerified: async () => true };
+      return {
+        ...result,
+        refetchVerified: async () => true,
+        refetchOutcome: async () => 'accepted',
+      };
     },
   };
 });

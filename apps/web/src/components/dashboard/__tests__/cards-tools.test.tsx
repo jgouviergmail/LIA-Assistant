@@ -71,7 +71,8 @@ vi.mock('@/i18n/client', () => ({
 }));
 // The SMS card's acts stand behind the SMS door (the instance's switch).
 const smsConfig = vi.hoisted(() => ({ enabled: true, sending: false }));
-vi.mock('@/hooks/useAppConfig', () => ({
+vi.mock('@/hooks/useAppConfig', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),
   useAppConfig: () => ({
     config: {
       features: { sms_enabled: true },

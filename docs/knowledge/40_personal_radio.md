@@ -14,7 +14,9 @@ Your radio is a station made **for you alone, while you listen**: LIA opens with
 
 **▶️ Start:** press **Start the radio** in the header, on the Home card or on the Radio page. The Radio page also sets this session's **Automatic stop** (as in your settings, after a number of minutes, or none) and **Listening in company**. The station's music starts right away and the bar tells you when the first voice should arrive.
 
-**⏯️ While it plays:** a bar under the header follows you on every page — the station, what is on air, the minutes left, the cost so far, **Pause**, **Stop** and **Transcript and sources**. Your keyboard's or headset's play/pause key works too. Starting the radio again, even on another device, replaces the session under way.
+**⏯️ While it plays:** a bar under the header follows you on every page — the station, what is on air, the minutes left, the cost so far, **Pause**, **Next**, **Stop** and **Transcript and sources**. Your keyboard's or headset's play/pause key works too. Starting the radio again, even on another device, replaces the session under way.
+
+**⏭️ Next** skips to the next programme at once, with no musical pause between them — or lets the station's music play until the next one is ready. Your keyboard's, headset's or lock screen's « next » key does the same. A skipped programme counts as heard: it does not come back in a later session. A news flash plays to its end (the button waits, inert, meanwhile), and between two programmes there is nothing to skip.
 
 **⏹️ It stops by itself** when:
 • the automatic stop arrives — it counts listening time, so a pause pushes it back, and the station signs off with a short farewell

@@ -10,7 +10,8 @@
  *
  * - a completion shows AT ONCE and is rolled back when the provider refuses it
  *   (the error is rethrown so the screen says why); a task whose completion is
- *   still on its way takes no second one;
+ *   still on its way takes no second one, whether it was ticked in a list, in
+ *   a view across the lists or in its detail;
  * - a new task or list carries the key of its submission (the caller keeps it
  *   until the act is done, so a second click is told, never sent twice), and
  *   the listing is re-read in place — the provider decides where it goes;
@@ -87,8 +88,12 @@ export interface WorkbenchTasksState {
   /** Tasks whose completion is on its way (their checkbox takes no second one). */
   pending: ReadonlySet<string>;
   setCompleted: (task: WorkbenchTask, completed: boolean) => Promise<void>;
-  /** Marks done a task of any list, as a view shows it. */
-  completeDue: (task: ViewTask) => Promise<void>;
+  /**
+   * Marks a task of any list done or not, as a view shows it.
+   *
+   * @returns Whether it was sent: not while a completion of the same task is on its way.
+   */
+  setViewTaskCompleted: (task: ViewTask, completed: boolean) => Promise<boolean>;
   saveTask: (task: WorkbenchTask, change: TaskChangeBody) => Promise<void>;
   /** Makes a task; resolves the task made (undefined when no list is open). */
   addTask: (body: NewTaskBody) => Promise<WorkbenchTask | undefined>;
@@ -99,12 +104,17 @@ export interface WorkbenchTasksState {
 
 /**
  * @param view - The view on screen, in the place of a list; null reads nothing.
+ * @param showCompleted - Whether its done tasks are read too: the screen's one switch.
  * @returns What every list holds for it, read by its name and re-read in place.
  */
 export function useWorkbenchTaskView(
-  view: WorkbenchTaskView | null
+  view: WorkbenchTaskView | null,
+  showCompleted: boolean
 ): WorkbenchItemState<ViewTasks> {
-  return useWorkbenchItem<ViewTasks>(view ? VIEW_PATH : null, { view: view ?? undefined });
+  return useWorkbenchItem<ViewTasks>(view ? VIEW_PATH : null, {
+    view: view ?? undefined,
+    show_completed: showCompleted,
+  });
 }
 
 /** The provider no longer has it: for a removal, that is the removal done. */
@@ -181,17 +191,24 @@ export function useWorkbenchTasks(
     [listId, patchTask, replaceTask, settle]
   );
 
-  const completeDue = useCallback(
-    async (task: ViewTask) => {
-      const saved = await patchTask(TASKS_PATH, {
-        list_id: task.list_id,
-        task_id: task.id,
-        completed: true,
-      });
-      // The task may be open beside the view: its detail reads the list's own page.
-      if (saved && task.list_id === listId) replaceTask(task.id, saved);
+  const setViewTaskCompleted = useCallback(
+    async (task: ViewTask, completed: boolean) => {
+      if (inFlight.current.has(task.id)) return false;
+      settle(task.id, true);
+      try {
+        const saved = await patchTask(TASKS_PATH, {
+          list_id: task.list_id,
+          task_id: task.id,
+          completed,
+        });
+        // The task may be open beside the view: its detail reads the list's own page.
+        if (saved && task.list_id === listId) replaceTask(task.id, saved);
+        return true;
+      } finally {
+        settle(task.id, false);
+      }
     },
-    [patchTask, listId, replaceTask]
+    [patchTask, listId, replaceTask, settle]
   );
 
   const saveTask = useCallback(
@@ -267,7 +284,7 @@ export function useWorkbenchTasks(
     tasks,
     pending,
     setCompleted,
-    completeDue,
+    setViewTaskCompleted,
     saveTask,
     addTask,
     removeTask,

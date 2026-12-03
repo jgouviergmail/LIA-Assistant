@@ -22,7 +22,8 @@ Usage:
             )
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from copy import deepcopy
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -46,6 +47,7 @@ from src.domains.agents.constants import (
     CONTEXT_DOMAIN_TASKS,
 )
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.data_registry.cache_provenance import RegistryCacheProvenance
 from src.domains.agents.data_registry.card_payload import take_display_fields
 from src.domains.agents.data_registry.models import (
     RegistryItem,
@@ -55,6 +57,7 @@ from src.domains.agents.data_registry.models import (
 )
 from src.domains.agents.tools.email_semantic_projection import project_email_headers
 from src.domains.agents.tools.output import REGISTRY_TYPE_TO_KEY, UnifiedToolOutput
+from src.domains.connectors.clients.event_recurrence import SERIES_SCHEDULE_EDITABLE
 
 logger = structlog.get_logger(__name__)
 
@@ -310,6 +313,7 @@ class ToolOutputMixin:
         operation: str | None = None,
         center: dict[str, float] | None = None,
         radius: int | None = None,
+        cache_flags: Mapping[str, bool | None] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for places results.
@@ -324,13 +328,14 @@ class ToolOutputMixin:
             operation: Operation type ('search', 'list', 'nearby', 'details')
             center: Optional center coordinates for nearby search
             radius: Optional radius for nearby search
+            cache_flags: Explicit source-id cache provenance for a mixed batch
 
         Returns:
             UnifiedToolOutput with places in registry and minimal summary for debug
         """
         op = operation or getattr(self, "operation", "search")
+        cache_provenance = RegistryCacheProvenance(cache_flags)
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, place in enumerate(places, 1):
@@ -354,7 +359,7 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_PLACES,
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
+            cache_provenance.add(place_id, item_id)
             item_names.append(place.get("displayName", {}).get("text") or item_id)
 
         # Build summary with radius info for response_node
@@ -384,6 +389,7 @@ class ToolOutputMixin:
 
         # Build metadata with human-readable radius
         metadata: dict[str, Any] = {
+            **cache_provenance.metadata(),
             "from_cache": from_cache,
             "query": query,
             "operation": op,
@@ -435,6 +441,7 @@ class ToolOutputMixin:
         query: str | None = None,
         from_cache: bool = False,
         operation: str | None = None,
+        cache_flags: Mapping[str, bool | None] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for contact results.
@@ -447,13 +454,14 @@ class ToolOutputMixin:
             query: Original search query
             from_cache: Whether results came from cache
             operation: Operation type ('search', 'list', 'details')
+            cache_flags: Explicit source-id cache provenance for a mixed batch
 
         Returns:
             UnifiedToolOutput with contacts in registry and minimal summary for debug
         """
         op = operation or getattr(self, "operation", "search")
+        cache_provenance = RegistryCacheProvenance(cache_flags)
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, contact in enumerate(contacts, 1):
@@ -498,7 +506,7 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_CONTACTS,
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
+            cache_provenance.add(resource_name, item_id)
             item_names.append(display_name or item_id)
 
         # Minimal summary for debug/logs only (not displayed to user)
@@ -522,6 +530,7 @@ class ToolOutputMixin:
                 from_cache=from_cache,
             ),
             metadata={
+                **cache_provenance.metadata(),
                 "from_cache": from_cache,
                 "query": query,
                 "operation": op,
@@ -565,7 +574,6 @@ class ToolOutputMixin:
             UnifiedToolOutput with emails in registry and minimal summary for debug
         """
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, email in enumerate(emails, 1):
@@ -596,7 +604,6 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_EMAILS,
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
             item_names.append(email.get("subject") or item_id)
 
         # Minimal summary for debug/logs only (not displayed to user)
@@ -663,8 +670,12 @@ class ToolOutputMixin:
             UnifiedToolOutput with events in registry and minimal summary for debug
         """
         locale = locale or resolve_language()
+        # Provider-only safety facts serve fresh mutation reads, never model data.
+        # Date formatting below owns its copy too; the raw event stays authoritative.
+        events = deepcopy(events)
+        for event in events:
+            event.pop(SERIES_SCHEDULE_EDITABLE, None)
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, event in enumerate(events, 1):
@@ -762,7 +773,6 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_EVENTS,  # "events" - matches result_key in domain_taxonomy
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
             item_names.append(event.get("summary") or item_id)
 
         # Minimal summary for debug/logs only (not displayed to user)
@@ -826,7 +836,6 @@ class ToolOutputMixin:
             UnifiedToolOutput with tasks in registry and minimal summary for debug
         """
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, task in enumerate(tasks, 1):
@@ -858,7 +867,6 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_TASKS,
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
             item_names.append(task.get("title") or item_id)
 
         # Minimal summary for debug/logs only (not displayed to user)
@@ -915,7 +923,6 @@ class ToolOutputMixin:
             UnifiedToolOutput with files in registry and minimal summary for debug
         """
         registry_updates: dict[str, RegistryItem] = {}
-        item_ids: list[str] = []
         item_names: list[str] = []
 
         for idx, file in enumerate(files, 1):
@@ -943,7 +950,6 @@ class ToolOutputMixin:
                 domain=CONTEXT_DOMAIN_FILES,  # "files" - matches result_key in domain_taxonomy
             )
             registry_updates[item_id] = registry_item
-            item_ids.append(item_id)
             item_names.append(file.get("name") or item_id)
 
         # Minimal summary for debug/logs only (not displayed to user)

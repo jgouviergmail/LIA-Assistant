@@ -16,7 +16,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.core.exceptions import AuthorizationError, ResourceNotFoundError
 from src.domains.agents.application.availability import application_access_error_code
 from src.domains.agents.application.command_repository import save_command
-from src.domains.agents.application.operation_spec import ApplicationEmptyRead
+from src.domains.agents.application.operation_spec import (
+    EMPTY_READ_DISPOSITION,
+    ApplicationEmptyRead,
+)
 from src.domains.agents.application.writing_style_forgetting import (
     prepare_writing_style_forgetting,
 )
@@ -43,7 +46,7 @@ _READ_MESSAGE = (
 
 @read_tool(name="get_lia_writing_style", agent_name="setting_agent")
 async def get_lia_writing_style_tool(
-    query: ApplicationEmptyRead | None = None,
+    query: Annotated[ApplicationEmptyRead | None, EMPTY_READ_DISPOSITION] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Read what LIA learned of how the person writes, as the settings show it.

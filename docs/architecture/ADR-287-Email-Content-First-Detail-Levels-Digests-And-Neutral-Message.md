@@ -628,3 +628,17 @@ changement du fil.
 jeu de caractères, brouillon), `test_email_normalizer.py` (IMAP),
 `test_email_message_contract.py::test_every_reader_reads_the_layout_over_a_text_part_that_says_nothing`
 (les trois fournisseurs disent les mêmes mots), `test_email_compose.py::TestNothingTheModelReadsLeavesInAMail`.
+
+## Amendement 2026-12-03 — un modèle lit l'hôte d'un lien, jamais son adresse de suivi
+
+Mesuré sur une facture réelle (Bouygues Telecom, développement) : `html_to_text` écrit chaque
+lien `texte [link](url)`, et les adresses de suivi d'un courriel commercial — plusieurs
+centaines de caractères chacune — remplissaient le budget de lecture de l'analyse de la boîte
+(ADR-399, amendement 2026-12-03) : le montant, au caractère 1 638, en sortait. Ce qu'un MODÈLE
+lit d'un courriel passe désormais par `link_hosts` (même porte, `normalizers/html_text.py`) : un
+lien y devient `[link](hôte)` — `[link]` seul quand l'adresse n'a pas d'hôte —, ce qui dit où il
+mène sans sa chaîne de requête. Deux lecteurs : le bloc de l'analyse (`mail_block.mail_for_model`)
+et le condensé (`agents/emails/digest.py`, avant sa pagination). Le texte que la personne lit, et
+tout lecteur qui suit un lien, restent inchangés. La substitution est linéaire (un motif sans
+retour arrière, prouvé sur 50 000 ouvrants, ADR-326). Preuves : `test_html_text.py` (`link_hosts`),
+`test_digest.py::TestTheBodyIsReadForItsWords`, `test_sort.py`.

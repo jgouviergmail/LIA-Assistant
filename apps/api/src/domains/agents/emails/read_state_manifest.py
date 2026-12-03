@@ -16,6 +16,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    CHANGED_ITEMS,
+    CUT_FLAG,
+    PARTIAL_FAILURES,
+)
 
 #: The message selection's wording, read by the manifest AND the tool's schema.
 READ_STATE_IDS_DESCRIPTION = (
@@ -50,6 +57,7 @@ set_email_read_state_catalogue_manifest = ToolManifest(
     parameters=[
         ParameterSchema(
             name="message_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "message_id"}},
             type="array",
             required=True,
             description=READ_STATE_IDS_DESCRIPTION,
@@ -60,14 +68,33 @@ set_email_read_state_catalogue_manifest = ToolManifest(
             type="boolean",
             required=True,
             description=READ_STATE_READ_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="updated", type="array", description="The ids changed"),
-        OutputFieldSchema(path="failed", type="array", description="Ids not changed, and why"),
-        OutputFieldSchema(path="read", type="boolean", description="The state set"),
         OutputFieldSchema(
-            path="more_remaining", type="boolean", description="Whether ids were left"
+            path="updated",
+            type="array",
+            description="The ids changed",
+            semantic_disposition=CHANGED_ITEMS,
+        ),
+        OutputFieldSchema(
+            path="failed",
+            type="array",
+            description="Ids not changed, and why",
+            semantic_disposition=PARTIAL_FAILURES,
+        ),
+        OutputFieldSchema(
+            path="read",
+            type="boolean",
+            description="The state set",
+            semantic_disposition=SemanticDisposition("description", "The read state the act set"),
+        ),
+        OutputFieldSchema(
+            path="more_remaining",
+            type="boolean",
+            description="Whether ids were left",
+            semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=80, est_cost_usd=0.0, est_latency_ms=800),

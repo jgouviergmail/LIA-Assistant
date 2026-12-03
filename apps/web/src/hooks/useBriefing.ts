@@ -316,6 +316,9 @@ export function useBriefing(enabled = true): UseBriefingResult {
     const reminders = subscribeApplicationResource(ownerId, 'reminders', () => {
       void invalidateSection('reminders');
     });
+    const news = subscribeApplicationResource(ownerId, 'news', () => {
+      void invalidateSection('news');
+    });
     const sms = subscribeApplicationResource(ownerId, 'sms', () => {
       // Cancel a current read and supersede any paid manual refresh in flight.
       // The next text generation remains an explicit user action.
@@ -326,6 +329,7 @@ export function useBriefing(enabled = true): UseBriefingResult {
     });
     return () => {
       reminders();
+      news();
       sms();
     };
   }, [ownerId, lifetime, invalidateSection, updateText]);

@@ -42,6 +42,7 @@ GENERATOR_EXCLUDED_AGENTS = frozenset(
         "interactive_page_agent",
         "health_agent",  # personal health data, feature-flagged
         "sms_agent",  # private phone archive; no implicit generated-template access
+        "news_article_agent",  # Read-only News tools have no generated-template entry yet.
         "sub_agent_agent",  # internal delegation, not a plan-executable domain agent
         # Real paid outbound calls to real people, feature-flagged, HITL-confirmed
         # per call — generated skills must never be able to place phone calls.
@@ -65,6 +66,7 @@ GENERATOR_EXCLUDED_AGENTS = frozenset(
         # in tool-catalogue.md, as the ticket surface will.
         "broadcast_agent",
         "film_agent",
+        "series_agent",  # Same Media policy: no generated-template catalogue entry yet.
     }
 )
 

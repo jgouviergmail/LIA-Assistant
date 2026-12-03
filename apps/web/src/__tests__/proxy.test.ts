@@ -4,7 +4,7 @@
  * Every case runs the real next-i18n-router, including its cookie handling.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 import { proxy, config } from '@/proxy';
@@ -12,6 +12,45 @@ import { cookieName, fallbackLng, languages } from '@/i18n/settings';
 import { PUBLIC_PAGES } from '@/lib/public-pages';
 
 const ORIGIN = 'https://lia.test';
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('demonstrator avatar default', () => {
+  it('starts a first document visit with the masculine variant', () => {
+    vi.stubEnv('DEMO_MODE_ENABLED', 'true');
+    const response = proxy(request('/fr/register', { headers: { 'sec-fetch-dest': 'document' } }));
+
+    expect(response.cookies.get('lia_gender')).toMatchObject({
+      value: 'male',
+      path: '/',
+      sameSite: 'lax',
+      secure: true,
+    });
+    expect(response.cookies.get('lia_gender')?.httpOnly).not.toBe(true);
+  });
+
+  it.each(['female', 'male'])('preserves a saved %s choice', gender => {
+    vi.stubEnv('DEMO_MODE_ENABLED', 'true');
+    const incoming = request('/fr/dashboard', { headers: { 'sec-fetch-dest': 'document' } });
+    incoming.cookies.set('lia_gender', gender);
+
+    expect(proxy(incoming).cookies.get('lia_gender')).toBeUndefined();
+  });
+
+  it.each(['', 'false'])('leaves ordinary instances unchanged (%s)', enabled => {
+    vi.stubEnv('DEMO_MODE_ENABLED', enabled);
+    const response = proxy(request('/fr/register', { headers: { 'sec-fetch-dest': 'document' } }));
+
+    expect(response.cookies.get('lia_gender')).toBeUndefined();
+  });
+
+  it('does not write a preference during a prefetch', () => {
+    vi.stubEnv('DEMO_MODE_ENABLED', 'true');
+    const response = proxy(request('/fr/dashboard', { headers: { 'sec-fetch-dest': 'empty' } }));
+
+    expect(response.cookies.get('lia_gender')).toBeUndefined();
+  });
+});
 
 function request(
   path: string,

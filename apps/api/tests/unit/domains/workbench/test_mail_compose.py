@@ -132,7 +132,7 @@ class TestADriveFile:
         ):
             await mail_compose.send_message(USER, _new(drive_file_ids=["f1"]))
 
-        read.assert_awaited_once_with(USER, ["f1"], max_bytes=97)
+        read.assert_awaited_once_with(USER, ["f1"], max_bytes=97, source_check=None)
         assert client.send_email.await_args.kwargs["attachments"] == (own, drive)
 
     async def test_a_message_with_none_reads_no_drive(self) -> None:
@@ -222,7 +222,9 @@ class TestAnswers:
 
         assert client.reply_email.await_args.kwargs["attachments"] == (own, kept)
         read.assert_awaited_once_with(USER, ids, max_bytes=1000)
-        drive.assert_awaited_once_with(USER, ["f1"], max_bytes=1000 - len(own.data))
+        drive.assert_awaited_once_with(
+            USER, ["f1"], max_bytes=1000 - len(own.data), source_check=None
+        )
 
     async def test_a_forward_carries_the_person_s_files(self) -> None:
         client = MagicMock(forward_email=AsyncMock(return_value={}), OUTGOING_FILE_MAX_BYTES=1000)

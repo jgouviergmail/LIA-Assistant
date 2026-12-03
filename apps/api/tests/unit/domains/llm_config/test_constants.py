@@ -3,12 +3,17 @@
 import pytest
 
 from src.core.llm_agent_config import LLMAgentConfig
+from src.domains.llm.models import LLMModelKindEnum
 from src.domains.llm_config.constants import (
+    CATEGORY_JEV,
     LLM_CATEGORIES_ORDER,
+    LLM_CATEGORY_LAYOUT,
     LLM_DEFAULTS,
+    LLM_DISPLAY_ORDER,
     LLM_PROVIDERS,
     LLM_TYPES_REGISTRY,
     LLMTypeMetadata,
+    llm_category_of,
 )
 
 
@@ -39,7 +44,7 @@ class TestLLMDefaults:
     def test_default_count(self) -> None:
         """A newly exposed configuration slot must be an intentional addition."""
         assert (
-            len(LLM_DEFAULTS) == 86
+            len(LLM_DEFAULTS) == 90
         )  # Includes discussion stages and the private World translator; ADR-374 retired 9;
         # ADR-390 added the automatic execution engine's decision slot. Since then: the
         # focus coach, the Theatre's research, actor and feedback slots, and the World
@@ -47,6 +52,8 @@ class TestLLMDefaults:
         # analysis' sort and brief (2026-11-24), a ticket's contract check (lot 29b), the
         # transcription of a document's pictures, one page per call (ADR-400), and the Media
         # section's curator and translation (2026-11-27).
+        # News adds translation, manual article assistance and opt-in feed curation, then
+        # the decision slot that files articles under categories (2026-12-02).
 
     @pytest.mark.parametrize(
         "llm_type,expected_provider,expected_model",
@@ -102,6 +109,57 @@ class TestLLMTypesRegistry:
             assert (
                 cat in LLM_CATEGORIES_ORDER
             ), f"Category '{cat}' used in registry but not in LLM_CATEGORIES_ORDER"
+
+
+class TestLLMCategoryLayout:
+    """The admin screen's rubrics: one declaration of where a slot stands (owner, 2026-12-01)."""
+
+    def test_every_slot_is_filed_once_in_display_order(self) -> None:
+        assert sorted(LLM_DISPLAY_ORDER) == sorted(LLM_TYPES_REGISTRY)
+        assert len(set(LLM_DISPLAY_ORDER)) == len(LLM_DISPLAY_ORDER)
+        assert [slot for slots in LLM_CATEGORY_LAYOUT.values() for slot in slots] == list(
+            LLM_DISPLAY_ORDER
+        )
+
+    def test_no_rubric_is_a_catch_all(self) -> None:
+        # « Background tasks » and « Specialized » said nothing of what a slot serves.
+        assert "background" not in LLM_CATEGORIES_ORDER
+        assert "specialized" not in LLM_CATEGORIES_ORDER
+        assert all(LLM_CATEGORY_LAYOUT[category] for category in LLM_CATEGORIES_ORDER)
+
+    def test_every_native_decision_stands_under_jev_and_nothing_else_does(self) -> None:
+        decisions = {
+            slot
+            for slot, meta in LLM_TYPES_REGISTRY.items()
+            if meta.required_kind == LLMModelKindEnum.decision
+        }
+        assert decisions
+        assert set(LLM_CATEGORY_LAYOUT[CATEGORY_JEV]) == decisions
+        assert {LLM_TYPES_REGISTRY[slot].category for slot in decisions} == {CATEGORY_JEV}
+
+    @pytest.mark.parametrize(
+        "feature",
+        [
+            ("news_translation", "news_article", "news_curator"),
+            ("theatre_research", "theatre_actor", "theatre_feedback"),
+            ("language_partner", "language_coach"),
+            ("heartbeat_decision", "heartbeat_message"),
+            ("discussion_context", "discussion_decision", "discussion_message"),
+            ("journal_extraction", "journal_consolidation"),
+            ("image_generation", "image_prompt_enhancement"),
+            ("mail_analysis_sort", "mail_analysis_brief"),
+            ("voice_transcription", "voice_tts"),
+        ],
+    )
+    def test_the_slots_of_one_feature_follow_each_other(self, feature: tuple[str, ...]) -> None:
+        places = [LLM_DISPLAY_ORDER.index(slot) for slot in feature]
+        assert places == list(range(places[0], places[0] + len(feature)))
+        assert len({llm_category_of(slot) for slot in feature}) == 1
+
+    def test_a_slot_s_rubric_is_the_layout_s(self) -> None:
+        for category, slots in LLM_CATEGORY_LAYOUT.items():
+            for slot in slots:
+                assert LLM_TYPES_REGISTRY[slot].category == category
 
 
 class TestLLMProviders:

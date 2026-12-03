@@ -2,18 +2,20 @@
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, field_validator
 
+from src.domains.agents.registry.value_dispositions import BEHAVIOUR_SWITCH
 from src.domains.workboard.schemas import TicketCreate
 
 
 class WorkboardCreateInput(TicketCreate):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    follow: StrictBool = False
+    follow: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
     # A model's « true » string is no choice of the owner's: strict, like `follow`.
-    close_when_met: StrictBool = False
+    close_when_met: Annotated[StrictBool, BEHAVIOUR_SWITCH] = False
 
     @field_validator("start_at", "due_at")
     @classmethod

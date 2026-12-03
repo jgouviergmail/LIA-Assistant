@@ -72,8 +72,8 @@ class TestALooseningIsListed:
             describe_server_behavior(inputs, True), describe_server_behavior(inputs, False), inputs
         )
 
-        # The destructive tool is still asked; the read and the undeclared tool are not.
-        assert lost == {"read_note", "ping"}
+        # The explicit strategy permits the declared read; unknown and destructive still ask.
+        assert lost == {"read_note"}
 
     def test_a_server_from_always_back_to_like_my_strategy(self) -> None:
         stored = _inputs(hitl=True)
@@ -125,7 +125,7 @@ class TestTwoStepsEachListWhatTheyRemove:
             stored,
         )
 
-        assert lost == {"read_note", "ping"}
+        assert lost == {"read_note"}
 
 
 class TestADedicatedAgentIsAskedBeforeItsTask:
@@ -168,7 +168,7 @@ class TestADedicatedAgentIsAskedBeforeItsTask:
     def test_tools_used_directly_need_it_only_where_they_ask(self) -> None:
         behavior = describe_server_behavior(_inputs(), None)
 
-        assert behavior.unattended_refused == ["delete_note"]
+        assert behavior.unattended_refused == ["delete_note", "ping"]
 
     def test_an_agent_whose_tools_ask_nothing_is_not_asked(self) -> None:
         reads = (
@@ -246,7 +246,7 @@ class TestCandidates:
 
         assert behavior.pipeline.per_call is QuestionFlow.CARD_AFTER_TASK
         assert behavior.react.per_call is QuestionFlow.IN_LOOP
-        assert behavior.unattended_refused == ["delete_note"]
+        assert behavior.unattended_refused == ["delete_note", "ping"]
 
     def test_no_flow_ends_the_turn_on_a_card_any_more(self) -> None:
         """The defect that flow described is gone (owner decision 2026-10-31)."""

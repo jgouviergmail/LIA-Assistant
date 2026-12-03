@@ -114,6 +114,10 @@ function setupWith(data: JournalListResponse | undefined) {
           await refetchPortrait();
           return true;
         },
+        refetchOutcome: async () => {
+          await refetchPortrait();
+          return 'accepted';
+        },
       });
     }
     return queryResult({ data: { themes: [] } });

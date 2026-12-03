@@ -24,6 +24,7 @@ import pytest
 from src.core.constants import (
     DYNAMIC_CONTEXT_MARKER,
     EXTERNAL_CONTENT_CLOSE_TAG,
+    MAIL_ANALYSIS_BODY_TOKENS,
     MAIL_ANALYSIS_SORT_LLM_TYPE,
     MAIL_ANALYSIS_SUMMARY_MAX_CHARS,
 )
@@ -37,8 +38,10 @@ from src.domains.mail_analysis.mail_block import (
     head_and_tail,
     lines,
     mail_block,
+    mail_for_model,
+    mail_text,
 )
-from src.domains.mail_analysis.rules import Addressing, addressing
+from src.domains.mail_analysis.rules import Addressing, addressing, stated_amount
 from src.domains.mail_analysis.sort import (
     GarbledAnswerError,
     MailSort,
@@ -402,6 +405,28 @@ class TestTheMailBlock:
         assert count_external_tokens(read) <= 600 + count_external_tokens(gap) + 8
         long_invoice = replace(INVOICE, document=DocumentText("facture-311.pdf", line))
         assert count_external_tokens(mail_block(long_invoice)) < count_external_tokens(line) // 10
+
+    def test_a_bill_s_amount_is_read_past_its_tracking_links(self) -> None:
+        # Owner report 2026-12-03, measured on the real mail: a phone bill wrote its amount
+        # after a header of tracking links hundreds of characters long; the read's beginning
+        # was spent on them, the amount fell in the gap, and the analysis said none was given.
+        tracking = "https://3fzy.adj.st/factures?adj_t=bie49u4&" + "utm_campaign=[Relationnel]" * 30
+        header = "\n".join(f"Vos lignes [link]({tracking}&n={index})" for index in range(6))
+        footer = "\n".join(f"Suivez-nous [link]({tracking}&f={index})" for index in range(6))
+        stated = "Combien ? Son montant est de 17,9€. Il sera prélevé le 15/12/2026."
+        body = f"{header}\n\n{stated}\n\n{footer}"
+        # The oracle: as the reading door writes it, the read leaves the amount out.
+        assert stated not in head_and_tail(body, MAIL_ANALYSIS_BODY_TOKENS)
+
+        mail = mail_for_model({"body": body}, message_id="m1", sent="2026-12-03 07:02")
+
+        assert stated in mail_block(mail)
+        assert "[link](3fzy.adj.st)" in mail.body and "utm_campaign" not in mail.body
+        # The amount's check reads the same words, and no figure of an address any more
+        # (« bie49u4 » vouched for a « 49 » the mail never stated).
+        assert stated_amount("17.90", mail_text(mail)) == "17.90"
+        assert stated_amount("49", body) == "49"
+        assert stated_amount("49", mail_text(mail)) == ""
 
     def test_attachments_are_named_and_a_document_s_text_is_read_with_the_mail(self) -> None:
         block = mail_block(INVOICE)

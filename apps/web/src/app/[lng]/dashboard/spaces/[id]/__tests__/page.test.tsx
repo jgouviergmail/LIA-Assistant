@@ -76,13 +76,32 @@ vi.mock('@/hooks/useApiMutation', () => ({
 }));
 // The Gmail label section (ADR-262) is gated on the INSTANCE flag: an
 // instance that does not run it must not advertise it.
-const features = vi.hoisted(() => ({ mailSync: false }));
+const features = vi.hoisted(() => ({ mailSync: false, spaces: false }));
 vi.mock('@/hooks/useAppConfig', () => ({
   useAppConfig: () => ({
-    config: { features: { rag_spaces_mail_sync_enabled: features.mailSync } },
+    config: {
+      features: {
+        rag_spaces_mail_sync_enabled: features.mailSync,
+        rag_spaces_enabled: features.spaces,
+      },
+    },
     loading: false,
     error: null,
   }),
+}));
+// Rédaction opens what its formats take (owner request 2026-12-03): the hook's own act is its
+// test's; here, which rows offer it and what a press hands it.
+const writing = vi.hoisted(() => ({
+  open: vi.fn(async () => undefined),
+  pending: null as string | null,
+}));
+vi.mock('@/hooks/useOpenInWriting', () => ({
+  useOpenInWriting: () => ({
+    canOpen: (name: string) => name.endsWith('.md'),
+    open: writing.open,
+    pending: writing.pending,
+  }),
+  sourceKey: (fields: Record<string, string>) => JSON.stringify(fields),
 }));
 vi.mock('@/hooks/useMailSources', () => ({
   useMailSources: () => ({
@@ -155,6 +174,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   confirm.answer = true;
   confirm.calls = [];
+  features.spaces = false;
+  writing.pending = null;
   detail.space = {
     ...space(),
     documents: [document(), document({ id: 'd2', original_filename: 'notes.md' })],
@@ -290,5 +311,37 @@ describe('Space detail — Gmail label section (ADR-262)', () => {
     expect(screen.getByText('spaces.mail.title')).toBeInTheDocument();
     expect(screen.getByText('spaces.mail.empty')).toBeInTheDocument();
     features.mailSync = false;
+  });
+});
+
+describe('Space detail — a document opened in Rédaction (owner request 2026-12-03)', () => {
+  it('offers Rédaction on the documents it opens, and hands it the space and the document', async () => {
+    features.spaces = true;
+    const { user } = renderWithProviders(<SpaceDetailPage params={params} />);
+    const report = screen.getByRole('listitem', { name: 'report.pdf' });
+    expect(
+      within(report).queryByRole('button', { name: 'writing.openInWriting' })
+    ).not.toBeInTheDocument();
+
+    const notes = screen.getByRole('listitem', { name: 'notes.md' });
+    await user.click(within(notes).getByRole('button', { name: 'writing.openInWriting' }));
+    expect(writing.open).toHaveBeenCalledWith({ space_id: 's1', document_id: 'd2' });
+  });
+
+  it('says on its row alone that the copy is being opened', () => {
+    features.spaces = true;
+    writing.pending = JSON.stringify({ space_id: 's1', document_id: 'd2' });
+    renderWithProviders(<SpaceDetailPage params={params} />);
+    const notes = screen.getByRole('listitem', { name: 'notes.md' });
+    expect(within(notes).getByRole('button', { name: 'writing.openInWriting' })).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+  });
+
+  it('offers none once the operator switched the spaces off', () => {
+    features.spaces = false;
+    renderWithProviders(<SpaceDetailPage params={params} />);
+    expect(screen.queryByRole('button', { name: 'writing.openInWriting' })).not.toBeInTheDocument();
   });
 });

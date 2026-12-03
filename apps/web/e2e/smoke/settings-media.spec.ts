@@ -16,6 +16,9 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
+import { platformRoutes } from '../fixtures/media-platforms';
+import { preferences } from '../../src/components/media/__tests__/fixtures';
 
 function config(open: boolean) {
   return {
@@ -59,7 +62,7 @@ function asked(page: Page): string[] {
 }
 
 function mediaRoutes(open: boolean, saved: unknown[]): MockRoute[] {
-  let held = {
+  let held = preferences({
     country: 'FR',
     country_chosen: null as string | null,
     tv_view: 'prime',
@@ -79,10 +82,10 @@ function mediaRoutes(open: boolean, saved: unknown[]): MockRoute[] {
     airing_alert_lead_hours_max: 48,
     airing_alert_start_hour: 8,
     airing_alert_end_hour: 22,
-    favorite_tv_genres: ['movie'] as string[],
+    favorite_tv_genres: ['movie'],
     favorite_cinema_genres: [] as number[],
     favorite_cinema_genres_max: 30,
-  };
+  });
   return [
     { url: '**/api/v1/config', json: config(open) },
     {
@@ -103,6 +106,8 @@ function mediaRoutes(open: boolean, saved: unknown[]): MockRoute[] {
     },
     { url: /\/api\/v1\/media\/tv\/channels(\?.*)?$/, json: CHANNELS },
     { url: /\/api\/v1\/media\/cinema\/genres$/, json: GENRES },
+    { url: /\/api\/v1\/media\/stream\/genres$/, json: { movie: GENRES, tv: GENRES } },
+    ...platformRoutes(),
   ];
 }
 
@@ -126,6 +131,48 @@ async function expectNoAxeViolation(page: Page) {
 }
 
 test.describe('the Media settings', () => {
+  for (const width of [390, 1280]) {
+    test(`groups the choices by family: what every tab reads, then each tab's own at ${width}px`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      await authenticate();
+      await mockApi(mediaRoutes(true, []));
+      await openSection(page, width, 900);
+      const section = page.locator('#settings-section-media');
+      const family = (name: string) => section.getByRole('region', { name, exact: true });
+      // The families, in the order the tabs stand, the transverse choices first.
+      await expect(section.getByRole('heading', { level: 3 })).toHaveText([
+        'General',
+        'TV',
+        'Cinema',
+        'Stream',
+      ]);
+      // What every tab reads is apart: the country, and whose data the section shows.
+      await expect(family('General').getByLabel('Country', { exact: true })).toBeVisible();
+      await expect(family('General').getByText('Sources and credits')).toBeVisible();
+      // A tab's choices stand under its own name, and nowhere else.
+      await expect(family('TV').getByLabel('The TV guide opens on')).toBeVisible();
+      await expect(
+        family('TV').getByRole('group', { name: 'Preferred genres on TV' })
+      ).toBeVisible();
+      await expect(family('TV').getByText('Favourite channels')).toBeVisible();
+      await expect(family('Cinema').getByLabel('The cinema opens on')).toBeVisible();
+      await expect(
+        family('Cinema').getByRole('group', { name: 'Preferred genres at the cinema' })
+      ).toBeVisible();
+      await expect(family('Cinema').getByLabel('The TV guide opens on')).toHaveCount(0);
+      await expect(family('Stream').getByLabel('Opening selection')).toBeVisible();
+      await expect(family('General').getByLabel('Opening selection')).toHaveCount(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      ).toBe(true);
+      await expectNoAxeViolation(page);
+      await keepShot(section, `settings-media-families-${width}.png`);
+    });
+  }
+
   test('changes one choice at a time, each sent alone', async ({ page, authenticate, mockApi }) => {
     const saved: unknown[] = [];
     await authenticate();
@@ -135,7 +182,30 @@ test.describe('the Media settings', () => {
     await expect(page.getByLabel('Country')).toHaveValue('language');
     await expect(page.getByRole('option', { name: 'Follow my language (France)' })).toBeAttached();
     await expect(page.getByText('TF1', { exact: true })).toBeVisible();
-    await expect(page.getByText('Arte', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Remove Arte from your favourite channels' })
+    ).toBeVisible();
+    // The data's credits close the section (owner, 2026-12-01): TMDB's own mark and notice,
+    // which its terms ask an application to show in such a section, and JustWatch.
+    const credits = page.getByRole('group', { name: 'Sources and credits' });
+    await expect(
+      credits.getByText(
+        'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
+      )
+    ).toBeVisible();
+    await expect(credits.getByRole('link', { name: /TMDB, The Movie Database/ })).toHaveAttribute(
+      'href',
+      'https://www.themoviedb.org/'
+    );
+    const mark = credits.getByAltText('TMDB, The Movie Database');
+    await expect(mark).toHaveJSProperty('complete', true);
+    expect(await mark.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(
+      0
+    );
+    await expect(credits.getByRole('link', { name: /JustWatch/ })).toHaveAttribute(
+      'href',
+      'https://www.justwatch.com/'
+    );
     await expectNoAxeViolation(page);
     await page.screenshot({
       path: test.info().outputPath('settings-media-1280-light.png'),
@@ -252,6 +322,47 @@ test.describe('the Media settings', () => {
     await expectNoAxeViolation(page);
   });
 
+  test('keeps Stream choices and separates film and series genres across a reload', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const saved: unknown[] = [];
+    await authenticate();
+    await mockApi(mediaRoutes(true, saved));
+    await openSection(page, 390, 844);
+    await page.getByLabel('Opening selection').selectOption('best_rated');
+    await expect.poll(() => saved.at(-1)).toEqual({ stream_view: 'best_rated' });
+    await page.getByLabel('Format', { exact: true }).selectOption('tv');
+    await expect.poll(() => saved.at(-1)).toEqual({ stream_kind: 'tv' });
+    const netflix = page
+      .getByRole('group', { name: 'Favourite platforms' })
+      .getByRole('button', { name: 'Netflix', exact: true });
+    await netflix.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => saved.at(-1)).toEqual({ favorite_stream_platforms: ['netflix'] });
+    await expect(netflix).toBeFocused();
+    const filmDrama = page
+      .getByRole('group', { name: 'Films', exact: true })
+      .getByRole('button', { name: 'Drama', exact: true });
+    const seriesDrama = page
+      .getByRole('group', { name: 'Series and programmes', exact: true })
+      .getByRole('button', { name: 'Drama', exact: true });
+    await filmDrama.click();
+    await expect.poll(() => saved.at(-1)).toEqual({ favorite_stream_movie_genres: [18] });
+    await seriesDrama.click();
+    await expect.poll(() => saved.at(-1)).toEqual({ favorite_stream_tv_genres: [18] });
+    await filmDrama.click();
+    await expect.poll(() => saved.at(-1)).toEqual({ favorite_stream_movie_genres: [] });
+    await page.reload();
+    await expect(page.getByLabel('Opening selection')).toHaveValue('best_rated');
+    await expect(page.getByLabel('Format', { exact: true })).toHaveValue('tv');
+    await expect(netflix).toHaveAttribute('aria-pressed', 'true');
+    await expect(filmDrama).toHaveAttribute('aria-pressed', 'false');
+    await expect(seriesDrama).toHaveAttribute('aria-pressed', 'true');
+    await expectNoAxeViolation(page);
+  });
+
   test('keeps the choices readable under the operator’s switch, and asks nothing it would be refused', async ({
     page,
     authenticate,
@@ -277,7 +388,13 @@ test.describe('the Media settings', () => {
     // The section's own reads close with the switch: a favourite keeps its id, the cinema's
     // genres are counted, and no failed read with a Retry that could never work is drawn.
     await expect(page.getByText('TF1.fr', { exact: true })).toBeVisible();
-    await expect(page.getByText('0 genres kept.')).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'At the cinema' }).getByText('0 genres kept.')
+    ).toBeVisible();
+    await expect(page.getByLabel('Opening selection')).toBeDisabled();
+    const platforms = page.getByRole('group', { name: 'Favourite platforms' }).getByRole('button');
+    await expect(platforms.first()).toBeDisabled();
+    for (const platform of await platforms.all()) await expect(platform).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
     expect(new Set(paths)).toEqual(new Set(['/api/v1/media/preferences']));
     await page.screenshot({ path: test.info().outputPath('settings-media-switched-off.png') });

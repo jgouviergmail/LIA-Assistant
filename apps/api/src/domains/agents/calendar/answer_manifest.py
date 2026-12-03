@@ -17,6 +17,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.connectors.clients.calendar_answers import EventAnswer
 
 #: The answers an invitation takes.
@@ -61,19 +62,30 @@ respond_to_event_catalogue_manifest = ToolManifest(
             required=True,
             description=RESPONSE_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(EVENT_ANSWERS))],
+            semantic_disposition=SemanticDisposition(
+                "control", "The answer given to the invitation"
+            ),
         ),
         ParameterSchema(
             name="calendar_id",
             type="string",
             required=False,
             description=CALENDAR_ID_DESCRIPTION,
+            semantic_type="calendar_id",
         ),
     ],
     outputs=[
         OutputFieldSchema(
             path="event_id", type="string", description="The event", semantic_type="event_id"
         ),
-        OutputFieldSchema(path="response", type="string", description="The answer given"),
+        OutputFieldSchema(
+            path="response",
+            type="string",
+            description="The answer given",
+            semantic_disposition=SemanticDisposition(
+                "description", "The answer the calendar recorded"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=70, est_tokens_out=40, est_cost_usd=0.0, est_latency_ms=800),
     permissions=PermissionProfile(

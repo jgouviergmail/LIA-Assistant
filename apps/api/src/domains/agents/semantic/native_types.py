@@ -181,6 +181,36 @@ SMS_MESSAGE_ID = SemanticType(
     used_in_tools=["get_sms_tool"],
 )
 
+EMAIL_FILTER_ID = SemanticType(
+    name="email_filter_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description="Mail provider's identifier of a mailbox filter rule; never a label or message id",
+    source_domains=["email"],
+)
+
+CONTACT_GROUP_NAME = SemanticType(
+    name="contact_group_name",
+    parent="Text",
+    category=TypeCategory.CATEGORY,
+    description=(
+        "Name of one of the person's contact groups in the active contacts provider, "
+        "resolved there by name; never an identifier, a mail label or a person's name"
+    ),
+    source_domains=["contact"],
+)
+
+KNOWLEDGE_DOCUMENT_ID = SemanticType(
+    name="knowledge_document_id",
+    parent="Identifier",
+    category=TypeCategory.RESOURCE_ID,
+    description=(
+        "UUID of a document in one of the person's own knowledge spaces; never a Drive "
+        "file id, a mail attachment handle or a Writing document"
+    ),
+    source_domains=["document"],
+)
+
 ALL_NATIVE_TYPES: tuple[SemanticType, ...] = (
     SMS_MESSAGE_ID,
     DATE,
@@ -203,6 +233,9 @@ ALL_NATIVE_TYPES: tuple[SemanticType, ...] = (
     INCIDENT_ID,
     DEVOPS_SESSION_ID,
     HUE_LIGHT_ID,
+    KNOWLEDGE_DOCUMENT_ID,
+    CONTACT_GROUP_NAME,
+    EMAIL_FILTER_ID,
 )
 
 

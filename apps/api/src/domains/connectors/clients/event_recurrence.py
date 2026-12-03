@@ -45,6 +45,37 @@ _GRAPH_DAYS: Final = {
 _GRAPH_INDEX: Final = {1: "first", 2: "second", 3: "third", 4: "fourth", -1: "last"}
 _LAST_SECOND: Final = time(23, 59, 59)
 
+#: Provider evidence that changing the master alone cannot move the complete schedule.
+SERIES_SCHEDULE_EDITABLE: Final = "_series_schedule_editable"
+
+
+def require_safe_series_edit(event: Mapping[str, object], *, changes_schedule: bool) -> None:
+    """Refuse edits whose dates the native master update cannot preserve.
+
+    Explicit recurrence dates and exclusions do not move with DTSTART. Providers
+    may also normalize an unsupported resource shape without publishing its dates.
+    A title or a deletion does not change that schedule and remains available.
+
+    Args:
+        event: The freshly read series master, in the shared event vocabulary.
+        changes_schedule: Whether the act changes bounds or the recurrence rule.
+
+    Raises:
+        RecurrenceNotHeldError: The requested series edit cannot be represented safely.
+    """
+    if not changes_schedule:
+        return
+    recurrence = event.get("recurrence")
+    fixed_dates = isinstance(recurrence, list) and any(
+        isinstance(line, str)
+        and line.split(":", 1)[0].split(";", 1)[0].upper() in {"RDATE", "EXDATE", "EXRULE"}
+        for line in recurrence
+    )
+    if event.get(SERIES_SCHEDULE_EDITABLE) is False or fixed_dates:
+        raise RecurrenceNotHeldError(
+            "This series has explicit dates or exceptions that cannot be moved or replaced safely."
+        )
+
 
 #: What an event's rule may ask: its time is the event's, its length is bounded.
 _LIMITS: Final = RecurrenceLimits(
@@ -233,4 +264,5 @@ __all__ = [
     "graph_recurrence",
     "is_series",
     "rrule_of",
+    "require_safe_series_edit",
 ]

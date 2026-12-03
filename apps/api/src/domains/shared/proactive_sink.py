@@ -29,11 +29,23 @@ silent no-op in production is exactly the failure ADR-270 was written about**,
 so the boot DECLARES the wiring and refuses a mute seam
 (``startup/registries.py``); ``notifier_is_installed`` exists for that guard,
 never for a caller to branch on.
+
+**Who set the act in motion is the caller's to say** (``effects/source.py``): a
+sweep is LIA's own idea, an alert the person turned on is their instruction,
+deferred. The seam once filed every notification as LIA's initiative, so an
+airing alert's or a weather alert's notification sat under « Initiatives » while
+its run's reading and decision read as the person's routine (2026-12-03).
 """
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
+
+#: Who set a notification in motion, as the register stores it: ``proactive`` for a
+#: sweep LIA decided, ``scheduled`` for an alert the person turned on (their own
+#: instruction, deferred). The register's ``EffectSource`` is checked against it by a
+#: test: this module imports nothing.
+type NotificationAuthorship = Literal["proactive", "scheduled"]
 
 
 class ProactiveNotifier(Protocol):
@@ -54,6 +66,7 @@ class ProactiveNotifier(Protocol):
         target_id: str,
         metadata: dict[str, Any],
         run_id: str,
+        source: NotificationAuthorship,
         title: str | None = None,
         occurrence: str | None = None,
     ) -> bool:
@@ -72,6 +85,8 @@ class ProactiveNotifier(Protocol):
             run_id: The run this belongs to, shared with the registers: the
                 sweep's, or the act's own (a ticket event). Required — a
                 default would file rows under a placeholder.
+            source: Who set the act in motion, as the run's other rows say it.
+                Required, for the same reason.
             occurrence: Which of the run's notifications this is, when it
                 speaks more than once; None for a surface that speaks once.
 
@@ -89,6 +104,7 @@ async def _ignore(
     target_id: str,
     metadata: dict[str, Any],
     run_id: str,
+    source: NotificationAuthorship,
     title: str | None = None,
     occurrence: str | None = None,
 ) -> bool:
@@ -120,6 +136,7 @@ async def send_proactive_notification(
     target_id: str,
     metadata: dict[str, Any],
     run_id: str,
+    source: NotificationAuthorship,
     title: str | None = None,
     occurrence: str | None = None,
 ) -> bool:
@@ -134,6 +151,9 @@ async def send_proactive_notification(
         metadata: Bounded payload for the frontend's action row.
         title: An explicit title, or None for the localised default.
         run_id: The run this belongs to — the sweep's, or the act's own.
+        source: Who set the act in motion — what the run's reading and decision
+            say: ``scheduled`` for an alert the person turned on, ``proactive``
+            for a sweep LIA decided.
         occurrence: Which of the run's notifications this is, when it speaks
             more than once.
 
@@ -150,6 +170,7 @@ async def send_proactive_notification(
         metadata=metadata,
         title=title,
         run_id=run_id,
+        source=source,
         occurrence=occurrence,
     )
 
@@ -160,6 +181,7 @@ def notifier_is_installed() -> bool:
 
 
 __all__ = [
+    "NotificationAuthorship",
     "ProactiveNotifier",
     "install_proactive_notifier",
     "notifier_is_installed",

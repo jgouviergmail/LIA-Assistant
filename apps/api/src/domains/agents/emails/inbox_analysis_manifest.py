@@ -27,6 +27,16 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.output_declarations import collection_output
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    CONTENT_TEXT,
+    CUT_FLAG,
+    DISPLAY_LABEL,
+    EXACT_COUNT,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 #: The tool's one name: the manifest, the function and every list that names it.
 INBOX_ANALYSIS_TOOL_NAME: Final = "get_inbox_analysis_tool"
@@ -34,6 +44,19 @@ INBOX_ANALYSIS_TOOL_NAME: Final = "get_inbox_analysis_tool"
 #: A category the analysis shows a mail in — ``MailCategory``, pinned to it by a test.
 InboxAnalysisCategory = Literal["urgent", "action", "important", "information", "billing", "noise"]
 INBOX_ANALYSIS_CATEGORIES: tuple[str, ...] = get_args(InboxAnalysisCategory)
+
+#: What the analysis says of a mail: its own judgement, read by the person, filtered on.
+_JUDGEMENT = SemanticDisposition(
+    "description", "The analysis' own reading of the mail: a vocabulary value, names no object"
+)
+#: A moment that describes the mail itself; it is no time to act at.
+_MAIL_MOMENT = SemanticDisposition(
+    "description", "When something happened to the mail, on the person's wall; describes it"
+)
+#: Money as the mail writes it: kept beside its currency, never computed with alone.
+_WRITTEN_MONEY = SemanticDisposition(
+    "description", "Money as the mail writes it, read with the currency it states beside it"
+)
 
 #: The wording of the tool's parameters, read by the manifest AND the schema.
 INBOX_ANALYSIS_CATEGORY_DESCRIPTION = (
@@ -70,6 +93,9 @@ get_inbox_analysis_catalogue_manifest = ToolManifest(
             required=False,
             description=INBOX_ANALYSIS_CATEGORY_DESCRIPTION,
             constraints=[ParameterConstraint(kind="enum", value=list(INBOX_ANALYSIS_CATEGORIES))],
+            semantic_disposition=SemanticDisposition(
+                "control", "Keeps the mails of one category of the analysis' vocabulary"
+            ),
         ),
         ParameterSchema(
             name="max_results",
@@ -80,6 +106,7 @@ get_inbox_analysis_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.mail_analysis_tool_max_rows),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
@@ -87,44 +114,152 @@ get_inbox_analysis_catalogue_manifest = ToolManifest(
             path="state",
             type="string",
             description="used, empty, not_read_yet (no read of the mailbox yet), disabled (off)",
+            semantic_disposition=SemanticDisposition(
+                "description", "Why the rows hold what they hold (ADR-292); names no object"
+            ),
         ),
-        OutputFieldSchema(path="rows", type="array", description="The mails, most pressing first"),
+        OutputFieldSchema(
+            path="rows",
+            type="array",
+            description="The mails, most pressing first",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="rows[].message_id",
             type="string",
             description="The mail's id: get_emails_tool opens it",
             semantic_type="message_id",
         ),
-        OutputFieldSchema(path="rows[].subject", type="string", description="Its subject"),
-        OutputFieldSchema(path="rows[].sender", type="string", description="Who wrote it"),
+        OutputFieldSchema(
+            path="rows[].thread_id",
+            type="string",
+            nullable=True,
+            description="Its conversation, as get_emails_tool names it, when the provider does",
+            semantic_type="thread_id",
+        ),
+        OutputFieldSchema(
+            path="rows[].subject",
+            type="string",
+            description="Its subject",
+            semantic_disposition=CONTENT_TEXT,
+        ),
+        OutputFieldSchema(
+            path="rows[].sender",
+            type="string",
+            description="Who wrote it, as the mail names them",
+            semantic_disposition=DISPLAY_LABEL,
+        ),
         OutputFieldSchema(
             path="rows[].sender_address",
             type="string",
             description="The sender's address",
             semantic_type="email_address",
         ),
-        OutputFieldSchema(path="rows[].category", type="string", description="Its category"),
-        OutputFieldSchema(path="rows[].summary", type="string", description="What it says"),
+        OutputFieldSchema(
+            path="rows[].category",
+            type="string",
+            description="Its category",
+            semantic_disposition=_JUDGEMENT,
+        ),
+        OutputFieldSchema(
+            path="rows[].summary",
+            type="string",
+            description="What it says",
+            semantic_disposition=CONTENT_TEXT,
+        ),
         OutputFieldSchema(
             path="rows[].deadline",
             type="string",
             nullable=True,
-            description="The day it asks something by (ISO 8601)",
+            description="The civil day it asks something by (YYYY-MM-DD), in no timezone",
+            semantic_type="Date",
+        ),
+        collection_output(
+            "rows[].appointment",
+            "The appointment it sets or moves: an instant or a whole day",
+            kind="object",
+            nullable=True,
+        ),
+        OutputFieldSchema(
+            path="rows[].appointment.start",
+            type="string",
+            nullable=True,
+            description="Its start when the mail says a time: an instant on the person's wall",
+            semantic_type="event_start_datetime",
+        ),
+        OutputFieldSchema(
+            path="rows[].appointment.day",
+            type="string",
+            nullable=True,
+            description="Its day when the mail says no time: a whole day (YYYY-MM-DD)",
+            semantic_type="Date",
         ),
         OutputFieldSchema(
             path="rows[].needs",
             type="array",
             description="What it calls for: reply, event, task, reminder",
+            semantic_disposition=_JUDGEMENT,
+        ),
+        collection_output(
+            "rows[].bill",
+            "The money it states: amount, currency, debit or credit",
+            kind="object",
+            nullable=True,
         ),
         OutputFieldSchema(
-            path="counts", type="object", description="EXACT mails per category and in analysis"
+            path="rows[].bill.amount",
+            type="string",
+            nullable=True,
+            description="The total as the mail writes it, digits and separators kept",
+            semantic_disposition=_WRITTEN_MONEY,
         ),
         OutputFieldSchema(
-            path="matching", type="integer", description="EXACT mails the filter keeps"
+            path="rows[].bill.currency",
+            type="string",
+            nullable=True,
+            description="Its ISO 4217 code; absent when the mail states none (never assumed)",
+            semantic_disposition=_WRITTEN_MONEY,
         ),
-        OutputFieldSchema(path="listed", type="integer", description="Mails listed here"),
         OutputFieldSchema(
-            path="truncated", type="boolean", description="More matching mails than listed"
+            path="rows[].bill.direction",
+            type="string",
+            nullable=True,
+            description="debit (the person pays) or credit (the person is paid)",
+            semantic_disposition=_JUDGEMENT,
+        ),
+        OutputFieldSchema(
+            path="rows[].answered",
+            type="string",
+            nullable=True,
+            description=(
+                "When the person answered it, when the mailbox could tell; absent is NOT "
+                "« unanswered »"
+            ),
+            semantic_disposition=_MAIL_MOMENT,
+        ),
+        OutputFieldSchema(
+            path="counts",
+            type="object",
+            description="EXACT mails per category and in analysis",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="matching",
+            type="integer",
+            description="EXACT mails the filter keeps",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="listed",
+            type="integer",
+            description="Mails listed here",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="truncated",
+            type="boolean",
+            description="More matching mails than listed",
+            semantic_disposition=CUT_FLAG,
         ),
     ],
     cost=CostProfile(est_tokens_in=40, est_tokens_out=900, est_cost_usd=0.0, est_latency_ms=400),

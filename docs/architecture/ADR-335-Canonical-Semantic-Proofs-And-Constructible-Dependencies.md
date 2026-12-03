@@ -113,3 +113,125 @@ counterexample before broadening the admitted contract.
 - [Registry observations](../../apps/api/src/domains/agents/semantic/registry_value_bindings.py)
 - [Constructible source paths](../../apps/api/src/domains/agents/services/catalogue/source_paths.py)
 - [Plan proof scope](../../apps/api/src/domains/agents/semantic/plan_proof_scope.py)
+
+## Amendment 2026-11-29: criteria and actual read windows
+
+A source's mutation policy takes precedence over its descriptive category.
+Draft preparation, confirmation and delegated work cannot discover an existing
+identifier merely because they publish a similarly typed output. Availability
+is checked separately. Required input alternatives have one owner, read by
+source construction, final parameter validation and planner publication. An
+unknown free-text criterion can keep a lookup offered conditionally; it cannot
+prove that the lookup can start. Runtime-only context, such as an opted-in
+position, is resolved by the existing tool boundary.
+
+Reception time does not establish when a value was read. A request can start
+before an effect and return after it, carrying an old value with a new reception
+timestamp. The execution therefore owns an opaque revision, changed at both
+boundaries of admitted effects, and records the revision throughout each read
+window. A window overlapping an effect, or observing a revision change, cannot
+supply proof. Equal or backward wall clocks do not alter that decision.
+Cancellation and interruption close the window through the same `finally` path.
+
+The account-scoped provenance is a server-owned sidecar keyed by the projected
+registry item. It is checkpointed with execution evidence, never injected into
+the model's schema, card payload or SSE. Missing, malformed, cross-account or
+old provenance cannot restore presence after an effect. Historical cards remain
+readable; only their use as justification changes. A prepared draft opens no
+effect window; its admitted executor does.
+
+A durable effect record can be newer than the graph checkpoint restored after
+a crash. Serving that record, including an uncertain result, therefore
+withdraws inherited proof without repeating the action. The record does not
+establish that the restored values were observed after the effect. Ordinary
+refusals before admission retain their existing behavior.
+
+A successful invocation is not necessarily a new observation. Proof admission
+also reads the canonical result verdict and the declared cache markers in its
+known envelopes. Failed results never accredit their registry items. After an
+effect, an explicitly cached result cannot mint a new read proof; malformed
+cache markers cannot do so either. Successful partial results retain their
+actual leaves. These checks neither rewrite cards nor inspect arbitrary domain
+content for metadata. A missing cache marker preserves the established native
+contract; this does not certify an external provider's physical reading time.
+
+A producer must preserve the cache verdict it already knows through every
+normalizer and builder. Mixed batches carry per-item flags in internal output
+metadata, so cached entries cannot accredit fresh-looking cards while fresh
+siblings remain usable. The registry projector transports the exact source
+identity when FOR_EACH changes an item's id; neither value equality nor return
+order establishes that correspondence. Missing or malformed entries in a
+declared per-item map confer no freshness. The metadata is not part of a card,
+structured-data block or model-facing schema. Producer-to-reader tests exercise
+both cached counterexamples and fresh controls through the actual builders.
+
+This execution evidence survives HITL resumptions and is cleared by the central
+new-turn reset. Cross-turn historical-card admission and capability revision
+provenance remain explicitly assigned to the situated-proof lot in the native
+semantic plan. This amendment does not claim those later guarantees. The
+implementation record distinguishes author tests, independent review and final
+quality gates.
+
+## Amendment 2026-11-30: situated proof lifecycle
+
+Historical cards do not supply current presence merely because the new turn has
+not yet performed an effect. The current turn must hold a server-owned reading
+for the exact LIA account and producer. A reading has an opaque observation
+identity, shared with its canonical field bindings: rereading the same registry
+item cannot accredit an older value that an awaiting call already selected.
+The central turn reset withdraws that authority while preserving the cards.
+Checkpointed positive bindings retain it through HITL only while it remains valid.
+
+Timestamp and TTL metadata are checked strictly. Missing or malformed timestamps,
+future observations, boolean or negative durations and unrepresentable deadlines
+cannot establish current presence. An explicit absent TTL means no expiry; a
+declared duration is measured on UTC instants, including across clock changes.
+The persisted deadline is checked again when the bound value is consumed, so a
+confirmation wait does not freeze the age of its source.
+
+Native admission reads the operator generation of each required capability from
+the existing `SystemSetting.revision`, under the setting fence and on its own
+short transaction. Source proofs retain those generations. The common argument
+guard rereads the union of the selected sources' capabilities; the actual
+invocation checks those selections and bindings again before admitting provider work.
+A committed off/on transition therefore withdraws the earlier proof even when
+the capability is enabled again. These checks open no transaction per item and
+retain no session or lock across provider work. Admission is the ordering point;
+it does not cancel work that was already admitted before a later operator change.
+
+Disabling a capability removes its authority, not its retained data. Before an
+effect, a new authorized reading may therefore use a still-valid declared cache
+and receive a new proof under the current operator generation. This is a new
+admitted observation, not a promise of a physical provider reread. An expired or
+unreadable clock remains refused, and the existing post-effect rule still refuses
+cached results as fresh proof. No universal cache-generation mechanism or forced
+external request is introduced by this amendment.
+
+An explicitly selected field for a consumer declaring a situated semantic role
+must have current, compatible proof, even when its text collides with no person's
+name. General identifier and scalar references keep their structural admission
+contract: lack of a location-role proof does not block a document ID, task ID or
+nested SMS ID. Resolver selections are call-local; their positive field bindings
+and source observations are the checkpointed authority.
+
+This contract does not infer a source from text equality, certify arbitrary
+model-authored prose, or claim that every registry entity has situated semantics.
+The registry observer currently names Contact, Place and CalendarEvent classes
+through their declared fields; each added role still needs a qualified producer.
+Its account proof identifies the LIA account. A native source whose manifest
+declares connector scopes also requires the account fingerprint already used by
+the actual client (`content_source_binding`). The common connector tool door
+observes that identity in an execution-local sink; it enters the checkpointed
+proof, never a card, domain payload or model-facing schema. A missing or mismatched
+client identity cannot accredit a selected source. Token renewal on the same
+account preserves the fingerprint.
+
+Before consumption, the existing SQL source-authority reader verifies the current
+active provider, owning account, grant ownership and stored connector entitlements.
+It uses the canonical provider-specific OAuth scope contract, with Apple's own
+credential identity outside OAuth. A permissions withdrawal refuses the source;
+a change of ordinary preferences alone does not. Each distinct selected source
+identity is checked once per admission, without refreshing credentials or opening
+a provider client. This checks current stored authority, not remote introspection
+of an unreported provider-side revocation. External mutation drafts additionally
+bind their provider/account/container/item through their source-target contract.

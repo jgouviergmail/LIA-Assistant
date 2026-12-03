@@ -8,8 +8,13 @@ def _media_says_something(data: MediaData) -> bool:
     """The Media card says why it has nothing: a guide not ready, a cinema or a guide that could
     not be looked at is something to say (a cinema the instance does not serve is not). Only an
     evening read whole with nothing in it is the empty state."""
-    shown = bool(data.broadcasts or data.film or data.kept)
-    unread = data.cinema_state == "unavailable" or data.kept_state == "unavailable"
+    shown = bool(data.broadcasts or data.film or data.kept or data.stream.picks)
+    unread = (
+        data.cinema_state == "unavailable"
+        or data.kept_state == "unavailable"
+        or data.stream.state in ("not_prepared", "stale", "unavailable")
+        or not data.stream.complete
+    )
     return shown or unread or data.guide_state is not GuideState.READY
 
 

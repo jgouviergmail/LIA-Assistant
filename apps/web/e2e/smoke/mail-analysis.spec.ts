@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { keepShot } from '../fixtures/evidence';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 
 const RAIL = {
@@ -198,6 +199,8 @@ interface Played {
   asked: unknown[];
   /** Every body sent, with its method and path, in order. */
   sent: { method: string; path: string; body: unknown }[];
+  /** How many times the panel was read. */
+  panelReads: number;
 }
 
 /** The panel holding one mail only, its counts said for it. */
@@ -214,14 +217,23 @@ const ONE_MAIL = {
   },
 };
 
+/**
+ * The panel once the mails of `left` left the inbox: their rows gone, as the server's listener
+ * leaves them (`shared/inbox_moves`, 2026-12-03). The counts are not this journey's oracle.
+ */
+function withoutMails(panel: typeof PANEL, left: ReadonlySet<string>): typeof PANEL {
+  const rows = panel.rows.filter(item => !left.has(String(item.message_id)));
+  return { ...panel, rows, matching: panel.matching - (panel.rows.length - rows.length) };
+}
+
 async function playTheApi(
   mockApi: (routes: MockRoute[]) => Promise<void>,
   panel: typeof PANEL = PANEL
 ): Promise<Played> {
-  const played: Played = { posted: [], asked: [], sent: [] };
+  const played: Played = { posted: [], asked: [], sent: [], panelReads: 0 };
   // What the person's settings say now: turning the analysis off, or stopping it, changes what
-  // the API answers.
-  const state = { enabled: panel.enabled, stopped: false };
+  // the API answers; a mail the Tools sent out of the inbox leaves the panel the server reads.
+  const state = { enabled: panel.enabled, stopped: false, left: new Set<string>() };
   await mockApi([
     {
       url: '**/api/v1/config',
@@ -253,7 +265,9 @@ async function playTheApi(
       url: /\/api\/v1\/mail-analysis(\?.*)?$/,
       method: 'GET',
       handler: async route => {
-        await route.fulfill({ json: { ...panel, enabled: state.enabled, stopped: state.stopped } });
+        played.panelReads += 1;
+        const now = withoutMails(panel, state.left);
+        await route.fulfill({ json: { ...now, enabled: state.enabled, stopped: state.stopped } });
       },
     },
     {
@@ -289,7 +303,7 @@ async function playTheApi(
         if (path.endsWith('/stop')) state.stopped = true;
         if (path.endsWith('/resume')) state.stopped = false;
         // An act on a selection answers the rows it was done on.
-        if (/\/items\/(dismiss|left)$/.test(path)) {
+        if (/\/items\/dismiss$/.test(path)) {
           await route.fulfill({ json: body });
           return;
         }
@@ -310,9 +324,11 @@ async function playTheApi(
       url: /\/api\/v1\/workbench\/mail\/move$/,
       method: 'POST',
       handler: async route => {
-        const body = route.request().postDataJSON() as { message_ids?: string[] };
+        const body = route.request().postDataJSON() as { message_ids?: string[]; to?: string };
         const ids = body.message_ids ?? [];
         played.sent.push({ method: 'POST', path: '/workbench/mail/move', body });
+        // The server's act tells the analysis itself: out of the inbox, out of the panel.
+        if (body.to !== 'system:inbox') ids.forEach(id => state.left.add(id));
         await route.fulfill({
           json: { done: ids, failed: [], moved: ids.map(id => ({ id, new_id: null })) },
         });
@@ -900,6 +916,42 @@ test('an invitation opens the calendar prefilled, its place read in the address 
       },
     },
   ]);
+  // What LIA's record answers of the mails the list shows: the event, once its source is kept.
+  const marksAsked: unknown[] = [];
+  await mockApi([
+    // The mailbox lists the invitation the panel analysed.
+    {
+      url: /\/api\/v1\/workbench\/mail\/messages(\?.*)?$/,
+      json: {
+        items: [
+          {
+            id: 'm-invite',
+            thread_id: 't-invite',
+            sender: { name: 'Inès Moreau', address: 'ines@example.org' },
+            subject: 'Evening at the Martins’',
+            snippet: 'The Martins invite you on Saturday.',
+            received_at: minutesAgo(30),
+            is_read: true,
+            is_starred: false,
+            has_attachments: false,
+            label_ids: [],
+          },
+        ],
+        next_page_token: null,
+        skipped: 0,
+      },
+    },
+    {
+      url: /\/api\/v1\/workbench\/record-sources\/mail-marks$/,
+      method: 'POST',
+      handler: async route => {
+        marksAsked.push(route.request().postDataJSON());
+        await route.fulfill({
+          json: { items: kept.length ? [{ id: 'm-invite', kinds: ['event'] }] : [] },
+        });
+      },
+    },
+  ]);
   await editor.getByRole('button', { name: 'Create' }).click();
 
   await expect
@@ -911,6 +963,16 @@ test('an invitation opens the calendar prefilled, its place read in the address 
         message_id: 'm-invite',
       },
     ]);
+
+  // Owner request 2026-12-03: back in the mailbox, the mail's row says an event was made from it,
+  // as it does for « Ask LIA » — the list asks LIA's record again when it comes back.
+  const asked = marksAsked.length;
+  await page.goBack();
+  await expect(page).toHaveURL(/\/en\/dashboard\/tools\/mail/);
+  await expect.poll(() => marksAsked.length).toBeGreaterThan(asked);
+  const mail = page.locator('a[data-mail-row]', { hasText: 'Evening at the Martins’' });
+  await expect(mail.getByRole('img', { name: 'Event created from this email' })).toBeVisible();
+  await keepShot(page, 'analysis-event-made-mark-1440.png');
 });
 
 /** The panel holding two unneeded mails beside an urgent one. */
@@ -965,13 +1027,52 @@ test('the unneeded mails shown are deleted in one act, asked first', async ({
   await question.getByRole('button', { name: 'Delete' }).click();
 
   await expect
-    .poll(() => played.sent.find(sent => sent.path.endsWith('/items/left'))?.body)
-    .toEqual({ row_ids: ['promo', 'digest'] });
-  expect(played.sent.find(sent => sent.path === '/workbench/mail/move')?.body).toMatchObject({
-    message_ids: ['m-promo', 'm-digest'],
-  });
+    .poll(() => played.sent.find(sent => sent.path === '/workbench/mail/move')?.body)
+    .toMatchObject({ message_ids: ['m-promo', 'm-digest'] });
+  // The Tools' act told the analysis itself (2026-12-03): the panel posts nothing of its own.
+  await expect(region.getByText('Up to 40 % off the winter collection until Sunday.')).toHaveCount(
+    0
+  );
+  expect(played.sent.filter(sent => sent.path.includes('/items/'))).toEqual([]);
   await page.screenshot({ path: test.info().outputPath('noise-deleted-1440.png') });
 });
+
+for (const width of [1440, 390]) {
+  test(`a mail deleted from the list leaves the analysed mails at once at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    // Owner request 2026-12-03: « when I delete a mail in Tools › Mail, it must leave the
+    // analysed mails » — deleted from the LIST, not from the panel.
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate({ language: 'en', timezone: 'Europe/Paris' });
+    const played = await playTheApi(mockApi);
+    await openTheMailbox(page);
+    const region = await unfold(page);
+    // An action's mail: its section never folds, on a phone either.
+    const told = region.getByText(
+      'Thomas invites you to dinner on Saturday at 8 pm and waits for your answer.'
+    );
+    await expect(told).toHaveCount(1);
+    const reads = played.panelReads;
+
+    // The list's own trash, on Thomas's line (every line asks about the same meeting).
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Thomas Girard' })
+      .getByRole('button', { name: 'Delete: Budget meeting on Thursday?' })
+      .click();
+
+    await expect
+      .poll(() => played.sent.find(sent => sent.path === '/workbench/mail/move')?.body)
+      .toMatchObject({ message_ids: ['m-thomas'], to: 'system:trash' });
+    await expect(told).toHaveCount(0);
+    expect(played.panelReads).toBeGreaterThan(reads);
+    expect(played.sent.filter(sent => sent.path.includes('/items/'))).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath(`list-deletion-${width}.png`) });
+  });
+}
 
 test('a mail is classed by the person, its sender remembered', async ({
   page,

@@ -45,7 +45,7 @@ HEALTH_REMOVAL_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     mutation_policy="draft",
-    tool_category="system",
+    tool_category="delete",
     binding_unit="lia_health_metrics",
     initiative_eligible=False,
     semantic_keywords=["delete health measurements", "erase all health samples"],

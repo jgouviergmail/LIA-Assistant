@@ -22,6 +22,7 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import type { MailDensity, MailLine, MailWhen } from '@/lib/workbench/mail';
+import type { RecordSourceKind } from '@/lib/workbench/record-sources';
 import type { MailSummary } from '@/lib/workbench/types';
 
 import { MessageRow, type MessageRowProps } from './MessageRow';
@@ -46,6 +47,8 @@ export interface MessageListProps {
   labelName: MessageRowProps['labelName'];
   /** Where a row stands in its conversation, once read (ADR-379). */
   replyMarkOf?: (message: MailSummary) => MessageRowProps['replyMark'];
+  /** What was created from a message, once read (owner, 2026-12-02). */
+  madeOf?: (message: MailSummary) => readonly RecordSourceKind[] | undefined;
   hrefOf: (message: MailSummary) => string;
   onOpen: (message: MailSummary) => void;
   onToggle: MessageRowProps['onToggle'];
@@ -59,6 +62,22 @@ export interface MessageListProps {
   draggable: boolean;
   onClearSearch: () => void;
   linkRef: MessageRowProps['linkRef'];
+}
+
+/** The kinds an order draws: each once, events, tasks, reminders. */
+const MADE_ORDER: readonly RecordSourceKind[] = ['event', 'task', 'reminder'];
+
+/**
+ * What was created from a line's messages: a conversation's row says what any of them gave, each
+ * kind once (the owner: one icon whatever the number made).
+ */
+function madeOfLine(
+  members: readonly MailSummary[],
+  madeOf: MessageListProps['madeOf']
+): readonly RecordSourceKind[] | undefined {
+  if (!madeOf) return undefined;
+  const made = new Set(members.flatMap(member => madeOf(member) ?? []));
+  return made.size > 0 ? MADE_ORDER.filter(kind => made.has(kind)) : undefined;
 }
 
 /** The arrows, Home and End move the focus between the rows' links. */
@@ -91,6 +110,7 @@ export function MessageList({
   whenOf,
   labelName,
   replyMarkOf,
+  madeOf,
   hrefOf,
   onOpen,
   onToggle,
@@ -166,6 +186,7 @@ export function MessageList({
             draggable={draggable}
             conversation={members.length > 1}
             replyMark={replyMarkOf?.(message)}
+            made={madeOfLine(members, madeOf)}
             linkRef={(_, link) => members.forEach(member => linkRef(member.id, link))}
           />
         ))}

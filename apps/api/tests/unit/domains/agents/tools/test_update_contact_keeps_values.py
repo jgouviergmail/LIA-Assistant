@@ -26,13 +26,19 @@ from src.domains.agents.google_contacts.value_descriptions import (
 from src.domains.agents.tools.contacts_draft_executors import execute_contact_update_draft
 from src.domains.agents.tools.google_contacts_tools import update_contact_tool
 from src.domains.connectors.clients.google_people_client import GooglePeopleClient
+from src.domains.connectors.schemas import ConnectorCredentials
+from src.domains.connectors.session_scope import DetachedConnectorService
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = pytest.mark.unit
 
 
 def _two_email_contact() -> tuple[GooglePeopleClient, AsyncMock]:
-    client = GooglePeopleClient.__new__(GooglePeopleClient)
-    client.user_id = uuid4()
+    client = GooglePeopleClient(
+        uuid4(),
+        ConnectorCredentials(access_token="unit", account_binding="kept-account"),
+        DetachedConnectorService(),
+    )
     client.get_person = AsyncMock(  # type: ignore[method-assign]
         return_value={
             "resourceName": "people/c1",
@@ -59,7 +65,13 @@ async def test_a_new_email_keeps_the_contacts_other_one() -> None:
         AsyncMock(return_value=(client, MagicMock())),
     ):
         await execute_contact_update_draft(
-            {"resource_name": "people/c1", "email": "new@x.org"}, uuid4(), MagicMock()
+            {
+                **source_fields(client, client.connector_type, item_id="people/c1"),
+                "resource_name": "people/c1",
+                "email": "new@x.org",
+            },
+            uuid4(),
+            MagicMock(),
         )
 
     written = spy.call_args.kwargs["json_data"]["emailAddresses"]

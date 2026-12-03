@@ -35,6 +35,7 @@ from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.email_compose import reply_recipients
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
 from src.domains.connectors.clients.mail_inline_images import InlineBudget
+from src.domains.connectors.clients.message_id_header import plain_message_id
 from src.domains.connectors.clients.protocols import EmailClientProtocol
 from src.domains.connectors.mail_reply_states import reply_states_of
 from src.domains.connectors.models import ConnectorType
@@ -250,4 +251,5 @@ def _summary(hit: Mapping[str, Any], provider: ConnectorType) -> MailSummary:
         is_starred=is_starred(hit),
         has_attachments=has_attachments(hit),
         label_ids=user_labels(hit, provider),
+        rfc_id=plain_message_id(str(hit.get("rfc_message_id") or "")),
     )

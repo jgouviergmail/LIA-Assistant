@@ -20,11 +20,13 @@ and the routes still refuse what is off.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from src.domains.agents.registry.catalogue import CostProfile, PermissionProfile, ToolManifest
 from src.domains.feature_switches.registry import PlatformCapability
 
 pytestmark = pytest.mark.unit
@@ -33,19 +35,25 @@ pytestmark = pytest.mark.unit
 def _registry(tools_by_agent: dict[str, list[str]]) -> MagicMock:
     registry = MagicMock()
 
-    def _list(agent: str | None = None) -> list[SimpleNamespace]:
-        names = tools_by_agent.get(agent or "", [])
-        return [SimpleNamespace(name=name) for name in names]
+    def _list(agent: str | None = None) -> list[ToolManifest]:
+        return [
+            _manifest(name, owner)
+            for owner, names in tools_by_agent.items()
+            if agent is None or agent == owner
+            for name in names
+        ]
 
     registry.list_tool_manifests.side_effect = _list
     return registry
 
 
-def _patch_disabled(capabilities: set[PlatformCapability]) -> object:
-    return patch(
+@contextmanager
+def _patch_disabled(capabilities: set[PlatformCapability]) -> Iterator[None]:
+    with patch(
         "src.domains.feature_switches.registry.disabled_capabilities",
         AsyncMock(return_value=frozenset(capabilities)),
-    )
+    ):
+        yield
 
 
 async def test_the_tools_of_a_disabled_capability_are_excluded() -> None:
@@ -127,8 +135,20 @@ async def test_a_failing_switch_read_never_breaks_planning() -> None:
     assert hidden == set()
 
 
-def _manifests(*names: str) -> list[SimpleNamespace]:
-    return [SimpleNamespace(name=name) for name in names]
+def _manifest(name: str, agent: str = "fixture_agent") -> ToolManifest:
+    return ToolManifest(
+        name=name,
+        agent=agent,
+        description="Controlled catalogue fixture",
+        parameters=[],
+        outputs=[],
+        cost=CostProfile(est_tokens_in=0, est_tokens_out=0, est_cost_usd=0, est_latency_ms=0),
+        permissions=PermissionProfile(required_scopes=[]),
+    )
+
+
+def _manifests(*names: str) -> list[ToolManifest]:
+    return [_manifest(name) for name in names]
 
 
 async def test_the_turn_catalogue_loses_the_tools_of_a_disabled_capability() -> None:

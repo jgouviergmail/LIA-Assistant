@@ -95,6 +95,9 @@ only on hover or keyboard focus; `life=false` alone would still permit breathing
 New device preferences select `bip` at the largest preset; existing saved
 styles and sizes are preserved. The public landing explicitly presents the
 masculine BIP at that size without changing the application's preferences.
+The demo web service sets `lia_gender=male` on a first document visit when the
+cookie is absent (`DEMO_MODE_ENABLED=true`). A saved variant takes precedence;
+ordinary installations keep their existing default.
 An operator can separately opt one deployment into a BIP introduction campaign
 using the server-only runtime `AVATAR_STYLE_ROLLOUT_ID` option, empty by default.
 The authenticated host reads `/api/runtime-ui`, rehydrates browser preferences,

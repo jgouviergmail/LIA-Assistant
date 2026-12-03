@@ -141,7 +141,8 @@ class TestTheEntryCarriesKeysNotSentences:
             entries = await performed_effects("run-1")
 
         assert entries[0]["label_key"] == "effects.labels.generic"
-        assert entries[0]["values"] == {"tool": "control_hue_light_tool"}
+        # Named in words a person reads, never by its registered name (2026-12-03).
+        assert entries[0]["values"] == {"tool": "control hue light"}
 
 
 class TestItNeverCostsTheUserTheirAnswer:

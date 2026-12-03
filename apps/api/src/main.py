@@ -105,6 +105,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     registries.init_focus_lifecycle()
     registries.init_training_lifecycle()
     registries.init_notification_devices()
+    registries.init_news_invalidation()
     registries.init_meeting_deletions()
     registries.init_meeting_reformat()
     registries.init_meeting_regeneration()

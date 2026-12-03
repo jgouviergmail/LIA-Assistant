@@ -38,6 +38,12 @@ from pydantic import BaseModel, Field
 
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
+from src.domains.agents.draft_source import (
+    SourceDependenciesFields,
+    SourceDestinationFields,
+    SourceTargetFields,
+    preserve_source_target,
+)
 
 
 class DraftType(str, Enum):
@@ -143,7 +149,7 @@ class BaseDraftInput(BaseModel):
     )
 
 
-class _EmailWithFiles(BaseDraftInput):
+class _EmailWithFiles(SourceDependenciesFields, BaseDraftInput):
     """What an e-mail carries beyond its words, as the card names it (``tools/email_files``)."""
 
     files: list[dict[str, Any]] = Field(
@@ -152,11 +158,11 @@ class _EmailWithFiles(BaseDraftInput):
     )
 
 
-class EmailDraftInput(_EmailWithFiles):
+class EmailDraftInput(SourceDestinationFields, _EmailWithFiles):
     """
     Input for creating an email draft.
 
-    Maps to SendEmailInput but deferred for user confirmation.
+    The composed message is held until the person confirms its recipients and content.
     """
 
     to: str = Field(..., description="Recipient email address")
@@ -167,7 +173,7 @@ class EmailDraftInput(_EmailWithFiles):
     is_html: bool = Field(default=False, description="Whether body is HTML")
 
 
-class EmailReplyDraftInput(_EmailWithFiles):
+class EmailReplyDraftInput(SourceTargetFields, _EmailWithFiles):
     """
     Input for creating an email reply draft.
 
@@ -194,7 +200,7 @@ class EmailReplyDraftInput(_EmailWithFiles):
     )
 
 
-class EmailForwardDraftInput(_EmailWithFiles):
+class EmailForwardDraftInput(SourceTargetFields, _EmailWithFiles):
     """
     Input for creating an email forward draft.
 
@@ -215,12 +221,12 @@ class EmailForwardDraftInput(_EmailWithFiles):
     )
 
 
-class EmailDeleteDraftInput(BaseDraftInput):
+class EmailDeleteDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for deleting an email draft.
 
     Maps to DeleteEmailInput but deferred for user confirmation.
-    Email is moved to trash (soft delete, recoverable for 30 days).
+    Email is moved to trash; recovery follows the connected provider's retention policy.
     """
 
     message_id: str = Field(..., description="Message ID to delete")
@@ -261,7 +267,7 @@ class EventOptionFields(BaseModel):
     private: bool | None = Field(default=None, description="Whether its details are kept back")
 
 
-class EventDraftInput(EventOptionFields, BaseDraftInput):
+class EventDraftInput(SourceDestinationFields, EventOptionFields, BaseDraftInput):
     """
     Input for creating a calendar event draft.
 
@@ -307,7 +313,7 @@ class EventDraftInput(EventOptionFields, BaseDraftInput):
         }
 
 
-class EventUpdateDraftInput(EventOptionFields, BaseDraftInput):
+class EventUpdateDraftInput(SourceTargetFields, EventOptionFields, BaseDraftInput):
     """
     Input for updating a calendar event draft.
 
@@ -358,7 +364,7 @@ class EventUpdateDraftInput(EventOptionFields, BaseDraftInput):
         }
 
 
-class EventAnswerDraftInput(BaseDraftInput):
+class EventAnswerDraftInput(SourceTargetFields, BaseDraftInput):
     """An invitation's answer, deferred for the person's confirmation: it leaves for someone."""
 
     event_id: str = Field(..., description="The event, an occurrence's own id within a series")
@@ -369,7 +375,7 @@ class EventAnswerDraftInput(BaseDraftInput):
     calendar_id: str | None = Field(default=None, description="Its calendar")
 
 
-class FileShareDraftInput(BaseDraftInput):
+class FileShareDraftInput(SourceTargetFields, BaseDraftInput):
     """A file's sharing, deferred for the person's confirmation: the drive tells someone."""
 
     file_id: str = Field(..., description="The item")
@@ -378,7 +384,7 @@ class FileShareDraftInput(BaseDraftInput):
     name: str | None = Field(default=None, description="Its name, as shown on the card")
 
 
-class EventDeleteDraftInput(BaseDraftInput):
+class EventDeleteDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for deleting a calendar event draft.
 
@@ -432,7 +438,7 @@ class _ContactDetailInput(BaseDraftInput):
     )
 
 
-class ContactDraftInput(_ContactDetailInput):
+class ContactDraftInput(SourceDestinationFields, _ContactDetailInput):
     """
     Input for creating a contact draft.
 
@@ -446,7 +452,7 @@ class ContactDraftInput(_ContactDetailInput):
     notes: str | None = Field(default=None, description="Additional notes")
 
 
-class ContactUpdateDraftInput(_ContactDetailInput):
+class ContactUpdateDraftInput(SourceTargetFields, _ContactDetailInput):
     """
     Input for updating a contact draft.
 
@@ -531,7 +537,7 @@ class SmsDraftInput(BaseDraftInput):
     nonce: str = Field(..., min_length=1, description="Drawn once, with the draft")
 
 
-class ContactDeleteDraftInput(BaseDraftInput):
+class ContactDeleteDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for deleting a contact draft.
 
@@ -558,7 +564,7 @@ class ContactDeleteDraftInput(BaseDraftInput):
         }
 
 
-class TaskDraftInput(BaseDraftInput):
+class TaskDraftInput(SourceDestinationFields, BaseDraftInput):
     """
     Input for creating a task draft.
 
@@ -587,7 +593,7 @@ class TaskDraftInput(BaseDraftInput):
         }
 
 
-class TaskUpdateDraftInput(BaseDraftInput):
+class TaskUpdateDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for updating a task draft.
 
@@ -624,7 +630,7 @@ class TaskUpdateDraftInput(BaseDraftInput):
         }
 
 
-class TaskDeleteDraftInput(BaseDraftInput):
+class TaskDeleteDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for deleting a task draft.
 
@@ -651,7 +657,7 @@ class TaskDeleteDraftInput(BaseDraftInput):
         }
 
 
-class FileDeleteDraftInput(BaseDraftInput):
+class FileDeleteDraftInput(SourceTargetFields, BaseDraftInput):
     """
     Input for deleting a Drive file draft.
 
@@ -671,7 +677,7 @@ class FileDeleteDraftInput(BaseDraftInput):
         }
 
 
-class LabelDeleteDraftInput(BaseDraftInput):
+class LabelDeleteDraftInput(SourceTargetFields, SourceDependenciesFields, BaseDraftInput):
     """
     Input for deleting a Gmail label draft.
 
@@ -789,7 +795,9 @@ class Draft(BaseModel):
 
         return self.model_copy(
             update={
-                "content": preserve_composition_binding(self.content, new_content),
+                "content": preserve_source_target(
+                    self.content, preserve_composition_binding(self.content, new_content)
+                ),
                 "status": DraftStatus.MODIFIED,
                 "modified_at": datetime.now(UTC),
             }

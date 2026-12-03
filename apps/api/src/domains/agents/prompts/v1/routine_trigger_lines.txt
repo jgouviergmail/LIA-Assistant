@@ -1,0 +1,14 @@
+# What every run of a routine started by its own trigger reads before what started it
+# — its condition's facts, or the calls it received (ADR-322, ADR-386, ADR-387). The
+# routine's instruction comes first; then `[Trigger context]`, this line, and the note.
+# One `key|template` per line, rendered by domains/agents/api/trigger_note.py. Blank
+# lines and #-comments are ignored.
+#
+# A routine's instruction is a standing order (« tell me when the price changes »).
+# Read as a new request at each run, it was set up again: the pipeline planned the
+# creation of the very routine that was running, refused unattended — a failure the
+# answer had to admit, so its owner read a long answer and was notified (production,
+# 2026-11-30). It says what started the run, never that a source needs no reading:
+# a mail watch's note names the mails, it does not hold them.
+
+started|This run is one of this routine's own runs, started by its trigger: what the instruction watches for is already being watched, so nothing needs setting up again. What started this run follows; act on it as the instruction asks.

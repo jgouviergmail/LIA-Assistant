@@ -156,4 +156,4 @@ class TestAgainstTheRealSdkModel:
         harmless = self._sdk_tool(annotations=ToolAnnotations(read_only_hint=True))
 
         assert derive_mcp_mutation_policy(False, extract_tool_annotations(destructive)) == "confirm"
-        assert derive_mcp_mutation_policy(False, extract_tool_annotations(harmless)) is None
+        assert derive_mcp_mutation_policy(False, extract_tool_annotations(harmless)) == "confirm"

@@ -13,11 +13,18 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    CONFIRMATION_ENVELOPE,
+    UI_REQUEST,
+)
 from src.domains.agents.workboard.category_manifest import (
     MANAGED_ON_THE_BOARD,
     category_name_parameter,
 )
 from src.domains.agents.workboard.contract_manifest import (
+    TICKET_DESIGNATION,
     after_parameter,
     close_when_met_parameter,
     done_when_parameter,
@@ -55,6 +62,7 @@ create_ticket_catalogue_manifest = ToolManifest(
             required=False,
             description="Full current Workboard UI creation configuration; exclusive with legacy fields",
             schema=WorkboardCreateInput.model_json_schema(),
+            semantic_disposition=UI_REQUEST,
         ),
         ParameterSchema(
             name="title",
@@ -134,6 +142,9 @@ create_ticket_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="max_length", value=255),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "'me', 'lia' or a connected person's exact name, resolved by the tool"
+            ),
         ),
         ParameterSchema(
             name="parent_ticket",
@@ -146,6 +157,7 @@ create_ticket_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="max_length", value=settings.workboard_title_max_chars)
             ],
+            semantic_disposition=TICKET_DESIGNATION,
         ),
         ParameterSchema(
             name="follow",
@@ -156,6 +168,7 @@ create_ticket_catalogue_manifest = ToolManifest(
                 "ticket. Off by default — a board that talks about every "
                 "ticket teaches the user to ignore it."
             ),
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         category_name_parameter(
             "File the ticket under this category: the exact NAME of one of the "
@@ -174,7 +187,10 @@ create_ticket_catalogue_manifest = ToolManifest(
     ],
     outputs=[
         OutputFieldSchema(
-            path="draft", type="object", description="Pending exact creation confirmation"
+            path="draft",
+            type="object",
+            description="Pending exact creation confirmation",
+            semantic_disposition=CONFIRMATION_ENVELOPE,
         )
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=60, est_cost_usd=0.0001, est_latency_ms=120),

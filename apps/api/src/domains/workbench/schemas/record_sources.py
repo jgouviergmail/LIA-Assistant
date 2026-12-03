@@ -1,7 +1,8 @@
 """What the « Source » badge of a record speaks (``workbench.record_sources``, 2026-11-25).
 
 A record is named as its tool names it — its kind, its calendar or task list (empty for a
-reminder), its id —, a mail by its id in the mailbox the person reads now. The way back answers
+reminder), its id —, a mail by its id in the mailbox the person reads now. The other way round
+(2026-12-02), a page of mails is told what was created from each: its marks. The way back answers
 where the mail is: ``here``, ``trash`` (opened all the same), ``gone`` (deleted, or no longer
 in that mailbox), ``elsewhere`` (another account or provider reads mail now), ``unread`` (the
 mailbox could not tell now — never read as « gone »).
@@ -16,7 +17,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from src.core.constants import WORKBENCH_RECORD_SOURCES_LOOKUP_MAX
-from src.domains.workbench.ids import PROVIDER_ID_MAX_CHARS, ProviderId
+from src.domains.workbench.ids import PROVIDER_ID_MAX_CHARS, OptionalProviderId, ProviderId
 from src.domains.workbench.source_models import RecordSourceAct, RecordSourceKind
 
 #: A calendar or a task list as a provider names it; empty for a reminder.
@@ -92,6 +93,49 @@ class RecordSources(BaseModel):
     items: list[RecordSourceOut] = Field(description="Each record's sources, oldest first.")
 
 
+class MailRef(BaseModel):
+    """A mail a page shows, as its row names it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: ProviderId = Field(description="The mail's id in the mailbox read now.")
+    rfc_id: OptionalProviderId = Field(
+        default=None,
+        description="Its Message-ID, plain (<…>), when the listing read one.",
+    )
+
+
+class MailMarksRequest(BaseModel):
+    """The mails of a page whose marks are asked: one at least, the lookup's bound at most."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    messages: list[MailRef] = Field(
+        min_length=1,
+        max_length=WORKBENCH_RECORD_SOURCES_LOOKUP_MAX,
+        description="The rows shown.",
+    )
+
+
+class MailMark(BaseModel):
+    """What was created from one mail."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(description="The mail, as the page named it.")
+    kinds: list[RecordSourceKind] = Field(
+        description="Each kind created from it once: events, tasks, reminders, in that order."
+    )
+
+
+class MailMarks(BaseModel):
+    """The marks of a page: only the mails something was created from."""
+
+    items: list[MailMark] = Field(
+        description="One per marked mail; an absent mail had nothing created from it."
+    )
+
+
 class MailWayBack(BaseModel):
     """Where a record's mail is now."""
 
@@ -103,6 +147,10 @@ class MailWayBack(BaseModel):
 
 __all__ = [
     "WAY_BACK_STATUSES",
+    "MailMark",
+    "MailMarks",
+    "MailMarksRequest",
+    "MailRef",
     "MailWayBack",
     "RecordContainer",
     "RecordRef",

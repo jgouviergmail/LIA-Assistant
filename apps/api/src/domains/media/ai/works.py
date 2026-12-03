@@ -22,11 +22,13 @@ from src.core.exceptions import (
 )
 from src.core.i18n_types import Language, iso_639_1_code
 from src.domains.connectors.clients.tmdb_client import TmdbError
-from src.domains.media.ai.facts import broadcast_lines, detail_lines
+from src.domains.media.ai.door import MediaAISection
+from src.domains.media.ai.facts import broadcast_lines, detail_lines, stream_lines
 from src.domains.media.ai.schemas import WorkRequest
 from src.domains.media.cinema import FilmDetail
 from src.domains.media.cinema_service import CinemaUnavailable, read_film_detail
 from src.domains.media.countries import country
+from src.domains.media.stream_details import read_work_detail
 from src.domains.media.tv_guide import guide_snapshot, read_broadcast
 from src.domains.media.tv_sources import tv_source
 from src.domains.media.tv_windows import within_reach
@@ -74,6 +76,20 @@ async def _film(tmdb_id: int, code: str, language: Language) -> FilmDetail:
     return detail
 
 
+def work_section(reference: WorkRequest) -> MediaAISection:
+    """The catalogue a click's work is read from, as the consultation register names it.
+
+    Args:
+        reference: A film or a typed Stream work on TMDB, or a broadcast in the guide.
+
+    Returns:
+        ``series`` for TMDB's series, ``film`` for its films, ``guide`` for a broadcast.
+    """
+    if reference.work is not None:
+        return "series" if reference.work.kind == "tv" else "film"
+    return "film" if reference.film is not None else "guide"
+
+
 async def read_work(
     reference: WorkRequest, *, code: str, language: Language, now: datetime
 ) -> WorkRead:
@@ -94,6 +110,16 @@ async def read_work(
         ExternalServiceError: The cinema is not set up here, or TMDB did not answer.
     """
     zone = served_country(code)
+    if reference.work is not None:
+        try:
+            typed = await read_work_detail(reference.work, country=code, language=language)
+        except CinemaUnavailable as unavailable:
+            raise_service_not_set_up("tmdb", unavailable.reason)
+        except TmdbError as error:
+            tmdb_failed(error)
+        if typed is None:
+            raise_not_found_or_unauthorized("media_work")
+        return WorkRead(stream_lines(typed), typed.work.overview, typed.work.overview_language)
     if reference.film is not None:
         detail = await _film(reference.film, code, language)
         return WorkRead(detail_lines(detail), detail.film.overview, detail.overview_language)
@@ -120,4 +146,4 @@ async def read_work(
     )
 
 
-__all__ = ["WorkRead", "read_work", "served_country", "tmdb_failed"]
+__all__ = ["WorkRead", "read_work", "served_country", "tmdb_failed", "work_section"]

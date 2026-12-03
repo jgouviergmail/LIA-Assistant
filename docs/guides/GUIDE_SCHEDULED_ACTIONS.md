@@ -196,7 +196,7 @@ Toutes les constantes sont definies dans `apps/api/src/core/constants.py` :
 | `SCHEDULED_ACTIONS_MAX_TIMES_PER_DAY` | `…_DEFAULT` | Executions au plus par jour d'une routine a heures fixes ou a intervalle — ADR-268 amendement 2026-10-30 |
 | `SCHEDULED_ACTIONS_CONDITION_CHECK_MINUTES` | `…_DEFAULT` | Cadence de verification d'une routine sur condition (courrier, taches, agenda, documents) — ADR-322 |
 | `SCHEDULED_ACTIONS_WEATHER_CHECK_MINUTES` | `…_DEFAULT` | Cadence d'une routine meteo — ADR-322 |
-| `SCHEDULED_ACTIONS_PAGE_CHECK_MINUTES` | `…_DEFAULT` | Cadence de lecture d'une page web surveillee (une requete, sans modele) — ADR-387 |
+| `SCHEDULED_ACTIONS_PAGE_CHECK_MINUTES` | `…_DEFAULT` | Cadence de lecture d'une page web surveillee (deux requetes l'une apres l'autre, sans modele) — ADR-387 |
 | `SCHEDULED_ACTIONS_WEATHER_HORIZON_HOURS` | `…_DEFAULT` | Horizon d'une routine meteo (heures, l'heure en cours comprise) — ADR-322 amendement 2026-09-29 |
 | `SCHEDULED_ACTIONS_WEATHER_MIN_PRECIPITATION_PERCENT` | `…_DEFAULT` | Seuil STRICT de probabilite de precipitations d'une routine meteo — ADR-322 amendement 2026-09-29 |
 | `SCHEDULED_ACTIONS_QUOTA_NOTICE_COOLDOWN_HOURS` | `…_DEFAULT` | Fenêtre (heures) pendant laquelle un compte n'est pas reprévenu que sa limite d'utilisation écarte ses routines — ADR-265 amendement 2026-11-12 |

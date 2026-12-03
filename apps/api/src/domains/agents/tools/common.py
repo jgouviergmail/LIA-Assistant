@@ -67,6 +67,9 @@ class ToolErrorCode(str, Enum):
     # Validation errors
     INVALID_INPUT = "INVALID_INPUT"
     CONFLICT = "CONFLICT"
+    # A confirmed act whose previewed record, account or destination can no longer be
+    # proven (``draft_source``): nothing ran; the card asks for a fresh preview.
+    STALE_STATE = "STALE_STATE"
     MISSING_REQUIRED_PARAM = "MISSING_REQUIRED_PARAM"
     INVALID_PARAM_VALUE = "INVALID_PARAM_VALUE"
     CONSTRAINT_VIOLATION = "CONSTRAINT_VIOLATION"
@@ -77,6 +80,7 @@ class ToolErrorCode(str, Enum):
     RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED"
     UNAUTHORIZED = "UNAUTHORIZED"
     FORBIDDEN = "FORBIDDEN"
+    CAPABILITY_DISABLED = "CAPABILITY_DISABLED"
     NOT_FOUND = "NOT_FOUND"
     # No connector of the person's own account serves the capability. Typed so
     # the failures directive can say it — the one diagnosis it may make about a

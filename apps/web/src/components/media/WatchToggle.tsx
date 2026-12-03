@@ -27,14 +27,41 @@ interface WatchToggleProps {
 }
 
 export function WatchToggle({ writer, tmdbId, title, shape, className }: WatchToggleProps) {
-  const { t } = useTranslation();
   if (!writer.ready) return null;
-  const kept = writer.isKept(tmdbId);
+  return (
+    <WatchButton
+      kept={writer.isKept(tmdbId)}
+      onToggle={() => writer.toggle(tmdbId)}
+      identity={String(tmdbId)}
+      title={title}
+      shape={shape}
+      className={className}
+    />
+  );
+}
+
+/** Shared presentation; the owner supplies a fully qualified identity and intent. */
+export function WatchButton({
+  kept,
+  onToggle,
+  identity,
+  title,
+  shape,
+  className,
+}: {
+  kept: boolean;
+  onToggle: () => void;
+  identity: string;
+  title: string;
+  shape: 'icon' | 'labelled';
+  className?: string;
+}) {
+  const { t } = useTranslation();
   const shared = {
     type: 'button' as const,
     'aria-pressed': kept,
-    onClick: () => writer.toggle(tmdbId),
-    ...focusKeyProps('watch', String(tmdbId)),
+    onClick: onToggle,
+    ...focusKeyProps('watch', identity),
   };
   if (shape === 'icon') {
     return (

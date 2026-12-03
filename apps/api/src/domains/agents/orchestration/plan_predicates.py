@@ -12,6 +12,7 @@ import re
 from collections.abc import Collection, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
+from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.utils.shape_agnostic import read_field
 from src.infrastructure.observability.logging import get_logger
 
@@ -19,6 +20,7 @@ logger = get_logger(__name__)
 
 if TYPE_CHECKING:
     from src.domains.agents.orchestration.plan_schemas import ExecutionPlan, ExecutionStep
+    from src.domains.agents.registry.catalogue import ToolEffect
 
 # Tool name patterns indicating mutation operations (for tool validation ONLY)
 # These match against TOOL NAMES (internal data), not user queries
@@ -88,33 +90,51 @@ def _iter_plan_tools(plan: Any) -> list[str]:
     return tools
 
 
-def _declared_mutation_flag(tool_name: str) -> bool | None:
-    """Mutation flag taken from an EXPLICITLY declared catalogue category.
-
-    Args:
-        tool_name: Tool name to look up in the global catalogue.
-
-    Returns:
-        ``True``/``False`` when the tool's manifest declares ``tool_category``
-        (hand-written ground truth), ``None`` when the tool has no manifest or
-        its category is merely inferred from the name — in which case the caller
-        falls back to the name heuristic rather than trusting a second guess.
-    """
+def _declared_tool_effect(tool_name: str) -> ToolEffect | None:
+    """Read the turn; a global write can tighten an unknown, never loosen it."""
+    from src.core.constants import MCP_TOOL_NAME_PREFIX
     from src.domains.agents.registry import get_global_registry
-    from src.domains.agents.registry.catalogue import ToolManifestNotFound, is_read_only_tool
+    from src.domains.agents.registry.catalogue import ToolManifestNotFound, tool_effect
 
-    try:
-        manifest = get_global_registry().get_tool_manifest(tool_name)
-    except ToolManifestNotFound:
-        return None
+    manifest = available_manifest(tool_name)
+    if manifest is None or manifest.tool_category is None:
+        try:
+            global_manifest = get_global_registry().get_tool_manifest(tool_name)
+        except ToolManifestNotFound:
+            global_manifest = None
+        if global_manifest is not None and (
+            manifest is None or tool_effect(global_manifest) == "write"
+        ):
+            manifest = global_manifest
+    if manifest is not None:
+        return tool_effect(manifest)
+    return "unknown" if tool_name.startswith(MCP_TOOL_NAME_PREFIX) else None
 
-    if manifest.tool_category is None:
-        return None
-    return not is_read_only_tool(manifest)
+
+def _declared_mutation_flag(tool_name: str) -> bool | None:
+    """Unknown effects need the same admission safeguards as possible writes."""
+    effect = _declared_tool_effect(tool_name)
+    return effect != "read" if effect is not None else None
+
+
+def tool_has_unknown_effect(tool_name: str) -> bool:
+    """Whether the offered contract leaves the operation's effects unknown."""
+    return _declared_tool_effect(tool_name) == "unknown"
+
+
+def tool_has_known_write(tool_name: str) -> bool:
+    """Whether an intent check may claim the tool writes, rather than might write."""
+    effect = _declared_tool_effect(tool_name)
+    if effect is not None:
+        return effect == "write"
+    return any(pattern in tool_name.lower() for pattern in MUTATION_TOOL_PATTERNS)
 
 
 def tool_is_mutation(tool_name: str) -> bool:
-    """Check if a tool performs a mutation operation.
+    """Whether admission must protect against a possible mutation.
+
+    Unknown effects retain the safety net without proving a write intention;
+    intent comparisons use ``tool_has_known_write`` instead.
 
     An explicitly declared catalogue category WINS over ``MUTATION_TOOL_PATTERNS``:
     the patterns are only a heuristic for tools without a manifest, and they
@@ -129,7 +149,7 @@ def tool_is_mutation(tool_name: str) -> bool:
         tool_name: Tool name to classify.
 
     Returns:
-        True when the tool mutates data (declared category, else name pattern).
+        True for a known write or unknown effect; names only cover absent manifests.
     """
     declared = _declared_mutation_flag(tool_name)
     if declared is not None:
@@ -176,7 +196,7 @@ def plan_writes_without_write_intent(plan: Any, query_intelligence: Any) -> list
 
     - it needs an EXPLICIT ``is_mutation_intent=False`` from the analyzer; no
       verdict means no contradiction, so an absent intelligence never fires;
-    - it reads the declared tool category (``tool_is_mutation``), so a tool
+    - it reads a known write declaration (``tool_has_known_write``), so a tool
       whose name carries no CRUD verb — ``place_phone_call_tool`` — is still
       recognised as a write.
 
@@ -200,7 +220,7 @@ def plan_writes_without_write_intent(plan: Any, query_intelligence: Any) -> list
         verdict = getattr(query_intelligence, "is_mutation_intent", _ABSENT)
     if verdict is _ABSENT or verdict:
         return []
-    return [tool for tool in _iter_plan_tools(plan) if tool_is_mutation(tool)]
+    return [tool for tool in _iter_plan_tools(plan) if tool_has_known_write(tool)]
 
 
 def plan_covers_domain(plan: Any, domain: str) -> bool:

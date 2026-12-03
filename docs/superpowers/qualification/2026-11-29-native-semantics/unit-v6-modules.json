@@ -1,0 +1,18 @@
+[
+  "tests/unit/domains/agents/tools/test_documents_tools.py",
+  "tests/unit/domains/agents/tools/test_text_window.py",
+  "tests/unit/domains/rag_spaces/test_document_text.py",
+  "tests/unit/domains/connectors/clients/test_contact_group_membership.py",
+  "tests/unit/domains/connectors/clients/test_contact_groups_parity.py",
+  "tests/unit/domains/agents/tools/test_contact_groups_tools.py",
+  "tests/unit/domains/agents/tools/test_contact_groups_assistant.py",
+  "tests/unit/domains/workboard/test_contract.py",
+  "tests/unit/domains/workboard/test_contract_fields.py",
+  "tests/unit/domains/workboard/test_contract_judge.py",
+  "tests/unit/domains/shared/test_private_sessions.py",
+  "tests/unit/domains/focus/test_coach_register.py",
+  "tests/unit/domains/training/test_training_register.py",
+  "tests/unit/domains/training/test_grants.py",
+  "tests/unit/domains/writing/test_assist_context_budget.py",
+  "tests/unit/domains/writing/test_assist_register.py"
+]

@@ -162,7 +162,7 @@ class MCPSettings(BaseSettings):
     # ========================================================================
 
     mcp_hitl_required: bool = Field(
-        default=False,
+        default=True,
         description=(
             "Default MCP confirmation (spec 2026-10-30 D9): for accounts that never "
             "chose a strategy and for the administrator's servers. true asks before "

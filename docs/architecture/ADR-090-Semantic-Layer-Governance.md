@@ -144,3 +144,96 @@ preferred path.
 - Follow-up (not started): offline evaluation harness comparing initiative
   decision quality across models (gpt-5.2 reference vs deepseek/qwen) with the
   enriched prompt — stage 3 of the S2i plan.
+
+## Amendment 2026-11-29 — field-level evolution controls
+
+Absolute annotation floors cannot detect a new unclassified field. Native
+contracts therefore also have a field-level drift check: every new or changed
+public field declares a semantic type or a justified non-linking disposition.
+Nested fields and alternative branches remain independent of their parent's
+annotation. Public read projections are inspected independently of their
+manifest's current output list; pending and committed action phases remain
+distinct, so execution witnesses are not exposed as model-facing fields.
+An operation's input model can describe a prepared private patch rather than
+the callable's public input. The public input authority is the actual callable
+schema. A read projection is also distinct from its tool-result envelope;
+matching their annotations requires an explicit, verified binding. Matching
+field names alone establishes neither correspondence.
+
+Legacy gaps are identified by exact path and normalized contract fingerprint.
+They cannot grow or silently absorb a changed shape. A shrink-only update
+removes resolved entries; unknown, modified and stale entries require review.
+The check uses validated code defaults before importing schemas in an isolated
+process, while callable tests exercise configured runtime bounds separately.
+The same audit backs `task semantic:check` and `task semantic:ratchet`; `lint`
+includes the check, and the backend CI job invokes it explicitly. An independent
+runtime census counters omissions in static discovery, and invalid fixtures
+demonstrate that the controls can fail.
+
+These checks establish declaration coverage and consistency, not the business
+truth of an arbitrary future relation. Each added or broadened relation still
+needs a positive case and a nearby rejected case at its real consumer under
+the [canonical proof contract](ADR-335-Canonical-Semantic-Proofs-And-Constructible-Dependencies.md).
+Implementation status and evidence are recorded in the
+[implementation record](../superpowers/plans/2026-11-29-native-semantic-implementation.md).
+
+## Amendment 2026-11-30 — optional values, dispositions and the remaining native families
+
+A callable publishes an optional parameter `T | None` as `anyOf: [T, null]`. Its
+null alternative is the parameter left out; its other alternative is the value
+the manifest declares as `T`. The census therefore reads a nullable wrapper's
+selected alternative, and every value beneath it, at the manifest's position for
+that value, when their JSON types agree
+(`registry/semantic_callable_inventory.py`). A union of two values keeps each
+alternative its own, an object never lends its meaning to its properties, and a
+conflicting meaning of the callable's own is still refused. Before this rule the
+census reported 366 positions already classified by their manifest as unclassified.
+
+A disposition is maintenance metadata: `schema_projection.model_schema` withholds
+it from every published schema, so declaring one costs no prompt token. Reasons
+that recur (a verdict, an exact count, a container, a bound, a free query, a
+cursor, content text) are declared once in `registry/value_dispositions.py`, and
+the outputs that carry them through `registry/output_declarations.py`. A type is
+declared only where a relation is established, because a type on a parameter
+also publishes its description to the planner and offers it every producer of
+that type.
+
+The remaining native families of lot 5c are closed: every position has a type or
+a motivated disposition. Three identities were added. `knowledge_document_id` is a
+document of the person's own knowledge spaces, never a Drive file, a mail
+attachment or a Writing document. `contact_group_name` names a group of the active
+contacts provider, resolved there by name: no identifier is forced on it, and a
+mail label or a person's name is never offered in its place. `email_filter_id` is
+the provider's handle of a filter rule. A designation accepted by id or by name
+(a ticket, a Hue light, a reminder, a peer or a person the request names) keeps the
+tool's own resolver and receives a control disposition rather than a type, as the
+tool creation guide's measured rule on resolved designations requires (ADR-183).
+Each new relation has its positive path and a rejected neighbour of the same
+shape, and each positive path was shown to vanish without its type.
+
+## Amendment 2026-11-30 (b) — dependency hints name only the tools their reader can call
+
+The planner's `SEMANTIC DEPENDENCIES` section was written from every tool of the
+request's domains, while the planner received a narrower catalogue: a hint could
+name a consumer the menu did not hold and invite a step the plan could not run.
+Measured offline on the lot 6 corpus (35 annotated requests, two score profiles,
+the shipped catalogue, no model): 48 of the 50 sections written cited at least one
+tool outside the menu of that call. The section is now written from the catalogue
+the call actually received, a revision included, and a revision's own plan sources
+are appended after it (`semantic/planner_links.catalogue_dependencies`). The 48
+fell to 0 and the sections' tokens from 22 390 to 12 635.
+
+The initiative's `<SemanticBridges>` hints had the same shape: written over the
+executed and adjacent domains, they named every tool of those domains, writers
+included, while the initiative may only call the adjacent domains' eligible read
+tools. They now cite only the tools it is offered (`offered_consumers` of
+`generate_semantic_dependencies_for_prompt`); the executed domains still provide
+the values. On seven executed-domain fixtures the tools named outside the offer
+fell from 15–34 per fixture to 0, and the hints' tokens from 4 707 to 1 825.
+
+The ReAct loop already wrote its section from the tools it binds. Both sections
+sit after the prompts' `DYNAMIC CONTEXT` marker: the cached static prefix does not
+change. Held by `test_planner_dependency_scope.py` and
+`test_initiative_dependency_scope.py`; the measurement and its corpus are recorded
+in the native semantics implementation journal, lot 6.
+

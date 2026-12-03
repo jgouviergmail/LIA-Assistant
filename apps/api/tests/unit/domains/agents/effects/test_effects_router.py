@@ -198,7 +198,7 @@ class TestTheEntryShape:
             entry = _entry(_row())
 
         assert entry.label_key == "effects.labels.generic"
-        assert entry.values == {"tool": "control_hue_light_tool"}
+        assert entry.values == {"tool": "control hue light"}  # words, never the registered name
 
     def test_enum_columns_are_rendered_as_their_stored_spelling(self) -> None:
         with patch(

@@ -7,9 +7,10 @@ validates relations as data. This module performs no OWL subsumption or value
 conversion (ADR-233).
 """
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from types import MappingProxyType
 
 
 def is_semantic_pivot(type_name: str) -> bool:
@@ -145,7 +146,7 @@ class SemanticType:
     Example: "PostalAddress" is parent of "physical_address"
     """
 
-    children: list[str] = field(default_factory=list)
+    children: Sequence[str] = ()
     """List of direct subtypes.
 
     Optional explicit inverse of parent. TypeRegistry's hierarchy graph
@@ -156,7 +157,7 @@ class SemanticType:
     description: str = ""
     """Textual description of the type and its usage."""
 
-    examples: list[str] = field(default_factory=list)
+    examples: Sequence[str] = ()
     """Typical value examples for this type.
 
     Useful for documentation and validation.
@@ -164,7 +165,7 @@ class SemanticType:
     """
 
     # ===== Properties (schema.org-inspired) =====
-    properties: dict[str, str] = field(default_factory=dict)
+    properties: Mapping[str, str] = field(default_factory=dict)
     """Typed properties of this type {prop_name: prop_type}.
 
     Inspired by schema.org properties with domain/range.
@@ -178,28 +179,28 @@ class SemanticType:
     """
 
     # ===== Semantic relations (RDF/SKOS-inspired) =====
-    related_types: list[str] = field(default_factory=list)
+    related_types: Sequence[str] = ()
     """Semantically related types (skos:related relation).
 
     Non-hierarchical relations between types.
     Example: email_address is related to contact_id, person_name, message_id
     """
 
-    broader_types: list[str] = field(default_factory=list)
+    broader_types: Sequence[str] = ()
     """More generic types (skos:broader relation).
 
     Generalization/specialization relation.
     Example: physical_address has broader types "PostalAddress", "Place"
     """
 
-    narrower_types: list[str] = field(default_factory=list)
+    narrower_types: Sequence[str] = ()
     """More specific types (skos:narrower relation).
 
     Inverse of broader_types.
     """
 
     # ===== Provenance =====
-    source_domains: list[str] = field(default_factory=list)
+    source_domains: Sequence[str] = ()
     """Domains providing this semantic type.
 
     Indicates which domains can provide values of this type.
@@ -208,7 +209,7 @@ class SemanticType:
     CRUCIAL for iso-functional semantic expansion.
     """
 
-    used_in_tools: list[str] = field(default_factory=list)
+    used_in_tools: Sequence[str] = ()
     """Tools using this type in their inputs or outputs.
 
     Enables tracing the effective usage of the type in the codebase.
@@ -223,7 +224,7 @@ class SemanticType:
     Example for email_address: r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$"
     """
 
-    validation_rules: list[str] = field(default_factory=list)
+    validation_rules: Sequence[str] = ()
     """Additional validation rules (textual).
 
     Constraints that cannot be expressed as regex.
@@ -231,7 +232,7 @@ class SemanticType:
     """
 
     def __post_init__(self) -> None:
-        """Validation post-initialisation."""
+        """Validate identity and detach immutable collections before registration."""
         if not self.name:
             raise ValueError("SemanticType name cannot be empty")
 
@@ -241,7 +242,20 @@ class SemanticType:
                 f"SemanticType name '{self.name}' cannot contain spaces (use underscores)"
             )
 
-    def to_dict(self) -> dict[str, Any]:
+        for name in (
+            "children",
+            "examples",
+            "related_types",
+            "broader_types",
+            "narrower_types",
+            "source_domains",
+            "used_in_tools",
+            "validation_rules",
+        ):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
+        object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
+
+    def to_dict(self) -> dict[str, str | list[str] | dict[str, str] | None]:
         """
         Serialize the type to a dictionary.
 

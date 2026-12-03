@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
+import { WORKBENCH_SECTIONS } from '@/lib/workbench/sections';
 import { WORKBENCH_TOOLS } from '@/lib/workbench/tools';
 import type {
   WorkbenchAvailability,
@@ -140,6 +141,33 @@ describe('WorkbenchRail', () => {
     const nav = rail({ mail: 'ready', lights: 'unavailable' });
 
     expect(within(nav).queryByText('workbench.tools.lights.label')).not.toBeInTheDocument();
+  });
+
+  it('draws a section as a link of the row, right after the tool it follows', () => {
+    renderWithProviders(
+      <WorkbenchRail
+        lng="en"
+        availability={availability({ mail: 'ready', calendar: 'ready', tasks: 'ready' })}
+        activeTool={null}
+        sections={WORKBENCH_SECTIONS}
+        activeSection="reminders"
+      />
+    );
+    const nav = screen.getByRole('navigation', { name: 'workbench.rail.label' });
+    const tools = within(nav).getByRole('list', { name: 'workbench.rail.group_tools' });
+    const links = within(tools).getAllByRole('link');
+
+    expect(links.map(link => link.getAttribute('href'))).toEqual([
+      '/en/dashboard/tools/mail',
+      '/en/dashboard/tools/sms',
+      '/en/dashboard/tools/calendar',
+      '/en/dashboard/tools/tasks',
+      '/en/dashboard/tools/reminders',
+    ]);
+    // The open page is a section: it is the one stated, and no tool is.
+    expect(links.filter(link => link.getAttribute('aria-current') === 'page')).toEqual([
+      within(tools).getByRole('link', { name: 'reminders.settings.title' }),
+    ]);
   });
 
   it('draws no empty group', () => {

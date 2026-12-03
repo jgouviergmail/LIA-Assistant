@@ -191,6 +191,7 @@ class GetContactGroupMembersTool(ToolOutputMixin, ConnectorTool[GooglePeopleClie
             "members": members,
             "total": len(members),
             "_raw_persons": raw_persons,
+            "from_cache": found.get("from_cache", False),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -205,6 +206,7 @@ class GetContactGroupMembersTool(ToolOutputMixin, ConnectorTool[GooglePeopleClie
             contacts=result.get("_raw_persons", []),
             query=result.get("group", {}).get("name"),
             operation="list",
+            from_cache=result.get("from_cache", False),
         )
         output.structured_data = {
             "group": result["group"],

@@ -11,10 +11,23 @@
  * is on screen stays until its answer lands — and a failed one withdraws it
  * (owner rule 2026-10-21). A re-read nobody asked for (`unasked`) takes nothing
  * away: it waits for a first read, leaves a failed one to its retry, and keeps
- * what is on screen when it fails. `setItem` applies an optimistic or confirmed
+ * what is on screen when it fails. A re-read kept from an earlier key — an act
+ * still on its way when the screen moved on — reads what is on screen now: read
+ * for a key nobody shows, it would take the screen's own read's place and leave
+ * it loading. A re-read ends once the screen shows an answer read no earlier than
+ * it: one a newer re-read replaced ends with that one, never while the screen
+ * still shows what came before both. `setItem` applies an optimistic or confirmed
  * change without a read.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import { useAuth } from '@/hooks/useAuth';
 import apiClient, { type QueryParamValue } from '@/lib/api-client';
@@ -41,6 +54,26 @@ interface Read<T> {
   key: string;
   item: T | undefined;
   error: unknown;
+}
+
+/** The key committed on screen, and the re-read made for it. */
+interface OnScreen {
+  key: string | null;
+  refresh: ((options?: RereadOptions) => Promise<void>) | null;
+}
+
+/** A re-read on its way: its generation, and its end (which never rejects). */
+interface Rereading {
+  id: number;
+  ended: Promise<void>;
+}
+
+/** Ends once no re-read newer than `id` is on its way: the screen then shows the newest answer. */
+async function caughtUp(newest: RefObject<Rereading | null>, id: number): Promise<void> {
+  const next = newest.current;
+  if (next === null || next.id <= id) return;
+  await next.ended;
+  return caughtUp(newest, next.id);
 }
 
 /**
@@ -71,6 +104,9 @@ export function useWorkbenchItem<T>(
   const [rereading, setRereading] = useState<{ key: string; id: number } | null>(null);
   // Every read starts a new generation; an answer to an older one is dropped.
   const generation = useRef(0);
+  const onScreen = useRef<OnScreen>({ key, refresh: null });
+  // The newest re-read on its way: one it replaced ends with it.
+  const newest = useRef<Rereading | null>(null);
 
   useEffect(() => {
     if (key === null || path === null) return;
@@ -92,21 +128,34 @@ export function useWorkbenchItem<T>(
   const itemShown = current && read.item !== undefined;
 
   const refresh = useCallback(
-    async ({ unasked = false }: RereadOptions = {}) => {
+    async (options: RereadOptions = {}): Promise<void> => {
+      if (key !== onScreen.current.key) return onScreen.current.refresh?.(options);
+      const { unasked = false } = options;
       if (key === null || path === null || (unasked && !itemShown)) return;
       const readId = ++generation.current;
       setRereading({ key, id: readId });
-      try {
-        const item = await apiClient.get<T>(path, { params: paramsOf(queryKey), headers });
-        if (readId === generation.current) setRead({ key, item, error: null });
-      } catch (error: unknown) {
-        if (readId === generation.current && !unasked) setRead({ key, item: undefined, error });
-      } finally {
-        setRereading(latest => (latest?.id === readId ? null : latest));
-      }
+      const ended = (async () => {
+        try {
+          const item = await apiClient.get<T>(path, { params: paramsOf(queryKey), headers });
+          if (readId === generation.current) setRead({ key, item, error: null });
+        } catch (error: unknown) {
+          if (readId === generation.current && !unasked) setRead({ key, item: undefined, error });
+        } finally {
+          setRereading(latest => (latest?.id === readId ? null : latest));
+        }
+      })();
+      newest.current = { id: readId, ended };
+      await ended;
+      // Replaced by a newer re-read: what it was asked to show is that one's to show.
+      await caughtUp(newest, readId);
     },
     [key, path, queryKey, itemShown, headers]
   );
+
+  // Committed with the screen: a re-read kept from an earlier render finds the key it shows.
+  useLayoutEffect(() => {
+    onScreen.current = { key, refresh };
+  }, [key, refresh]);
 
   const setItem = useCallback(
     (change: (current: T) => T) => {

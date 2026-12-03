@@ -9,9 +9,10 @@
  * Three groups, read left to right: the STATION (its name — the listener's own
  * when they gave it one —, where it stands, what airs), the METERS (the minutes
  * left before the automatic stop; the cost so far and what the planned
- * listening will cost), the ACTIONS (the page with the transcript; pause and
- * stop side by side, the same size in every language — stop keeps its
- * destructive colour at its neighbour's size, ADR-207). The state rides a 4px
+ * listening will cost), the ACTIONS (the page with the transcript; pause, the
+ * next programme (owner request 2026-12-03) and stop side by side, the same size
+ * in every language — stop keeps its destructive colour at its neighbours' size,
+ * ADR-207). The state rides a 4px
  * edge in its colour, the brand's status device. Only where the station stands
  * and what airs are announced (`role="status"`): the cost changes with every
  * report and would chatter under a screen reader. Once the session is over it
@@ -37,6 +38,7 @@ import {
   Play,
   RadioSet,
   RotateCcw,
+  SkipForward,
   Square,
   Timer,
   X,
@@ -62,6 +64,14 @@ import { useRadioMediaSession } from './useRadioMediaSession';
 
 /** An inert control looks inert: the Button primitive only dims the `disabled` attribute. */
 const INERT = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-60';
+
+/**
+ * A live control beside its two neighbours: never narrower than its words (`min-w-max`), an equal
+ * share of the row while the three fit (`flex-1 basis-0`), the row yielding on a phone when they
+ * do not (owner trap 2026-11-28: equal cells broke « Reprendre », « Fortsetzen » and « Successivo »
+ * at 320 px, measured in six languages); a third of the row from `md`.
+ */
+const SHARED = 'w-full min-w-max flex-1 basis-0';
 
 function StatusIcon({ view }: { view: RadioView }) {
   if (view.error !== null) {
@@ -114,7 +124,10 @@ function Station({
   const message = radioStatusMessage(view, lng);
   const airing = airingSegment(view);
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-3', compact && 'gap-2')}>
+    // Beside the controls the station keeps room for its name: the row yields first.
+    <div
+      className={cn('flex min-w-0 flex-1 items-center gap-3', compact ? 'gap-2' : 'md:min-w-56')}
+    >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-background/80 ring-1 ring-primary/25">
         <StatusIcon view={view} />
       </span>
@@ -228,7 +241,7 @@ function PauseAction({
       type="button"
       size={compact ? 'icon' : 'sm'}
       variant="outline"
-      className={cn(compact ? 'shrink-0' : 'w-full', INERT)}
+      className={cn(compact ? 'shrink-0' : SHARED, INERT)}
       aria-disabled={!pausable || undefined}
       aria-label={compact ? label : undefined}
       title={compact ? label : undefined}
@@ -255,6 +268,40 @@ function PauseAction({
   );
 }
 
+/**
+ * The next programme, now: offered while a programme plays, inert otherwise (a news flash airs
+ * to its end, the music between two has nothing to skip) — never removed, never `disabled`
+ * under a finger.
+ */
+function NextAction({
+  lng,
+  compact,
+  skippable,
+}: {
+  lng: Language;
+  compact: boolean;
+  skippable: boolean;
+}) {
+  const { t } = useTranslation(lng);
+  return (
+    <Button
+      type="button"
+      size={compact ? 'icon' : 'sm'}
+      variant="outline"
+      className={cn(compact ? 'shrink-0' : cn(SHARED, 'gap-1.5'), INERT)}
+      aria-disabled={!skippable || undefined}
+      aria-label={t('radio.banner.next_name')}
+      title={t('radio.banner.next_name')}
+      onClick={() => {
+        if (skippable) void radioPlayer().skip();
+      }}
+    >
+      <SkipForward aria-hidden="true" />
+      {!compact && t('radio.banner.next')}
+    </Button>
+  );
+}
+
 function StopAction({
   lng,
   compact,
@@ -272,7 +319,7 @@ function StopAction({
       type="button"
       size={compact ? 'icon' : 'sm'}
       variant="destructive"
-      className={cn(compact ? 'shrink-0' : 'w-full gap-1.5', INERT)}
+      className={cn(compact ? 'shrink-0' : cn(SHARED, 'gap-1.5'), INERT)}
       aria-disabled={ending || undefined}
       aria-label={compact ? t('radio.banner.stop') : undefined}
       title={compact ? t('radio.banner.stop') : undefined}
@@ -304,8 +351,13 @@ function LiveActions({
   const pausable = view.status === 'playing' || view.status === 'waiting' || paused;
   const ending = view.status === 'ending';
   return (
-    <div className={cn('grid grid-cols-2', compact ? 'shrink-0 gap-1' : 'gap-2')}>
+    <div
+      className={cn(
+        compact ? 'grid shrink-0 grid-cols-3 gap-1' : 'flex flex-wrap gap-2 md:grid md:grid-cols-3'
+      )}
+    >
       <PauseAction lng={lng} compact={compact} paused={paused} pausable={pausable} />
+      <NextAction lng={lng} compact={compact} skippable={view.skippable} />
       <StopAction lng={lng} compact={compact} ending={ending} onStop={onStop} />
     </div>
   );
@@ -412,15 +464,17 @@ export function RadioBanner({ lng, onDismiss }: { lng: Language; onDismiss: () =
       )}
       <div
         className={cn(
-          'flex flex-col gap-2 md:flex-row md:items-center md:gap-4',
+          'flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-x-4 md:gap-y-2',
           compact && !ended && 'hidden md:flex'
         )}
       >
         <Station lng={lng} view={view} name={name} />
         <Meters lng={lng} view={view} />
-        {/* On a phone the actions stack: the page's link on the meters' edge,
-            then pause and stop as two equal halves of the bar's width. */}
-        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-end">
+        {/* On a phone the actions stack: the page's link on the meters' edge, then pause, the
+            next programme and stop sharing the bar's width — the row yields before a word breaks.
+            From `md` they stand inline at the right edge, under the station when it needs the
+            room for its name. */}
+        <div className="flex flex-col gap-2 md:ml-auto md:flex-row md:items-center md:justify-end">
           <Button
             asChild
             size="sm"

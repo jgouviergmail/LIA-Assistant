@@ -49,6 +49,7 @@ def _catalogue_pairs() -> list[tuple[str, str]]:
             ("gemini", "gemini-4-argon"),  # low/medium/high, mandatory reasoning
             ("gemini", "gemini-4-carbon"),  # Argon's ladder
             ("gemini", "gemini-4-hydrogen"),  # Argon's ladder, xhigh not sendable
+            ("gemini", "gemini-4-neon"),  # Hydrogen's ladder and default
             ("openai", "gpt-6.2-sol"),  # no ``none`` although ``gpt-6`` offers it
             ("deepseek", "deepseek-v4-flash"),  # toggle family
             ("perplexity", "sonar-reasoning-pro"),  # always-on family

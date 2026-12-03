@@ -47,7 +47,7 @@ PSYCHE_SUMMARY_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     mutation_policy="draft",
-    tool_category="system",
+    tool_category="update",
     binding_unit="lia_psyche",
     initiative_eligible=False,
     semantic_keywords=["generate companion psyche summary", "summarize LIA mood"],

@@ -223,6 +223,13 @@ class MailSummary(BaseModel):
     label_ids: list[str] = Field(
         description="The person's own Gmail labels on it (ids); none elsewhere."
     )
+    rfc_id: str | None = Field(
+        default=None,
+        description=(
+            "Its Message-ID header, plain (<…>), when the listing read one: what finds it "
+            "again where a mailbox renames a message it moves (Graph, IMAP)."
+        ),
+    )
 
 
 class MailPage(BaseModel):

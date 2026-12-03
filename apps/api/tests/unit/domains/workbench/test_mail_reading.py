@@ -111,6 +111,29 @@ class TestTheListing:
             headers_only=True,
         )
 
+    @pytest.mark.parametrize(
+        ("header", "expected"),
+        [
+            ("<CAF-1@mail.example.com>", "<CAF-1@mail.example.com>"),
+            ("  <CAF-1@mail.example.com>  ", "<CAF-1@mail.example.com>"),
+            ('<has "quote"@x>', None),
+            ("", None),
+            (None, None),
+        ],
+        ids=["plain", "trimmed", "not plain", "empty", "absent"],
+    )
+    async def test_a_row_carries_its_message_id_only_when_plain(
+        self, header: str | None, expected: str | None
+    ) -> None:
+        """What finds a mail again once a move renamed it (the marks of a page, 2026-12-02);
+        a header that is no plain ``<…>`` is never handed on."""
+        hit = _hit() if header is None else _hit(rfc_message_id=header)
+        client = MagicMock(search_emails=AsyncMock(return_value=_page(hit)))
+        with _door(client, OUTLOOK):
+            page = await mail_reading.list_messages(USER, PARIS, MailListing())
+
+        assert page.items[0].rfc_id == expected
+
     async def test_hits_the_provider_could_not_read_are_counted(self) -> None:
         client = MagicMock(search_emails=AsyncMock(return_value=_page(_hit(), skipped=2)))
         with _door(client, GMAIL):

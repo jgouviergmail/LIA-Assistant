@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Literal
+from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from src.core.constants import (
     MEDIA_AI_SEARCH_MAX_CHARS,
@@ -28,15 +29,19 @@ from src.domains.media.schemas import (
     TvBroadcastResponse,
     TvChannelResponse,
 )
+from src.domains.media.stream_models import GenreRef, StreamView
+from src.domains.media.stream_platforms import PlatformKey
+from src.domains.media.stream_tonight import StreamTonight
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_windows import TimeSlice
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkKind, WorkRef
 
 #: A served country; the person's own when absent.
 _COUNTRY_PATTERN = r"^[A-Za-z]{2}$"
 _COUNTRY_DESCRIPTION = "A served country; the person's own when absent."
 #: The tabs a search may fill, and the cinema tab's views (the API's, and the person's list).
-SearchTab = Literal["tv", "cinema"]
+SearchTab = Literal["tv", "cinema", "stream"]
 CinemaTabView = CinemaView | Literal["watchlist"]
 
 
@@ -52,7 +57,14 @@ class _Costed(BaseModel):
 # --- tonight ---------------------------------------------------------------------------
 
 
-class TonightRequest(BaseModel):
+class AIRequest(BaseModel):
+    """One explicit gesture; no server-generated identity may bypass replay protection."""
+
+    model_config = ConfigDict(extra="forbid")
+    request_id: UUID = Field(description="Client gesture UUID, reused on delivery retries.")
+
+
+class TonightRequest(AIRequest):
     """Tonight for me."""
 
     country: str | None = Field(
@@ -93,6 +105,9 @@ class TonightAnswer(BaseModel):
         description="Whether the cinema was read and had a film to offer."
     )
     film: TonightFilmPick | None = Field(default=None, description="The cinema's pick.")
+    stream: StreamTonight = Field(
+        default_factory=StreamTonight, description="Cached Stream picks and their source deadline."
+    )
 
 
 class TonightResponse(_Costed):
@@ -104,7 +119,7 @@ class TonightResponse(_Costed):
 # --- a search in plain words -----------------------------------------------------------
 
 
-class SearchRequest(BaseModel):
+class SearchRequest(AIRequest):
     """A search typed in the person's own words."""
 
     text: str = Field(
@@ -144,12 +159,36 @@ class CinemaSearchFilters(BaseModel):
     )
 
 
+class StreamSearchFilters(BaseModel):
+    """Only values admitted by Stream's own controls."""
+
+    view: StreamView | None = Field(
+        default=None, description="Selection view, when explicitly named."
+    )
+    kind: WorkKind | None = Field(
+        default=None, description="Movie or series, when explicitly named."
+    )
+    platform: PlatformKey | None = Field(
+        default=None, description="Followed brand, never a subscription claim."
+    )
+    genres: list[GenreRef] = Field(
+        default_factory=list, description="Genre identities scoped to their work kind."
+    )
+    origin: CinemaOrigin | None = Field(
+        default=None, description="Actual country or region of origin."
+    )
+    title_words: str | None = Field(
+        default=None, description="Words for explicit title search beyond the selection."
+    )
+
+
 class SearchAnswer(BaseModel):
     """The filters read from the person's words, for the page to apply and show."""
 
     tab: SearchTab = Field(description="The tab they are for.")
     tv: TvSearchFilters | None = Field(default=None, description="The guide's filters.")
     cinema: CinemaSearchFilters | None = Field(default=None, description="The cinema's.")
+    stream: StreamSearchFilters | None = Field(default=None, description="Stream's typed filters.")
     unmatched: int = Field(
         default=0, ge=0, description="How many values the model named that nothing matched."
     )
@@ -164,12 +203,13 @@ class SearchResponse(_Costed):
 # --- why watch it, a translation -------------------------------------------------------
 
 
-class WorkRequest(BaseModel):
+class WorkRequest(AIRequest):
     """A film by its TMDB id, or a broadcast by its channel and its start."""
 
     film: int | None = Field(
         default=None, ge=1, le=MEDIA_TMDB_ID_MAX, description="TMDB's id of the film."
     )
+    work: WorkRef | None = Field(default=None, description="Typed Stream film or series identity.")
     channel: str | None = Field(
         default=None, max_length=MEDIA_TV_NAME_MAX_CHARS, description="The channel's source id."
     )
@@ -183,10 +223,10 @@ class WorkRequest(BaseModel):
     @model_validator(mode="after")
     def _one_work(self) -> WorkRequest:
         broadcast = self.channel is not None or self.start is not None
-        if (self.film is None) == (not broadcast) or (
+        if sum((self.film is not None, self.work is not None, broadcast)) != 1 or (
             broadcast and (self.channel is None or self.start is None)
         ):
-            raise ValueError("name a film, or a broadcast by its channel and its start")
+            raise ValueError("name one typed work, a film, or a complete broadcast reference")
         return self
 
 

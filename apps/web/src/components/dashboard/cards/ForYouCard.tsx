@@ -49,6 +49,7 @@ export function ForYouCard({
   const lng = (i18n.language || 'fr').split('-')[0];
   return (
     <BriefingCard<ForYouData>
+      kind="for_you"
       titleKey="dashboard.briefing.cards.for_you.title"
       icon={<Sparkles className="h-5 w-5" />}
       tone="fuchsia"

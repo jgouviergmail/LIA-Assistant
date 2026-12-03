@@ -862,26 +862,6 @@ _DISPLAY_SEE_MORE: dict[str, str] = {
     "zh-CN": "查看更多",
 }
 
-# "See N attachment(s)" for collapsible (singular)
-_DISPLAY_SEE_ATTACHMENT: dict[str, str] = {
-    "fr": "Voir {count} pièce jointe",
-    "en": "See {count} attachment",
-    "es": "Ver {count} adjunto",
-    "de": "{count} Anhang anzeigen",
-    "it": "Vedi {count} allegato",
-    "zh-CN": "查看{count}个附件",
-}
-
-# "See N attachment(s)" for collapsible (plural)
-_DISPLAY_SEE_ATTACHMENTS: dict[str, str] = {
-    "fr": "Voir {count} pièces jointes",
-    "en": "See {count} attachments",
-    "es": "Ver {count} adjuntos",
-    "de": "{count} Anhänge anzeigen",
-    "it": "Vedi {count} allegati",
-    "zh-CN": "查看{count}个附件",
-}
-
 _DISPLAY_SHARED_WITH_N: dict[str, str] = {
     "fr": "Partagé avec {count} personne",
     "en": "Shared with {count} person",
@@ -3384,16 +3364,6 @@ class V3Messages:
         """Get 'see more' collapsible trigger label."""
         lang = resolve_language(language)
         return _DISPLAY_SEE_MORE.get(lang, _DISPLAY_SEE_MORE["en"])
-
-    @staticmethod
-    def get_see_attachments(language: str, count: int) -> str:
-        """Get 'see N attachment(s)' collapsible trigger label."""
-        lang = resolve_language(language)
-        if count == 1:
-            template = _DISPLAY_SEE_ATTACHMENT.get(lang, _DISPLAY_SEE_ATTACHMENT["en"])
-        else:
-            template = _DISPLAY_SEE_ATTACHMENTS.get(lang, _DISPLAY_SEE_ATTACHMENTS["en"])
-        return template.format(count=count)
 
     @staticmethod
     def get_shared_with(language: str, count: int) -> str:

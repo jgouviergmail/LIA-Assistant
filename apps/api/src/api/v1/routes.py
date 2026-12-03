@@ -62,7 +62,11 @@ from src.domains.llm.router import router as llm_admin_router
 from src.domains.llm_config.jev_debug_router import router as jev_debug_router
 from src.domains.llm_config.router import router as llm_config_router
 from src.domains.llm_config.speech_guard import install_speech_guard
+from src.domains.media.ai.router import router as media_ai_router
+from src.domains.media.router import router as media_router
 from src.domains.memories.router import router as memories_router
+from src.domains.news.image_router import router as news_image_router
+from src.domains.news.read_router import router as news_read_router
 from src.domains.notifications.router import router as notifications_router
 from src.domains.personalities.router import router as personalities_router
 from src.domains.proactive_discussions.router import router as proactive_discussions_router
@@ -205,18 +209,18 @@ if getattr(settings, "mail_analysis_enabled", False):
     # acts, the record stays readable and manageable (ADR-280).
     api_router.include_router(mail_analysis_router)
 
-if getattr(settings, "media_enabled", False):
-    from src.domains.media.router import router as media_router
+# Personal records and durable AI receipts remain readable even when disabled at boot.
+# Every provider read and paid act still checks its declared capabilities at call time.
+api_router.include_router(media_router)
+api_router.include_router(media_ai_router)
 
-    # The Media section (2026-11-26): the TV guide and the cinema. The reads ARE
-    # the ability (the operator's switch on every route but one's own choices).
-    api_router.include_router(media_router)
+# News records outlive the ability: rollback by flag must not hide owned archives.
+api_router.include_router(news_read_router)
+api_router.include_router(news_image_router)
+if getattr(settings, "news_enabled", False):
+    from src.domains.news.router import router as news_router
 
-    if getattr(settings, "media_ai_enabled", False):
-        from src.domains.media.ai.router import router as media_ai_router
-
-        # Its AI (lot H): four clicks asking the instance's models, both switches on each.
-        api_router.include_router(media_ai_router)
+    api_router.include_router(news_router)
 
 if getattr(settings, "open_loops_enabled", False):
     from src.domains.open_loops.router import router as open_loops_router
@@ -664,6 +668,8 @@ async def get_client_config() -> dict:
             # The deployment ceiling of the Media section's AI: the page hides every AI
             # control without it (the effective state is in `capabilities`).
             "media_ai_enabled": getattr(settings, "media_ai_enabled", False),
+            "news_enabled": getattr(settings, "news_enabled", False),
+            "news_ai_enabled": getattr(settings, "news_ai_enabled", False),
             # Telephony: what MOUNTS its routes. A stored key stays removable
             # under the operator's switch (ADR-280); the connectors screen tells
             # « switched off » from « not mounted » by this flag.

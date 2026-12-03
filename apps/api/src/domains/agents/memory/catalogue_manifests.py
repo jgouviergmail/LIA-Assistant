@@ -24,6 +24,14 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    CUT_FLAG,
+    EXACT_COUNT,
+    FREE_QUERY,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 from src.domains.agents.tools.memory_tools import MemoryCategoryType
 
 #: The families a lookup may be narrowed to — the stored vocabulary itself.
@@ -90,6 +98,7 @@ search_memories_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="min_length", value=MEMORY_SEARCH_QUERY_MIN_CHARS)
             ],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="category",
@@ -113,6 +122,7 @@ search_memories_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=1),
                 ParameterConstraint(kind="maximum", value=settings.memory_max_results),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
@@ -120,6 +130,7 @@ search_memories_catalogue_manifest = ToolManifest(
             path="memories",
             type="array",
             description="Matching memories, most relevant first",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="memories[].content",
@@ -144,6 +155,9 @@ search_memories_catalogue_manifest = ToolManifest(
             path="memories[].sensitive",
             type="boolean",
             description="A sensitive or painful memory: follow its usage_nuance",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether the memory is sensitive"
+            ),
         ),
         OutputFieldSchema(
             path="memories[].recorded_on",
@@ -156,6 +170,7 @@ search_memories_catalogue_manifest = ToolManifest(
             path="count",
             type="integer",
             description="Number of memories returned",
+            semantic_disposition=EXACT_COUNT,
         ),
     ],
     cost=CostProfile(
@@ -224,6 +239,7 @@ search_conversations_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="min_length", value=CONVERSATION_SEARCH_MIN_LENGTH),
                 ParameterConstraint(kind="max_length", value=CONVERSATION_SEARCH_MAX_LENGTH),
             ],
+            semantic_disposition=FREE_QUERY,
         ),
         ParameterSchema(
             name="max_results",
@@ -236,6 +252,7 @@ search_conversations_catalogue_manifest = ToolManifest(
                     kind="maximum", value=settings.conversation_search_tool_max_results
                 ),
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
@@ -243,6 +260,7 @@ search_conversations_catalogue_manifest = ToolManifest(
             path="passages",
             type="array",
             description="Messages containing the words, newest first",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="passages[].discussion",
@@ -254,6 +272,9 @@ search_conversations_catalogue_manifest = ToolManifest(
             path="passages[].said_by",
             type="string",
             description="'person' (the user) or 'assistant' (LIA)",
+            semantic_disposition=SemanticDisposition(
+                "description", "Who said the passage: the person or LIA"
+            ),
         ),
         OutputFieldSchema(
             path="passages[].said_at",
@@ -267,8 +288,18 @@ search_conversations_catalogue_manifest = ToolManifest(
             description="The message as plain text, cut around the words",
             semantic_type="Text",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Passages returned"),
-        OutputFieldSchema(path="more", type="boolean", description="Older matching messages exist"),
+        OutputFieldSchema(
+            path="count",
+            type="integer",
+            description="Passages returned",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="more",
+            type="boolean",
+            description="Older matching messages exist",
+            semantic_disposition=CUT_FLAG,
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=30,

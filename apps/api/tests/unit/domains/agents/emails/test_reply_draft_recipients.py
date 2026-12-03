@@ -18,6 +18,8 @@ import pytest
 
 from src.domains.agents.tools.email_draft_execution import execute_email_reply_draft
 from src.domains.agents.tools.emails_tools import ReplyEmailDraftTool
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = [pytest.mark.unit]
 
@@ -33,7 +35,10 @@ ORIGINAL: dict[str, Any] = {
 
 @pytest.fixture
 def client() -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(
+        connector_type=ConnectorType.GOOGLE_GMAIL,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+    )
     client.get_message = AsyncMock(return_value=dict(ORIGINAL))
     client.get_own_address = AsyncMock(return_value="me@example.com")
     client.reply_email = AsyncMock(return_value={"id": "s1", "threadId": "t1"})
@@ -97,7 +102,7 @@ class TestTheCard:
 async def _send(content: dict[str, Any], client: AsyncMock) -> None:
     with patch(
         "src.domains.connectors.provider_resolver.resolve_client_for_category",
-        AsyncMock(return_value=(client, None)),
+        AsyncMock(return_value=(client, client.connector_type)),
     ):
         await execute_email_reply_draft(content, uuid4(), deps=object())
 

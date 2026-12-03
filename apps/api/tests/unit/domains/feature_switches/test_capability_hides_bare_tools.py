@@ -97,6 +97,8 @@ class TestThePlannerFilterUnionsBothSources:
 
         manifest = MagicMock()
         manifest.name = "make_call_tool"
+        manifest.agent = "telephony_agent"
+        manifest.binding_unit = None
         registry = MagicMock()
         registry.list_tool_manifests.return_value = [manifest]
         with (

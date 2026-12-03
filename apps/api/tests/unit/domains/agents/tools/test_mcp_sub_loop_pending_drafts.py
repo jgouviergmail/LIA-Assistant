@@ -117,7 +117,7 @@ def _calls(*calls: tuple[str, str, str]) -> AIMessage:
 
 @pytest.fixture
 def ctx(monkeypatch: pytest.MonkeyPatch) -> Iterator[UserMCPToolsContext]:
-    """A personal iterative server, confirmation off, offered through its task."""
+    """A personal iterative server whose owner selected follow-declarations."""
     monkeypatch.setattr(tool_registry, "_TOOL_REGISTRY", {})
     monkeypatch.setattr(tool_registry, "_INITIALIZED", True)
     SENT.clear()
@@ -134,7 +134,15 @@ def ctx(monkeypatch: pytest.MonkeyPatch) -> Iterator[UserMCPToolsContext]:
     entry = SimpleNamespace(tools=SERVER_TOOLS, catalogue_fingerprint="fp-1", from_snapshot=False)
     built = UserMCPToolsContext()
     _register_user_iterative_server(
-        server, entry, uuid.uuid4(), built, False, {}, "mcp_notes", PREFIX  # type: ignore[arg-type]
+        server,
+        entry,
+        uuid.uuid4(),
+        built,
+        False,
+        {},
+        "mcp_notes",
+        PREFIX,  # type: ignore[arg-type]
+        follow_declarations=True,
     )
     sink = AsyncMock()
     token = user_mcp_tools_ctx.set(built)

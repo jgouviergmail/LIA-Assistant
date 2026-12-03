@@ -41,7 +41,7 @@ SKILL_READ_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_skills",
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
     initiative_eligible=False,
     semantic_keywords=["my skills", "enabled skills", "personal skill settings"],

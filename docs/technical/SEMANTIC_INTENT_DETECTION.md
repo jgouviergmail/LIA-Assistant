@@ -106,29 +106,41 @@ Le systeme detecte 5 types d'intentions :
 
 ## Tool Categories
 
-Chaque tool est categorise pour le filtrage :
+Chaque outil natif déclare toujours `tool_category` pour le filtrage. La
+convention ci-dessous ne sert plus qu'aux outils tiers sans catégorie déclarée,
+dans le registre ; le catalogue du planificateur garde sa lecture historique
+distincte pour ces seuls outils (`_third_party_seat`).
 
-| Category | Convention de nommage | Exemples |
+| Category | Convention de nommage (`infer_tool_category_or_none`) | Exemples |
 |----------|----------------------|----------|
-| `search` | `search_*` | search_contacts, search_emails |
-| `list` | `list_*` | list_calendars, list_tasks |
-| `details` | `*_details*` | get_event_details, get_contact_details |
+| `search` | `get_*`, `search_*`, `list_*`, `*_details*` | get_emails, search_contacts, list_calendars |
 | `create` | `create_*`, `add_*` | create_event, add_task |
 | `update` | `update_*`, `modify_*` | update_event, modify_contact |
 | `delete` | `delete_*`, `remove_*` | delete_event, remove_task |
-| `send` | `send_*`, `reply_*` | send_email, reply_email |
-| `readonly` | `get_*` (sans details) | get_weather, read_file |
-| `system` | Tools systeme | resolve_reference, get_context_list |
+| `send` | `send_*`, `reply_*`, `forward_*` | send_email, reply_email |
+| `readonly` | lecture externe : nom contenant `weather`, `wikipedia` ou `perplexity` | get_weather, search_wikipedia |
+| `system` | `SYSTEM_TOOL_NAMES` (outils de contexte) | resolve_reference, get_context_list |
 
-### Inference Automatique
+Le démarrage refuse tout natif sans déclaration, même si son nom suit une
+convention. Une politique `read` exige `search` ou `readonly`, sauf `system` pour
+les outils de contexte de `SYSTEM_TOOL_NAMES` ; une politique d'acte exige une
+catégorie d'acte. Ces règles ne déduisent pas l'action du nom. Le planificateur
+assied le natif par sa déclaration et l'outil MCP par la mutation déclarée par
+son serveur lorsqu'elle existe. Sans annotation de mutation exploitable, le cas
+MCP reste inchangé (décision 2b)
+([ADR-256](../architecture/ADR-256-React-Budget-Conservation-And-Declared-Tool-Safety.md),
+amendement 2026-11-30 c).
+
+### Inférence historique pour les outils tiers seulement
 
 ```python
 from src.domains.agents.registry.catalogue import infer_tool_category
 
-infer_tool_category("search_contacts_tool")  # -> "search"
-infer_tool_category("get_event_details_tool")  # -> "details"
-infer_tool_category("create_event_tool")  # -> "create"
-infer_tool_category("get_weather_tool")  # -> "readonly"
+# Registry implementation only; production readers use get_tool_category(manifest).
+infer_tool_category("mcp_example_search_contacts")  # -> "search"
+infer_tool_category("mcp_example_get_event_details")  # -> "search"
+infer_tool_category("mcp_example_create_event")  # -> "create"
+infer_tool_category("mcp_example_get_weather")  # -> "readonly"
 ```
 
 ### Category Explicite dans Manifest
@@ -138,7 +150,7 @@ ToolManifest(
     name="special_tool",
     agent="my_agent",
     description="...",
-    tool_category="create",  # Override inference
+    tool_category="create",  # Required for every native tool
 )
 ```
 

@@ -38,6 +38,8 @@ from src.domains.connectors.clients.mail_folders import (
     SystemFolderError,
 )
 from src.domains.connectors.clients.mail_moves import MailPlace
+from src.domains.connectors.models import ConnectorType
+from src.domains.shared.inbox_moves import InboxMoves, install_inbox_listener
 
 pytestmark = pytest.mark.unit
 
@@ -111,6 +113,50 @@ class TestOrganize:
         client.move_emails.assert_awaited_once_with(["m1"], place, origin)
         assert result["moved"] == {"m1": "new-1"}
         assert result["action"] == action
+
+    @pytest.mark.parametrize(
+        ("action", "left", "back"),
+        [
+            ("archive", ("m1",), ()),
+            ("spam", ("m1",), ()),
+            ("move", ("m1",), ()),
+            ("restore", (), ("new-1",)),
+            ("not_spam", (), ("new-1",)),
+        ],
+    )
+    async def test_what_an_act_did_to_the_inbox_reaches_the_analysis(
+        self, action: str, left: tuple[str, ...], back: tuple[str, ...]
+    ) -> None:
+        # Owner request 2026-12-03: the inbox analysis hears it at once, whoever moved it.
+        heard: list[InboxMoves] = []
+
+        async def listener(moves: InboxMoves) -> None:
+            heard.append(moves)
+
+        install_inbox_listener(listener)
+        client = _client()
+        client.connector_type = ConnectorType.GOOGLE_GMAIL
+        client.credentials = None
+
+        await OrganizeEmailsTool().execute_api_call(
+            client, USER, action=action, message_ids=["m1"], folder="Projects"
+        )
+
+        assert heard == [InboxMoves(USER, "google_gmail", "", left=left, back=back)]
+
+    async def test_a_star_says_nothing_of_the_inbox(self) -> None:
+        heard: list[InboxMoves] = []
+
+        async def listener(moves: InboxMoves) -> None:
+            heard.append(moves)
+
+        install_inbox_listener(listener)
+
+        await OrganizeEmailsTool().execute_api_call(
+            _client(), USER, action="star", message_ids=["m1"]
+        )
+
+        assert heard == []
 
     async def test_a_move_goes_to_the_folder_the_mailbox_finds(self) -> None:
         client = _client()

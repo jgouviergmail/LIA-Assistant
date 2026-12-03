@@ -159,6 +159,16 @@ beforeEach(() => {
   trashMail.mockImplementation(ids => Promise.resolve(ids));
 });
 
+/** How many times the panel was read. */
+function panelReads(): number {
+  return api.get.mock.calls.filter(([path]) => path === '/mail-analysis').length;
+}
+
+/** What the panel posted on its rows (a removal, a retry…). */
+function itemPosts(): unknown[] {
+  return api.post.mock.calls.filter(([path]) => String(path).includes('/items/'));
+}
+
 async function shown(props: { mounted?: boolean; actsOpen?: boolean } = {}) {
   const view = renderWithProviders(<Harness {...props} />);
   await waitFor(() => expect(api.get).toHaveBeenCalled());
@@ -323,14 +333,12 @@ describe('MailAnalysisBar', () => {
       within(region).getByRole('button', { name: 'Delete the e-mail from Claire Martin' }).click()
     );
 
+    const before = panelReads();
     await waitFor(() => expect(trashMail).toHaveBeenCalledWith(['m-urgent']));
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(
-        '/mail-analysis/items/left',
-        { row_ids: ['urgent'] },
-        undefined
-      )
-    );
+    // The Tools' act tells the analysis itself (`shared/inbox_moves`, 2026-12-03): once the
+    // panel reads itself again, it has posted nothing of its own.
+    await waitFor(() => expect(panelReads()).toBeGreaterThan(before));
+    expect(itemPosts()).toEqual([]);
   });
 
   it('draws the bills apart, with their money as the mail writes it', async () => {
@@ -694,14 +702,10 @@ describe('MailAnalysisBar', () => {
       });
       act(() => within(question).getByRole('button', { name: 'Delete' }).click());
 
+      const before = panelReads();
       await waitFor(() => expect(trashMail).toHaveBeenCalledWith(['m-n1', 'm-n2']));
-      await waitFor(() =>
-        expect(api.post).toHaveBeenCalledWith(
-          '/mail-analysis/items/left',
-          { row_ids: ['n1', 'n2'] },
-          undefined
-        )
-      );
+      await waitFor(() => expect(panelReads()).toBeGreaterThan(before));
+      expect(itemPosts()).toEqual([]);
     });
 
     it('asks a list to stop in one click, the dialog being the question', async () => {

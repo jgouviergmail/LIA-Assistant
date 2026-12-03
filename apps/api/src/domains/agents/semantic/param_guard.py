@@ -37,12 +37,17 @@ from src.domains.agents.analysis.resolved_references import (
     person_name_values,
 )
 from src.domains.agents.registry.catalogue import ParameterSchema, ToolManifest
+from src.domains.agents.semantic.argument_values import semantic_argument_values
 from src.domains.agents.semantic.core_types import load_core_types
 from src.domains.agents.semantic.manifest_semantics import available_manifest
+from src.domains.agents.semantic.proof_state import SEMANTIC_PROOF_CLOCK_KEY
 from src.domains.agents.semantic.semantic_type import TypeCategory
 from src.domains.agents.semantic.type_registry import get_registry
 from src.domains.agents.semantic.value_bindings import (
+    SEMANTIC_REGISTRY_PROOFS_KEY,
+    SEMANTIC_SELECTED_SOURCES_KEY,
     SEMANTIC_SOURCE_OBSERVATIONS_KEY,
+    SEMANTIC_SOURCE_REVISION_KEY,
     SEMANTIC_SOURCE_VALID_AFTER_KEY,
     SEMANTIC_VALUE_BINDINGS_KEY,
     SemanticValueBinding,
@@ -105,6 +110,12 @@ class SemanticParamViolation:
         expected = GUARDED_SEMANTIC_TYPES.get(self.semantic_type, self.semantic_type)
         article = "an" if expected[:1] in ("a", "e", "i", "o", "u") else "a"
         received = f"Parameter '{self.param_name}' of {self.tool_name} expects {article} {expected}"
+        if self.value_kind == "unproven_source":
+            return (
+                f"{received}, but its selected source does not provide a current, compatible "
+                "observation for this account. Read or resolve that source again, then retry "
+                "with its exact field."
+            )
         if self.value_kind is None or self.value_kind == "person_name":
             return (
                 f"{received}, but received '{self.value}', which is a person's "
@@ -214,12 +225,24 @@ def config_with_binding_evidence(
 ) -> RunnableConfig:
     """Carry current checkpointed evidence without trusting stale config sidecars."""
     configurable = dict(config.get("configurable") or {})
+    # A resolver selection belongs to one call. Persisted positive bindings
+    # carry its proven meaning; another call must resolve its own references.
+    had_selection = configurable.pop(SEMANTIC_SELECTED_SOURCES_KEY, None) is not None
+    # A private plan clock is an execution owner, never checkpoint authority.
+    # Rebuild it from this state at the next plan entry, including after HITL.
+    had_clock = configurable.pop(SEMANTIC_PROOF_CLOCK_KEY, None) is not None
     keys = (
         SEMANTIC_VALUE_BINDINGS_KEY,
         SEMANTIC_SOURCE_OBSERVATIONS_KEY,
         SEMANTIC_SOURCE_VALID_AFTER_KEY,
+        SEMANTIC_SOURCE_REVISION_KEY,
+        SEMANTIC_REGISTRY_PROOFS_KEY,
     )
-    if not any(key in state or key in configurable for key in keys):
+    if (
+        not had_selection
+        and not had_clock
+        and not any(key in state or key in configurable for key in keys)
+    ):
         return config
     bindings = parse_value_bindings(state.get(SEMANTIC_VALUE_BINDINGS_KEY))
     sources = parse_source_observations(state.get(SEMANTIC_SOURCE_OBSERVATIONS_KEY))
@@ -234,6 +257,10 @@ def config_with_binding_evidence(
         configurable[SEMANTIC_SOURCE_VALID_AFTER_KEY] = cutoff
     else:
         configurable.pop(SEMANTIC_SOURCE_VALID_AFTER_KEY, None)
+    revision = state.get(SEMANTIC_SOURCE_REVISION_KEY)
+    configurable[SEMANTIC_SOURCE_REVISION_KEY] = revision if isinstance(revision, str) else None
+    proofs = state.get(SEMANTIC_REGISTRY_PROOFS_KEY)
+    configurable[SEMANTIC_REGISTRY_PROOFS_KEY] = dict(proofs) if isinstance(proofs, dict) else {}
     return {**config, "configurable": configurable}
 
 
@@ -248,117 +275,6 @@ def person_names_from_config(config: RunnableConfig) -> frozenset[str]:
     """
     names = (config.get("configurable") or {}).get(FIELD_RESOLVED_PERSON_NAMES) or []
     return frozenset(name for name in names if isinstance(name, str))
-
-
-def _iter_string_values(value: object) -> list[str]:
-    """Flatten a parameter value into the strings to check (str or list[str])."""
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, list):
-        return [item for item in value if isinstance(item, str)]
-    return []
-
-
-def _json_type_matches(type_name: object, value: object) -> bool:
-    """Check declared JSON shape, keeping booleans distinct from numbers."""
-    if isinstance(type_name, list):
-        return any(_json_type_matches(member, value) for member in type_name)
-    matches = {
-        "null": value is None,
-        "string": isinstance(value, str),
-        "object": isinstance(value, dict),
-        "array": isinstance(value, list),
-        "boolean": isinstance(value, bool),
-        "integer": isinstance(value, int) and not isinstance(value, bool),
-        "number": isinstance(value, int | float) and not isinstance(value, bool),
-    }
-    return matches.get(type_name, True) if isinstance(type_name, str) else True
-
-
-def _object_constraints_match(schema: dict[str, object], value: object) -> bool:
-    """Use required fields and discriminants to rule out impossible branches."""
-    if not isinstance(value, dict):
-        return True
-    required = schema.get("required")
-    if isinstance(required, list) and any(name not in value for name in required):
-        return False
-    properties = schema.get("properties")
-    if not isinstance(properties, dict):
-        return True
-    return all(
-        _schema_shape_matches(child, value[name])
-        for name, child in properties.items()
-        if name in value
-    )
-
-
-def _schema_shape_matches(schema: object, value: object) -> bool:
-    """Conservative branch applicability, never treating format failures as absence.
-
-    An invalid email must still reach the email guard. Only declared shapes,
-    required fields and exact enum/const discriminants rule out a branch.
-    """
-    if not isinstance(schema, dict):
-        return True
-    if not _json_type_matches(schema.get("type"), value):
-        return False
-    if "const" in schema and value != schema["const"]:
-        return False
-    options = schema.get("enum")
-    if isinstance(options, list) and value not in options:
-        return False
-    return _object_constraints_match(schema, value)
-
-
-def _composed_schema_values(
-    schema: dict[str, object], value: object, path: str
-) -> Iterator[tuple[str, str, str]]:
-    """Conjunctions accumulate constraints; unions guard only guaranteed leaves."""
-    members = schema.get("allOf")
-    if isinstance(members, list):
-        for member in members:
-            yield from _iter_schema_values(member, value, path)
-    for keyword in ("anyOf", "oneOf"):
-        branches = schema.get(keyword)
-        if not isinstance(branches, list):
-            continue
-        checks = [
-            set(_iter_schema_values(branch, value, path))
-            for branch in branches
-            if _schema_shape_matches(branch, value)
-        ]
-        if checks:
-            yield from sorted(set.intersection(*checks))
-
-
-def _array_schema_values(
-    schema: dict[str, object], value: object, path: str
-) -> Iterator[tuple[str, str, str]]:
-    """Tuple prefixes own their positions; items applies only after the prefix."""
-    if not isinstance(value, list):
-        return
-    prefixes = schema.get("prefixItems")
-    members = prefixes if isinstance(prefixes, list) else []
-    for index, child_value in enumerate(value):
-        child = members[index] if index < len(members) else schema.get("items")
-        yield from _iter_schema_values(child, child_value, f"{path}[{index}]")
-
-
-def _iter_schema_values(schema: object, value: object, path: str) -> Iterator[tuple[str, str, str]]:
-    """Yield only values with explicit schema annotations, keeping their path."""
-    if not isinstance(schema, dict):
-        return
-    semantic_type = schema.get("x-semantic-type")
-    if isinstance(semantic_type, str):
-        for candidate in _iter_string_values(value):
-            yield path, semantic_type, candidate
-    properties = schema.get("properties")
-    if isinstance(properties, dict) and isinstance(value, dict):
-        for name, child in properties.items():
-            if isinstance(name, str) and name in value:
-                yield from _iter_schema_values(child, value[name], f"{path}.{name}")
-    yield from _array_schema_values(schema, value, path)
-    yield from _composed_schema_values(schema, value, path)
 
 
 # Textual stand-ins for "no value" that a JSON-emitting LLM produces verbatim.
@@ -469,17 +385,10 @@ def guarded_values(manifest: ToolManifest, args: Mapping[str, Any]) -> Iterator[
     Yields:
         The guarded values, possibly with duplicates.
     """
-    for param in manifest.parameters:
-        semantic_type = getattr(param, "semantic_type", None)
-        checks = list(_iter_schema_values(param.schema, args.get(param.name), param.name))
-        if semantic_type in GUARDED_SEMANTIC_TYPES:
-            checks.extend(
-                (param.name, semantic_type, candidate)
-                for candidate in _iter_string_values(args.get(param.name))
-            )
-        for path, type_name, candidate in checks:
-            if type_name in GUARDED_SEMANTIC_TYPES:
-                yield GuardedValue(param, path, type_name, candidate)
+    for item in semantic_argument_values(manifest, args):
+        semantic_type = item.parameter.semantic_type
+        if semantic_type in GUARDED_SEMANTIC_TYPES and isinstance(item.value, str):
+            yield GuardedValue(item.parameter, item.path, semantic_type, item.value)
 
 
 def proven_by_binding(

@@ -30,6 +30,15 @@ from src.domains.users.repository import UserRepository
 
 _SECTION_SCHEMA_NAMES: list[JsonValue] = []
 _SECTION_SCHEMA_NAMES.extend(sorted(SECTION_NAMES))
+_SECTION_DISPOSITION: dict[str, JsonValue] = {
+    "category": "control",
+    "reason": "Selects account dashboard card visibility/order; never a reference to user data",
+}
+_SECTION_ITEMS: dict[str, JsonValue] = {
+    "type": "string",
+    "enum": _SECTION_SCHEMA_NAMES,
+    "x-semantic-disposition": _SECTION_DISPOSITION,
+}
 
 
 class StrictBriefingPreferences(BriefingPreferences):
@@ -37,12 +46,12 @@ class StrictBriefingPreferences(BriefingPreferences):
     hidden: list[str] = Field(
         default_factory=list,
         max_length=len(SECTION_NAMES),
-        json_schema_extra={"items": {"type": "string", "enum": _SECTION_SCHEMA_NAMES}},
+        json_schema_extra={"items": _SECTION_ITEMS, "x-semantic-disposition": _SECTION_DISPOSITION},
     )
     order: list[str] = Field(
         default_factory=list,
         max_length=len(SECTION_NAMES),
-        json_schema_extra={"items": {"type": "string", "enum": _SECTION_SCHEMA_NAMES}},
+        json_schema_extra={"items": _SECTION_ITEMS, "x-semantic-disposition": _SECTION_DISPOSITION},
     )
 
 

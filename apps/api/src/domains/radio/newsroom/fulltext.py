@@ -28,6 +28,7 @@ from readability import Document
 from readability.readability import Unparseable
 
 from src.domains.shared.commercial_content import editorial_excerpt, is_commercial_content
+from src.infrastructure.web_content.encoding import decode_page as decode_page
 
 #: Below this, an extraction is not an article.
 ARTICLE_MIN_CHARS: Final[int] = 400
@@ -36,52 +37,10 @@ ARTICLE_MIN_CHARS: Final[int] = 400
 #: ARTICLE_MAX_CHARS characters, which is how :func:`was_cut` knows.
 ARTICLE_MAX_CHARS: Final[int] = 12_000
 
-#: How far into a page its ``<meta charset>`` is looked for.
-_PRESCAN_BYTES: Final[int] = 4096
-_META_CHARSET_RE: Final[re.Pattern[bytes]] = re.compile(
-    rb"""<meta[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)""", re.I
-)
-#: Labels the web decodes as a larger charset than their name says.
-_SUPERSETS: Final[dict[str, str]] = {
-    "ascii": "cp1252",
-    "us-ascii": "cp1252",
-    "iso-8859-1": "cp1252",
-    "latin1": "cp1252",
-    "latin-1": "cp1252",
-    "gb2312": "gb18030",
-    "gbk": "gb18030",
-}
-
 _BLOCK_END_RE: Final[re.Pattern[str]] = re.compile(r"</(p|div|li|h[1-6]|blockquote)>", re.I)
 _TAG_RE: Final[re.Pattern[str]] = re.compile(r"<[A-Za-z/!][^<>]*>")
 _SPACES_RE: Final[re.Pattern[str]] = re.compile(r"[ \t\f\v]+")
 _BLANK_LINES_RE: Final[re.Pattern[str]] = re.compile(r"\n\s*\n+")
-
-
-def _meta_charset(content: bytes) -> str | None:
-    match = _META_CHARSET_RE.search(content[:_PRESCAN_BYTES])
-    return match.group(1).decode("ascii") if match else None
-
-
-def decode_page(content: bytes, charset: str | None = None) -> str:
-    """A page's bytes as text, decoded the way a browser would.
-
-    Args:
-        content: The page's bytes.
-        charset: The charset the HTTP ``Content-Type`` declared, if any.
-
-    Returns:
-        The text (undecodable bytes replaced, never an error).
-    """
-    for label in (charset, _meta_charset(content)):
-        if not label:
-            continue
-        name = label.strip().lower()
-        try:
-            return content.decode(_SUPERSETS.get(name, name), errors="replace")
-        except LookupError:
-            continue  # a label no codec knows: try the next source
-    return content.decode("utf-8", errors="replace")
 
 
 def extract_article(content: bytes, *, charset: str | None = None) -> str | None:

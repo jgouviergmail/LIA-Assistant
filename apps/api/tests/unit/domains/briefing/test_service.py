@@ -41,6 +41,10 @@ def _unit_database_boundary() -> Iterator[None]:
     """Every persistence dependency in this orchestration unit is a test double."""
     with (
         patch(
+            "src.infrastructure.utils.shared_flight.get_redis_cache",
+            AsyncMock(side_effect=ConnectionError("unit cache unavailable")),
+        ),
+        patch(
             "src.infrastructure.database.session.get_db_context",
             side_effect=AssertionError("briefing unit test attempted database IO"),
         ) as open_database,
@@ -48,6 +52,8 @@ def _unit_database_boundary() -> Iterator[None]:
         patch("src.domains.agents.effects.treatment_recorder._flush", new_callable=AsyncMock),
         patch.multiple(
             "src.domains.briefing.service",
+            read_practice=AsyncMock(return_value=""),
+            fetch_news=AsyncMock(side_effect=ConnectorNotConfiguredError("news")),
             fetch_sms=AsyncMock(
                 return_value=SmsData(
                     total=0,

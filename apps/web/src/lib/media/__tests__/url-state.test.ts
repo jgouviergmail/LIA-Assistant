@@ -4,6 +4,43 @@ import { mediaSearch, readMediaLink, type MediaLink } from '../url-state';
 const read = (query: string) => readMediaLink(new URLSearchParams(query));
 
 describe('the media address', () => {
+  it('keeps a Stream identity and its explicit region separate from a saved preference', () => {
+    expect(read('?tab=stream&view=recent&kind=tv&work=42&country=gb')).toEqual({
+      tab: 'stream',
+      view: 'recent',
+      work: { kind: 'tv', tmdb_id: 42 },
+      country: 'GB',
+    });
+    expect(read('?tab=stream&view=watchlist&kind=movie&work=42')).toEqual({
+      tab: 'stream',
+      view: 'watchlist',
+      work: { kind: 'movie', tmdb_id: 42 },
+      country: null,
+    });
+  });
+
+  it.each([
+    'work=42',
+    'kind=series&work=42',
+    'kind=tv&work=true',
+    'kind=movie&work=-1',
+    'kind=tv&work=2147483648',
+  ])('does not infer a Stream identity from %s', part => {
+    expect(read(`?tab=stream&${part}&country=ZZ`)).toEqual({
+      tab: 'stream',
+      view: null,
+      country: null,
+    });
+  });
+
+  it('round-trips both Stream namespaces without a legacy film fallback', () => {
+    const links: MediaLink[] = [
+      { tab: 'stream', view: null, country: null },
+      { tab: 'stream', view: 'gems', country: 'CN', work: { kind: 'movie', tmdb_id: 42 } },
+      { tab: 'stream', view: 'all', country: 'FR', work: { kind: 'tv', tmdb_id: 42 } },
+    ];
+    for (const link of links) expect(read(mediaSearch(link))).toEqual(link);
+  });
   it('opens the TV guide on the person’s own view when it says nothing', () => {
     expect(read('')).toEqual({ tab: 'tv', view: null, day: null, broadcast: null });
   });
@@ -73,8 +110,24 @@ describe('the media address', () => {
       { tab: 'cinema', view: null },
       { tab: 'cinema', view: 'gems' },
       { tab: 'cinema', view: 'watchlist' },
+      { tab: 'cinema', view: 'best_rated', film: 42 },
     ];
     for (const link of links) expect(read(mediaSearch(link))).toEqual(link);
     expect(mediaSearch({ tab: 'tv', view: null, day: null })).toBe('');
   });
+
+  it('opens the exact cinema film independently of the listing', () => {
+    expect(read('?tab=cinema&view=best_rated&film=42')).toEqual({
+      tab: 'cinema',
+      view: 'best_rated',
+      film: 42,
+    });
+  });
+
+  it.each(['0', '-1', '1.5', '12oops', '1e3', '9007199254740992', ''])(
+    'ignores an invalid film identity (%s)',
+    value => {
+      expect(read(`?tab=cinema&film=${value}`)).toEqual({ tab: 'cinema', view: null });
+    }
+  );
 });

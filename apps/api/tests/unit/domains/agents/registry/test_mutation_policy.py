@@ -31,6 +31,9 @@ import pytest
 from src.domains.agents.registry import agent_registry as registry_module
 from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue import (
+    ACTING_POLICIES,
+    ACTING_WITHOUT_MUTATING_CATEGORY,
+    MUTATING_CATEGORIES,
     MUTATION_POLICIES,
     POLICIES_REQUIRING_REASON,
     POLICY_EXEMPT_CATEGORIES,
@@ -38,6 +41,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
     assert_mutation_policy_completeness,
+    get_tool_category,
 )
 from src.domains.agents.registry.catalogue_loader import initialize_catalogue
 from tests.unit.domains.agents.registry.catalogue_flags import enable_every_catalogue_flag
@@ -264,6 +268,16 @@ class TestTheGuardRefusesAnOmission:
             [_manifest(name="mcp_era_cancel_subscription", tool_category="delete")]
         )
 
+    def test_an_aliased_mcp_tool_is_still_a_third_party(self) -> None:
+        """An operator's alias may drop the ``mcp_`` prefix; the stamped origin remains."""
+        assert_mutation_policy_completeness(
+            [_manifest(name="era_cancel_subscription", tool_category="delete", mcp_origin="admin")]
+        )
+        with pytest.raises(AssertionError, match="era_cancel_subscription"):
+            assert_mutation_policy_completeness(
+                [_manifest(name="era_cancel_subscription", tool_category="delete")]
+            )
+
 
 # ============================================================================
 # The real catalogue
@@ -331,6 +345,64 @@ OWNER_PINNED_POLICIES: dict[str, str] = {
     "resolve_reference": "read",
     "get_lia_personal_mcp_servers_tool": "read",
 }
+
+
+class TestAnActSaysWhatKindOfActItIs:
+    """An acting native tool declares the category of its act (ADR-256 §C).
+
+    Native semantics, 2026-11-30: among the application commands built on one pattern, 47
+    tools that delete, create, update or send declared ``system``, while their siblings
+    declared the act (``delete_*``: 12 against 11). Read as reads, they escaped the semantic
+    validator's mutation net and the bulk-approval threshold, and their outcomes were filed
+    as reads: the class ADR-256 measured recurring. A tool that acts and changes none of the
+    person's data says why, in ``ACTING_WITHOUT_MUTATING_CATEGORY``.
+    """
+
+    def test_an_act_filed_under_system_is_refused(self) -> None:
+        with pytest.raises(
+            AssertionError,
+            match=r"delete_lia_sms_tool: acts \(draft\) but its category \(system\) does not say so",
+        ):
+            assert_mutation_policy_completeness(
+                [
+                    _manifest(
+                        name="delete_lia_sms_tool", tool_category="system", mutation_policy="draft"
+                    )
+                ]
+            )
+
+    def test_an_act_that_changes_no_data_passes_once_declared(self) -> None:
+        assert "download_lia_skill_tool" in ACTING_WITHOUT_MUTATING_CATEGORY
+        assert_mutation_policy_completeness(
+            [
+                _manifest(
+                    name="download_lia_skill_tool", tool_category="system", mutation_policy="draft"
+                )
+            ]
+        )
+
+    def test_every_act_reaches_the_validator_s_mutation_net(self, catalogue: AgentRegistry) -> None:
+        """The consequence, not the declaration: the net's own door reads every act as one."""
+        from src.domains.agents.orchestration.plan_predicates import tool_is_mutation
+
+        native = [m for m in catalogue.list_tool_manifests() if not m.name.startswith("mcp_")]
+        escaped = sorted(
+            m.name
+            for m in native
+            if m.mutation_policy in ACTING_POLICIES
+            and m.name not in ACTING_WITHOUT_MUTATING_CATEGORY
+            and not tool_is_mutation(m.name)
+        )
+        assert escaped == []
+        assert not any(tool_is_mutation(name) for name in ACTING_WITHOUT_MUTATING_CATEGORY)
+
+    def test_every_declared_exception_is_still_one(self, catalogue: AgentRegistry) -> None:
+        """No stale entry: each names a native tool that acts under a non-mutating category."""
+        for name, reason in ACTING_WITHOUT_MUTATING_CATEGORY.items():
+            manifest = catalogue.get_tool_manifest(name)
+            assert manifest.mutation_policy in ACTING_POLICIES, name
+            assert get_tool_category(manifest) not in MUTATING_CATEGORIES, name
+            assert reason.strip().endswith("."), f"{name}: the reason must be a sentence"
 
 
 class TestTheRealCatalogue:

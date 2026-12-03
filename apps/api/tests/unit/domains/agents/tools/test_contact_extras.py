@@ -38,6 +38,9 @@ from src.domains.agents.tools.google_contacts_tools import (
     update_contact_tool,
 )
 from src.domains.connectors.clients.contact_details import ContactDetails
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = pytest.mark.unit
 
@@ -59,6 +62,15 @@ def _resolving(client: MagicMock) -> Any:
     return patch(
         "src.domains.connectors.provider_resolver.resolve_client_for_category",
         AsyncMock(return_value=(client, MagicMock())),
+    )
+
+
+def _client(**methods: AsyncMock) -> MagicMock:
+    return MagicMock(
+        connector_type=ConnectorType.GOOGLE_CONTACTS,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="extras-account"),
+        close=AsyncMock(),
+        **methods,
     )
 
 
@@ -104,7 +116,7 @@ class TestWhatIsRefused:
         assert answer["error_code"] == ToolErrorCode.INVALID_INPUT.value
 
     async def test_a_change_with_an_unreadable_date_reads_nothing(self) -> None:
-        client = MagicMock(get_person=AsyncMock())
+        client = _client(get_person=AsyncMock())
 
         answer = await UpdateContactDraftTool().execute_api_call(
             client, USER, resource_name="people/c1", birthday="next Friday"
@@ -117,13 +129,13 @@ class TestWhatIsRefused:
 class TestTheDraft:
     async def test_a_new_contact_carries_them(self) -> None:
         answer = await CreateContactDraftTool().execute_api_call(
-            MagicMock(), USER, name="Ana Lima", **DETAILS
+            _client(), USER, name="Ana Lima", **DETAILS
         )
 
         assert {key: answer[key] for key in DETAILS} == DETAILS
 
     async def test_a_change_carries_only_what_it_names(self) -> None:
-        client = MagicMock(get_person=AsyncMock(return_value={"resourceName": "people/c1"}))
+        client = _client(get_person=AsyncMock(return_value={"resourceName": "people/c1"}))
 
         answer = await UpdateContactDraftTool().execute_api_call(
             client, USER, resource_name="people/c1", website=""
@@ -195,10 +207,14 @@ class TestTheCard:
 
 class TestExecution:
     async def test_a_confirmed_contact_carries_them(self) -> None:
-        client = MagicMock(create_contact=AsyncMock(return_value={"resourceName": "people/c1"}))
+        client = _client(create_contact=AsyncMock(return_value={"resourceName": "people/c1"}))
 
         with _resolving(client):
-            await execute_contact_draft({"name": "Ana Lima", **DETAILS}, USER, MagicMock())
+            await execute_contact_draft(
+                {**source_fields(client, client.connector_type), "name": "Ana Lima", **DETAILS},
+                USER,
+                MagicMock(),
+            )
 
         assert client.create_contact.await_args.kwargs["details"] == ContactDetails(
             given_name="Ana",
@@ -209,19 +225,28 @@ class TestExecution:
         )
 
     async def test_a_contact_with_none_of_it_carries_none(self) -> None:
-        client = MagicMock(create_contact=AsyncMock(return_value={"resourceName": "people/c1"}))
+        client = _client(create_contact=AsyncMock(return_value={"resourceName": "people/c1"}))
 
         with _resolving(client):
-            await execute_contact_draft({"name": "Ana Lima"}, USER, MagicMock())
+            await execute_contact_draft(
+                {**source_fields(client, client.connector_type), "name": "Ana Lima"},
+                USER,
+                MagicMock(),
+            )
 
         assert client.create_contact.await_args.kwargs["details"] is None
 
     async def test_a_confirmed_change_carries_only_what_it_names(self) -> None:
-        client = MagicMock(update_contact=AsyncMock(return_value={"names": []}))
+        client = _client(update_contact=AsyncMock(return_value={"names": []}))
 
         with _resolving(client):
             await execute_contact_update_draft(
-                {"resource_name": "people/c1", "website": "", "clear_birthday": True},
+                {
+                    **source_fields(client, client.connector_type, item_id="people/c1"),
+                    "resource_name": "people/c1",
+                    "website": "",
+                    "clear_birthday": True,
+                },
                 USER,
                 MagicMock(),
             )

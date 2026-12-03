@@ -274,6 +274,11 @@ export interface MailSummary {
   has_attachments: boolean;
   /** The person's own Gmail labels on it (ids); none elsewhere. */
   label_ids: string[];
+  /**
+   * Its Message-ID header, plain (`<…>`), when the listing read one: what finds it again where
+   * a mailbox renames a message it moves. Absent on a row an older API listed.
+   */
+  rfc_id?: string | null;
 }
 
 /**
@@ -551,13 +556,15 @@ export interface DueTasks {
   failed: string[];
 }
 
-/** One open task of any list, as a view across the lists shows it. */
+/** One task of any list, as a view across the lists shows it. */
 export interface ViewTask {
   id: string;
   list_id: string;
   title: string;
-  /** The day it is due, `YYYY-MM-DD`; null without one (the « all tasks » view alone). */
+  /** The day it is due, `YYYY-MM-DD`; null without one (« All » and « All tasks » alone). */
   due: string | null;
+  /** Whether it is done: only when the view was asked for its done tasks too. */
+  completed: boolean;
 }
 
 /** What a view across the lists gathers: the earliest first, the undated last. */

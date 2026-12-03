@@ -41,13 +41,18 @@ Controls and explicit states must retain their meaning: an unmarked calendar
 cannot replace a cancelled calendar, and a sun cannot replace rain. The manifest
 makes these choices visible instead of silently substituting an unrelated icon.
 
-An object none of the three collections draws, Lucide included, is a LIA concept
-(`LIA_CONCEPTS` in `catalogue.mjs`): a facade name of its own, drawn outright in
-both colored styles and shown in the line style with the Lucide glyph it names.
-`RadioSet` is the radio's, on every surface that names it. Lucide's `Radio` is a
-broadcast, which also marks the live and signal controls, so that name and its
+An object neither colored collection draws is a LIA concept (`LIA_CONCEPTS` in
+`catalogue.mjs`): a facade name of its own, drawn outright in both colored styles
+and shown in the line style with the Lucide glyph it names, the nearest object
+Lucide draws. `RadioSet` is the radio's, on every surface that names it: a
+portable set in color, Lucide's `BoomBox` in line. Lucide's `Radio` is a
+broadcast, which marks the live and signal controls, so that name and its
 drawing stay theirs; `radio-glyph.guard.test.ts` holds the list of who shows it.
 A concept adapts no third-party geometry; the manifest files it as `lia-concept`.
+
+A drawing shown at navigation sizes is painted, not outlined. Where the generic
+recipe would leave a line drawing (`NotebookPen`, `Dumbbell`, `CassetteTape`,
+`Speech`), `lia-special-artwork.mjs` fills its surfaces on the Lucide geometry.
 
 Every selected SVG is reviewed visually. A filename is not evidence of its
 shape: the vendor's `voice-mail-flat` is a microphone, while `play-list-4-flat`
@@ -71,8 +76,8 @@ Star, Heart, Pin, Circle and Square keep caller-controlled interiors through
 `fill="inherit"`, including rules applied by an ancestor. StarHalf retains its
 half boundary and half fill. Bookmark is open until the checked variant is used.
 CircleDot retains its caller-controlled ring color and colored center. Disc is
-the recording dot: red at rest as well as live, inside a ring whose color and
-pulse stay the caller's.
+the recording dot: red, inside a ring whose color and pulse stay the caller's.
+The meeting recorder shows it while a recording runs, and a cassette at rest.
 
 `native-chromatic.mjs` preserves native silhouettes. Native Flex receives a
 contrasting surface/ink palette, or two visible inks for separate exposed parts.

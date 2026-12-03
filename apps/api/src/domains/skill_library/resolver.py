@@ -16,8 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
-import httpx
-
 from src.core.config import settings
 from src.core.constants import SKILL_LIBRARY_CHECK_CONCURRENCY, SKILL_LIBRARY_MAX_CANDIDATES
 from src.domains.skill_library.errors import (
@@ -40,6 +38,7 @@ from src.domains.skill_library.portals import (
     AuditVerdict,
     blocking_risk,
 )
+from src.infrastructure.utils.pinned_transport import PinnedAsyncClient
 
 _MANIFEST: Final = "SKILL.md"
 _UTF8_BOM: Final = b"\xef\xbb\xbf"
@@ -91,7 +90,7 @@ def _parse_manifest(content: bytes) -> dict[str, Any] | None:
         return parse_skill_file(manifest, check_dir_name=False)
 
 
-async def read_manifest(client: httpx.AsyncClient, folder: SkillFolder) -> dict[str, Any]:
+async def read_manifest(client: PinnedAsyncClient, folder: SkillFolder) -> dict[str, Any]:
     """The folder's SKILL.md, verified and parsed.
 
     Raises:
@@ -107,7 +106,7 @@ async def read_manifest(client: httpx.AsyncClient, folder: SkillFolder) -> dict[
     return parsed
 
 
-async def _manifest_name(client: httpx.AsyncClient, folder: SkillFolder) -> str:
+async def _manifest_name(client: PinnedAsyncClient, folder: SkillFolder) -> str:
     """A candidate's name; a manifest the loader refuses names nothing.
 
     Any other refusal (GitHub unreachable, its allowance spent) is the answer
@@ -122,7 +121,7 @@ async def _manifest_name(client: httpx.AsyncClient, folder: SkillFolder) -> str:
 
 
 async def locate(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     listing: dict[str, Any],
     *,
     repository: str,
@@ -166,7 +165,7 @@ async def locate(
 
 
 async def audit(
-    client: httpx.AsyncClient, portal: str | None, repository: str, audit_ids: list[str]
+    client: PinnedAsyncClient, portal: str | None, repository: str, audit_ids: list[str]
 ) -> tuple[list[AuditVerdict] | None, str | None]:
     """The portal's audits of one skill, and the risk that refuses it here, if any.
 
@@ -182,7 +181,7 @@ async def audit(
 
 
 async def read_skill(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     listing: dict[str, Any],
     *,
     repository: str,
@@ -207,7 +206,7 @@ async def read_skill(
 
 
 async def read_at_commit(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     *,
     repository: str,
     ref: str,
@@ -230,7 +229,7 @@ async def read_at_commit(
     )
 
 
-async def download(client: httpx.AsyncClient, folder: SkillFolder) -> dict[str, bytes]:
+async def download(client: PinnedAsyncClient, folder: SkillFolder) -> dict[str, bytes]:
     """Every file of the folder, each verified against its blob SHA."""
     gate = asyncio.Semaphore(SKILL_LIBRARY_CHECK_CONCURRENCY)
 

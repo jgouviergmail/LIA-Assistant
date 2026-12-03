@@ -19,6 +19,16 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    FREE_QUERY,
+    PAGE_CURSOR,
+    PROVIDER_ESTIMATE,
+    READ_PART,
+    RESULT_BOUND,
+)
 
 #: One wording for the manifest and the schema, stating the bound the tool enforces.
 WHOLE_CONVERSATION_DESCRIPTION = (
@@ -99,6 +109,7 @@ _get_emails_desc = (
 
 get_emails_catalogue_manifest = ToolManifest(
     name="get_emails_tool",
+    tool_category="search",
     concurrency_safe=True,
     result_reuse_ttl_seconds=30,
     agent="email_agent",
@@ -136,6 +147,7 @@ get_emails_catalogue_manifest = ToolManifest(
                 "a specific message: add in:anywhere."
             ),
             constraints=[],
+            semantic_disposition=FREE_QUERY,
         ),
         # ID mode parameters
         ParameterSchema(
@@ -147,6 +159,7 @@ get_emails_catalogue_manifest = ToolManifest(
         ),
         ParameterSchema(
             name="message_ids",
+            schema={"type": "array", "items": {"type": "string", "x-semantic-type": "message_id"}},
             type="array",
             required=False,
             description="Multiple message IDs for batch fetch (optional).",
@@ -157,6 +170,7 @@ get_emails_catalogue_manifest = ToolManifest(
             type="boolean",
             required=False,
             description=WHOLE_CONVERSATION_DESCRIPTION,
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         # Common options
         ParameterSchema(
@@ -171,6 +185,7 @@ get_emails_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="maximum", value=settings.emails_tool_default_max_results)
             ],
+            semantic_disposition=RESULT_BOUND,
         ),
         ParameterSchema(
             name="detail",
@@ -181,12 +196,14 @@ get_emails_catalogue_manifest = ToolManifest(
                 "(digest per message, cached)"
             ),
             constraints=[ParameterConstraint(kind="enum", value=["metadata", "full", "summary"])],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="page_token",
             type="string",
             required=False,
             description="next_page_token of a previous page, to continue the same search",
+            semantic_disposition=PAGE_CURSOR,
         ),
         ParameterSchema(
             name="part",
@@ -194,9 +211,14 @@ get_emails_catalogue_manifest = ToolManifest(
             required=False,
             description="1-based part of a long body under full (def: 1; see body_parts)",
             constraints=[ParameterConstraint(kind="minimum", value=1)],
+            semantic_disposition=READ_PART,
         ),
         ParameterSchema(
-            name="use_cache", type="boolean", required=False, description="Use cache (def: true)"
+            name="use_cache",
+            type="boolean",
+            required=False,
+            description="Use cache (def: true)",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
     ],
     outputs=[
@@ -257,6 +279,7 @@ get_emails_catalogue_manifest = ToolManifest(
             path="emails[].body_parts",
             type="integer",
             description="Number of parts of the body (full only)",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="emails[].date_formatted",
@@ -312,13 +335,26 @@ get_emails_catalogue_manifest = ToolManifest(
             description="Attachment size in bytes",
             semantic_type="file_size",
         ),
-        OutputFieldSchema(path="count", type="integer", description="Messages in this page"),
+        OutputFieldSchema(
+            path="count",
+            type="integer",
+            description="Messages in this page",
+            semantic_disposition=EXACT_COUNT,
+        ),
         OutputFieldSchema(
             path="result_size_estimate",
             type="integer",
             description="Provider estimate of all matches (an ESTIMATE, never exact)",
+            semantic_disposition=PROVIDER_ESTIMATE,
         ),
-        OutputFieldSchema(path="detail", type="string", description="The level served"),
+        OutputFieldSchema(
+            path="detail",
+            type="string",
+            description="The level served",
+            semantic_disposition=SemanticDisposition(
+                "description", "The level of detail this read served"
+            ),
+        ),
     ],
     cost=CostProfile(
         est_tokens_in=150, est_tokens_out=1200, est_cost_usd=0.003, est_latency_ms=800

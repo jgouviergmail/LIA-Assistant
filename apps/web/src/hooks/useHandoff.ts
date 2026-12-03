@@ -12,7 +12,9 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import type { Language } from '@/i18n/settings';
+import apiClient from '@/lib/api-client';
 import { settingsSectionHref } from '@/lib/settings-sections';
+import { remindersHref, type SectionConfig } from '@/lib/workbench/section-paths';
 import { toolPath } from '@/lib/workbench/tools';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 import {
@@ -24,6 +26,7 @@ import {
   type ApplicationHandoff,
   type ApplicationHandoffKind,
 } from '@/lib/workbench/handoff';
+import type { AppConfig } from './useAppConfig';
 import { useAuth } from './useAuth';
 import { useApplicationAccountLifetime } from './useApplicationAccountLifetime';
 
@@ -35,11 +38,33 @@ export function useHandoffOwner(owner: string | null): void {
   }, [owner]);
 }
 
-export function handoffHref(handoff: ApplicationHandoff, lng: Language): string {
+/**
+ * Where a handover is received: the form that holds what it proposes. A reminder's is its
+ * page of the Tools where the instance offers them, its section of the settings otherwise.
+ */
+export function handoffHref(
+  handoff: ApplicationHandoff,
+  lng: Language,
+  config: SectionConfig
+): string {
   if (handoff.kind === 'memory') return settingsSectionHref(lng, 'memories');
-  if (handoff.kind === 'reminder') return settingsSectionHref(lng, 'reminders');
+  if (handoff.kind === 'reminder') return remindersHref(lng, config);
   if (handoff.kind === 'ticket') return buildLocalizedPath('/dashboard/workboard', lng);
   return buildLocalizedPath(toolPath(HANDOFF_TOOLS[handoff.kind]), lng);
+}
+
+/**
+ * What the instance offers, read when a handover needs it and never before: this hook is
+ * mounted on every page, the public ones included, and none of them pays a request for a
+ * handover nobody made. An unreadable configuration answers nothing, and the handover then
+ * goes where every instance receives it.
+ */
+async function readConfig(): Promise<SectionConfig> {
+  try {
+    return await apiClient.get<AppConfig>('/config');
+  } catch {
+    return null;
+  }
 }
 
 /** Writers carry the same account-lifetime fence as native application mutations. */
@@ -52,7 +77,14 @@ export function useHandoffNavigation(lng: Language, navigate?: (href: string) =>
   return useCallback(
     (handoff: ApplicationHandoff) => {
       if (!owner || !isCurrent() || !handOff(owner, handoff)) return;
-      push(handoffHref(handoff, lng));
+      if (handoff.kind !== 'reminder') {
+        push(handoffHref(handoff, lng, null));
+        return;
+      }
+      // Where the reminders are held depends on what the instance offers.
+      void readConfig().then(config => {
+        if (isCurrent()) push(handoffHref(handoff, lng, config));
+      });
     },
     [owner, isCurrent, push, lng]
   );

@@ -4,21 +4,25 @@ from collections.abc import Mapping
 from datetime import date, datetime
 
 
-def caldav_occurrence_fields(*, uid: str, rule: object, original: object) -> dict[str, object]:
+def caldav_occurrence_fields(
+    *, uid: str, rule: object, original: object, recurring_resource: bool = False
+) -> dict[str, object]:
     """Return the occurrence facts of a CalDAV event, in the normalised event shape.
 
     Args:
         uid: The event's UID, which names its series.
         rule: The event's RRULE, if any.
         original: The occurrence's RECURRENCE-ID, if any.
+        recurring_resource: The resource holds recurrence properties or several VEVENTs.
 
     Returns:
         The recurrence, series id and original start to merge into the event.
     """
     result: dict[str, object] = {}
+    if recurring_resource or rule is not None or original is not None:
+        result["recurringEventId"] = uid
     if isinstance(rule, str) and rule and len(rule) <= 1000:
         result["recurrence"] = [rule if rule.upper().startswith("RRULE:") else f"RRULE:{rule}"]
-        result["recurringEventId"] = uid
     if isinstance(original, datetime):
         result["originalStartTime"] = {"dateTime": original.isoformat()}
         result["recurringEventId"] = uid

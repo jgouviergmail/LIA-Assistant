@@ -63,6 +63,8 @@ ANSWER_DERIVED_KEYS: frozenset[str] = frozenset(
         "LANGUAGE_QUARTER_ENABLED",
         "MEDIA_ENABLED",
         "MEDIA_AI_ENABLED",
+        "NEWS_ENABLED",
+        "NEWS_AI_ENABLED",
         "GRAFANA_ADMIN_USER",
         "GRAFANA_ADMIN_PASSWORD",
         "OBSERVABILITY_HOST",
@@ -353,6 +355,10 @@ def derive_environment(
         # the cinema waits for TMDB_API_KEY, a private answer of its own.
         "MEDIA_ENABLED": "true" if public.media else "false",
         "MEDIA_AI_ENABLED": "true" if public.media else "false",
+        # News (ADR-402): collection and its AI help, each paid act billed to its person
+        # under the daily News allowance; no Compose service and no instance key.
+        "NEWS_ENABLED": "true" if public.news else "false",
+        "NEWS_AI_ENABLED": "true" if public.news else "false",
         "AVATAR_MINTS_PER_HOUR": "6",
         "AVATAR_SESSION_LENGTH_SECONDS": "3600",
         "AVATAR_IDLE_SECONDS": "3600",

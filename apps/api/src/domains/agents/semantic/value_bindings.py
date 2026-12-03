@@ -4,16 +4,37 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.registry.value_contracts import SemanticFieldRole
+from src.domains.agents.semantic.proof_state import (
+    SEMANTIC_REGISTRY_PROOFS_KEY as SEMANTIC_REGISTRY_PROOFS_KEY,
+)
+from src.domains.agents.semantic.proof_state import (
+    SEMANTIC_SOURCE_REVISION_KEY as SEMANTIC_SOURCE_REVISION_KEY,
+)
+from src.domains.agents.semantic.proof_state import (
+    SEMANTIC_SOURCE_VALID_AFTER_KEY as SEMANTIC_SOURCE_VALID_AFTER_KEY,
+)
+from src.domains.agents.semantic.proof_state import (
+    SemanticReadProof as SemanticReadProof,
+)
+from src.domains.agents.semantic.proof_state import (
+    effective_registry_proofs,
+    effective_source_cutoff,
+    effective_source_revision,
+)
+from src.domains.agents.semantic.proof_state import (
+    read_proof_matches as read_proof_matches,
+)
 
 ScalarValue = str | int | float | bool | None
 BindingStatus = Literal["present", "missing", "declared", "unusable"]
 
 SEMANTIC_VALUE_BINDINGS_KEY = "semantic_value_bindings"
 SEMANTIC_SOURCE_OBSERVATIONS_KEY = "semantic_source_observations"
-SEMANTIC_SOURCE_VALID_AFTER_KEY = "semantic_source_valid_after"
+SEMANTIC_SELECTED_SOURCES_KEY = "semantic_selected_sources"
 
 
 class SemanticValueBinding(BaseModel):
@@ -36,6 +57,9 @@ class SemanticValueBinding(BaseModel):
     entity_ref: str | None = None
     predicate: str | None = None
     role: str | None = None
+    observation_id: str | None = Field(
+        default=None, description="Server-owned identity of the exact read supplying this leaf"
+    )
 
 
 def parse_value_bindings(value: object) -> tuple[SemanticValueBinding, ...]:
@@ -106,6 +130,7 @@ def _binding_matches_observation(
         "entity_ref",
         "predicate",
         "role",
+        "observation_id",
     )
     return type(binding.value) is type(observed.value) and all(
         getattr(binding, fact) == getattr(observed, fact) for fact in facts
@@ -161,6 +186,7 @@ def source_observation(
     role: str | None = None,
     unusable_paths: Collection[str] = (),
     observations_complete: bool = True,
+    observation_id: str | None = None,
 ) -> SemanticValueBinding:
     """Project an observed leaf without changing its value, path or source reference.
 
@@ -183,6 +209,7 @@ def source_observation(
         entity_ref=entity_ref,
         predicate=predicate,
         role=role,
+        observation_id=observation_id,
     )
 
 
@@ -219,15 +246,62 @@ type BindingScope = tuple[
 ]
 
 
+def _current_sources(
+    config: Mapping[str, object], values: Mapping[str, object], account_id: str | None
+) -> dict[str, SemanticValueBinding]:
+    """Check persisted observations against the execution's current proof revision."""
+    sources = parse_source_observations(values.get(SEMANTIC_SOURCE_OBSERVATIONS_KEY))
+    revision = effective_source_revision(config)
+    after_effect = effective_source_cutoff(config) is not None or revision is not None
+    proofs = effective_registry_proofs(config)
+    return {
+        key: _current_observation(source, proofs, account_id, revision, after_effect)
+        for key, source in sources.items()
+    }
+
+
+def _current_observation(
+    source: SemanticValueBinding,
+    proofs: Mapping[str, object],
+    account_id: str | None,
+    revision: str | None,
+    after_effect: bool,
+) -> SemanticValueBinding:
+    """Keep the declaration while withdrawing only its unsupported presence claim."""
+    if source.status != "present":
+        return source
+    known_revision = not after_effect or revision is not None
+    if (
+        source.account_id == account_id
+        and source.observation_id is not None
+        and known_revision
+        and read_proof_matches(
+            proofs.get(source.entity_ref or ""),
+            account_id or "",
+            revision,
+            observation_id=source.observation_id,
+        )
+    ):
+        return source
+    return source.model_copy(update={"status": "declared"})
+
+
+def binding_account_from_config(config: Mapping[str, object]) -> str | None:
+    """The running account is authoritative; offline callers supply config metadata."""
+    metadata = config.get("metadata")
+    identity = metadata if isinstance(metadata, dict) else {}
+    context = runtime_context_if_running()
+    account = str(context.user_id) if context is not None else identity.get("user_id")
+    return account if isinstance(account, str) else None
+
+
 def binding_scope_from_config(config: Mapping[str, object]) -> BindingScope:
     """Read serializable server-side binding evidence from a RunnableConfig."""
     configurable = config.get("configurable")
-    metadata = config.get("metadata")
     values = configurable if isinstance(configurable, dict) else {}
-    identity = metadata if isinstance(metadata, dict) else {}
-    account = identity.get("user_id")
+    account = binding_account_from_config(config)
     return (
         parse_value_bindings(values.get(SEMANTIC_VALUE_BINDINGS_KEY)),
-        account if isinstance(account, str) else None,
-        parse_source_observations(values.get(SEMANTIC_SOURCE_OBSERVATIONS_KEY)),
+        account,
+        _current_sources(config, values, account),
     )

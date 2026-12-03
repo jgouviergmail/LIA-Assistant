@@ -100,6 +100,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Offer Media? The TV guide of each person's country, read from declared public sources, and the films in cinemas when a TMDB key is configured (yes/no)",
         "fr": "Proposer Média ? Le programme TV du pays de chaque personne, lu depuis des sources publiques déclarées, et les films à l'affiche lorsqu'une clé TMDB est configurée (yes/no)",
     },
+    "question.news": {
+        "en": "Offer News? The sources each person chooses (RSS, Atom, JSON Feed or a page listing articles), read in their own language; translations and AI help are billed to each person under a daily allowance they set (yes/no)",
+        "fr": "Proposer News ? Les sources que chacun choisit (RSS, Atom, JSON Feed ou une page qui liste des articles), lues dans sa propre langue ; les traductions et l'aide de l'IA sont imputées à chaque personne, sous un budget quotidien qu'elle fixe (yes/no)",
+    },
     "question.tmdb_api_key": {
         "en": "TMDB API key for Media's cinema (hidden; optional: press Enter to keep the TV guide alone; stays in the private .env)",
         "fr": "Clé d'API TMDB pour le cinéma de Média (masquée ; facultative : Entrée pour garder le seul programme TV ; reste dans le .env privé)",

@@ -21,18 +21,22 @@ Architecture:
 - Uses ToolFilter from QueryIntelligence for filtering criteria
 """
 
-from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from src.core.constants import CATALOGUE_DOMAIN_COVERAGE_TOP_N
 from src.domains.agents.analysis.query_intelligence import ToolFilter
+from src.domains.agents.registry.catalogue import MUTATING_CATEGORIES
+from src.domains.agents.services.catalogue.categories import (
+    catalogue_token_estimate,
+    selection_category,
+)
+from src.domains.agents.services.catalogue.closing import close_catalogue
 from src.domains.agents.services.catalogue.seats import seat_tools
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import planner_catalogue_size_tools
 
 if TYPE_CHECKING:
     from src.domains.agents.analysis.query_intelligence import QueryIntelligence
-    from src.domains.agents.registry.catalogue import ToolManifest
     from src.domains.agents.services.smart_catalogue_service import (
         FilteredCatalogue,
         SmartCatalogueService,
@@ -131,7 +135,6 @@ class NormalFilteringStrategy:
         bypass_mutation_filtering = (
             intelligence.for_each_detected and intelligence.is_mutation_intent
         )
-        mutation_categories = {"update", "delete", "send", "create"}
 
         # FIX 2026-02-06: Pre-pass to identify top-N tools per domain for domain coverage
         # This ensures cross-domain queries have alternative tools available per domain,
@@ -202,7 +205,7 @@ class NormalFilteringStrategy:
                 continue
 
             # Check category match (if categories specified)
-            tool_category = self.service._get_tool_category(manifest.name)
+            tool_category = selection_category(manifest)
             if tool_filter.categories and tool_category not in tool_filter.categories:
                 continue
 
@@ -217,7 +220,7 @@ class NormalFilteringStrategy:
                     if manifest.name in domain_protected_tools:
                         kept_for_domain_coverage.append(f"{manifest.name}({score:.3f})")
                     # FIX 2026-01-29: Keep mutation tools when FOR_EACH + mutation detected
-                    elif bypass_mutation_filtering and tool_category in mutation_categories:
+                    elif bypass_mutation_filtering and tool_category in MUTATING_CATEGORIES:
                         kept_for_foreach.append(f"{manifest.name}({score:.3f})")
                     else:
                         excluded_tools.append(f"{manifest.name}({score:.3f})")
@@ -262,7 +265,10 @@ class NormalFilteringStrategy:
         # Second pass: each domain seated by its most relevant tool, then filled
         # by relevance under the cap — never by registration order (ADR-293
         # amendment 2026-11-15).
-        seats = seat_tools(tools_by_domain, tool_scores, tool_filter.max_tools)
+        # A turn nobody scored has no relevance to drop tools by: it gets the panic
+        # cap, the expanded menu a failed plan would receive (lot 6, seats.py).
+        cap = tool_filter.max_tools if tool_scores else settings.planner_catalogue_panic_max_tools
+        seats = seat_tools(tools_by_domain, tool_scores, cap, intent=intelligence.immediate_intent)
         filtered_tools: list[dict[str, Any]] = seats.tools
         domains_included = seats.domains_included
         categories_included = seats.categories_included
@@ -270,8 +276,14 @@ class NormalFilteringStrategy:
         # Closure: a catalogue whose tools require a handle nobody can source
         # leaves the planner no valid plan at all (prod incident 2026-07-30).
         # Runs on the FINAL set, so it sees exactly what survived the cap.
-        filtered_tools = self._apply_closure(
-            filtered_tools, all_manifests, tool_filter, tool_scores, domain_protected_tools
+        filtered_tools = close_catalogue(
+            self.service,
+            filtered_tools,
+            all_manifests,
+            tool_filter.domains,
+            tool_scores,
+            domain_protected_tools,
+            max_tools=cap,
         )
 
         # F6: Force-include sub-agent delegation tool (transversal, always available)
@@ -286,9 +298,8 @@ class NormalFilteringStrategy:
                         break
 
         # Calculate token estimate
-        token_estimate = sum(
-            self.service.TOKEN_ESTIMATES.get(self.service._get_tool_category(t["name"]), 200)
-            for t in filtered_tools
+        token_estimate = catalogue_token_estimate(
+            filtered_tools, all_manifests, self.service.TOKEN_ESTIMATES
         )
 
         # Update metrics
@@ -328,182 +339,6 @@ class NormalFilteringStrategy:
             domains_included=list(domains_included),
             categories_included=list(categories_included),
         )
-
-    def _apply_closure(
-        self,
-        filtered_tools: list[dict[str, Any]],
-        all_manifests: list[Any],
-        tool_filter: ToolFilter,
-        tool_scores: dict[str, float],
-        protected: set[str],
-    ) -> list[dict[str, Any]]:
-        """Add the providers a valid plan needs, arbitrating the max_tools cap.
-
-        A catalogue that respects ``max_tools`` but offers no runnable plan is
-        worth nothing, so a closure provider outranks a filler tool. When the
-        cap is already saturated by tools that may not be evicted, the addition
-        is dropped and logged — an invisible truncation would read as "the
-        catalogue was fine".
-
-        Args:
-            filtered_tools: Tool dicts that survived filtering (mutated).
-            all_manifests: Every manifest available for this request.
-            tool_filter: Active filter (domains, max_tools).
-            tool_scores: Semantic scores per tool name.
-            protected: Tools kept by domain coverage / semantic deps.
-
-        Returns:
-            The catalogue, closed as far as the cap allows.
-        """
-        from src.domains.agents.services.catalogue.closure import resolve_closure_additions
-
-        by_name = {manifest.name: manifest for manifest in all_manifests}
-        kept = [by_name[tool["name"]] for tool in filtered_tools if tool["name"] in by_name]
-        candidates = [
-            manifest
-            for manifest in all_manifests
-            if self.service.placement_domain(manifest, tool_filter.domains) is not None
-        ]
-        try:
-            result = resolve_closure_additions(kept, candidates, tool_scores)
-        except Exception as exc:
-            # Fail-safe, like the semantic-provider lookup above: an incomplete
-            # manifest must degrade the catalogue, never fail the whole request.
-            logger.warning(
-                "catalogue_closure_failed",
-                error=str(exc),
-                error_type=type(exc).__name__,
-                domains=tool_filter.domains,
-            )
-            return filtered_tools
-        if not result:
-            return self._annotate_source_gaps(filtered_tools, by_name, candidates)
-
-        untouchable = protected | result.consumers | set(result.additions)
-        # Placement domain, not home domain: eviction reasons about which bucket
-        # a tool actually occupies in THIS catalogue, and a cross-domain tool
-        # sits in the bucket that made it reachable (ADR-191). Keying on the
-        # home domain would count it as the sole tenant of an absent bucket and
-        # make it wrongly un-evictable.
-        domain_of = self._placement_index(all_manifests, tool_filter)
-        added: list[str] = []
-        dropped: list[str] = []
-        for name in result.additions:
-            if len(filtered_tools) >= tool_filter.max_tools and not self._evict_lowest(
-                filtered_tools, untouchable, tool_scores, domain_of
-            ):
-                dropped.append(name)
-                continue
-            filtered_tools.append(self.service._manifest_to_dict(by_name[name]))
-            added.append(name)
-
-        if added:
-            logger.info(
-                "catalogue_closure_applied",
-                added=added,
-                required_by=sorted(result.consumers),
-                domains=tool_filter.domains,
-            )
-        if dropped:
-            logger.warning(
-                "catalogue_closure_capped",
-                dropped=dropped,
-                max_tools=tool_filter.max_tools,
-                message="max_tools saturated by protected tools — catalogue stays open",
-            )
-        return self._annotate_source_gaps(filtered_tools, by_name, candidates)
-
-    @staticmethod
-    def _annotate_source_gaps(
-        tools: list[dict[str, object]],
-        by_name: Mapping[str, ToolManifest],
-        candidates: Sequence[ToolManifest],
-    ) -> list[dict[str, object]]:
-        """Expose unavailable source paths, including cycles and cap-lost ancestors."""
-        from src.domains.agents.services.catalogue.closure import catalogue_source_gaps
-
-        kept = [
-            by_name[name]
-            for tool in tools
-            if isinstance(name := tool.get("name"), str) and name in by_name
-        ]
-        gaps = catalogue_source_gaps(kept, candidates)
-        for tool in tools:
-            if missing := gaps.get(str(tool["name"])):
-                tool["semantic_source_gaps"] = sorted(missing)
-            else:
-                tool.pop("semantic_source_gaps", None)
-        if gaps:
-            logger.warning(
-                "catalogue_source_gaps",
-                unresolved={name: sorted(types) for name, types in gaps.items()},
-            )
-        return tools
-
-    def _placement_index(self, manifests: list[Any], tool_filter: ToolFilter) -> dict[str, str]:
-        """Tool name -> the bucket it occupies in THIS catalogue ("" when none).
-
-        Placement domain, not home domain: eviction reasons about occupancy of
-        the buckets that actually exist, and a cross-domain tool sits in the one
-        that made it reachable (ADR-191). Keying on the home domain would count
-        it as the sole tenant of an absent bucket and make it wrongly
-        un-evictable.
-
-        Args:
-            manifests: Every manifest available for this request.
-            tool_filter: Active filter (its domains define the buckets).
-
-        Returns:
-            Mapping usable by the occupancy count in :meth:`_evict_lowest`.
-        """
-        index: dict[str, str] = {}
-        for manifest in manifests:
-            placement = self.service.placement_domain(manifest, tool_filter.domains)
-            index[manifest.name] = placement if placement else ""
-        return index
-
-    @staticmethod
-    def _evict_lowest(
-        filtered_tools: list[dict[str, Any]],
-        untouchable: set[str],
-        tool_scores: dict[str, float],
-        domain_of: dict[str, str],
-    ) -> bool:
-        """Free one slot by dropping the lowest-scoring expendable tool.
-
-        The sole representative of a domain is never expendable: the second
-        filtering pass seeds one tool per domain in MANIFEST ORDER, not by
-        score, so that tool is not necessarily among the top-N protected ones.
-        Evicting it would silently break the cross-domain coverage the pass
-        exists to guarantee — trading one broken invariant for another.
-
-        Args:
-            filtered_tools: Catalogue being built (mutated on success).
-            untouchable: Tools that may never be evicted.
-            tool_scores: Semantic scores per tool name.
-            domain_of: Tool name -> functional domain.
-
-        Returns:
-            True when a slot was freed, False when everything is untouchable.
-        """
-        occupancy: dict[str, int] = {}
-        for tool in filtered_tools:
-            domain = domain_of.get(tool["name"], "")
-            occupancy[domain] = occupancy.get(domain, 0) + 1
-
-        expendable = [
-            tool
-            for tool in filtered_tools
-            if tool["name"] not in untouchable
-            and occupancy.get(domain_of.get(tool["name"], ""), 0) > 1
-        ]
-        if not expendable:
-            return False
-        victim = min(
-            expendable, key=lambda tool: (tool_scores.get(tool["name"], 0.0), tool["name"])
-        )
-        filtered_tools.remove(victim)
-        return True
 
 
 __all__ = [

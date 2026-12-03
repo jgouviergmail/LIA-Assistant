@@ -22,32 +22,55 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Final
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
-from src.core.context import active_connector_types_ctx
 from src.core.i18n import resolve_language
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
+from src.domains.agents.draft_source import (
+    SourceDependenciesFields,
+    SourceDestination,
+    SourceDestinationFields,
+    SourceTarget,
+    SourceTargetFields,
+    captured_source_provider,
+    confirmed_source_dependency,
+    confirmed_source_destination,
+    confirmed_source_target,
+)
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
 from src.domains.agents.tools.base import ConnectorTool
-from src.domains.agents.tools.common import connector_not_activated_refusal
+from src.domains.agents.tools.common import ToolErrorCode, connector_not_activated_refusal
 from src.domains.agents.tools.decorators import connector_tool, with_user_preferences
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_destination,
+    capture_preview_source,
+    source_provider,
+)
+from src.domains.agents.tools.mailbox_vacation import (
+    _date_bounds_ms as _date_bounds_ms,
+)
+from src.domains.agents.tools.mailbox_vacation import (
+    _vacation_limits as _vacation_limits,
+)
+from src.domains.agents.tools.mailbox_vacation import (
+    _vacation_subject as _vacation_subject,
+)
+from src.domains.agents.tools.mailbox_vacation import (
+    _validate_vacation_request as _validate_vacation_request,
+)
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import validate_runtime_config
+from src.domains.connectors.active_client import ActiveClient, open_active_client
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
-from src.domains.connectors.clients.google_gmail_settings_client import (
-    GoogleGmailSettingsClient,
-)
 from src.domains.connectors.clients.mailbox_settings import (
     MAILBOX_SETTINGS_PROVIDERS,
     mailbox_settings_of,
@@ -58,11 +81,9 @@ from src.domains.connectors.clients.outlook_mailbox_settings_mixin import (
 )
 from src.domains.connectors.clients.protocols import MailboxSettingsProtocol
 from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.provider_resolver import resolve_client_for_category
 
 logger = structlog.get_logger(__name__)
 
-_ISO_DATE_FORMAT = "%Y-%m-%d"
 #: The system labels a filter's « archive » and « mark read » remove.
 _INBOX: Final = "INBOX"
 _UNREAD: Final = "UNREAD"
@@ -72,54 +93,35 @@ RECONNECT_TO_GRANT: Final = "reconnect_to_grant_mailbox_settings"
 
 
 @asynccontextmanager
-async def _settings_client(
-    user_id: UUID, credentials: Any, connector_service: Any
-) -> AsyncIterator[GoogleGmailSettingsClient]:
-    """Gmail's settings client of one confirmed act, closed on every path."""
-    client = GoogleGmailSettingsClient(user_id, credentials, connector_service)
-    try:
-        yield client
-    finally:
-        await client.close()
-
-
-@asynccontextmanager
-async def _confirmed_settings(
-    user_id: UUID, deps: Any
-) -> AsyncIterator[MailboxSettingsProtocol | None]:
+async def _confirmed_settings(user_id: UUID) -> AsyncIterator[MailboxSettingsProtocol | None]:
     """What a confirmed act writes through: the mailbox active NOW, or nothing to say so."""
-    connector_service = await deps.get_connector_service()
-    credentials = await connector_service.get_connector_credentials(
-        user_id, ConnectorType.GOOGLE_GMAIL
-    )
-    if credentials is not None:
-        async with _settings_client(user_id, credentials, connector_service) as client:
+    async with open_active_client(_EMAIL, user_id, fresh=True) as opened:
+        if (
+            not isinstance(opened, ActiveClient)
+            or opened.connector_type not in MAILBOX_SETTINGS_PROVIDERS
+        ):
+            yield None
+            return
+        async with mailbox_settings_of(opened.client, user_id) as client:
             yield client
-        return
-    outlook = ConnectorType.MICROSOFT_OUTLOOK
-    if await connector_service.get_connector_credentials(user_id, outlook) is None:
-        yield None
-        return
-    mailbox, _ = await resolve_client_for_category(_EMAIL, user_id, deps)
-    yield mailbox
 
 
 async def _run_confirmed(
     user_id: UUID,
-    deps: Any,
+    content: Mapping[str, object],
     act: Callable[[MailboxSettingsProtocol], Awaitable[dict[str, Any]]],
 ) -> dict[str, Any]:
     """A confirmed act on the active mailbox, or the refusal that says why it cannot run."""
     try:
-        async with _confirmed_settings(user_id, deps) as client:
+        async with _confirmed_settings(user_id) as client:
             if client is None:
-                return connector_not_activated_refusal(ConnectorType.GOOGLE_GMAIL)
+                return connector_not_activated_refusal(captured_source_provider(content))
             return await act(client)
     except MailboxSettingsNotGrantedError:
         return connector_not_activated_refusal(ConnectorType.MICROSOFT_OUTLOOK)
 
 
-class VacationResponderDraftInput(BaseModel):
+class VacationResponderDraftInput(SourceDestinationFields):
     """Content of a VACATION_RESPONDER draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -277,49 +279,6 @@ async def get_mailbox_settings_tool(
 # ============================================================================
 
 
-def _vacation_limits(start_date: str, end_date: str) -> str | None:
-    """What the active mailbox cannot hold: an Outlook schedule has an end."""
-    active = active_connector_types_ctx.get()
-    outlook = active is not None and ConnectorType.MICROSOFT_OUTLOOK.value in active
-    return "end_date_required" if outlook and start_date and not end_date else None
-
-
-def _vacation_subject(subject: str) -> str:
-    """An Outlook reply has no subject: the card shows exactly what will be written."""
-    active = active_connector_types_ctx.get()
-    outlook = active is not None and ConnectorType.MICROSOFT_OUTLOOK.value in active
-    return "" if outlook else subject
-
-
-def _validate_vacation_request(
-    enable: bool, body: str, start_date: str, end_date: str
-) -> str | None:
-    """Return a machine-readable error code, or None when the request is valid.
-
-    Mechanically repairable issues do not exist here: a missing body or a
-    malformed/inverted date range cannot be repaired without inventing intent,
-    so they stay real errors the LLM must resolve with the user.
-    """
-    if not enable:
-        return None
-    if not body.strip():
-        return "vacation_body_required"
-    parsed: dict[str, date] = {}
-    for name, value in (("start_date", start_date), ("end_date", end_date)):
-        if value:
-            try:
-                parsed[name] = date.fromisoformat(value)
-            except ValueError:
-                return "invalid_date_format"
-    if (
-        "start_date" in parsed
-        and "end_date" in parsed
-        and parsed["end_date"] < parsed["start_date"]
-    ):
-        return "end_before_start"
-    return None
-
-
 @connector_tool(
     name="set_vacation_responder",
     agent_name=AGENT_EMAIL,
@@ -334,8 +293,8 @@ async def set_vacation_responder_tool(
     body: Annotated[str, "Auto-reply message body, sent verbatim (required when enabling)"] = "",
     start_date: Annotated[str, "First active day, YYYY-MM-DD (optional)"] = "",
     end_date: Annotated[str, "Last active day INCLUSIVE, YYYY-MM-DD (optional)"] = "",
-    user_timezone: str = "UTC",
-    locale: str | None = None,
+    user_timezone: Annotated[str, InjectedToolArg] = "UTC",
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Set or disable the mailbox's auto-reply (returns a confirmation draft).
 
@@ -362,9 +321,23 @@ async def set_vacation_responder_tool(
     if isinstance(config, UnifiedToolOutput):
         return config
 
-    error_code = _validate_vacation_request(enable, body, start_date, end_date) or (
-        _vacation_limits(start_date, end_date) if enable else None
-    )
+    error_code = _validate_vacation_request(enable, body, start_date, end_date)
+    if error_code is not None:
+        return UnifiedToolOutput.failure(
+            message=error_code.replace("_", " "), error_code=error_code
+        )
+
+    async with open_active_client(_EMAIL, UUID(config.user_id), fresh=True) as opened:
+        if (
+            not isinstance(opened, ActiveClient)
+            or opened.connector_type not in MAILBOX_SETTINGS_PROVIDERS
+        ):
+            return UnifiedToolOutput.failure(
+                message="No supported mailbox is active.",
+                error_code=ToolErrorCode.CONNECTOR_NOT_ACTIVATED,
+            )
+        source = capture_preview_destination(opened.client)
+    error_code = _vacation_limits(start_date, end_date, source.provider) if enable else None
     if error_code is not None:
         return UnifiedToolOutput.failure(
             message=error_code.replace("_", " "),
@@ -373,7 +346,8 @@ async def set_vacation_responder_tool(
 
     draft_input = VacationResponderDraftInput(
         enable=enable,
-        subject=_vacation_subject(subject),
+        subject=_vacation_subject(subject, source.provider),
+        source_target=source,
         body=body,
         start_date=start_date,
         end_date=end_date,
@@ -387,29 +361,6 @@ async def set_vacation_responder_tool(
         source_tool="set_vacation_responder_tool",
         user_language=locale,
     )
-
-
-def _date_bounds_ms(
-    start_date: str, end_date: str, timezone_name: str
-) -> tuple[int | None, int | None]:
-    """Convert the draft's YYYY-MM-DD bounds to Gmail epoch milliseconds.
-
-    The user states an INCLUSIVE last day; Gmail's ``endTime`` is exclusive,
-    so the end bound is midnight AFTER that day, in the user's timezone.
-    """
-    try:
-        tz = ZoneInfo(timezone_name)
-    except KeyError, ValueError:
-        tz = ZoneInfo("UTC")
-    start_ms: int | None = None
-    end_ms: int | None = None
-    if start_date:
-        start = datetime.strptime(start_date, _ISO_DATE_FORMAT).replace(tzinfo=tz)
-        start_ms = int(start.timestamp() * 1000)
-    if end_date:
-        end = datetime.strptime(end_date, _ISO_DATE_FORMAT).replace(tzinfo=tz) + timedelta(days=1)
-        end_ms = int(end.timestamp() * 1000)
-    return start_ms, end_ms
 
 
 async def execute_vacation_responder_draft(
@@ -433,6 +384,7 @@ async def execute_vacation_responder_draft(
     enable = bool(draft_content.get("enable", False))
 
     async def write(client: MailboxSettingsProtocol) -> dict[str, Any]:
+        confirmed_source_destination(draft_content, client, source_provider(client))
         if enable:
             start_ms, end_ms = _date_bounds_ms(
                 draft_content.get("start_date", ""),
@@ -455,7 +407,7 @@ async def execute_vacation_responder_draft(
         )
         return {"success": True, "enabled": enable}
 
-    return await _run_confirmed(user_id, deps, write)
+    return await _run_confirmed(user_id, draft_content, write)
 
 
 # ============================================================================
@@ -463,7 +415,7 @@ async def execute_vacation_responder_draft(
 # ============================================================================
 
 
-class EmailFilterDraftInput(BaseModel):
+class EmailFilterDraftInput(SourceDestinationFields, SourceDependenciesFields):
     """Content of an EMAIL_FILTER draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -577,6 +529,10 @@ class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
             "label_name": label_name,
             "archive": archive,
             "mark_as_read": mark_as_read,
+            "source_target": capture_preview_destination(client),
+            "source_dependencies": (
+                [capture_preview_source(client, item_id=label_id)] if label_id else []
+            ),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -588,6 +544,11 @@ class CreateEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 metadata={"available_labels": result.get("available_labels", [])},
             )
         draft_input = EmailFilterDraftInput(
+            source_target=SourceDestination.model_validate(result.get("source_target")),
+            source_dependencies=[
+                SourceTarget.model_validate(value)
+                for value in result.get("source_dependencies", [])
+            ],
             criteria=result["criteria"],
             label_id=result["label_id"],
             label_name=result["label_name"],
@@ -680,6 +641,10 @@ async def execute_email_filter_draft(
         action["removeLabelIds"] = remove_ids
 
     async def create(client: MailboxSettingsProtocol) -> dict[str, Any]:
+        provider = source_provider(client)
+        confirmed_source_destination(draft_content, client, provider)
+        if label_id := draft_content.get("label_id"):
+            confirmed_source_dependency(draft_content, client, provider, item_id=label_id)
         response = await client.create_filter(
             criteria=draft_content.get("criteria") or {}, action=action
         )
@@ -690,7 +655,7 @@ async def execute_email_filter_draft(
         )
         return {"success": True, "filter_id": response.get("id")}
 
-    return await _run_confirmed(user_id, deps, create)
+    return await _run_confirmed(user_id, draft_content, create)
 
 
 # ============================================================================
@@ -698,7 +663,7 @@ async def execute_email_filter_draft(
 # ============================================================================
 
 
-class EmailFilterDeleteDraftInput(BaseModel):
+class EmailFilterDeleteDraftInput(SourceTargetFields):
     """Content of an EMAIL_FILTER_DELETE draft (persisted until confirmation)."""
 
     model_config = ConfigDict(frozen=True)
@@ -766,7 +731,10 @@ class DeleteEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 names = await settings.label_names() if added else {}
         except MailboxSettingsNotGrantedError:
             return {"success": False, "error": RECONNECT_TO_GRANT}
-        return _deletion_card(filter_id, found, names)
+        return {
+            **_deletion_card(filter_id, found, names),
+            "source_target": capture_preview_source(client, item_id=filter_id),
+        }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Create the EMAIL_FILTER_DELETE draft (requires confirmation)."""
@@ -776,6 +744,7 @@ class DeleteEmailFilterTool(ToolOutputMixin, ConnectorTool[GoogleGmailClient]):
                 error_code=result.get("error"),
             )
         draft_input = EmailFilterDeleteDraftInput(
+            source_target=SourceTarget.model_validate(result.get("source_target")),
             filter_id=result["filter_id"],
             criteria=result["criteria"],
             label_names=result["label_names"],
@@ -843,8 +812,9 @@ async def execute_email_filter_delete_draft(
     filter_id = str(draft_content.get("filter_id") or "")
 
     async def delete(client: MailboxSettingsProtocol) -> dict[str, Any]:
+        confirmed_source_target(draft_content, client, source_provider(client), item_id=filter_id)
         await client.delete_filter(filter_id)
         logger.info("email_filter_delete_draft_executed", user_id=str(user_id), filter_id=filter_id)
         return {"success": True, "filter_id": filter_id}
 
-    return await _run_confirmed(user_id, deps, delete)
+    return await _run_confirmed(user_id, draft_content, delete)

@@ -329,6 +329,12 @@
       "goal": "Contactar con LIA sin pantalla.",
       "src": "4fe7ee13e992"
     },
+    "f.news": {
+      "name": "News",
+      "role": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. LIA extrae de él lo esencial del día, explica un artículo, verifica sus hechos en fuentes de referencia declaradas, lo clasifica por categorías y aparta la publicidad si lo pides. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente.",
+      "goal": "Leer noticias personales distinguiendo fuentes, traducciones, copias guardadas y respuestas de IA.",
+      "src": "0eb282cf736f"
+    },
     "f.radio": {
       "name": "Radio personal",
       "role": "Una emisora a demanda en tu idioma: tu día y noticias con fuentes, escritas, verificadas y leídas mientras escuchas, sobre una música que se atenúa bajo cada voz, con voces que reaccionan donde un programa conversa. El filtro editorial elimina invitaciones a comprar y conserva información útil.",
@@ -391,9 +397,9 @@
     },
     "f.media": {
       "name": "Medios",
-      "role": "La programación de TV de tu país y las películas en cartelera, en tu idioma: esta noche, la parrilla, una emisión completa, una película y su tráiler. Recibir un recordatorio, añadirla a tu agenda, guardarla en tu lista; LIA te avisa cuando una película de tu lista se emite en la tele.",
-      "goal": "Elegir qué ver esta noche o en el cine, sin una hora errónea ni un dato inventado.",
-      "src": "b9bf52ea077c"
+      "role": "La programación de TV de tu país y las películas en cartelera, en tu idioma: esta noche, la parrilla, una emisión completa, una película y su tráiler. Recibir un recordatorio, añadirla a tu agenda, guardarla en tu lista; LIA te avisa cuando una película de tu lista se emite en la tele. La tercera pestaña, Stream, reúne películas y series de plataformas de streaming para el país elegido.",
+      "goal": "Elegir qué ver en TV, en el cine o en una plataforma con datos fechados y de fuentes identificadas.",
+      "src": "2b0fda1843f7"
     },
     "f.nativeavatar": {
       "name": "Compañeros nativos animados",

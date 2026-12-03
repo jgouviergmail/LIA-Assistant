@@ -8,6 +8,7 @@ them.
 from typing import Any
 
 from src.core.i18n import resolve_language
+from src.domains.agents.draft_source import SourceDestination, SourceTarget
 from src.domains.agents.drafts.models import (
     ContactDeleteDraftInput,
     ContactDraftInput,
@@ -28,6 +29,7 @@ def create_contact_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "create_contact_tool",
     user_language: str | None = None,
+    source_target: SourceDestination | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a contact draft.
@@ -42,6 +44,7 @@ def create_contact_draft(
         related_registry_ids: Related registry items
         source_tool: Source tool name
         user_language: Language for HITL
+        source_target: Server-captured creation destination.
 
     Returns:
         UnifiedToolOutput with draft
@@ -49,6 +52,7 @@ def create_contact_draft(
     service = DraftService()
     kept = extras or ContactExtras()
     draft_input = ContactDraftInput(
+        source_target=source_target,
         name=name,
         email=email,
         phone=phone,
@@ -79,6 +83,7 @@ def create_contact_update_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "update_contact_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a contact update draft.
@@ -96,12 +101,14 @@ def create_contact_update_draft(
         related_registry_ids: Related registry items
         source_tool: Source tool name
         user_language: Language for HITL
+        source_target: Server-captured record and account.
 
     Returns:
         UnifiedToolOutput with draft
     """
     service = DraftService()
     draft_input = ContactUpdateDraftInput(
+        source_target=source_target,
         **(extras or ContactExtras()).fields(),
         resource_name=resource_name,
         name=name,
@@ -129,6 +136,7 @@ def create_contact_delete_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "delete_contact_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a contact delete draft.
@@ -147,12 +155,14 @@ def create_contact_delete_draft(
         related_registry_ids: Related registry items.
         source_tool: Source tool name.
         user_language: Language for HITL.
+        source_target: Server-captured record and account.
 
     Returns:
         UnifiedToolOutput with draft.
     """
     service = DraftService()
     draft_input = ContactDeleteDraftInput(
+        source_target=source_target,
         resource_name=resource_name,
         current_contact=current_contact or {},
         name=name,

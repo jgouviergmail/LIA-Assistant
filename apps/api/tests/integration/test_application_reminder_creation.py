@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.exceptions import AuthorizationError, ResourceConflictError
 from src.core.recurrence import DailyTimes, RecurrenceSpec, TimeOfDay
+from src.core.tool_outcome import error_code_of, explicit_success
 from src.domains.agents.application.command_repository import get_command, matches_command
 from src.domains.agents.application.command_service import CommandRejected
 from src.domains.agents.application.draft_editing import rebuild_application_draft
@@ -81,7 +82,7 @@ async def test_all_creation_entries_are_proposals_and_obey_the_global_switch(
                 runtime=runtime,
             )
         )
-    assert result.success is enabled
+    assert explicit_success(result) is enabled
     assert (
         await async_session.scalar(
             select(func.count()).select_from(Reminder).where(Reminder.user_id == actor_id)
@@ -91,7 +92,7 @@ async def test_all_creation_entries_are_proposals_and_obey_the_global_switch(
     if enabled:
         assert result.metadata["requires_confirmation"]
     else:
-        assert result.error_code == "CAPABILITY_DISABLED"
+        assert error_code_of(result) == "CAPABILITY_DISABLED"
 
 
 @pytest.mark.parametrize("intervention", ["none", "writer_off", "commit_unknown"])

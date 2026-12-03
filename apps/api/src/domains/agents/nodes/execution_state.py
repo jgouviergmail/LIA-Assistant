@@ -160,7 +160,13 @@ def state_after_execution(
         # Read back by the response node to weigh a stale validation
         # verdict against what the turn actually ran — never its data.
         STATE_KEY_COMPLETED_STEPS: without_tool_data(completed_steps),
+        "semantic_source_revision": execution_result_obj.semantic_source_revision,
+        "semantic_registry_proofs": execution_result_obj.semantic_registry_proofs,
     }
+    if execution_result_obj.semantic_source_valid_after is not None:
+        result["semantic_source_valid_after"] = execution_result_obj.semantic_source_valid_after
+        result["semantic_value_bindings"] = []
+        result["semantic_source_observations"] = {}
 
     # CRITICAL FIX: Update last_action_turn_id for context reference resolution
     # When a successful action is executed, store the current turn_id so that

@@ -29,6 +29,7 @@ const AVAILABILITY: SettingsSearchAvailability = {
   liveEnabled: false,
   radioEnabled: false,
   mediaEnabled: false,
+  newsEnabled: false,
   channelsEnabled: false,
   psycheEnabled: false,
   journalsEnabled: false,
@@ -66,9 +67,22 @@ describe('WorldCatalogue — the application links', () => {
   it('offers what the header offers', () => {
     state.config = { features: CEILINGS };
 
-    expect(hrefs()).toEqual(
-      expect.arrayContaining([to('tools'), to('sms'), to('workboard'), to('relations')])
+    const offered = hrefs();
+
+    expect(offered).toEqual(
+      expect.arrayContaining([to('tools'), to('workboard'), to('relations')])
     );
+    // Where the Tools are offered, the SMS are one of their pages: no destination of their own.
+    expect(offered).not.toContain(to('sms'));
+  });
+
+  it('offers the SMS a place of their own where the Tools are not offered', () => {
+    state.config = { features: { ...CEILINGS, workbench_enabled: false } };
+
+    const offered = hrefs();
+
+    expect(offered).toContain(to('sms'));
+    expect(offered).not.toContain(to('tools'));
   });
 
   it('offers nothing the operator switched off, whatever the deployment ceiling says', () => {

@@ -29,6 +29,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
 from src.core.config import settings
+from src.core.context import get_request_tool_manifests
 from src.core.exchange_rhythm import ExchangeRhythm
 from src.core.run_config import run_id_of
 from src.domains.agents.analysis.query_intelligence_helpers import (
@@ -140,6 +141,7 @@ def _rebuild_wrapped_tools(
         List of ReactToolWrapper instances.
     """
     wrappers: list[ReactToolWrapper] = []
+    offered = {manifest.name: manifest for manifest in get_request_tool_manifests()}
     for name in tool_names:
         # Resolve across the global registry AND the per-request user MCP
         # ContextVar (pipeline parity) so user MCP tools selected at setup can
@@ -151,6 +153,7 @@ def _rebuild_wrapped_tools(
             ReactToolWrapper(
                 original_tool=base_tool,
                 hitl_required=hitl_map.get(name, False),
+                manifest=offered.get(name),
             )
         )
     return wrappers

@@ -3,7 +3,7 @@
 ## How do I record a meeting?
 On a computer the recording button sits in the header, on the right; on a phone, open the LIA logo menu and choose **Record a meeting** — the menu button pulses red for as long as the capture is open. Your phone or your computer becomes the microphone: LIA asks for it once, then a banner at the top of every page shows the recording, its duration and what has already reached your server. You can keep chatting with LIA in the meantime — spoken answers and the wake word are simply paused so the microphone never hears the assistant.
 
-When the meeting ends, press **Stop** in the banner or where you started. LIA transcribes the whole recording, writes the minutes and posts a card in the chat with the title, the summary and an **Open the minutes** button. Every recording also lives on the **Meetings** page of the header, between Relations and Alerts.
+When the meeting ends, press **Stop** in the banner or where you started. LIA transcribes the whole recording, writes the minutes and posts a card in the chat with the title, the summary and an **Open the minutes** button. Every recording also lives on the **Meetings** page, in the **Document** section of the header.
 
 **💡 Good to know:** the feature exists only where the administrator has enabled it, the engine that will transcribe — with its price per hour of audio — is shown before you start, and the banner lets you pick the minutes format while the meeting runs. From **Tools**, **Record this meeting** starts the recording as an event draws near.
 

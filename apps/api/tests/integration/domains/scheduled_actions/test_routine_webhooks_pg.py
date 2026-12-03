@@ -605,10 +605,11 @@ async def test_a_run_reads_the_calls_after_its_instruction_and_serves_them(
     await _tick(sessions, action_id, token)
 
     (request,) = received
-    assert request.prompt.startswith(
-        "Tell me who rang\n\n[Trigger context] This run was started by 2"
-    )
-    assert request.prompt.index('"front"') < request.prompt.index('"back"')
+    # The calls are what started the run: its context, never the owner's words.
+    assert request.prompt == "Tell me who rang"
+    assert request.trigger_note is not None
+    assert request.trigger_note.startswith("This run was started by 2")
+    assert request.trigger_note.index('"front"') < request.trigger_note.index('"back"')
     action, calls, runs = await _state(sessions, action_id)
     assert [call.status for call in calls] == ["served", "served"]
     assert all(call.body is None and call.served_at is not None for call in calls)
@@ -749,7 +750,8 @@ async def test_a_run_serves_its_share_and_the_rest_waits(
 
     await _tick(sessions, action_id, token)
 
-    assert "first" in received[0].prompt and "second" not in received[0].prompt
+    note = received[0].trigger_note or ""
+    assert "first" in note and "second" not in note
     action, calls, _runs = await _state(sessions, action_id)
     assert [call.status for call in calls] == ["served", "pending"]
     assert action.next_trigger_at is not None

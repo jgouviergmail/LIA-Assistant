@@ -93,7 +93,11 @@ for (const sample of samples) {
         await summary.focus();
         await summary.press('Enter');
       }
-      expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      // Firefox's transformed rectangle reports a 44px box as 43.99998474121094.
+      // Read the browser's layout border box; the 44 CSS-pixel minimum stays unchanged.
+      expect(
+        await summary.evaluate(node => (node instanceof HTMLElement ? node.offsetHeight : 0))
+      ).toBeGreaterThanOrEqual(44);
     }
     await expect(page.locator('.lia-task')).toContainText(
       sample.language === 'en' ? 'In progress' : 'En cours'

@@ -297,12 +297,12 @@ FALLBACK_MESSAGES: dict[Language, str] = {
 
 # Messages suggesting home location configuration
 HOME_CONFIG_SUGGESTION: dict[Language, str] = {
-    "fr": "Tu peux configurer ton adresse de domicile dans Paramètres > Localisation.",
-    "en": "You can configure your home address in Settings > Location.",
-    "es": "Puedes configurar tu dirección de domicilio en Configuración > Ubicación.",
-    "de": "Du kannst deine Heimatadresse unter Einstellungen > Standort konfigurieren.",
-    "it": "Puoi configurare il tuo indirizzo di casa in Impostazioni > Posizione.",
-    "zh-CN": "你可以在 设置 > 位置 中配置你的家庭地址。",
+    "fr": "Tu peux configurer ton adresse de domicile dans Réglages › Localisation.",
+    "en": "You can configure your home address in Settings › Location.",
+    "es": "Puedes configurar tu dirección de domicilio en Ajustes › Ubicación.",
+    "de": "Du kannst deine Heimatadresse unter Einstellungen › Standort konfigurieren.",
+    "it": "Puoi configurare il tuo indirizzo di casa in Impostazioni › Posizione.",
+    "zh-CN": "你可以在“设置 › 位置”中配置你的家庭地址。",
 }
 
 

@@ -24,6 +24,7 @@ person's key too, and handed back as the protocol's 16-bit mono PCM.
 from __future__ import annotations
 
 import asyncio
+import warnings
 from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Any, Final
@@ -382,7 +383,16 @@ class GeminiLiveProvider:
         # collected mid-request and its session closes (see gemini_live_listing).
         client = gemini_client_of(api_key)
         try:
-            token = await client.aio.auth_tokens.create(config=config)
+            # The SDK flags its token API « experimental », once per process: it is the
+            # only door to a single-use Live credential (ADR-299), chosen knowingly. The
+            # notice is acknowledged here alone, around the synchronous call that emits
+            # it; the await stays outside, so no filter is held across a suspension.
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore", message="The SDK's token creation implementation is experimental"
+                )
+                creating = client.aio.auth_tokens.create(config=config)
+            token = await creating
         finally:
             await finish_owned_task(asyncio.create_task(client.aio.aclose()))
         return LiveCredential(

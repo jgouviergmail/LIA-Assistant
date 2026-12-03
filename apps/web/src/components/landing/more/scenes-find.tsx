@@ -1477,7 +1477,47 @@ function KnownServersScene({ active, labels }: SceneProps) {
   );
 }
 
+type MailMarksPhase = 'row' | 'created' | 'marked';
+const MAIL_MARKS_STEPS: readonly TimelineStep<MailMarksPhase>[] = [
+  { at: 0, state: 'row' },
+  { at: 900, state: 'created' },
+  { at: 1900, state: 'marked' },
+];
+
+/** An event made from a mail leaves its mark on the mail's row, before the sender. */
+function MailMadeMarksScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(MAIL_MARKS_STEPS, { active });
+  const created = phase !== 'row';
+  const marked = phase === 'marked';
+  return (
+    <div className={cn(STAGE, 'gap-2')}>
+      <div className="flex w-full max-w-[15rem] items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5 shadow-sm">
+        <Mail className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <CalendarDays
+          className={cn(
+            'h-3 shrink-0 text-primary transition-all duration-500 motion-reduce:transition-none',
+            marked ? 'w-3 opacity-100' : 'w-0 opacity-0'
+          )}
+          aria-hidden="true"
+        />
+        <span className="truncate text-px-10 font-medium text-foreground/80">{labels.sender}</span>
+        <SkeletonLine w="w-12" className="ml-auto" />
+      </div>
+      <div
+        className={cn(
+          'flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-px-10 font-medium text-primary transition-all duration-500 motion-reduce:transition-none',
+          created ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+        )}
+      >
+        <CalendarDays className="h-3 w-3 shrink-0" aria-hidden="true" />
+        {labels.event}
+      </div>
+    </div>
+  );
+}
+
 export const FIND_SCENES: Readonly<Record<string, SceneComponent>> = {
+  mail_made_marks: MailMadeMarksScene,
   known_servers: KnownServersScene,
   place_numbers: PlaceNumbersScene,
   dated_rows: DatedRowsScene,

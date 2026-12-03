@@ -264,6 +264,20 @@ function nextContextUsage(
  * 'submitting' card passes through unchanged. An 'expired' card is cleared:
  * the user moved on, the stale note has served its purpose.
  */
+/**
+ * A decision whose turn failed re-arms its card (retryable): a stream error (STREAM_ERROR)
+ * and the transport failing (SSE_ERROR: a network cut, an HTTP error, a stalled socket)
+ * alike. Only the transport case was missed until native semantics lot 7: the card stayed
+ * submitting, its buttons inert, and a typed reply did not resolve it. A stalled socket
+ * whose run carries on is the exception (`SSE_ERROR.runCarriesOn`): the rejoined run's
+ * done settles it. The typed hitl_decision_stale error dispatches HITL_EXPIRED separately.
+ */
+function hitlAfterFailure(hitl: ChatState['hitl']): ChatState['hitl'] {
+  return hitl.status === 'submitting'
+    ? { ...hitl, status: 'awaiting', submittedAction: null }
+    : hitl;
+}
+
 function hitlAfterSend(hitl: ChatState['hitl']): ChatState['hitl'] {
   if (hitl.status === 'awaiting') {
     return { ...hitl, status: 'resolved', resolution: 'via_text' };
@@ -465,6 +479,9 @@ const ACTION_HANDLERS: ChatActionHandlers = {
     // t()) — the pure reducer has no i18n access and must not prepend
     // hardcoded text in any language.
     messages: [...state.messages, errorBubble(state.messages, action.payload.error)],
+    // A stalled socket whose run carries on is being rejoined: that run's own done settles
+    // the card, which re-armed would stay awaiting for a decision already carried out.
+    hitl: action.payload.runCarriesOn ? state.hitl : hitlAfterFailure(state.hitl),
   }),
 
   // ------------------------------------------------------------------ Streaming Events
@@ -632,13 +649,7 @@ const ACTION_HANDLERS: ChatActionHandlers = {
     },
     // Add error message to chat (already localized by backend)
     messages: [...state.messages, errorBubble(state.messages, action.payload.error)],
-    // HITL card: a transport failure while submitting re-arms the buttons
-    // (retryable). The typed hitl_decision_stale error dispatches
-    // HITL_EXPIRED separately — this branch only covers generic failures.
-    hitl:
-      state.hitl.status === 'submitting'
-        ? { ...state.hitl, status: 'awaiting', submittedAction: null }
-        : state.hitl,
+    hitl: hitlAfterFailure(state.hitl),
   }),
 
   // ------------------------------------------------------------------ Router Metadata

@@ -10,6 +10,8 @@ import type {
   TvChannel,
 } from '@/types/media';
 import type { TicketStatus } from '@/types/workboard';
+import type { NewsContentRef, NewsPageData } from '@/types/news';
+import type { StreamTonight } from '@/types/media-stream';
 
 export type { LLMUsage };
 
@@ -49,6 +51,7 @@ export const BRIEFING_SECTION_NAMES: readonly BriefingSection[] = [
   'documents',
   'workboard',
   'media',
+  'news',
 ];
 
 export interface BriefingPreferences {
@@ -338,10 +341,14 @@ export interface TaskItem {
 }
 
 export interface TasksData {
+  /** Every task due today or within the horizon; the late ones up to the card's count. */
   items: TaskItem[];
+  /** Every late task read: the rows may show fewer, and the card states the rest. */
   overdue_count: number;
   /** A list could not be read, or was read in part: the card may hold more. */
   partial?: boolean;
+  /** How many days after today the card's window holds; absent on an older cached payload. */
+  horizon_days?: number | null;
 }
 
 export interface DocumentItem {
@@ -406,6 +413,8 @@ export interface MediaTonightPick {
  * why it has nothing; hours are on the guide's clock (`zone`).
  */
 export interface MediaData {
+  /** Absent in a bundle cached before Stream. */
+  stream?: StreamTonight;
   country: string;
   zone: string;
   /** Tonight's TV day (past 01:00, the evening ahead); `null` until the guide is read. */
@@ -454,6 +463,7 @@ export type SectionData =
   | DocumentsData
   | WorkboardData
   | MediaData
+  | NewsData
   | null;
 
 export interface CardSection<T extends SectionData = SectionData> {
@@ -517,6 +527,8 @@ export interface SmsData {
 }
 
 export interface CardsBundle {
+  /** Optional for bundles cached before News existed. */
+  news?: CardSection<NewsData>;
   /** Optional for pre-SMS server bundles during a rolling upgrade. */
   sms?: CardSection<SmsData>;
   weather: CardSection<WeatherData>;
@@ -580,7 +592,40 @@ export type BriefingSection =
   | 'tasks'
   | 'documents'
   | 'workboard'
-  | 'media';
+  | 'media'
+  | 'news';
+
+/** One point of the brief, and the article whose picture a preview draws beside it. */
+export interface NewsBriefPoint {
+  text: string;
+  /** The first article the point quotes: the one it opens. */
+  ref: NewsContentRef | null;
+  has_image: boolean;
+}
+
+/**
+ * The feed's newest written digest, reduced to what a preview shows: its points, each with
+ * the one article that illustrates it — never the passages it was written from.
+ */
+export interface NewsBrief {
+  language: string;
+  created_at: string;
+  points: NewsBriefPoint[];
+}
+
+export interface NewsData {
+  page: NewsPageData;
+  /** LIA's newest written digest of the feed; absent from a bundle cached before it existed. */
+  brief?: NewsBrief | null;
+  collection: 'active' | 'paused' | 'manual' | 'disabled';
+  sources: {
+    total: number;
+    paused: number;
+    unavailable: number;
+    unread: number;
+    last_success_at: string | null;
+  };
+}
 
 export type RefreshScope = BriefingSection | 'all';
 

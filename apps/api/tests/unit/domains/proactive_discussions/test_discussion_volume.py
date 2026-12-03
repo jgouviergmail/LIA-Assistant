@@ -17,11 +17,11 @@ from src.domains.proactive_discussions.volume import DISCUSSION_TABLES, discussi
 from src.infrastructure.database.registry import import_all_models
 from src.infrastructure.database.session import Base
 from src.infrastructure.database.table_volume import TableVolume
-from src.infrastructure.observability import lifetime_metrics
 from src.infrastructure.observability.metrics_proactive_discussions import (
     proactive_discussion_table_bytes,
     proactive_discussion_table_rows,
 )
+from src.infrastructure.observability.table_volume_metrics import sync_discussion_volume
 
 pytestmark = pytest.mark.unit
 
@@ -78,7 +78,7 @@ async def test_their_volume_is_read_like_the_registers() -> None:
 async def test_the_periodic_sync_publishes_rows_and_bytes_per_table() -> None:
     rows = [(table, 7, 16_384) for table in DISCUSSION_TABLES]
 
-    await lifetime_metrics._sync_discussion_volume_from_db(_db(rows))
+    await sync_discussion_volume(_db(rows))
 
     for table in DISCUSSION_TABLES:
         assert proactive_discussion_table_rows.labels(table=table)._value.get() == 7

@@ -197,6 +197,7 @@ Les trois premiers forment la **famille thinking** (une seule déclaration, `DEE
 
 | Modele (valeur `.env`) | Context | Max Output | Prix (input/output $/1M) |
 |------------------------|---------|------------|--------------------------|
+| `gemini-4-neon` | 1M (fenêtre partagée) | 65K | Voir le seed de référence (offre payante seulement, sans tarif de lancement). Réflexion obligatoire `low`/`medium`/`high`, `high` par défaut, comme Hydrogen ; Google accepte aussi `xhigh`, que le client Gemini épinglé refuse : il n'est pas proposé |
 | `gemini-4-hydrogen` | 1M (fenêtre partagée) | 65K | Voir le seed de référence (Google ne publie aucun tarif de lancement). Réflexion obligatoire `low`/`medium`/`high`, `high` par défaut ; Google accepte aussi `xhigh`, que le client Gemini épinglé refuse : il n'est pas proposé |
 | `gemini-4-carbon` | 1M (fenêtre partagée) | 65K | Voir le seed de référence : le tarif normal (celui du 1er décembre 2026) est appliqué d'emblée, sans le tarif de lancement. Réflexion obligatoire `low`/`medium`/`high`, `medium` par défaut |
 | `gemini-4-argon` | 1M (fenêtre partagée) | 65K | Comme Carbon : tarif normal appliqué dès le 2026-10-25. Réflexion obligatoire `low`/`medium`/`high`, `medium` par défaut |

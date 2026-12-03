@@ -17,11 +17,12 @@
  * tasks », drawn among the lists). A task opened from a view opens BESIDE it —
  * the address keeps the view and names the task's own list —, closing it comes
  * back to the view, and what its detail changes of a row is read again in the view.
+ * One « Completed » switch serves the whole screen, a list as a view (owner,
+ * 2026-12-02): moving from one to the other keeps what it shows.
  */
 import { CheckSquare, ListChecks, ListX, MoreVertical, Pencil, Plus, Trash2 } from '@/lib/icons';
 import {
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -40,9 +41,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Switch } from '@/components/ui/switch';
 import { useAuth } from '@/hooks/useAuth';
 import { useKeepRecordSource } from '@/hooks/useRecordSources';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
@@ -80,6 +79,7 @@ import {
   useWorkbenchPane,
   type WorkbenchPaneState,
 } from '../useWorkbenchPane';
+import { CompletedSwitch } from './CompletedSwitch';
 import { HandedTaskReview } from './HandedTaskReview';
 import { NewTaskListDialog, RenameTaskListDialog } from './NewTaskListDialog';
 import { useQuickAddAssist, useTaskAssist, type AddStep } from '../assist/useTaskAssist';
@@ -93,6 +93,7 @@ import { useKeptTask } from './useKeptTask';
 import { useTaskDoors, type TaskDoors } from './useTaskDoors';
 import { useTaskPlaces } from './useTaskPlaces';
 import { useTaskSelection, type TaskSelection } from './useTaskSelection';
+import { useViewCompletion, type ViewCompletion } from './useViewCompletion';
 import { useToolConfirm } from '../ToolForm';
 
 type PaneSeparatorProps = ComponentProps<typeof PaneSeparator>;
@@ -131,7 +132,7 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
   // A view reads what it gathers itself; a list is read under it for the task open beside it.
   const state = useWorkbenchTasks(places.requestedList, showCompleted, places.readsList);
   const { listId, lists, tasks } = state;
-  const viewRead = useWorkbenchTaskView(view);
+  const viewRead = useWorkbenchTaskView(view, showCompleted);
   const { refresh: rereadView } = viewRead;
   const acts = useWorkbenchTaskActs(listId, lists, tasks);
   const openTask = tasks.items.find(item => item.id === openTaskId) ?? null;
@@ -177,6 +178,7 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
   const selection = useTaskSelection(lng, listId, acts, tell);
   // A task the address names past the pages read (the home's): read alone, kept in the list.
   useKeptTask(openTaskId, listId, tasks, tell);
+  const completion = useViewCompletion({ state, viewRead, tell });
 
   // Closing comes back to where the task was opened from: the view, else its list.
   const closeTask = useCallback(
@@ -191,7 +193,6 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
     acts,
     state,
     selection,
-    viewRead,
     openList,
     confirm,
     tell,
@@ -264,7 +265,9 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
             viewHrefOf={task =>
               hrefOf({ ...(view ? { view } : {}), list: task.list_id, task: task.id })
             }
-            onCompleteDue={doors.completeDue}
+            showCompleted={showCompleted}
+            onShowCompleted={setShowCompleted}
+            completion={completion}
             onNewList={() => setNewListOpen(true)}
             linkRef={linkRef}
             viewHeading={viewHeading}
@@ -365,7 +368,11 @@ interface TasksMainProps {
   /** The task the address names, open beside a view when one is on screen. */
   openTaskId: string | null;
   viewHrefOf: (task: ViewTask) => string;
-  onCompleteDue: (task: ViewTask) => void;
+  /** Whether the done tasks are shown: the screen's one switch. */
+  showCompleted: boolean;
+  onShowCompleted: (shown: boolean) => void;
+  /** The completions ticked in a view and on their way. */
+  completion: ViewCompletion;
   onNewList: () => void;
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   viewHeading: RefObject<HTMLHeadingElement | null>;
@@ -383,7 +390,9 @@ function TasksMain({
   today,
   openTaskId,
   viewHrefOf,
-  onCompleteDue,
+  showCompleted,
+  onShowCompleted,
+  completion,
   onNewList,
   linkRef,
   viewHeading,
@@ -401,7 +410,9 @@ function TasksMain({
         today={today}
         open={openTaskId ? { listId, taskId: openTaskId } : null}
         hrefOf={viewHrefOf}
-        onComplete={onCompleteDue}
+        showCompleted={showCompleted}
+        onShowCompleted={onShowCompleted}
+        completion={completion}
         linkRef={linkRef}
         headingRef={viewHeading}
       />
@@ -701,7 +712,6 @@ function ListHead({
   onDeleteList,
 }: ListHeadProps) {
   const { t } = useTranslation(lng);
-  const completedId = useId();
   return (
     <div className="flex flex-wrap items-center justify-center gap-3 border-b px-4 py-3 lg:justify-start">
       {/* Below lg the select above names the list: a second, truncated name helps nobody. */}
@@ -713,12 +723,7 @@ function ListHead({
           {t('workbench.tasks.to_do', { count: left })}
         </span>
       )}
-      <div className="flex items-center gap-2">
-        <Switch id={completedId} checked={showCompleted} onCheckedChange={onShowCompleted} />
-        <Label htmlFor={completedId} className="text-sm">
-          {t('workbench.tasks.show_completed')}
-        </Label>
-      </div>
+      <CompletedSwitch lng={lng} checked={showCompleted} onCheckedChange={onShowCompleted} />
       <Button
         variant="ghost"
         size="sm"

@@ -35,11 +35,16 @@ from src.core.field_names import (
 from src.domains.agents.constants import AGENT_EMAIL, CONTEXT_DOMAIN_EMAILS
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.context.schemas import ContextSaveMode
+from src.domains.agents.draft_source import confirmed_source_target, require_source_record
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.service import DraftService
 from src.domains.agents.effects.digest import payload_digest
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
+from src.domains.agents.tools.draft_source_preview import (
+    capture_preview_source,
+    require_preview_record,
+)
 from src.domains.agents.tools.mailbox_draft_base import (
     MAILBOX_REFUSALS,
     MailboxDraftTool,
@@ -50,6 +55,7 @@ from src.domains.agents.tools.mailbox_draft_base import (
 )
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.connectors.clients.google_gmail_client import GoogleGmailClient
+from src.domains.connectors.clients.lifetime import owned_client
 from src.domains.connectors.clients.mailbox_drafts import (
     MailboxDraftChangedError,
     MailboxDraftNotFoundError,
@@ -163,55 +169,62 @@ async def execute_mailbox_draft_send_draft(
     Returns:
         The sent message, or a typed refusal when the draft changed or went.
     """
-    client, _ = await resolve_client_for_category("email", user_id, deps)
-    handle = str(draft_content[FIELD_MAILBOX_DRAFT_ID])
-    try:
-        live = await client.get_draft(handle)
-    except MailboxDraftNotFoundError:
-        return _refused(
-            DRAFT_GONE,
-            "The draft is no longer in the mailbox (sent, deleted or moved): nothing was sent.",
+    client, provider = await resolve_client_for_category("email", user_id, deps)
+    async with owned_client(client):
+        source = confirmed_source_target(
+            draft_content, client, provider, item_id=draft_content.get(FIELD_MAILBOX_DRAFT_ID)
         )
-    if live_digest(live) != draft_content.get(FIELD_DIGEST):
-        return _refused(
-            DRAFT_CHANGED,
-            "The draft changed in the mailbox after it was shown: nothing was sent. Show it "
-            "again to send it as it is now.",
-        )
-    changes = confirmed_changes(draft_content, live)
-    if _reaches_nobody({**live, **changes}):
-        return _refused(NO_RECIPIENT, "The draft as confirmed has no recipient: nothing was sent.")
-    if changes:
+        handle = source.item_id
         try:
-            edited = await client.update_draft(
-                handle, expected_revision=live[FIELD_MAILBOX_DRAFT_REVISION], **changes
+            live = await client.get_draft(handle)
+        except MailboxDraftNotFoundError:
+            return _refused(
+                DRAFT_GONE,
+                "The draft is no longer in the mailbox (sent, deleted or moved): nothing was sent.",
             )
-        except MailboxDraftChangedError:
+        require_source_record(live, FIELD_MAILBOX_DRAFT_ID, handle)
+        if live_digest(live) != draft_content.get(FIELD_DIGEST):
             return _refused(
                 DRAFT_CHANGED,
-                "The draft changed before the confirmed edit: nothing was sent. Show it again.",
+                "The draft changed in the mailbox after it was shown: nothing was sent. Show it "
+                "again to send it as it is now.",
             )
-        # iCloud gives an edited draft a new handle.
-        handle = str(edited.get(FIELD_MAILBOX_DRAFT_ID) or handle)
-    sent = await client.send_draft(handle)
-    logger.info(
-        "mailbox_draft_sent",
-        user_id=str(user_id),
-        edited=sorted(changes),
-        draft_kept=bool(sent.get("draft_kept")),
-    )
-    return {
-        FIELD_SUCCESS: True,
-        "message_id": sent.get("id"),
-        FIELD_THREAD_ID: sent.get("threadId"),
-        # The draft became this message: no draft handle survives the send.
-        FIELD_MAILBOX_DRAFT_ID: None,
-        "draft_kept": bool(sent.get("draft_kept")),
-        **({"sent_copy_filed": sent["sent_copy_filed"]} if "sent_copy_filed" in sent else {}),
-        "edited": sorted(changes),
-        "to": changes.get("to", draft_content.get("to")),
-        "subject": changes.get("subject", draft_content.get("subject")),
-    }
+        changes = confirmed_changes(draft_content, live)
+        if _reaches_nobody({**live, **changes}):
+            return _refused(
+                NO_RECIPIENT, "The draft as confirmed has no recipient: nothing was sent."
+            )
+        if changes:
+            try:
+                edited = await client.update_draft(
+                    handle, expected_revision=live[FIELD_MAILBOX_DRAFT_REVISION], **changes
+                )
+            except MailboxDraftChangedError:
+                return _refused(
+                    DRAFT_CHANGED,
+                    "The draft changed before the confirmed edit: nothing was sent. Show it again.",
+                )
+            # iCloud gives an edited draft a new handle.
+            handle = str(edited.get(FIELD_MAILBOX_DRAFT_ID) or handle)
+        sent = await client.send_draft(handle)
+        logger.info(
+            "mailbox_draft_sent",
+            user_id=str(user_id),
+            edited=sorted(changes),
+            draft_kept=bool(sent.get("draft_kept")),
+        )
+        return {
+            FIELD_SUCCESS: True,
+            "message_id": sent.get("id"),
+            FIELD_THREAD_ID: sent.get("threadId"),
+            # The draft became this message: no draft handle survives the send.
+            FIELD_MAILBOX_DRAFT_ID: None,
+            "draft_kept": bool(sent.get("draft_kept")),
+            **({"sent_copy_filed": sent["sent_copy_filed"]} if "sent_copy_filed" in sent else {}),
+            "edited": sorted(changes),
+            "to": changes.get("to", draft_content.get("to")),
+            "subject": changes.get("subject", draft_content.get("subject")),
+        }
 
 
 class SendMailboxDraftTool(MailboxDraftTool):
@@ -235,6 +248,7 @@ class SendMailboxDraftTool(MailboxDraftTool):
             live = await client.get_draft(handle)
         except MAILBOX_REFUSALS as error:
             return refusal_for(error)
+        require_preview_record(live, FIELD_MAILBOX_DRAFT_ID, handle)
         if _reaches_nobody(live):
             return refusal(
                 ToolErrorCode.INVALID_INPUT,
@@ -249,7 +263,8 @@ class SendMailboxDraftTool(MailboxDraftTool):
             )
         own_words, history = split_quoted_history(str(live.get(FIELD_BODY) or ""))
         return {
-            FIELD_MAILBOX_DRAFT_ID: str(live.get(FIELD_MAILBOX_DRAFT_ID) or handle),
+            FIELD_MAILBOX_DRAFT_ID: handle,
+            "source_target": capture_preview_source(client, item_id=handle).model_dump(mode="json"),
             **{name: str(live.get(name) or "") for name in (*ADDRESS_FIELDS, "subject")},
             FIELD_BODY: own_words.strip(),
             "quotes_history": bool(history.strip()),

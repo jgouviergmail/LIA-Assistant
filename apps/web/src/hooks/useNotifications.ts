@@ -21,6 +21,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { createStore } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import { useSmsNotificationSignals } from '@/hooks/useSmsNotificationSignals';
+import { useNewsNotificationSignals } from '@/hooks/useNewsNotificationSignals';
+import { NEWS_CHANGED } from '@/lib/news/notification';
 import type { SmsReceivedSignal } from '@/lib/sms/notification';
 import type { ReminderSnoozeOffer } from '@/lib/reminder-firing';
 import { z } from '@/lib/zod';
@@ -392,6 +394,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
   } = options;
 
   const { receiveSms, refreshSms } = useSmsNotificationSignals(ownerId, onSmsReceived);
+  const { receiveNews, refreshNews } = useNewsNotificationSignals(ownerId);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   // Connection status belongs to the external transport, per hook lifetime.
   // Its store preserves immediate setup/closure without effect-driven React copies.
@@ -504,6 +507,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         if (droppedRef.current) {
           droppedRef.current = false;
           refreshSms();
+          refreshNews();
           // A newer weather said while the stream was down was not heard.
           useCompanionEnvironmentStore.getState().requestRefresh();
           // Nor was a change of the inbox analysis panel.
@@ -521,6 +525,10 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
         if (eventSourceRef.current !== eventSource) return;
         try {
           const data = JSON.parse(event.data);
+          if (data.type === NEWS_CHANGED) {
+            receiveNews(data);
+            return;
+          }
           if (data.type === 'sms_received') {
             receiveSms(data);
             return;
@@ -646,7 +654,7 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
       });
       setError('Failed to connect to notification server');
     }
-  }, [addNotification, receiveSms, refreshSms, setIsConnected, setError]);
+  }, [addNotification, receiveSms, refreshSms, receiveNews, refreshNews, setIsConnected, setError]);
 
   /**
    * Disconnect SSE.

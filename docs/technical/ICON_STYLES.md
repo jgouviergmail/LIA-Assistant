@@ -42,14 +42,24 @@ Feedback thumbs retain their familiar up/down shapes, now with coloured surfaces
 in both colour styles. A missing vendor concept never silently returns the
 monochrome renderer.
 
-Where no collection draws the object at all, the line set included, the colour
-styles show a drawing LIA authored outright under a name of its own, and the line
-style keeps the glyph it already used. The radio is a radio set in colour and
-Lucide's broadcast in line, on every surface that names it; the broadcast glyph
-stays the mark of the live and signal controls, each of which declares what it
-means by it (guard `radio-glyph.guard.test.ts`). The recorder shows the recording
-dot, red at rest as well as live, inside a ring whose colour and pulse say that a
-recording is running.
+Where neither colour collection draws an object, the colour styles show a drawing
+LIA authored outright under a name of its own, and the line style shows the
+nearest glyph Lucide draws. The radio is a set in every style, on every surface
+that names it: a portable set in colour, Lucide's boombox in line (it was the
+broadcast glyph until 2026-12-02, which did not say « a radio »). The broadcast
+glyph is the mark of the live and signal controls alone, each of which declares
+what it means by it (guard `radio-glyph.guard.test.ts`).
+
+The header's sound controls each show what they are (owner, 2026-12-02). The
+meeting recorder is a cassette at rest; while a recording runs it shows the
+recording dot, red inside a ring whose colour and pulse are the control's. The
+voices' menu is a face that speaks — one glyph for the spoken replies and the
+live sessions, where a speaker named the replies alone — marked as an active
+control while a voice is on, and the live waveform during a session.
+
+A drawing shown at navigation sizes is painted, not outlined: the notebook and
+the dumbbell of the header's groups, the cassette and the speaking face are
+filled surfaces in both colour styles, as the vendor artwork beside them is.
 
 Selection and fill remain semantic states. Stars, hearts, pins, circles and
 squares use an interior layer inheriting the effective SVG fill, while their contour and accents retain

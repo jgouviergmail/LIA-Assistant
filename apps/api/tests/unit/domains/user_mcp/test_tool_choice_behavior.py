@@ -130,7 +130,7 @@ class TestACandidateChoiceIsPreviewed:
             _DELETE
         ), "a candidate binds to the declaration the catalogue lists now"
 
-    def test_back_to_default_from_always_loses_what_the_default_does_not_ask(self) -> None:
+    def test_back_to_the_operators_authorized_default_loses_the_read_question(self) -> None:
         always = StoredToolChoice(ToolChoice.ALWAYS, declaration_fingerprint(_READ))
         stored = _inputs(choices={"read_note": always})
         candidate = with_candidates(

@@ -152,6 +152,7 @@ FILE_AGENT_MANIFEST = AgentManifest(
     ),
     tools=[
         "get_files_tool",  # Unified tool (v2.0 - replaces search + list + details)
+        "delete_file_tool",  # Confirmed move to the active provider's trash
         "manage_files_tool",  # Folders, rename, move, copy (ADR-369, lot 6)
         "share_file_tool",  # A card first: the drive tells someone (ADR-369, lot 6)
         "read_spreadsheet_tool",

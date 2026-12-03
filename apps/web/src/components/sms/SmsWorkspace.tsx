@@ -15,7 +15,7 @@
  */
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageSquarePlus, MessageSquareText, Settings } from '@/lib/icons';
 
 import { SmsArchiveErasure } from '@/components/sms/SmsArchiveErasure';
@@ -45,7 +45,26 @@ import type { SmsSendingStatus } from '@/types/sms';
 /** A link's `?to=`: one number in E.164, prefilled in « New SMS » — never sent by itself. */
 const LINK_LINE = /^\+[1-9]\d{6,14}$/;
 
-export function SmsWorkspace({ lng }: { lng: Language }) {
+/** What the page's heading is drawn from, for a frame that draws its own. */
+export interface SmsHeading {
+  title: string;
+  /** « New SMS » (or the way to set sending up), when the page offers it. */
+  primary: ReactNode;
+  /** The re-read of the list, when the page offers it. */
+  refresh: ReactNode;
+}
+
+export function SmsWorkspace({
+  lng,
+  heading,
+}: {
+  lng: Language;
+  /**
+   * Draws the heading where the page stands inside another frame (« Tools », whose row
+   * carries a page's actions); left out, the page draws its own title and actions.
+   */
+  heading?: (parts: SmsHeading) => ReactNode;
+}) {
   const { t } = useTranslation(lng, 'translation');
   const { config } = useAppConfig();
   const { user } = useAuth();
@@ -54,28 +73,20 @@ export function SmsWorkspace({ lng }: { lng: Language }) {
   // Sending switched off reads no status: nothing of it is offered on the page.
   const sending = useSmsSending(smsSendingAvailable(config) && !!owner);
   const status = sending.status.data;
-  const linked = useSearchParams().get('to');
-  const to = linked && LINK_LINE.test(linked) ? linked : null;
+  const to = useLinkedLine();
   const [composing, setComposing] = useState(to !== null);
+  // The page's acts need the section offered and an account to act for.
+  const account = offered ? owner : undefined;
+  const primary = account ? (
+    <NewSmsAction lng={lng} status={status} onOpen={() => setComposing(true)} />
+  ) : null;
+  const refresh = account ? (
+    <SmsArchiveActions onRefresh={() => publishApplicationResources(account, new Set(['sms']))} />
+  ) : null;
   return (
     <SmsSendingProvider value={status}>
       <div className="min-w-0 space-y-6">
-        <SectionHeader
-          level={1}
-          icon={MessageSquareText}
-          title={t('sms.title')}
-          description={t('sms.description')}
-          actions={
-            offered && owner ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <NewSmsAction lng={lng} status={status} onOpen={() => setComposing(true)} />
-                <SmsArchiveActions
-                  onRefresh={() => publishApplicationResources(owner, new Set(['sms']))}
-                />
-              </div>
-            ) : null
-          }
-        />
+        <SmsHead lng={lng} heading={heading} primary={primary} refresh={refresh} />
         {offered ? (
           <SmsViews key={owner ?? 'signed-out'} lng={lng} />
         ) : (
@@ -92,6 +103,47 @@ export function SmsWorkspace({ lng }: { lng: Language }) {
         )}
       </div>
     </SmsSendingProvider>
+  );
+}
+
+/** The number a link names (`?to=`), when it is one line in E.164. */
+function useLinkedLine(): string | null {
+  const linked = useSearchParams().get('to');
+  return linked && LINK_LINE.test(linked) ? linked : null;
+}
+
+/**
+ * The page's heading: the frame's own where the page stands inside one (« Tools »), the
+ * page's title and its actions otherwise. The actions exist only for an account that may act.
+ */
+function SmsHead({
+  lng,
+  heading,
+  primary,
+  refresh,
+}: {
+  lng: Language;
+  heading: ((parts: SmsHeading) => ReactNode) | undefined;
+  primary: ReactNode;
+  refresh: ReactNode;
+}) {
+  const { t } = useTranslation(lng, 'translation');
+  if (heading) return <>{heading({ title: t('sms.title'), primary, refresh })}</>;
+  return (
+    <SectionHeader
+      level={1}
+      icon={MessageSquareText}
+      title={t('sms.title')}
+      description={t('sms.description')}
+      actions={
+        refresh ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {primary}
+            {refresh}
+          </div>
+        ) : null
+      }
+    />
   );
 }
 

@@ -42,15 +42,16 @@ class AppleContactGroupsMixin:
 
     async def _groups_and_people(
         self, *, kept: bool = True
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        book, _, _ = await self._get_all_contacts_cached(kept)
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+        book, from_cache, _ = await self._get_all_contacts_cached(kept)
         return (
             [card for card in book if card.get("isGroup")],
             [card for card in book if not card.get("isGroup")],
+            from_cache,
         )
 
     async def _group_named(self, group: str) -> dict[str, Any]:
-        groups, _ = await self._groups_and_people(kept=False)
+        groups, _, _ = await self._groups_and_people(kept=False)
         found = next((card for card in groups if card.get("resourceName") == group), None)
         if found is None:
             raise ValueError("no such group")
@@ -58,7 +59,7 @@ class AppleContactGroupsMixin:
 
     async def list_contact_groups(self) -> dict[str, Any]:
         """The group cards, each with how many it names."""
-        groups, _ = await self._execute_with_retry("list_groups", self._groups_and_people)
+        groups, _, _ = await self._execute_with_retry("list_groups", self._groups_and_people)
         return {
             "contactGroups": [
                 group_entry(
@@ -72,15 +73,21 @@ class AppleContactGroupsMixin:
         self, group: str, max_members: int, fields: list[str] | None = None
     ) -> dict[str, Any]:
         """A group's people up to a bound, and whether the bound cut them."""
-        groups, people = await self._execute_with_retry("group_people", self._groups_and_people)
+        groups, people, from_cache = await self._execute_with_retry(
+            "group_people", self._groups_and_people
+        )
         card = next((item for item in groups if item.get("resourceName") == group), None)
         named = set(card.get("groupMembers") or []) if card else set()
         members = [person for person in people if person.get("uid") in named]
-        return {"people": members[:max_members], "cut": len(members) > max_members}
+        return {
+            "people": members[:max_members],
+            "cut": len(members) > max_members,
+            "from_cache": from_cache,
+        }
 
     async def groups_of_contact(self, resource_name: str) -> list[dict[str, Any]]:
         """The groups naming a contact."""
-        groups, people = await self._execute_with_retry("groups_of", self._groups_and_people)
+        groups, people, _ = await self._execute_with_retry("groups_of", self._groups_and_people)
         uids = _uids_of(people, [resource_name])
         return [
             group_entry(card["resourceName"], _name_of(card), len(card.get("groupMembers") or []))
@@ -133,7 +140,7 @@ class AppleContactGroupsMixin:
     async def _change_members_impl(
         self, group: str, add: Sequence[str], remove: Sequence[str]
     ) -> None:
-        _, people = await self._groups_and_people(kept=False)
+        _, people, _ = await self._groups_and_people(kept=False)
         added, removed = _uids_of(people, add), _uids_of(people, remove)
         written = card_with_members(await self._card_text(group), add=added, remove=removed)
         await self._put_card(group, written)

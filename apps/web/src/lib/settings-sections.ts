@@ -188,6 +188,11 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'media',
     declaredIn: 'components/media/settings/MediaSettings.tsx',
   },
+  news: {
+    tab: 'preferences',
+    accordionValue: 'news',
+    declaredIn: 'components/news/settings/NewsSettings.tsx',
+  },
   'image-generation': {
     tab: 'preferences',
     accordionValue: 'image-generation',

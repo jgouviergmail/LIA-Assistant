@@ -67,6 +67,10 @@ including teardown, while an unexpected request still receives the explicit 501.
 - `fixtures/index.ts` — extended `test` with `mockApi` and `authenticate` (mocks
   `/auth/me` + shell endpoints + seeds a session cookie, so protected pages
   render signed-in).
+- `fixtures/evidence.ts` — `keepShot(page, 'name.png')`: an evidence capture kept only
+  when `E2E_SHOT_DIR` names a folder. A journey's verdict never rests on a picture, and a
+  journey never writes to an absolute path of its own: an ordinary run, CI included,
+  captures nothing.
 - `fixtures/world-session.ts` — inert World admission over a routed socket:
   movement is a kinematic echo, and an optional `commands` authority answers
   games, poses and gestures. Its receipts join the bounded rolling window the

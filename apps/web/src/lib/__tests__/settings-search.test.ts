@@ -57,6 +57,7 @@ const ALL_AVAILABLE: SettingsSearchAvailability = {
   avatarEnabled: true,
   radioEnabled: true,
   mediaEnabled: true,
+  newsEnabled: true,
   channelsEnabled: true,
   psycheEnabled: true,
   journalsEnabled: true,
@@ -157,7 +158,8 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // the switches of the panel above the Tools' mailbox behind a second door.
     // 74 (2026-11-26): « Media » joined Preferences / Voice & Media, beside the radio:
     // the country of the TV guide and the cinema, the opening views, the favourite channels.
-    expect(TOKENS).toHaveLength(74);
+    // 75: News sources, topics, collection frequency and optional AI choices.
+    expect(TOKENS).toHaveLength(75);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(

@@ -216,6 +216,8 @@ Yes. The **+** button of the composer opens a menu when your knowledge spaces ar
 
 **When to use it:** to ask about one precise document without activating a whole space, or to read a document of a space you keep paused.
 
+**📁 Your files too:** where the Tools are on, the **+** also offers **File from your storage (Files)**, right after the knowledge spaces: your Google Drive or OneDrive opens at its top, a folder opens in the list (the way back names where you stand), and typing searches the whole drive. A copy of each file you pick joins the message like an upload — the drive is never touched. A picture, a document whose format the chat reads, or a Google document whose first export format it reads can be ticked; any other file is listed with its reason (not read by the chat, or not leaving the drive). With no drive connected, the picker says so and offers to open the connectors. The entry is not offered while the administrator has switched the attachments or the Tools off.
+
 ## What is the /resume command?
 
 The **/resume** command triggers **intelligent context compaction**:
@@ -480,11 +482,11 @@ Only requests addressed to LIA become buttons — ordinary emphasis in an answer
 
 ## On my phone, how do I get from the chat to the settings?
 
-Tap the **LIA** button at the top left: on a phone, a tablet or a narrow window it carries a small menu icon. The navigation bar does not fit there, so this button opens a menu with every destination — **Home**, **Chat**, **Relations**, **Meetings** (when your instance offers them), the **Personal growth** section (**Focus**, **Theatre**, **Language Quarter**, **Health data**, **Habits**, as your instance offers them), **Alerts**, **Settings** and **Help**. The page you are on is highlighted.
+Tap the **LIA** button at the top left: on a phone, a tablet or a narrow window it carries a small menu icon. The navigation bar does not fit there, so this button opens a menu with every destination — **Home**, **Chat**, **Tools**, **Relations**, then three sections that unfold in place: **Stay informed** (**Weather**, **Media**, **News**), **Document** (**Meetings**, **Workboard**, **Knowledge**, **Writing**) and **Practise** (**Focus**, **Theatre**, **Language Quarter**, **Health data**), each showing what your instance offers; then **LIA World**, **Alerts**, **Settings** and **Help**. Your SMS are in **Tools**, right after the mailbox. The page you are on is highlighted.
 
 Below them come the header's actions that have no room on a small screen: **Record a meeting** and **Start the radio**, when available. While a recording runs, the button pulses red.
 
-On a wider screen the navigation bar is visible and its **Personal growth** icon opens the same section; the LIA logo simply takes you back Home.
+On a wider screen the navigation bar is visible and each of the three sections is one icon that opens the same pages; the LIA logo simply takes you back Home.
 
 ## What happens when LIA cannot carry out my request?
 
@@ -523,7 +525,7 @@ Cards show the data received from the source; missing values stay missing. Full 
 
 **Reply, forward or delete an e-mail** from its card: LIA prepares a request tied to that exact message and mailbox, then follows the usual confirmation. Changing the active provider cannot target another mailbox.
 
-**An e-mail’s content** opens in its original layout, as in the Tools: LIA reads it from your mailbox when you unfold its card, with no model call and no cost, and only from the mailbox that showed the card. Remote images wait for your click, and « Show the text and interact » gives its text version. Without the Tools, without a layout, or when it cannot be read, the card keeps the text. When LIA reads an e-mail to answer you, turn it into an event or summarise it, it reads what this layout shows, not the short stand-in text some senders attach to it.
+**An e-mail’s content** opens in its original layout, as in the Tools: LIA reads it from your mailbox when you unfold its card, with no model call and no cost, and only from the mailbox that showed the card. Remote images wait for your click, and « Show the text and interact » gives its text version. Its attachments stand on the card, each by its name. Without the Tools, without a layout, or when it cannot be read, the card keeps the text. When LIA reads an e-mail to answer you, turn it into an event or summarise it, it reads what this layout shows, not the short stand-in text some senders attach to it.
 
 MCP cards preserve lists and simple values, and show the tool, method and source URL when supplied. Weather icons follow the actual condition and day or night; dates and numbers follow the chosen display format. The model receives the authorised facts, not the card's markup.
 

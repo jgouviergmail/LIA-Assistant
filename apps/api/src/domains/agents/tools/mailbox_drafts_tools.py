@@ -22,6 +22,7 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
+from pydantic import Field
 
 from src.core.config import settings
 from src.core.field_names import FIELD_SET_ASIDE_ON_PAGE
@@ -44,6 +45,7 @@ from src.domains.agents.emails.content_generation import resolve_email_content
 from src.domains.agents.emails.mailbox_drafts_manifests import LIST_MAX_RESULTS_DESCRIPTION
 from src.domains.agents.emails.message_finishing import finish_messages
 from src.domains.agents.emails.previous_reply import previous_reply_of
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.email_files import draft_files, signed_body
@@ -488,6 +490,16 @@ async def create_mailbox_forward_draft_tool(
     to: Annotated[str, "Recipient(s): addresses or contact names, comma-separated"],
     body: Annotated[str | None, "A note above the forwarded e-mail (optional)"] = None,
     cc: Annotated[str | None, "Copies (optional, comma-separated)"] = None,
+    file_names: Annotated[
+        list[Annotated[str, Field(json_schema_extra={"x-semantic-type": "file_name"})]] | None,
+        MAIL_FILE_NAMES_DESCRIPTION,
+        SemanticDisposition("control", "Selection of held attachments by their names"),
+    ] = None,
+    drive_file_ids: Annotated[
+        list[Annotated[str, Field(json_schema_extra={"x-semantic-type": "file_id"})]] | None,
+        MAIL_DRIVE_FILES_DESCRIPTION,
+        SemanticDisposition("control", "Selection of drive attachments by their identifiers"),
+    ] = None,
     runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """
@@ -498,6 +510,8 @@ async def create_mailbox_forward_draft_tool(
         to: Recipient(s), addresses or contact names.
         body: A note above the forwarded e-mail.
         cc: Copies.
+        file_names: Files LIA holds, named as the person knows them.
+        drive_file_ids: Files from the person's connected drive.
         runtime: Tool runtime (injected).
 
     Returns:
@@ -510,6 +524,8 @@ async def create_mailbox_forward_draft_tool(
         to=to,
         body=body,
         cc=cc,
+        file_names=file_names,
+        drive_file_ids=drive_file_ids,
         user_timezone=user_timezone,
         locale=locale,
     )

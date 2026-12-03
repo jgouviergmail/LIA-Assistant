@@ -6,7 +6,7 @@ import pytest
 
 from src.domains.agents.prompts.prompt_loader import PromptName
 from src.domains.llm_config.constants import (
-    CATEGORY_BACKGROUND,
+    CATEGORY_PROACTIVITY,
     LLM_DEFAULTS,
     LLM_TYPES_REGISTRY,
 )
@@ -29,7 +29,7 @@ def test_discussion_slots_are_native_bounded_and_independent(
     metadata = LLM_TYPES_REGISTRY[slot]
     assert slot in get_args(LLMType)
     assert f"{slot}_prompt" in get_args(PromptName)
-    assert metadata.category == CATEGORY_BACKGROUND
+    assert metadata.category == CATEGORY_PROACTIVITY
     assert ("structured_output" in metadata.required_capabilities) is structured
     assert metadata.description_key == f"settings.admin.llmConfig.types.{slot}"
     config = LLM_DEFAULTS[slot]

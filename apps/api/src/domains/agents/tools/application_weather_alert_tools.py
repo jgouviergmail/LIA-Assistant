@@ -10,11 +10,16 @@ from uuid import UUID
 
 from langchain_core.tools import InjectedToolArg
 from langgraph.prebuilt import ToolRuntime
+from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.exceptions import AuthorizationError
 from src.domains.agents.application.availability import application_access_error_code
 from src.domains.agents.application.native_tool_preparation import prepare_native_tool
+from src.domains.agents.application.operation_spec import (
+    EMPTY_READ_DISPOSITION,
+    ApplicationEmptyRead,
+)
 from src.domains.agents.application.weather_alert_schemas import (
     WeatherAlertPreferencesPatch,
     WeatherAlertRuleConfiguration,
@@ -38,10 +43,14 @@ _Runtime = Annotated[ToolRuntime[LiaRuntimeContext, object] | None, InjectedTool
 
 
 @read_tool(name="get_lia_weather_alerts", agent_name="setting_agent")
-async def get_lia_weather_alerts_tool(runtime: _Runtime = None) -> UnifiedToolOutput:
+async def get_lia_weather_alerts_tool(
+    query: Annotated[ApplicationEmptyRead | None, EMPTY_READ_DISPOSITION] = None,
+    runtime: _Runtime = None,
+) -> UnifiedToolOutput:
     """Read the person's weather alert settings without reading any weather.
 
     Args:
+        query: Nothing to choose: the account's own settings overview.
         runtime: Injected authenticated account context.
 
     Returns:
@@ -50,6 +59,10 @@ async def get_lia_weather_alerts_tool(runtime: _Runtime = None) -> UnifiedToolOu
     actor = validate_runtime_config(runtime, "get_lia_weather_alerts_tool")
     if isinstance(actor, UnifiedToolOutput):
         return actor
+    try:
+        ApplicationEmptyRead.model_validate({} if query is None else query)
+    except ValidationError:
+        return UnifiedToolOutput.failure(message="Invalid request.", error_code="INVALID_INPUT")
     try:
         async with get_db_context() as db:
             overview = await read_weather_alerts(db, UUID(actor.user_id))

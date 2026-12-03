@@ -17,12 +17,10 @@ back through validation, so a cache entry that no longer fits is a miss.
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from statistics import median
 from typing import Any, Final, Literal, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
@@ -40,14 +38,32 @@ from src.core.constants import (
     TMDB_PAGE_MAX,
 )
 from src.domains.media.cinema_origins import origin_countries_from
-from src.domains.media.tv_normalization import clean_line
+from src.domains.media.ranked_works import select_gems
+from src.domains.media.tmdb_values import (
+    day as _day,
+)
+from src.domains.media.tmdb_values import (
+    image_path as image_path,
+)
+from src.domains.media.tmdb_values import (
+    items as _items,
+)
+from src.domains.media.tmdb_values import (
+    language as _language,
+)
+from src.domains.media.tmdb_values import (
+    mapping as _mapping,
+)
+from src.domains.media.tmdb_values import (
+    text as _text,
+)
+from src.domains.media.tmdb_values import (
+    whole as _whole,
+)
+from src.domains.media.tmdb_work_values import work_values
 from src.domains.media.views import CinemaView
 
-#: A TMDB image path: one file at the CDN's root. SVG is refused on purpose: the
-#: proxy serves what it fetched, and a vector image is a document.
-_IMAGE_PATH_RE: Final = re.compile(r"^/[A-Za-z0-9]{1,64}\.(?:jpg|png)$")
 _YOUTUBE_KEY_RE: Final = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
-_LANGUAGE_RE: Final = re.compile(r"^[a-z]{2}$")
 #: TMDB's release types a cinema shows: limited (2) and theatrical (3).
 _RELEASE_KINDS: Final[Mapping[int, Literal["limited", "theatrical"]]] = {
     2: "limited",
@@ -60,9 +76,6 @@ TMDB_FALLBACK_LANGUAGE: Final = "en"
 #: How a trailer is preferred: its kind first.
 _VIDEO_KINDS: Final = ("Trailer", "Teaser")
 _RUNTIME_MAX_MINUTES: Final = 1000
-#: The widest integer a film fact may be: what a PostgreSQL INTEGER column stores
-#: (an id or a count past it would fail the write of every decision of its batch).
-_INT32_MAX: Final = 2**31 - 1
 
 
 class Film(BaseModel):
@@ -162,70 +175,10 @@ class CinemaLists:
 # --- reading TMDB's answers ---------------------------------------------------------
 
 
-def _mapping(raw: object) -> Mapping[str, Any]:
-    return raw if isinstance(raw, dict) else {}
-
-
-def _items(raw: object) -> list[Any]:
-    return raw if isinstance(raw, list) else []
-
-
-def _text(raw: object, max_chars: int) -> str | None:
-    return clean_line(raw, max_chars) if isinstance(raw, str) else None
-
-
-def _whole(raw: object) -> int | None:
-    return raw if isinstance(raw, int) and not isinstance(raw, bool) else None
-
-
-def _number(raw: object) -> float | None:
-    """A finite number (Python's JSON reader accepts ``NaN``, which no sort survives)."""
-    if isinstance(raw, bool) or not isinstance(raw, int | float):
-        return None
-    value = float(raw)
-    return value if math.isfinite(value) else None
-
-
-def _day(raw: object) -> date | None:
-    if not isinstance(raw, str):
-        return None
-    try:
-        return date.fromisoformat(raw[:10])
-    except ValueError:
-        return None
-
-
-def _language(raw: object) -> str | None:
-    return raw if isinstance(raw, str) and _LANGUAGE_RE.fullmatch(raw) else None
-
-
-def image_path(raw: object) -> str | None:
-    """A TMDB image path the proxy may serve, or ``None``."""
-    return raw if isinstance(raw, str) and _IMAGE_PATH_RE.fullmatch(raw) else None
-
-
 def film_from(entry: Mapping[str, Any]) -> Film | None:
-    """A list entry as a :class:`Film`, or ``None`` when it is not one."""
-    tmdb_id = _whole(entry.get("id"))
-    title = _text(entry.get("title"), MEDIA_CINEMA_TEXT_MAX_CHARS)
-    if tmdb_id is None or not 0 < tmdb_id <= _INT32_MAX or title is None:
-        return None
-    votes = min(max(_whole(entry.get("vote_count")) or 0, 0), _INT32_MAX)
-    return Film(
-        tmdb_id=tmdb_id,
-        title=title,
-        original_title=_text(entry.get("original_title"), MEDIA_CINEMA_TEXT_MAX_CHARS),
-        original_language=_language(entry.get("original_language")),
-        release_date=_day(entry.get("release_date")),
-        overview=_text(entry.get("overview"), MEDIA_CINEMA_OVERVIEW_MAX_CHARS),
-        poster_path=image_path(entry.get("poster_path")),
-        backdrop_path=image_path(entry.get("backdrop_path")),
-        genre_ids=tuple(g for g in _items(entry.get("genre_ids")) if _whole(g) is not None),
-        # TMDB answers 0.0 before a first vote: no rating, not the worst one.
-        vote_average=_number(entry.get("vote_average")) if votes else None,
-        vote_count=votes,
-        popularity=_number(entry.get("popularity")) or 0.0,
-    )
+    """A list entry as a film, from the common movie/TV value reader."""
+    values = work_values(entry, kind="movie")
+    return Film(**values) if values is not None else None
 
 
 def films_from(payload: Mapping[str, Any]) -> list[Film]:
@@ -304,17 +257,12 @@ def _best_rated(showing: Sequence[Film]) -> list[Film]:
 
 def _gems(showing: Sequence[Film]) -> list[Film]:
     """Well rated, by enough people, and less popular than half of what is showing."""
-    if not showing:
-        return []
-    cut = median(film.popularity for film in showing)
-    gems = [
-        film
-        for film in showing
-        if (film.vote_average or 0.0) >= MEDIA_CINEMA_GEMS_MIN_RATING
-        and film.vote_count >= MEDIA_CINEMA_GEMS_MIN_VOTES
-        and film.popularity < cut
-    ]
-    return sorted(gems, key=lambda f: (-(f.vote_average or 0.0), f.tmdb_id))
+    return select_gems(
+        showing,
+        min_rating=MEDIA_CINEMA_GEMS_MIN_RATING,
+        min_votes=MEDIA_CINEMA_GEMS_MIN_VOTES,
+        identity=lambda film: ("movie", film.tmdb_id),
+    )
 
 
 def select_view(view: CinemaView, lists: CinemaLists) -> list[Film]:
@@ -372,13 +320,16 @@ def _trailer(video: object) -> Trailer | None:
     )
 
 
-def choose_trailer(videos: Iterable[object], language: str) -> Trailer | None:
+def choose_trailer(
+    videos: Iterable[object], language: str, *, official_only: bool = False
+) -> Trailer | None:
     """The best YouTube trailer: a trailer before a teaser, official first, then the
     person's language, then English, then any; TMDB's order breaks a tie.
 
     Args:
         videos: TMDB's ``videos.results``.
         language: The person's language, ISO 639-1 (``fr``).
+        official_only: Require the provider's official flag (Stream's policy).
 
     Returns:
         The trailer, or ``None`` when TMDB lists no usable YouTube trailer or teaser.
@@ -386,7 +337,7 @@ def choose_trailer(videos: Iterable[object], language: str) -> Trailer | None:
     best: tuple[tuple[int, int, int], Trailer] | None = None
     for video in videos:
         trailer = _trailer(video)
-        if trailer is None:
+        if trailer is None or official_only and not trailer.official:
             continue
         fallback = trailer.language == TMDB_FALLBACK_LANGUAGE
         spoken = 0 if trailer.language == language else 1 if fallback else 2
@@ -435,9 +386,10 @@ def _certification(releases: Sequence[_Release]) -> str | None:
     return next((release.certification for release in ordered if release.certification), None)
 
 
-def _people(
+def people_from(
     entries: Iterable[object], *, role_key: str | None, limit: int, job: str | None = None
 ) -> tuple[Person, ...]:
+    """Project a bounded credit list, retaining source order and optional credited roles."""
     people: list[Person] = []
     for raw in entries:
         entry = _mapping(raw)
@@ -468,7 +420,7 @@ def _translated_overviews(payload: Mapping[str, Any]) -> dict[str, str]:
     return found
 
 
-def _overview(payload: Mapping[str, Any], language: str) -> tuple[str | None, str | None]:
+def overview_from(payload: Mapping[str, Any], language: str) -> tuple[str | None, str | None]:
     """The synopsis in the person's language, else English, else the original language's.
 
     The person's language first in every form TMDB holds: its answer for their country, else
@@ -504,7 +456,7 @@ def runtime_minutes(raw: object) -> int | None:
 
 
 def film_detail_from(
-    payload: Mapping[str, Any], *, region: str, language: str
+    payload: Mapping[str, Any], *, region: str, language: str, official_only: bool = False
 ) -> FilmDetail | None:
     """A detail answer (credits, videos, release dates and translations appended) as a
     :class:`FilmDetail`.
@@ -513,6 +465,7 @@ def film_detail_from(
         payload: TMDB's ``/movie/{id}`` answer with its appended resources.
         region: The country, ISO 3166-1 (release date and certification).
         language: The person's language, ISO 639-1.
+        official_only: Whether only an official trailer may be offered.
 
     Returns:
         The detail, or ``None`` when the answer is not a film.
@@ -521,7 +474,7 @@ def film_detail_from(
     film = film_from({**payload, "genre_ids": [genre_id for genre_id, _name in genres]})
     if film is None:
         return None
-    overview, overview_language = _overview(payload, language)
+    overview, overview_language = overview_from(payload, language)
     releases = _region_releases(payload, region)
     first = _first_theatrical(releases)
     credits = _mapping(payload.get("credits"))
@@ -534,21 +487,25 @@ def film_detail_from(
         regional_release=first[0] if first else None,
         regional_release_kind=_RELEASE_KINDS[first[1]] if first else None,
         certification=_certification(releases),
-        directors=_people(
+        directors=people_from(
             _items(credits.get("crew")),
             role_key=None,
             limit=MEDIA_CINEMA_DIRECTORS_MAX,
             job="Director",
         ),
-        producers=_people(
+        producers=people_from(
             _items(credits.get("crew")),
             role_key=None,
             limit=MEDIA_CINEMA_PRODUCERS_MAX,
             job="Producer",
         ),
         origin_countries=origin_countries_from(payload),
-        cast=_people(
+        cast=people_from(
             _items(credits.get("cast")), role_key="character", limit=MEDIA_CINEMA_CAST_MAX
         ),
-        trailer=choose_trailer(_items(_mapping(payload.get("videos")).get("results")), language),
+        trailer=choose_trailer(
+            _items(_mapping(payload.get("videos")).get("results")),
+            language,
+            official_only=official_only,
+        ),
     )

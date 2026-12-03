@@ -47,7 +47,7 @@ WORKBOARD_UI_READ_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_workboard",
-    tool_category="system",
+    tool_category="readonly",
     mutation_policy="read",
     initiative_eligible=False,
     semantic_keywords=["my board settings", "ticket history", "my ticket costs", "board limits"],

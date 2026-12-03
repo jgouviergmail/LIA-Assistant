@@ -24,6 +24,7 @@ import { Settings2 } from '@/lib/icons';
 import { useTranslation } from 'react-i18next';
 
 import { settingsSectionHref } from '@/lib/settings-sections';
+import { SETUP_LINK_LABEL_KEYS } from '@/lib/briefing-setup';
 import { type UnconfiguredCard } from '@/lib/briefing-setup';
 
 export interface BriefingSetupHintProps {
@@ -48,7 +49,9 @@ export function BriefingSetupHint({ cards, lng }: BriefingSetupHintProps) {
         // Card titles live under `cards.<section>.title` (the very keys the
         // BriefingCard headers use). The old `sections.<section>.title` path
         // does not exist in any locale, so every name rendered as the raw key.
-        const label = t(`dashboard.briefing.cards.${section}.title`);
+        const label = t(
+          SETUP_LINK_LABEL_KEYS[section] ?? `dashboard.briefing.cards.${section}.title`
+        );
         return (
           <span key={section} className="inline-flex items-center">
             {target ? (

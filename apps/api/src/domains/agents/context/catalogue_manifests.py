@@ -13,6 +13,13 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    CUT_FLAG,
+    EXACT_COUNT,
+    OUTCOME_FLAG,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # Shared Constraints
@@ -23,6 +30,7 @@ _DOMAIN_PARAM = ParameterSchema(
     required=True,
     description="Context domain (contacts, emails, events).",
     constraints=[ParameterConstraint(kind="min_length", value=1)],
+    semantic_disposition=SemanticDisposition("control", "A context domain of the turn's registry"),
 )
 
 # ============================================================================
@@ -36,6 +44,7 @@ _resolve_desc = (
 
 resolve_reference_catalogue_manifest = ToolManifest(
     name="resolve_reference",
+    tool_category="system",
     mutation_policy="read",
     agent="context_agent",
     description=_resolve_desc,
@@ -63,17 +72,34 @@ resolve_reference_catalogue_manifest = ToolManifest(
             type="string",
             required=True,
             description="Ref to resolve ('2', 'last', 'Name').",
+            semantic_disposition=SemanticDisposition(
+                "control", "Words designating a shown item, resolved by the registry's one matcher"
+            ),
         ),
         ParameterSchema(
             name="domain",
             type="string",
             required=False,
             description="Target domain. Optional if auto-detectable.",
+            semantic_disposition=SemanticDisposition(
+                "control", "A context domain of the turn's registry"
+            ),
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Resolution success"),
-        OutputFieldSchema(path="item", type="object", nullable=True, description="Resolved item"),
+        OutputFieldSchema(
+            path="success",
+            type="boolean",
+            description="Resolution success",
+            semantic_disposition=OUTCOME_FLAG,
+        ),
+        OutputFieldSchema(
+            path="item",
+            type="object",
+            nullable=True,
+            description="Resolved item",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="confidence",
             type="number",
@@ -82,10 +108,29 @@ resolve_reference_catalogue_manifest = ToolManifest(
             semantic_type="confidence_score",
         ),
         OutputFieldSchema(
-            path="match_type", type="string", nullable=True, description="index/fuzzy/keyword"
+            path="match_type",
+            type="string",
+            nullable=True,
+            description="index/fuzzy/keyword",
+            semantic_disposition=SemanticDisposition(
+                "description", "How the reference was matched"
+            ),
         ),
-        OutputFieldSchema(path="error", type="string", nullable=True, description="Error code"),
-        OutputFieldSchema(path="candidates", type="array", description="Ambiguity candidates"),
+        OutputFieldSchema(
+            path="error",
+            type="string",
+            nullable=True,
+            description="Error code",
+            semantic_disposition=SemanticDisposition(
+                "description", "Why nothing was resolved, as a code"
+            ),
+        ),
+        OutputFieldSchema(
+            path="candidates",
+            type="array",
+            description="Ambiguity candidates",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
     ],
     cost=CostProfile(est_tokens_in=50, est_tokens_out=100, est_cost_usd=0.0, est_latency_ms=50),
     permissions=PermissionProfile(
@@ -106,18 +151,30 @@ resolve_reference_catalogue_manifest = ToolManifest(
 # ============================================================================
 set_current_item_catalogue_manifest = ToolManifest(
     name="set_current_item",
+    tool_category="system",
     mutation_policy="reversible",
     mutation_policy_reason=REASON_INTERNAL_CONTEXT,
     agent="context_agent",
     description="**Tool: set_current_item** - Mark item as 'current' for future references.",
     parameters=[
         ParameterSchema(
-            name="reference", type="string", required=True, description="Item reference/ID."
+            name="reference",
+            type="string",
+            required=True,
+            description="Item reference/ID.",
+            semantic_disposition=SemanticDisposition(
+                "control", "Words designating a shown item, resolved by the registry's one matcher"
+            ),
         ),
         _DOMAIN_PARAM,
     ],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success status"),
+        OutputFieldSchema(
+            path="success",
+            type="boolean",
+            description="Success status",
+            semantic_disposition=OUTCOME_FLAG,
+        ),
         OutputFieldSchema(
             path="message", type="string", description="Result message", semantic_type="Text"
         ),
@@ -139,13 +196,23 @@ set_current_item_catalogue_manifest = ToolManifest(
 # ============================================================================
 get_context_state_catalogue_manifest = ToolManifest(
     name="get_context_state",
+    tool_category="system",
     mutation_policy="read",
     agent="context_agent",
     description="**Tool: get_context_state** - DEBUG: Get active context state.",
     parameters=[_DOMAIN_PARAM],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="state", type="object", description="Context object"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="state",
+            type="object",
+            description="Context object",
+            semantic_disposition=SemanticDisposition(
+                "description", "The domain's current context: its items and the one in focus"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=30, est_tokens_out=80, est_cost_usd=0.0, est_latency_ms=40),
     permissions=PermissionProfile(
@@ -164,13 +231,23 @@ get_context_state_catalogue_manifest = ToolManifest(
 # ============================================================================
 list_active_domains_catalogue_manifest = ToolManifest(
     name="list_active_domains",
+    tool_category="system",
     mutation_policy="read",
     agent="context_agent",
     description="**Tool: list_active_domains** - DEBUG: List domains with active context.",
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="domains", type="array", description="List of domains"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="domains",
+            type="array",
+            description="List of domains",
+            semantic_disposition=SemanticDisposition(
+                "description", "The context domains holding items this turn"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=20, est_tokens_out=60, est_cost_usd=0.0, est_latency_ms=30),
     permissions=PermissionProfile(
@@ -195,15 +272,33 @@ _list_desc = (
 
 get_context_list_catalogue_manifest = ToolManifest(
     name="get_context_list",
+    tool_category="system",
     mutation_policy="read",
     agent="context_agent",
     description=_list_desc,
     parameters=[_DOMAIN_PARAM],
     outputs=[
-        OutputFieldSchema(path="success", type="boolean", description="Success"),
-        OutputFieldSchema(path="items", type="array", description="Full items list"),
-        OutputFieldSchema(path="total_count", type="integer", description="Count"),
-        OutputFieldSchema(path="truncated", type="boolean", description="Is truncated"),
+        OutputFieldSchema(
+            path="success", type="boolean", description="Success", semantic_disposition=OUTCOME_FLAG
+        ),
+        OutputFieldSchema(
+            path="items",
+            type="array",
+            description="Full items list",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="total_count",
+            type="integer",
+            description="Count",
+            semantic_disposition=EXACT_COUNT,
+        ),
+        OutputFieldSchema(
+            path="truncated",
+            type="boolean",
+            description="Is truncated",
+            semantic_disposition=CUT_FLAG,
+        ),
     ],
     cost=CostProfile(est_tokens_in=30, est_tokens_out=200, est_cost_usd=0.0, est_latency_ms=50),
     permissions=PermissionProfile(

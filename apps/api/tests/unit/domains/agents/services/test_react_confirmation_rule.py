@@ -36,6 +36,12 @@ from src.domains.agents.registry.reactive_manifests import (
     reset_reactive_manifests,
 )
 from src.domains.agents.services.react_tool_selector import ReactToolSelector
+from src.infrastructure.mcp.confirmation import (
+    StoredToolChoice,
+    ToolChoice,
+    declaration_fingerprint,
+    resolve_tool_confirmation,
+)
 from src.infrastructure.mcp.registration import (
     _register_iterative_task_tool,
     build_mcp_react_task_manifest,
@@ -114,6 +120,12 @@ def admin_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Tool
                 _ADMIN_KEY, rpc, rpc, _SCHEMA, app_resource_uri="ui://notes" if app else None
             )
             tool_registry.register_external_tool(adapter)
+            permission = resolve_tool_confirmation(
+                False,
+                None,
+                {"annotations": hints, "input_schema": _SCHEMA},
+                follow_declarations=True,
+            )
             register_reactive_manifest(
                 build_mcp_tool_manifest(
                     adapter.name,
@@ -126,6 +138,7 @@ def admin_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., Tool
                     annotations=hints,
                     mcp_origin="admin",
                     mcp_server_key=_ADMIN_KEY,
+                    standing_approval=permission.standing_approval,
                 )
             )
         assert _register_iterative_task_tool(_ADMIN_TASK, _ADMIN_KEY, "Notes")
@@ -204,7 +217,14 @@ class TestADedicatedAgentIsAskedBeforeItsTask:
     """
 
     @staticmethod
-    def _individual(annotations: dict[str, Any] | None, *, never: bool = False) -> ToolManifest:
+    def _individual(annotations: dict[str, object] | None, *, never: bool = False) -> ToolManifest:
+        declaration = {"annotations": annotations, "input_schema": _SCHEMA}
+        choice = (
+            StoredToolChoice(ToolChoice.NEVER, declaration_fingerprint(declaration))
+            if never
+            else None
+        )
+        permission = resolve_tool_confirmation(False, choice, declaration, follow_declarations=True)
         return build_mcp_tool_manifest(
             "mcp_user_770baa3e_x",
             "mcp_notes_agent",
@@ -216,7 +236,7 @@ class TestADedicatedAgentIsAskedBeforeItsTask:
             annotations=annotations,
             mcp_origin="user",
             mcp_server_key=str(_SERVER_ID),
-            standing_approval=never,
+            standing_approval=permission.standing_approval,
         )
 
     def test_one_tool_that_would_ask_makes_the_task_ask(self) -> None:

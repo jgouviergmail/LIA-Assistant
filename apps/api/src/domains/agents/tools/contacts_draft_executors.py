@@ -15,8 +15,12 @@ from uuid import UUID
 import structlog
 
 from src.core.i18n_api_messages import APIMessages
+from src.domains.agents.draft_source import confirmed_source_destination, confirmed_source_target
 from src.domains.agents.tools.contact_extras import apply_groups, details_of
+from src.domains.agents.tools.contact_source import contact_creation_container
+from src.domains.agents.tools.draft_source_preview import source_provider
 from src.domains.connectors.clients.contact_group_membership import GroupsOutcome
+from src.domains.connectors.clients.lifetime import owned_client
 
 logger = structlog.get_logger(__name__)
 
@@ -78,13 +82,13 @@ async def execute_contact_draft(
     Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
 
     This is the execute_fn passed to DraftService.process_draft_action().
-    It retrieves the Google People client and creates the contact.
+    It resolves the active provider, verifies the preview destination and creates the contact.
 
     Args:
         draft_content: Dict with contact content from draft
             {name, email, phone, organization, notes, and what ``details_of`` reads}
         user_id: User UUID
-        deps: ToolDependencies for getting Google People client
+        deps: ToolDependencies for resolving the active contacts client
 
     Returns:
         Dict with create result:
@@ -97,41 +101,46 @@ async def execute_contact_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     client, _resolved_type = await resolve_client_for_category("contacts", user_id, deps)
+    async with owned_client(client):
+        container = await contact_creation_container(client)
+        confirmed_source_destination(
+            draft_content, client, source_provider(client), container_id=container
+        )
 
-    # Create contact
-    result = await client.create_contact(
-        name=draft_content["name"],
-        email=draft_content.get("email"),
-        phone=draft_content.get("phone"),
-        organization=draft_content.get("organization"),
-        notes=draft_content.get("notes"),
-        details=details_of(draft_content),
-    )
+        # Create contact
+        result = await client.create_contact(
+            name=draft_content["name"],
+            email=draft_content.get("email"),
+            phone=draft_content.get("phone"),
+            organization=draft_content.get("organization"),
+            notes=draft_content.get("notes"),
+            details=details_of(draft_content),
+        )
 
-    logger.info(
-        "contact_draft_executed",
-        user_id=str(user_id),
-        resource_name=result.get("resourceName"),
-    )
+        logger.info(
+            "contact_draft_executed",
+            user_id=str(user_id),
+            resource_name=result.get("resourceName"),
+        )
 
-    resource_name = result.get("resourceName")
-    html_link = _build_contact_url(resource_name)
-    missed, message = await _groups_said(
-        client,
-        resource_name,
-        draft_content,
-        APIMessages.contact_created_successfully(draft_content["name"]),
-    )
+        resource_name = result.get("resourceName")
+        html_link = _build_contact_url(resource_name)
+        missed, message = await _groups_said(
+            client,
+            resource_name,
+            draft_content,
+            APIMessages.contact_created_successfully(draft_content["name"]),
+        )
 
-    return {
-        "success": True,
-        "resource_name": resource_name,
-        "html_link": html_link,
-        "name": draft_content["name"],
-        "email": draft_content.get("email"),
-        "groups_not_applied": missed,
-        "message": message,
-    }
+        return {
+            "success": True,
+            "resource_name": resource_name,
+            "html_link": html_link,
+            "name": draft_content["name"],
+            "email": draft_content.get("email"),
+            "groups_not_applied": missed,
+            "message": message,
+        }
 
 
 async def execute_contact_update_draft(
@@ -147,45 +156,54 @@ async def execute_contact_update_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     client, _resolved_type = await resolve_client_for_category("contacts", user_id, deps)
+    async with owned_client(client):
+        confirmed_source_target(
+            draft_content,
+            client,
+            source_provider(client),
+            item_id=draft_content.get("resource_name"),
+        )
 
-    result = await client.update_contact(
-        resource_name=draft_content["resource_name"],
-        name=draft_content.get("name"),
-        email=draft_content.get("email"),
-        phone=draft_content.get("phone"),
-        organization=draft_content.get("organization"),
-        notes=draft_content.get("notes"),
-        address=draft_content.get("address"),
-        details=details_of(draft_content),
-    )
+        result = await client.update_contact(
+            resource_name=draft_content["resource_name"],
+            name=draft_content.get("name"),
+            email=draft_content.get("email"),
+            phone=draft_content.get("phone"),
+            organization=draft_content.get("organization"),
+            notes=draft_content.get("notes"),
+            address=draft_content.get("address"),
+            details=details_of(draft_content),
+        )
 
-    # Get display name
-    names = result.get("names", [])
-    display_name = names[0].get("displayName") if names else draft_content.get("name", "Contact")
+        # Get display name
+        names = result.get("names", [])
+        display_name = (
+            names[0].get("displayName") if names else draft_content.get("name", "Contact")
+        )
 
-    resource_name = draft_content["resource_name"]
-    html_link = _build_contact_url(resource_name)
+        resource_name = draft_content["resource_name"]
+        html_link = _build_contact_url(resource_name)
 
-    logger.info(
-        "contact_update_draft_executed",
-        user_id=str(user_id),
-        resource_name=resource_name,
-    )
-    missed, message = await _groups_said(
-        client,
-        resource_name,
-        draft_content,
-        APIMessages.contact_updated_successfully(display_name),
-    )
+        logger.info(
+            "contact_update_draft_executed",
+            user_id=str(user_id),
+            resource_name=resource_name,
+        )
+        missed, message = await _groups_said(
+            client,
+            resource_name,
+            draft_content,
+            APIMessages.contact_updated_successfully(display_name),
+        )
 
-    return {
-        "success": True,
-        "resource_name": resource_name,
-        "html_link": html_link,
-        "name": display_name,
-        "groups_not_applied": missed,
-        "message": message,
-    }
+        return {
+            "success": True,
+            "resource_name": resource_name,
+            "html_link": html_link,
+            "name": display_name,
+            "groups_not_applied": missed,
+            "message": message,
+        }
 
 
 async def execute_contact_delete_draft(
@@ -201,23 +219,30 @@ async def execute_contact_delete_draft(
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
     client, _resolved_type = await resolve_client_for_category("contacts", user_id, deps)
+    async with owned_client(client):
+        confirmed_source_target(
+            draft_content,
+            client,
+            source_provider(client),
+            item_id=draft_content.get("resource_name"),
+        )
 
-    await client.delete_contact(draft_content["resource_name"])
+        await client.delete_contact(draft_content["resource_name"])
 
-    # Get name from contact data if available
-    contact = draft_content.get("current_contact", {})
-    names = contact.get("names", [])
-    display_name = names[0].get("displayName") if names else ""
+        # Get name from contact data if available
+        contact = draft_content.get("current_contact", {})
+        names = contact.get("names", [])
+        display_name = names[0].get("displayName") if names else ""
 
-    logger.info(
-        "contact_delete_draft_executed",
-        user_id=str(user_id),
-        resource_name=draft_content["resource_name"],
-    )
+        logger.info(
+            "contact_delete_draft_executed",
+            user_id=str(user_id),
+            resource_name=draft_content["resource_name"],
+        )
 
-    return {
-        "success": True,
-        "resource_name": draft_content["resource_name"],
-        "name": display_name,
-        "message": APIMessages.contact_deleted_successfully(display_name),
-    }
+        return {
+            "success": True,
+            "resource_name": draft_content["resource_name"],
+            "name": display_name,
+            "message": APIMessages.contact_deleted_successfully(display_name),
+        }

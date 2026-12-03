@@ -25,6 +25,11 @@ from typing import TYPE_CHECKING
 
 from src.core.context import panic_mode_used
 from src.domains.agents.analysis.query_intelligence import ToolFilter
+from src.domains.agents.services.catalogue.categories import (
+    catalogue_token_estimate,
+    selection_category,
+)
+from src.domains.agents.services.catalogue.closing import close_catalogue
 from src.domains.agents.services.catalogue.seats import seat_tools
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import planner_catalogue_size_tools
@@ -114,6 +119,8 @@ class PanicFilteringStrategy:
         - The panic cap (``planner_catalogue_panic_max_tools``), which boot
           validation keeps at or above the normal one
         - Context tools included
+        - The normal catalogue's closure (``catalogue/closing.py``): the source
+          of every required handle stays offered under the panic cap
 
         ONE TIME ONLY: If already used, falls back to normal filtering
         to prevent infinite loops.
@@ -187,7 +194,7 @@ class PanicFilteringStrategy:
                 continue
 
             # NO category filtering in panic mode (all categories allowed)
-            tool_category = self.service._get_tool_category(manifest.name)
+            tool_category = selection_category(manifest)
 
             # FIX 2026-02-06: NO threshold filtering in panic mode
             # The purpose of panic mode is to provide ALL tools when normal filtering
@@ -202,14 +209,28 @@ class PanicFilteringStrategy:
         # The expanded cap seats like the normal one: no threshold here, but each
         # domain's most relevant tool first (ADR-293 amendment 2026-11-15).
         scores = (tool_selection_result or {}).get("all_scores") or {}
-        seats = seat_tools(tools_by_domain, scores, expanded_filter.max_tools)
-        filtered_tools = seats.tools
+        seats = seat_tools(
+            tools_by_domain,
+            scores,
+            expanded_filter.max_tools,
+            intent=intelligence.immediate_intent,
+        )
+        # Closed like the normal catalogue (native semantics lot 6): a retry
+        # meant to widen the menu must not offer a writer without its reader.
+        filtered_tools = close_catalogue(
+            self.service,
+            seats.tools,
+            all_manifests,
+            expanded_filter.domains,
+            scores,
+            set(),
+            max_tools=expanded_filter.max_tools,
+        )
         domains_included = seats.domains_included
 
         # Calculate token estimate
-        token_estimate = sum(
-            self.service.TOKEN_ESTIMATES.get(self.service._get_tool_category(t["name"]), 200)
-            for t in filtered_tools
+        token_estimate = catalogue_token_estimate(
+            filtered_tools, all_manifests, self.service.TOKEN_ESTIMATES
         )
 
         # Observe panic catalogue size for Prometheus recording rules

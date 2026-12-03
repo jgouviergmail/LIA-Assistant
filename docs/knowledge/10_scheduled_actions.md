@@ -206,7 +206,7 @@ The editor shows your instance's horizon and threshold under the condition.
 
 Choose **When a condition is met**, then **A web page changes**, and give the page's address — a price, a stock status, an announcement page.
 
-**🔎 Read by LIA itself:** LIA reads the page with no model, at the pace the editor shows, and runs the routine only when lines **appear** on it: a price that changes, an "in stock" that comes back, an announcement added. The first reading runs the routine once, with what the page shows at that moment.
+**🔎 Read by LIA itself:** LIA reads the page with no model, at the pace the editor shows, and runs the routine only when lines **appear** on it: a price that changes, an "in stock" that comes back, an announcement added. The first reading runs the routine once, with what the page shows at that moment. Each check reads the page twice, one visit after the other, and watches only the lines both readings show: a line that changes at every visit (a session number, an internal offer code) is never news.
 
 **🎯 Only the lines that matter:** **Only lines containing** keeps the lines with that text — `€` for a price, `stock` for availability. Put the rule in the instruction ("tell me if the price drops below 300 €") and tick **Only notify me when there is something new**: a run that finds nothing worth telling stays quiet.
 

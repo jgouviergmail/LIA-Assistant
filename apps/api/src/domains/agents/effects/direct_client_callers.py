@@ -39,6 +39,8 @@ from typing import Final
 #: capability within a turn. Tool-layer implementations meet the gate directly.
 CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     "domains/training/research.py": "training",
+    # The public search an explanation of a News article reads (owner, 2026-12-01).
+    "domains/news/ai/web_context.py": "news_manual",
     # In a TURN, through ``record_treatment``: the authorship is whatever set
     # the turn in motion, so these declare a capability rather than a surface
     # (``IN_TURN_CAPABILITIES``).
@@ -143,6 +145,49 @@ _MEDIA_AI_TMDB_ERROR_ONLY: Final = (
 )
 
 NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
+    "domains/media/stream_admission.py": "Imports the transport admission protocol only; public background capacity, no capability read.",
+    "domains/media/stream_build.py": "Builds the bounded public catalogue through the caller-owned admitted client; no personal connector data.",
+    "domains/media/stream_catalogue.py": (
+        "Reads one platform's public TMDB listing through the job owner's admitted client; "
+        "the page that asks for it is hand-operated, and the assistant's tools keep the "
+        "bounded selection, so no capability read starts here."
+    ),
+    "domains/media/stream_discovery.py": "Public discovery cohorts, admitted by the Stream job owner; assistant use is recorded at its tools.",
+    "domains/media/stream_regions.py": "Reads the public provider coverage reference through the owned job client.",
+    "domains/media/api_access.py": "Imports the typed provider error only; detached public metadata through the Media source door.",
+    "domains/media/stream_router.py": "Imports typed source errors only; serves public Media facts, no personal provider data.",
+    "domains/media/stream_references.py": "Reads small public regional provider metadata references; no private connector data or availability inference.",
+    "domains/media/stream_runner.py": "Owns public TMDB background transports; no private connector access, user queries stay encrypted in owner-scoped cache.",
+    "domains/media/stream_service.py": "Imports the admission failure type only; serves public cached catalogue facts behind the capability gate.",
+    "domains/media/stream_title_jobs.py": "Searches public TMDB titles with an admitted job; an assistant's consultation is filed at its tool gate.",
+    "domains/media/stream_offers.py": (
+        "Reads public TMDB regional offers for the page and assistant tools; no personal "
+        "data is read, and an assistant consultation is recorded at its tool gate."
+    ),
+    "domains/media/worklist_offers.py": (
+        "Reads public TMDB regional offers of the works the person keeps, on their own page "
+        "(« My list » by platform); hand-operated, bounded per request, no private connector data."
+    ),
+    "domains/media/stream_details.py": (
+        "Reads public TMDB movie/series metadata and offers through Media's doors; the "
+        "person's page is hand-operated and the assistant's use meets its tool gate."
+    ),
+    "domains/media/stream_search.py": (
+        "An explicit public title lookup on the Media page, also served to the assistant "
+        "through recorded tools; no private connector data is read."
+    ),
+    "domains/media/stream_origins.py": (
+        "Names the TMDB client type for a caller-owned public origin-reading job; it opens "
+        "no client, and shares the public Cinema origin door."
+    ),
+    "domains/media/stream_projection.py": (
+        "Imports TMDB's error type and bounded unreadable reason only; pure projection "
+        "of supplied public catalogue facts, no external read."
+    ),
+    "domains/media/tmdb_cache.py": (
+        "Imports TMDB's error type only to preserve a failed build's explicit outcome; "
+        "reads the public object cache, opens no connector."
+    ),
     # The Media section (2026-11-26): TMDB and the guides' image hosts serve PUBLIC
     # catalogues — films, broadcasts, posters — nobody's data. The assistant's reads of
     # them pass through its tools, recorded by the tool gate like any capability.
@@ -318,6 +363,10 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
         "Reads a repeating event's rule from what the person typed, through the pure helpers of "
         "the clients: it opens no connection and reads nothing (ADR-369, lot 10)."
     ),
+    "domains/workbench/features.py": (
+        "Reads the declared calendar occurrence-identity policy to publish provider features. "
+        "It opens no connector and reads no account data."
+    ),
     "domains/workbench/contacts_groups.py": (
         "The person's own contact groups, read and changed BY HAND in the Tools section "
         "(ADR-369, D5): an act of the person, not of LIA. It imports the contacts client "
@@ -426,6 +475,10 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
     "domains/agents/calendar/event_options.py": (
         "Imports the vocabulary of an event's options to publish and read it: it opens no "
         "connection and reads nothing (ADR-369, lot 5)."
+    ),
+    "domains/agents/calendar/draft_target.py": (
+        "Resolves a calendar through the client supplied by the registered calendar tool. "
+        "It opens no client or independent read surface; its caller's tool gate records the read."
     ),
     "domains/agents/calendar/answer_manifest.py": (
         "Imports the vocabulary of an invitation's answers to publish it to the planner: a "

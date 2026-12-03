@@ -35,6 +35,8 @@ from src.domains.workbench.schemas.tasks import (
     TasksCleared,
     TasksPage,
     TaskStep,
+    TaskViewQuery,
+    ViewTasks,
 )
 
 pytestmark = pytest.mark.unit
@@ -55,7 +57,7 @@ _SERVICES: dict[str, Any] = {
     "list_tasks": TasksPage(items=[_TASK], next_page_token="p2"),
     "read_task": _TASK,
     "read_due_tasks": DueTasks(tasks=[], truncated=False, failed=[]),
-    "read_task_view": DueTasks(tasks=[], truncated=False, failed=[]),
+    "read_task_view": ViewTasks(tasks=[], truncated=False, failed=[]),
     "create_task": _TASK,
     "update_task": _TASK,
     "delete_task": None,
@@ -273,6 +275,25 @@ async def test_the_zone_is_the_account_s(http: Any) -> None:
     args, kwargs = seams.list_tasks.await_args.args, seams.list_tasks.await_args.kwargs
     assert args[1] == ZoneInfo("America/New_York")
     assert kwargs == {"list_id": "l1", "show_completed": True, "page_token": "p2"}
+
+
+@pytest.mark.parametrize(
+    ("query", "asked"),
+    [
+        ("view=all", TaskViewQuery(view="all", show_completed=False)),
+        ("view=upcoming&show_completed=true", TaskViewQuery(view="upcoming", show_completed=True)),
+    ],
+)
+async def test_a_view_says_whether_the_done_tasks_are_asked(
+    http: Any, query: str, asked: TaskViewQuery
+) -> None:
+    client, seams = http
+    response = await client.get(f"/workbench/tasks/view?{query}")
+
+    assert response.status_code == 200, response.text
+    args = seams.read_task_view.await_args.args
+    assert args[1] == ZoneInfo("America/New_York")
+    assert args[2] == asked
 
 
 async def test_one_task_is_read_in_the_account_s_zone(http: Any) -> None:

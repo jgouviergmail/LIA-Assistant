@@ -51,6 +51,9 @@ _DIALECTS = sorted(
     {dialect.name: dialect for *_, dialect in expressive_cues._RULES}.values(),
     key=lambda dialect: dialect.name,
 )
+#: The dialects a writer is offered a block for: an engine that performs no cue
+#: (Fish Audio ``s3-pro``, its tags only stripped from a text read aloud) gets none.
+_PERFORMING = [dialect for dialect in _DIALECTS if dialect.performs()]
 _CUE_WORDS = re.compile(r"\[([^\[\]]+)\]")
 _LINES = dict(parse_prompt_sections(read_prompt_file(CUE_PROMPT_LINES), 2))
 #: The cues described by when they fit: the delivery and the sounds measured on 2026-10-17.
@@ -148,7 +151,17 @@ def test_the_personality_chooses_its_cues_within_the_rules() -> None:
     assert "Within the rules below, your personality decides which of them you use" in block
 
 
-@pytest.mark.parametrize("dialect", _DIALECTS, ids=lambda dialect: dialect.name)
+@pytest.mark.parametrize(
+    "dialect",
+    [dialect for dialect in _DIALECTS if not dialect.performs()],
+    ids=lambda dialect: dialect.name,
+)
+def test_an_engine_that_performs_no_cue_is_offered_no_block(dialect: CueDialect) -> None:
+    """A block listing nothing would still teach cues: the writer is told none."""
+    assert expressive_cues_block(dialect, budget=2) == ""
+
+
+@pytest.mark.parametrize("dialect", _PERFORMING, ids=lambda dialect: dialect.name)
 def test_each_listed_cue_says_when_it_fits(dialect: CueDialect) -> None:
     """A cue name alone is a mood board, not a rule: each one carries its meaning."""
     block = expressive_cues_block(dialect, budget=2)
@@ -191,7 +204,7 @@ def test_the_night_cues_are_the_cues_whose_meaning_names_the_night() -> None:
     assert named == cue_prompt._NIGHT_CUES
 
 
-@pytest.mark.parametrize("dialect", _DIALECTS, ids=lambda dialect: dialect.name)
+@pytest.mark.parametrize("dialect", _PERFORMING, ids=lambda dialect: dialect.name)
 def test_the_example_shows_a_cue_the_engine_performs(dialect: CueDialect) -> None:
     shown = _CUE_WORDS.findall(_example(expressive_cues_block(dialect, 2)))
 
@@ -247,7 +260,7 @@ def test_an_engine_performing_every_kind_reads_the_measured_rules_unchanged(
     assert _rules(expressive_cues_block(dialect, 2)) == _FULL_RULES
 
 
-@pytest.mark.parametrize("dialect", _DIALECTS, ids=lambda dialect: dialect.name)
+@pytest.mark.parametrize("dialect", _PERFORMING, ids=lambda dialect: dialect.name)
 def test_each_rules_clause_is_stated_iff_its_cues_are_listed(dialect: CueDialect) -> None:
     rules = _rules(expressive_cues_block(dialect, 2))
     performed = dialect.performs()

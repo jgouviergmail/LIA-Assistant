@@ -8,11 +8,13 @@ Phase: ADR-062 — Agent Initiative Phase
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 import pytest
 
 from src.domains.agents.registry.catalogue import (
+    CostProfile,
+    PermissionProfile,
+    ToolCategory,
+    ToolManifest,
     infer_tool_category,
     is_read_only_tool,
 )
@@ -50,17 +52,23 @@ class TestInferToolCategoryMCPPrefix:
 class TestIsReadOnlyTool:
     """Tests for is_read_only_tool helper."""
 
-    def _make_manifest(self, name: str, category: str | None = None) -> MagicMock:
-        m = MagicMock()
-        m.name = name
-        m.tool_category = category
-        return m
+    def _make_manifest(self, name: str, category: ToolCategory | None = None) -> ToolManifest:
+        return ToolManifest(
+            name=name,
+            agent="test_agent",
+            description="Test",
+            parameters=[],
+            outputs=[],
+            cost=CostProfile(),
+            permissions=PermissionProfile(),
+            tool_category=category,
+        )
 
     def test_search_tool_is_read_only(self) -> None:
-        assert is_read_only_tool(self._make_manifest("get_emails_tool"))
+        assert is_read_only_tool(self._make_manifest("get_emails_tool", "search"))
 
     def test_readonly_tool_is_read_only(self) -> None:
-        assert is_read_only_tool(self._make_manifest("get_weather_tool"))
+        assert is_read_only_tool(self._make_manifest("get_weather_tool", "readonly"))
 
     def test_create_tool_is_not_read_only(self) -> None:
         assert not is_read_only_tool(self._make_manifest("create_event_tool"))
@@ -78,5 +86,5 @@ class TestIsReadOnlyTool:
     def test_mcp_create_is_not_read_only(self) -> None:
         assert not is_read_only_tool(self._make_manifest("mcp_excalidraw_create_view"))
 
-    def test_mcp_read_me_is_read_only(self) -> None:
-        assert is_read_only_tool(self._make_manifest("mcp_excalidraw_read_me"))
+    def test_mcp_read_me_is_unknown(self) -> None:
+        assert not is_read_only_tool(self._make_manifest("mcp_excalidraw_read_me"))

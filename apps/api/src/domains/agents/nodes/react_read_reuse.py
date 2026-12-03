@@ -14,7 +14,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from src.core.config import get_settings
 from src.domains.agents.context.runtime_context import runtime_context_if_running
 from src.domains.agents.data_registry.models import RegistryItem
-from src.domains.agents.registry.catalogue import is_read_only_tool
+from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.semantic.param_guard import strip_placeholder_arguments
 from src.domains.agents.tools.tool_resolution import resolve_tool_instance
@@ -69,8 +69,7 @@ def eligible_read(call: ToolCall) -> bool:
     args = call["args"]
     return bool(
         manifest is not None
-        and not manifest.delegates_execution
-        and is_read_only_tool(manifest)
+        and is_pure_read_tool(manifest)
         and manifest.result_reuse_ttl_seconds
         and manifest.result_reuse_ttl_seconds > 0
         and not args.get("force_refresh")

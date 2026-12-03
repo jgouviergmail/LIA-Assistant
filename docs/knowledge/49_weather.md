@@ -2,7 +2,7 @@
 
 ## What does the Weather page show, and how do I open it?
 
-Open **Weather** from the header menu, or click the **Weather** card on your home page. The page reads the weather where you are — your recent position when you share it, otherwise your home — and shows, from top to bottom:
+Open **Weather** from the **Stay informed** section of the header, or click the **Weather** card on your home page. The page reads the weather where you are — your recent position when you share it, otherwise your home — and shows, from top to bottom:
 • the **place**, the sky, the temperature and the feels-like, with today's low and high, the chance of rain, sunrise and sunset
 • four tiles: **wind and gusts**, **humidity and rain**, **UV index and clouds**, **pressure and visibility**
 • the next **24 hours**: pick an hour to read its details

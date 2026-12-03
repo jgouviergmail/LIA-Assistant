@@ -457,6 +457,13 @@ services:
     volumes:
       # Mount the entire web app directory for hot-reload
       - ./apps/web:/monorepo/apps/web
+      # Dependency inputs must follow that source across container recreations.
+      # The root lock and patches stay host-owned; install never rewrites them.
+      - ./package.json:/monorepo/package.json:ro
+      - ./pnpm-lock.yaml:/monorepo/pnpm-lock.yaml:ro
+      - ./pnpm-workspace.yaml:/monorepo/pnpm-workspace.yaml:ro
+      - ./.npmrc:/monorepo/.npmrc:ro
+      - ./patches:/monorepo/patches:ro
       # Use named volumes for node_modules and .next to avoid conflicts with host
       - web_node_modules:/monorepo/apps/web/node_modules
       - web_next_build:/monorepo/apps/web/.next
@@ -471,6 +478,8 @@ services:
       - ./apps/api/tests/unit/domains/voice_sessions/voice_projection_corpus.json:/monorepo/apps/api/tests/unit/domains/voice_sessions/voice_projection_corpus.json:ro
       # Shared SSL certificates from ssl-init (covers configured SSL_DOMAIN)
       - ssl_certs:/certs:ro
+    # Read the same startup check as the mounted source, even with an older dev image.
+    entrypoint: ["/bin/sh", "/monorepo/apps/web/docker-entrypoint.sh"]
     # Enable HTTPS with ssl-init certificates (covers nip.io domain for LAN access)
     command: ["pnpm", "run", "dev", "--experimental-https", "--experimental-https-key", "/certs/key.pem", "--experimental-https-cert", "/certs/cert.pem", "--experimental-https-ca", "/certs/cert.pem"]
     depends_on:

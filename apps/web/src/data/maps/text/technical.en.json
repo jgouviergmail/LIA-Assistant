@@ -241,10 +241,10 @@
       "src": "aabad59a9764"
     },
     "t.media": {
-      "name": "Media: TV guide and cinema",
-      "role": "Each country's TV guide comes from a declared, qualified XMLTV source: its times are checked against news bulletins that air at a fixed hour. It is stored by generation: a refresh builds the new grid aside and switches it on at once, the previous one serving until then. The cinema comes from TMDB, a connector that needs no personal key and runs on the instance's own; its regional lists are read whole and cached for the whole instance, and a film's page keeps only what it shows. A film of the guide is linked to a TMDB film by an exact decision (title, year, length of the slot) or to nothing. Images go through a relay that only fetches what the server itself named.",
+      "name": "Media: TV, cinema and Stream",
+      "role": "Each country's TV guide comes from a declared, qualified XMLTV source: its times are checked against news bulletins that air at a fixed hour. It is stored by generation: a refresh builds the new grid aside and switches it on at once, the previous one serving until then. The cinema comes from TMDB, a connector that needs no personal key and runs on the instance's own; its regional lists are read whole and cached for the whole instance, and a film's page keeps only what it shows. A film of the guide is linked to a TMDB film by an exact decision (title, year, length of the slot) or to nothing. Images go through a relay that only fetches what the server itself named. Stream uses typed film/series identities and exact regional provider/mode offers. Immutable generations keep source expiry; a shared Redis authority bounds builders and HTTP attempts across workers. PostgreSQL retains each paid AI gesture, so an unknown outcome is never automatically replayed. The home reads prepared Stream cache only.",
       "stack": ["XMLTV", "TMDB", "PostgreSQL", "Redis"],
-      "src": "26972c0f2602"
+      "src": "7f8e9d1cac02"
     },
     "t.mcp": {
       "name": "MCP client",
@@ -331,6 +331,18 @@
       "role": "An instance newsroom filters public feeds; a station per listener writes and checks bounded segments while listening. Raw PCM/u-law carries declared audio metadata into WAV before local mixing; encoded audio stays unchanged. A deterministic schedule chooses the program.",
       "stack": ["feedparser", "readability", "ffmpeg", "Redis", "HTMLAudioElement"],
       "src": "6dfaa30a9b4b"
+    },
+    "t.public-content": {
+      "name": "Shared public reading",
+      "role": "Feeds and pages are read under explicit bounds, through validated network addresses and publisher refusals. Visible words become safe blocks; an incomplete reading is refused.",
+      "stack": ["HTTPX", "lxml", "feedparser"],
+      "src": "b8fc34fd14a7"
+    },
+    "t.news": {
+      "name": "News",
+      "role": "Immutable revisions and account-scoped translations serve the reader, dashboard and passive tools. PostgreSQL claims each paid call; native receipts own the invoice and unknown outcomes retain their reservation. Text expires independently of financial obligations.",
+      "stack": ["SQLAlchemy", "PostgreSQL", "Fernet", "Redis"],
+      "src": "8bc5d6460b5a"
     },
     "t.postgres": {
       "name": "PostgreSQL and pgvector",

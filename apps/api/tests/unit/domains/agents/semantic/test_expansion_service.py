@@ -9,6 +9,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from src.domains.agents.registry.catalogue import (
+    CostProfile,
+    ParameterSchema,
+    PermissionProfile,
+    ToolManifest,
+)
 from src.domains.agents.semantic.expansion_service import (
     SemanticExpansionService,
     get_expansion_service,
@@ -16,6 +22,20 @@ from src.domains.agents.semantic.expansion_service import (
 )
 from src.domains.agents.semantic.semantic_type import SemanticType, TypeCategory
 from src.domains.agents.semantic.type_registry import TypeRegistry
+
+
+def _read_manifest(name: str, parameters: list[ParameterSchema]) -> ToolManifest:
+    """A real declared contract, with no invented attributes from a mock."""
+    return ToolManifest(
+        name=name,
+        agent="test_agent",
+        description="Read test facts",
+        parameters=parameters,
+        outputs=[],
+        cost=CostProfile(),
+        permissions=PermissionProfile(),
+        mutation_policy="read",
+    )
 
 
 @pytest.fixture
@@ -551,11 +571,11 @@ class TestGenerateSemanticDependenciesForPrompt:
 
         assert isinstance(result, str)
 
-    def test_manifest_param_consumers_union_into_output(self, monkeypatch):
+    def test_manifest_param_consumers_union_into_output(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Consumers declared by request manifests (parameter semantic_type)
         are unioned with the ontology's used_in_tools in the rendered lines."""
-        from unittest.mock import MagicMock
-
         import src.core.context as ctx_mod
         from src.core.config import settings as real_settings
         from src.domains.agents.semantic.expansion_service import (
@@ -564,11 +584,10 @@ class TestGenerateSemanticDependenciesForPrompt:
 
         monkeypatch.setattr(real_settings, "semantic_linking_enabled", True, raising=False)
 
-        param = MagicMock()
-        param.semantic_type = "physical_address"
-        manifest = MagicMock()
-        manifest.name = "get_current_weather_tool"  # NOT in ontology used_in_tools
-        manifest.parameters = [param]
+        param = ParameterSchema(
+            "location", "string", True, "Location", semantic_type="physical_address"
+        )
+        manifest = _read_manifest("get_current_weather_tool", [param])
         monkeypatch.setattr(ctx_mod, "get_request_tool_manifests", lambda: [manifest])
 
         result = generate_semantic_dependencies_for_prompt(
@@ -600,23 +619,17 @@ class TestGenerateSemanticDependenciesForPrompt:
 class TestCollectManifestParamConsumers:
     """Tests for collect_manifest_param_consumers helper."""
 
-    def test_indexes_tools_by_param_semantic_type(self):
-        from unittest.mock import MagicMock
-
+    def test_indexes_tools_by_param_semantic_type(self) -> None:
         from src.domains.agents.semantic.expansion_service import (
             collect_manifest_param_consumers,
         )
 
-        p1 = MagicMock()
-        p1.semantic_type = "physical_address"
-        p2 = MagicMock()
-        p2.semantic_type = None  # untyped param ignored
-        m1 = MagicMock()
-        m1.name = "get_route_tool"
-        m1.parameters = [p1, p2]
-        m2 = MagicMock()
-        m2.name = "get_places_tool"
-        m2.parameters = [p1]
+        p1 = ParameterSchema(
+            "destination", "string", True, "Destination", semantic_type="physical_address"
+        )
+        p2 = ParameterSchema("query", "string", False, "Untyped free text")
+        m1 = _read_manifest("get_route_tool", [p1, p2])
+        m2 = _read_manifest("get_places_tool", [p1])
 
         result = collect_manifest_param_consumers([m1, m2])
 

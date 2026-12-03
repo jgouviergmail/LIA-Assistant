@@ -92,7 +92,9 @@ class RegistryItemType(str, Enum):
 
     # Media section types (the TV guide, the cinema)
     BROADCAST = "BROADCAST"  # One broadcast of a channel's guide
+    NEWS_ARTICLE = "NEWS_ARTICLE"  # Owned prepared News revision or retained copy
     FILM = "FILM"  # A film TMDB knows (at the cinema, or matched to a broadcast)
+    SERIES = "SERIES"  # Television series, a separate TMDB identifier namespace
 
 
 # Interactive widget registry types.

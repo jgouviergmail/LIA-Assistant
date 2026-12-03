@@ -289,20 +289,6 @@ export function withProposal(
   return { body, html: `${theirs}<br><br>${textToHtml(words)}${signed}` };
 }
 
-const OWN_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-const FOLLOWABLE = /^(https?|mailto):/i;
-
-/**
- * @param typed - A link's address as people type it.
- * @returns The address, a scheme added where none was typed; null when nobody should follow it.
- */
-export function linkOf(typed: string): string | null {
-  const address = typed.trim();
-  if (!address) return null;
-  if (OWN_SCHEME.test(address)) return FOLLOWABLE.test(address) ? address : null;
-  return address.includes('@') ? `mailto:${address}` : `https://${address}`;
-}
-
 /**
  * @param fields - What is written.
  * @param target - What the composer was opened on.

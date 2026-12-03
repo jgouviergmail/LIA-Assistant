@@ -37,6 +37,7 @@ from src.domains.briefing.media_schemas import MediaTonightPick as MediaTonightP
 from src.domains.connectors.birthdays import BirthdayItem as BirthdayItem
 from src.domains.connectors.clients.google_weather_alerts import PublicAlertSeverity
 from src.domains.connectors.official_alerts import OfficialAlertsState
+from src.domains.news.overview import NewsOverview as NewsData
 from src.domains.sms.summary import SmsCardData as SmsData
 
 # =============================================================================
@@ -492,12 +493,29 @@ class TaskItem(BaseModel):
 
 
 class TasksData(BaseModel):
-    """Pending/overdue tasks of every list of the active provider (strictly open items)."""
+    """Pending tasks of every list of the active provider: the late ones, today's and the
+    coming days' (strictly open items)."""
 
     model_config = ConfigDict(frozen=True)
 
-    items: list[TaskItem]
-    overdue_count: int = Field(ge=0)
+    items: list[TaskItem] = Field(
+        description=(
+            "The card's rows: every task due today or within the horizon, the late ones up "
+            "to briefing_max_tasks_items."
+        )
+    )
+    overdue_count: int = Field(
+        ge=0,
+        description="Every late task read, the rows may show fewer: the card states the rest.",
+    )
+    horizon_days: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "How many days after today the window holds, which the card states; None on a "
+            "payload cached before it was said."
+        ),
+    )
     partial: bool = Field(
         default=False,
         description="A list could not be read, or was read in part: the card may hold more.",
@@ -651,6 +669,7 @@ SectionPayload = Annotated[
     | DocumentsData
     | WorkboardData
     | MediaData
+    | NewsData
     | None,
     Field(description="Section-specific payload. None if status != OK."),
 ]
@@ -662,7 +681,7 @@ SectionPayload = Annotated[
 
 
 class CardSection(BaseModel):
-    """Generic envelope — same shape for all 6 cards.
+    """Generic envelope — same shape for every declared card.
 
     Note: not frozen because we deserialize from Redis and the frontend may
     serialize back via model_dump_json. Frozen Pydantic models still support
@@ -713,7 +732,7 @@ class TextSection(BaseModel):
 
 
 class CardsBundle(BaseModel):
-    """All 6 cards bundled. Frontend iterates and hides NOT_CONFIGURED."""
+    """All declared cards bundled. Older payloads receive additive safe placeholders."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -738,6 +757,12 @@ class CardsBundle(BaseModel):
             status=CardStatus.NOT_CONFIGURED, generated_at=datetime.now(UTC)
         ),
         description="Safe placeholder for bundles cached before the Media card.",
+    )
+    news: CardSection = Field(
+        default_factory=lambda: CardSection(
+            status=CardStatus.NOT_CONFIGURED, generated_at=datetime.now(UTC)
+        ),
+        description="Safe placeholder for bundles cached before the News card.",
     )
 
 
@@ -840,6 +865,7 @@ RefreshSectionLiteral = Literal[
     "workboard",
     "sms",
     "media",
+    "news",
     "all",
 ]
 

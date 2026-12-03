@@ -30,7 +30,7 @@ async function enterInertWorld(page: Page) {
   await page.locator('.world-admission button[type="submit"]').click();
 }
 
-test('world: shared header fits all eleven destinations in all six languages', async ({
+test('world: shared header fits every destination and rubric in all six languages', async ({
   page,
   authenticate,
   mockApi,
@@ -56,16 +56,18 @@ test('world: shared header fits all eleven destinations in all six languages', a
     await expect(page.locator('.world-admission')).toBeVisible();
     const banner = page.getByRole('banner');
     const nav = banner.getByRole('navigation');
-    // The workboard joined the row on 2026-11-11, right after the meetings; the focus
-    // page on 2026-11-17, with no switch of its own.
-    await expect(nav.getByRole('link')).toHaveCount(11);
+    // Eight doors of their own (the weather alone of what informs here, so it is its
+    // own door) and two rubrics: « Document » holds the meetings, the workboard and the
+    // knowledge spaces, « Practise » the focus page and the health data (owner, 2026-12-02).
+    await expect(nav.getByRole('link')).toHaveCount(8);
+    await expect(nav.getByRole('button')).toHaveCount(2);
     for (const width of [1536, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       const row = await nav.boundingBox();
       if (!row) throw new Error('Missing shared navigation');
       for (const button of await banner.getByRole('button').all()) {
         if (!(await button.isVisible())) continue;
-        // A group of the row itself (personal growth) is the row, not a control beside it.
+        // A rubric of the row itself is the row, not a control beside it.
         if (await button.evaluate(node => node.closest('nav') !== null)) continue;
         const bounds = await button.boundingBox();
         if (!bounds) throw new Error('Missing visible header control');

@@ -1,0 +1,19 @@
+{
+  "note": "Aggregates only: the articles are a real feed of a development account, so no title, lead, source or subject is kept here. Each judgement was read one by one on 2026-12-02 under the shipped conditions.",
+  "model": "jev-1.14.0",
+  "articles": 78,
+  "answered": 78,
+  "language": "fr",
+  "category_threshold": 0.7,
+  "categories_per_article": {
+    "0": 1,
+    "1": 46,
+    "2": 21,
+    "3": 7,
+    "4": 3
+  },
+  "advertising_scores_highest_five": [0.39, 0.12, 0.09, 0.06, 0.04],
+  "advertising_at_0_50": 0,
+  "input_tokens_mean": 2895,
+  "latency_ms_median": 154
+}

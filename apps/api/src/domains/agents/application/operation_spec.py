@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.users.models import User
 
@@ -17,8 +18,23 @@ class OperationKind(str, Enum):
     SECURE_HANDOFF = "secure_handoff"
 
 
+EMPTY_READ_DISPOSITION = SemanticDisposition(
+    "control", "Empty operation input; no entity selector is supplied by the caller."
+)
+
+
 class ApplicationEmptyRead(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    """An operation whose identity and context are supplied by the server."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "x-semantic-disposition": {
+                "category": EMPTY_READ_DISPOSITION.category,
+                "reason": EMPTY_READ_DISPOSITION.reason,
+            }
+        },
+    )
 
 
 @dataclass(frozen=True)

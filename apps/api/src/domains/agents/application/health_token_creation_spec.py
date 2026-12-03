@@ -47,7 +47,7 @@ HEALTH_TOKEN_CREATE_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     mutation_policy="draft",
-    tool_category="system",
+    tool_category="create",
     binding_unit="lia_health_metrics",
     initiative_eligible=False,
     semantic_keywords=["create health ingestion token", "connect watch health ingestion"],

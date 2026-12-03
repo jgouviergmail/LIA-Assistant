@@ -8,6 +8,7 @@
  */
 
 import type { LLMUsage } from '@/types/llm-usage';
+import type { StreamPreferences, StreamTonight } from '@/types/media-stream';
 
 export const TV_VIEWS = ['live', 'day', 'prime', 'late', 'tomorrow', 'grid'] as const;
 export type TvView = (typeof TV_VIEWS)[number];
@@ -248,6 +249,13 @@ export interface CinemaCut {
   origin: CinemaOrigin | null;
 }
 
+export interface CinemaSearch {
+  country: string;
+  items: CinemaFilm[];
+  total: number;
+  truncated: boolean;
+}
+
 export interface CinemaPage {
   country: string;
   view: CinemaView;
@@ -362,7 +370,7 @@ export interface MediaCountry {
   zone: string;
 }
 
-export interface MediaPreferences {
+export interface MediaPreferences extends StreamPreferences {
   country: string;
   country_chosen: string | null;
   tv_view: TvView;
@@ -394,7 +402,9 @@ export interface MediaPreferences {
 }
 
 /** A change of the choices: an absent field is kept, `country: null` follows the language. */
-export interface MediaPreferencesChange {
+export interface MediaPreferencesChange extends Partial<
+  Omit<StreamPreferences, 'favorite_stream_genres_max' | 'favorite_stream_platforms_max'>
+> {
   country?: string | null;
   tv_view?: TvView;
   cinema_view?: CinemaView;
@@ -416,6 +426,8 @@ export interface MediaPreferencesChange {
 export interface MediaAiCosted {
   usage: LLMUsage | null;
   held: boolean;
+  replayed?: boolean;
+  costKnown?: boolean;
 }
 
 export interface TonightBroadcastPick {
@@ -431,6 +443,8 @@ export interface TonightFilmPick {
 
 /** Tonight's picks, chosen by rule; only their reasons are written by a model. */
 export interface TonightAnswer {
+  /** Absent in receipts created before Stream was introduced. */
+  stream?: StreamTonight;
   country: string;
   zone: string | null;
   day: string | null;
@@ -447,7 +461,7 @@ export interface TonightResponse extends MediaAiCosted {
   answer: TonightAnswer;
 }
 
-export type MediaSearchTab = 'tv' | 'cinema';
+export type MediaSearchTab = 'tv' | 'cinema' | 'stream';
 
 /** The longest words a search in plain words takes (`MEDIA_AI_SEARCH_MAX_CHARS`). */
 export const MEDIA_AI_SEARCH_MAX_CHARS = 200;
@@ -478,6 +492,7 @@ export interface SearchAnswer {
   tab: MediaSearchTab;
   tv: TvSearchFilters | null;
   cinema: CinemaSearchFilters | null;
+  stream?: StreamSearchFilters | null;
   /** How many values the words named that nothing on the page matched. */
   unmatched: number;
 }
@@ -487,7 +502,20 @@ export interface SearchResponse extends MediaAiCosted {
 }
 
 /** A work as a click names it: a film by its TMDB id, or a broadcast by its channel and start. */
-export type MediaWorkRef = { film: number } | { channel: string; start: string };
+export type MediaWorkRef = (
+  | { film: number }
+  | { channel: string; start: string }
+  | { work: import('./media-stream').WorkRef }
+) & { country?: string };
+
+export interface StreamSearchFilters {
+  view: import('./media-stream').StreamView | null;
+  kind: import('./media-stream').WorkKind | null;
+  platform: import('./media-stream').StreamPlatform | null;
+  genres: import('./media-stream').WorkRef[];
+  origin: CinemaOrigin | null;
+  title_words: string | null;
+}
 
 export interface WhyResponse extends MediaAiCosted {
   answer: { brief: string };

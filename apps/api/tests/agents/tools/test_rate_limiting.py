@@ -5,7 +5,7 @@ Validates that @rate_limit decorator is correctly applied to all tools
 with appropriate limits based on operation type (search/read/write).
 
 Covers:
-- Google Contacts tools: search_contacts_tool, list_contacts_tool, get_contact_details_tool
+- Google Contacts tools: get_contacts_tool
 - Context tools: resolve_reference, list_active_domains, set_current_item, get_context_state
 - Rate limit enforcement (max_calls, window_seconds)
 - Rate limit scope (user-level isolation)
@@ -14,6 +14,7 @@ Covers:
 from unittest.mock import MagicMock, patch
 
 import pytest
+from langchain_core.tools import BaseTool, tool
 
 from src.core.config import Settings
 from src.domains.agents.tools.common import ToolErrorCode
@@ -23,39 +24,53 @@ from src.domains.agents.tools.context_tools import (
     resolve_reference,
     set_current_item,
 )
-from src.domains.agents.tools.google_contacts_tools import (
-    get_contact_details_tool,
-    list_contacts_tool,
-    search_contacts_tool,
-)
+from src.domains.agents.tools.google_contacts_tools import get_contacts_tool
+from src.domains.agents.utils.rate_limiting import rate_limit
 from tests.helpers.runtime_context import make_tool_runtime
+
+
+async def _probe() -> None:
+    """A body for reading the code object every ``rate_limit`` wrapper shares."""
+
+
+#: The code of ``rate_limit``'s wrapper: every decorated function runs it, nothing else does.
+_RATE_LIMIT_WRAPPER = rate_limit(max_calls=1, window_seconds=1)(_probe).__code__
+
+
+def _is_rate_limited(candidate: BaseTool) -> bool:
+    """Whether the tool's callable runs ``rate_limit``'s wrapper, through its ``__wrapped__`` chain.
+
+    A ``StructuredTool`` always HAS a ``func`` attribute (``None`` for a coroutine tool), so
+    ``hasattr(tool, "func")`` held for a tool with no limit at all: the wrapper's own code is
+    what tells one apart.
+    """
+    function = getattr(candidate, "coroutine", None) or getattr(candidate, "func", None)
+    while function is not None:
+        if getattr(function, "__code__", None) is _RATE_LIMIT_WRAPPER:
+            return True
+        function = getattr(function, "__wrapped__", None)
+    return False
+
+
+def test_the_check_refuses_a_tool_without_the_decorator():
+    """The guard below is not vacuous: an undecorated tool fails it."""
+
+    @tool
+    async def plain(text: str) -> str:
+        """Return the text unchanged."""
+        return text
+
+    assert not _is_rate_limited(plain)
+
 
 # ============================================================================
 # PHASE 3.1: Rate Limiting on Google Contacts Tools
 # ============================================================================
 
 
-def test_search_contacts_has_rate_limit_decorator():
-    """Test that search_contacts_tool has @rate_limit decorator applied."""
-    # Verify the tool function has rate_limit attributes
-    # The @rate_limit decorator should add metadata to the function
-    assert hasattr(search_contacts_tool, "__wrapped__") or hasattr(
-        search_contacts_tool, "func"
-    ), "search_contacts_tool should have rate limit decorator"
-
-
-def test_list_contacts_has_rate_limit_decorator():
-    """Test that list_contacts_tool has @rate_limit decorator applied."""
-    assert hasattr(list_contacts_tool, "__wrapped__") or hasattr(
-        list_contacts_tool, "func"
-    ), "list_contacts_tool should have rate limit decorator"
-
-
-def test_get_contact_details_has_rate_limit_decorator():
-    """Test that get_contact_details_tool has @rate_limit decorator applied."""
-    assert hasattr(get_contact_details_tool, "__wrapped__") or hasattr(
-        get_contact_details_tool, "func"
-    ), "get_contact_details_tool should have rate limit decorator"
+def test_get_contacts_has_rate_limit_decorator():
+    """Test that get_contacts_tool has @rate_limit decorator applied."""
+    assert _is_rate_limited(get_contacts_tool), "get_contacts_tool should have rate limit decorator"
 
 
 # ============================================================================
@@ -65,30 +80,24 @@ def test_get_contact_details_has_rate_limit_decorator():
 
 def test_resolve_reference_has_rate_limit_decorator():
     """Test that resolve_reference has @rate_limit decorator applied."""
-    assert hasattr(resolve_reference, "__wrapped__") or hasattr(
-        resolve_reference, "func"
-    ), "resolve_reference should have rate limit decorator"
+    assert _is_rate_limited(resolve_reference), "resolve_reference should have rate limit decorator"
 
 
 def test_list_active_domains_has_rate_limit_decorator():
     """Test that list_active_domains has @rate_limit decorator applied."""
-    assert hasattr(list_active_domains, "__wrapped__") or hasattr(
-        list_active_domains, "func"
+    assert _is_rate_limited(
+        list_active_domains
     ), "list_active_domains should have rate limit decorator"
 
 
 def test_set_current_item_has_rate_limit_decorator():
     """Test that set_current_item has @rate_limit decorator applied."""
-    assert hasattr(set_current_item, "__wrapped__") or hasattr(
-        set_current_item, "func"
-    ), "set_current_item should have rate limit decorator"
+    assert _is_rate_limited(set_current_item), "set_current_item should have rate limit decorator"
 
 
 def test_get_context_state_has_rate_limit_decorator():
     """Test that get_context_state has @rate_limit decorator applied."""
-    assert hasattr(get_context_state, "__wrapped__") or hasattr(
-        get_context_state, "func"
-    ), "get_context_state should have rate limit decorator"
+    assert _is_rate_limited(get_context_state), "get_context_state should have rate limit decorator"
 
 
 # ============================================================================
@@ -178,9 +187,7 @@ def test_all_tools_have_rate_limiting():
     """Integration test: Verify all critical tools have rate limiting applied."""
     tools_to_check = [
         # Google Contacts tools
-        ("search_contacts_tool", search_contacts_tool),
-        ("list_contacts_tool", list_contacts_tool),
-        ("get_contact_details_tool", get_contact_details_tool),
+        ("get_contacts_tool", get_contacts_tool),
         # Context tools
         ("resolve_reference", resolve_reference),
         ("list_active_domains", list_active_domains),
@@ -189,11 +196,7 @@ def test_all_tools_have_rate_limiting():
     ]
 
     for tool_name, tool_func in tools_to_check:
-        # Check if rate_limit decorator is present
-        # The decorator should wrap the function, adding __wrapped__ or similar
-        has_decorator = hasattr(tool_func, "__wrapped__") or hasattr(tool_func, "func")
-
-        assert has_decorator, f"Tool '{tool_name}' should have @rate_limit decorator"
+        assert _is_rate_limited(tool_func), f"Tool '{tool_name}' should have @rate_limit decorator"
 
 
 def test_rate_limit_configuration_complete():

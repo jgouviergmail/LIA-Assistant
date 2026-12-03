@@ -11,6 +11,7 @@ from langchain_ollama import ChatOllama
 from langchain_openai.chat_models.base import BaseChatOpenAI
 from openai import AsyncOpenAI
 
+from src.infrastructure.llm.attempt_policy import one_attempt_policy
 from src.infrastructure.llm.providers.anthropic_hooks import install_claude_hooks
 
 
@@ -35,7 +36,8 @@ async def single_async_attempt(llm: BaseChatModel) -> AsyncIterator[BaseChatMode
     """
     bounded = _bounded_copy(llm)
     try:
-        yield bounded
+        with one_attempt_policy():
+            yield bounded
     finally:
         if isinstance(bounded, ChatGoogleGenerativeAI):
             # Released, not reconfigured: bypass the model's assignment hooks.

@@ -49,6 +49,7 @@ SHIPPED = {
         "open_ended": "0.50",
         "named_in_text": "0.48",
     },
+    JevUsage.NEWS_CATEGORIES: {"category": "0.30", "commercial": "0.50"},
 }
 
 

@@ -5,6 +5,217 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-12-03
+
+**The news in your language, and streaming at a glance.**
+A **News** section follows the sources you choose and shows every article in your language: words
+already in it are never sent to a model. LIA writes the day's essentials, explains an article from
+three angles of research, checks its facts against declared reference sources, files each article
+under categories and sets advertising aside when you ask; on a wide screen, a magazine composes the
+page. Media gains **Stream**, the catalogue of your country's platforms with a list of its own, and
+News and Media each say what their AI cost today. The header gathers its destinations in three
+rubrics, Reminders and SMS join the Tools, the task views show every task, a file of your storage
+reaches the chat and Writing, and LIA chooses its tools from what each one declares it does.
+
+### Added
+
+- 📰 **News** (ADR-402): follow RSS, Atom and JSON Feed sources, a feed discovered from a site's
+  address, or a page whose links are articles, each read through the pinned public fetcher (every
+  redirect checked, every size bounded, no authenticated scraping, no paywall bypass). Every article
+  is shown in your language: words already in it stay as they are and cost nothing, the rest is
+  translated under a complete coverage plan, and a missing or partial translation is said, never
+  passed off as translated. **Latest**, **My topics**, **Saved** and **My categories** views; filters
+  by reading state, publication period, source, topic, category and original language; a search; a
+  page as long as you want, up to 100 articles; **List**, **Cards** and **Magazine** layouts. A kept
+  article is your own copy, its translations included, and outlives its source. A topic matches where
+  a word starts (a short term is a whole word, scripts without spaces keep the substring), one rule
+  read by the database and by the assistant. The home card shows the latest brief with the feed's
+  pictures, and the assistant reads the same feed through two tools.
+- 🧠 **LIA reads the news with you** (ADR-402 amendments): **The essentials** of the last 24 hours, one
+  line per point beside the picture of the article it quotes; the events several sources tell, to
+  **Compare**; **Sum up** every article the page shows; and on an article, **In brief** (its facts and
+  figures), **Explain** (three searches — what others report, the background, what may follow — then
+  the subject's context, what the article says and the outlook, the model's own knowledge and
+  scenarios kept apart and labelled as such) and **Ask a question**, with **Already asked**. Every
+  answer quotes its passages, checked against the text. Every paid act is claimed whole before it is
+  sent, never replayed after an unknown outcome, and billed in the native ledger under a daily News
+  allowance you set, « no spend » included.
+- ✅ **Fact-checking** (ADR-402 amendment f): **Check the facts** lists an article's testable claims,
+  then searches two to four reference sources of each claim's domain among twenty-four declared ones,
+  reads the closest pages and gives each claim one of six verdicts with its evidence, its context, a
+  confidence and what stays unverified. The code, not the model, decides what a verdict may say:
+  « confirmed » or « false » needs a primary source or two independent ones, a comparison tool or an
+  index never proves anything, and the highest confidence needs a page that was read.
+- 🏷️ **Categories, and advertising set aside** (ADR-402 amendment d): a JEV decision usage files each
+  article under fourteen categories from its title and lead (« Miscellaneous » is what remains),
+  qualified on two invented corpora and 78 real articles before it was wired (category recall 0.88 to
+  0.97, precision 0.94 to 1.00, 24 advertisements found out of 24). Favourite categories feed the
+  **My categories** view; **Set advertising aside** (off by default) applies to every reader of the
+  feed — the page, the home card, the assistant — and the page says exactly how many articles it set
+  aside, one press away.
+- 🗞️ **Magazine** (ADR-402 amendment m): on a wide screen, a composed page in the feed's order — a lead
+  story across two columns, stacks beside it, features, pictured columns and briefs, three columns
+  then four on very wide screens, no column ending on a hole, a tinted plate for an article without a
+  picture, all in your own font.
+- 🎬 **Stream** (ADR-401 amendments): Media's third tab, the streaming catalogue of your country. A
+  platform is named with its logo and a work says where it can be watched (subscription, free,
+  rental, purchase); **All**, **Recent releases**, **Top rated** and **Hidden gems**; filters by
+  platform, format, genre and origin, **My genres** on the page itself, a page up to 100 works long;
+  and a platform chosen under **All** is that platform's own catalogue, read and verified page by page
+  (a cut beyond 10,000 titles is stated). **My list** is Stream's own, apart from Cinema's, and can be
+  grouped by platform. **Tonight on screen** and the home card read the same selection, and the
+  assistant gains series tools.
+- 💶 **Today's AI cost** (ADR-402 amendment h, ADR-401 amendment §22): a folding block at the foot of
+  News and Media gives the day's calls, tokens and cost by function, asked or automatic, read back
+  from the ledger, with each automatic function's switch beside its line and the reset time in your
+  own zone.
+- 🧭 **A header in three rubrics**: **Stay informed** (Weather, Media, News), **Document** (Meetings,
+  Workboard, Knowledge, Writing) and **Practise** (Focus, Theatre, Language Quarter, Health); a rubric
+  the instance offers with a single door is that door.
+- ⏰ **Reminders and SMS in the Tools** (ADR-369 amendment): Reminders after Tasks, SMS after Mail;
+  `/dashboard/sms` leads there, and stays a page of its own only where the Tools are not offered.
+- 📎 **A file of your storage, in the chat and in Writing** (ADR-295, ADR-369 and ADR-398 amendments):
+  the chat's « + » attaches a file of your storage (Google Drive or OneDrive); Writing imports from the
+  device, a knowledge space or the storage, and **Open in Writing** stands on space documents and Tools
+  files (text, Markdown, and Word where it is offered).
+- 🔗 **A link in a Word document** (ADR-398 amendment): a **Link** button in the Word bar, with the
+  address check of the mail composer.
+- ⏭️ **Radio: Next** (ADR-324, decision 46): a button and the system's « next track » key skip to the
+  next programme at once, and a skipped programme is filed as heard.
+- ✉️ **A mail says what was made from it** (ADR-369 amendment): an event, a task or a reminder created
+  from a mail marks its row in Tools › Mail, matched by id, or by `Message-ID` when the provider gave
+  a moved mail a new id.
+- 🏠 **Home cards lead to their page**: each card's icon opens its section, and the Tasks card shows
+  every overdue task, today and the next seven days, with « and N more overdue » leading to Tools ›
+  Tasks.
+- 🤖 **New models in the seeds**: GPT-Live 1.1 for Live (per audio minute), Gemini 4 Neon with its
+  reasoning rule, and Fish Audio S3 Pro, whose expressive tags LIA never writes.
+
+### Changed
+
+- ✅ **Tools › Tasks views without a horizon** (ADR-369 amendment): **Coming up** shows everything
+  after today, **All** every open task with a « No due date » section, the **Completed** switch stands in
+  every view, and a tick is shown in place with the focus kept.
+- 🗑️ **A mail leaves the inbox analysis by the act that moved it** (ADR-399 amendment): deleted or
+  moved from the Tools or by the assistant, it leaves the analysis through one shared port.
+- 🔗 **A model reads a link's host, never its tracking address** (ADR-287 amendment): long tracking
+  links no longer bury what a mail says, such as an invoice's amount.
+- ✉️ **The mail card in the chat** names its attachments on its face and offers « Show images » as the
+  Tools do (ADR-332 amendment).
+- 💬 **Notification bubbles say where they come from**: interests in light green, reminders and
+  incidents in light red.
+- 🧩 **LIA chooses its tools from what they declare** (ADR-256, ADR-293 and ADR-090 amendments): 47
+  acting tools that declared `system` now declare their act, both catalogue strategies seat a native
+  tool by its declared category instead of guessing from its name (80 acting tools had been seated as
+  utilities), a turn nobody scored is seated by its intent, the panic retry receives the turn's
+  scores, one closure completes both catalogues, and dependency hints name only the tools actually
+  offered (planner hints 22,390 → 12,635 tokens, initiative hints 4,707 → 1,825, measured offline).
+- 🔐 **A third-party tool's effect is unknown until it is declared** (ADR-255, ADR-366 and ADR-368
+  amendments): a personal MCP tool asks for confirmation unless you decided otherwise (existing
+  choices are kept), a « read me » reference grants no execution authority, and the automatic
+  reference refresh is removed.
+- 🛡️ **A capability switched off stops the next call** (ADR-280 amendments): a tool already bound to a
+  turn is admitted again when it is invoked, and a capability sharing an agent removes its own
+  binding groups.
+- 🧱 **The web reads all 29 registry item kinds** (ADR-038 amendment), declared once and held to the
+  API; a confirmation card takes one decision per interruption, and a transport error re-arms it
+  (ADR-132 amendment).
+- ⚙️ **Model configuration by rubric**: one server declaration groups the slots (memory, proactivity,
+  tools, the three header rubrics, creation, voice, world, platform and JEV's decision slots), and the
+  provider keys fold away.
+- 🎚️ **The header's sound controls say what they are** (ADR-377 amendment): the recorder is a cassette,
+  with a red dot while recording, the radio a boom box, the voice menu a speaking face marked when a
+  voice is on.
+- 👁️ **Watched pages and webhooks** (ADR-387, ADR-386 and ADR-326 amendments): a page is read twice
+  through the client that pins it — a type, not only a check —, and a routine's thread keeps only its
+  instruction while the trigger's note travels as context.
+- 🗄️ **Settings › Media in four families** (General, TV, Cinema, Stream), closed by TMDB's and
+  JustWatch's credits, as their terms ask.
+- 🧾 **Registers** (ADR-263, ADR-401 and ADR-402 amendments): a notification is filed under its run's
+  authorship (an airing alert, a weather alert and a followed ticket are scheduled; sweeps and ticket
+  transfers are proactive) and its line names its kind in words; the News labelling pass, the pages a
+  fact-check reads and Media's AI readings reach the consultation register.
+- 🧭 **The landing follows the application's rubrics**: « Stay informed » (weather, Media, News) and
+  « Document » (meetings, Workboard, knowledge spaces, Writing) become chapters 08 and 09 in place of
+  the chapter that mixed Writing with Media, the Tools chapter names the SMS and reminders it now
+  holds, and two cards join its catalogue: the weather and reminders by hand.
+
+### Removed
+
+- 🗑️ `GET /mail-analysis/items/left`, replaced by the shared inbox-moves port (ADR-399 amendment).
+- 🧹 The automatic MCP « read me » refresh, its counter `mcp_user_reference_fetches_total` and its
+  dashboard panel (ADR-255 amendment).
+- ⏳ `WORKBENCH_TASK_UPCOMING_DAYS`: the task views have no horizon any more.
+- 🏷️ The « Excerpt » badge on News articles (ADR-402 amendment i).
+- 🖼️ The superseded screenshot sets under `apps/web/public/screenshots/v2` and `docs/assets`, and the
+  LIA World qualification images of past lots.
+
+### Fixed
+
+- ⌛ **A lost model call no longer holds an account** (ADR-402 amendment e): a dispatched call declares
+  its deadline and is closed as unknown when its worker died, never sent again; an uncertain automatic
+  job no longer freezes its function.
+- 📄 **Articles already in your language are ready as they arrive** (ADR-402 amendments e and g): no
+  more « being prepared in your language » for words that need no model, a headline follows its
+  article's identified language (19 headlines of one 105-article feed had gone to a paid model), and
+  a spending hold is sized on its request (3.1 to 5.7 times the invoice, instead of 4 to 135).
+- 🚦 **« Too many requests » after adding sources** (ADR-402 amendment k): a pass tells each account
+  once, a page re-reads at most once per spacing, and a page updates its rows in place.
+- 🖼️ **News pictures**: Media RSS images declared without a type are read (one national daily went from
+  none to 16 of 16 articles illustrated), and a card and its article agree on the picture.
+- 🧪 **A cold review of the whole release** corrected eighteen defects, each proven red first: the
+  categories missing from the day's cost, a cancellation swallowed by a register failure, inline links
+  split into paragraphs by the HTML extractor, a fact-check losing its findings at its time limit, a
+  robots cache rebuilt at every read, a provider's error text in the places logs, settings paths and
+  the « tu » register in three languages, and the keyboard focus lost by « Compare » and « Verify ».
+- 📨 **A mail moved while the inbox was being listed** is not handed back by that listing.
+- 📋 **A mail row keeps its sender** with five marks, from 320 px to the wide folded list.
+- 🔄 **A Tools screen no longer stays loading** after a refresh of a previous view, and two quick ticks
+  no longer bring the first one back.
+- 👁️ **A watched page failed at every check since v6.0.0**: its reader opened a client the pinned fetch
+  refuses (ADR-326 amendment).
+- 🐟 **Fish Audio S3** performs tags such as `<whisper>`: the angle brackets of a text are removed
+  before it is spoken.
+- 📜 **The actions register names every act in your words** (ADR-263 amendment b): a change made in
+  the SMS settings read « Action « draft:application_action » exécutée », and every act confirmed in
+  the application named its tool in English (« create lia sms ingestion token »). Each of the 145
+  acting operations now has its own sentence in six languages (« Jeton SMS créé »), required at
+  boot; every claim must carry its label (an AST guard), and a row written before reads through
+  what it recorded, never as a technical name.
+- 🔁 **The dashboard mounts once**: when the configuration answered after the session, the meeting
+  recorder above the page changed shape and remounted the header and the page, so every read and
+  stream of the first load ran twice, the briefing's paid text read included. The recorder keeps one
+  shape and only reads the server while the meetings are offered.
+
+### Security
+
+- 🛡️ **Dependencies**, the twenty-one findings of the release's dependency watch settled: msgpack 1.2.4
+  (GHSA-j8c6-9vc5-hj6x, high) and soupsieve 4.1.4 (GHSA-6c29-59v4-26r3) for the API; websocket-driver
+  0.8.3 (four high advisories), flatted 3.5.0 (three high), protobufjs 7.6.6, cross-spawn 7.1.2 (command
+  injection on Windows, lint tooling only), minimatch 11.0.10 and path-scurry 3.0.3 for the web
+  workspace; cross-spawn, ws and terser for the film tool. The tar advisories fixed only in tar 8.x,
+  which no Capacitor CLI declares yet, are accepted with a dated review: only the native shells'
+  command line reads archives with it, and only Capacitor's own templates.
+
+### Tests and operations
+
+- 🏗️ 17 migrations (News storage, durable work, translations, read projections, illustrations, labels,
+  lost dispatches and fact-checks; Media list scopes and AI receipts; three model seeds), applied by
+  the entrypoint before the server starts. The News tombstones and the Media list scopes refuse a
+  downgrade that would erase what they hold.
+- 🧪 News and Media behaviour on real PostgreSQL and a disposable Redis — durable work, admission,
+  fairness, lost calls, labels, fact-checks, the day's usage, platform windows — and hermetic browser
+  journeys for News (the magazine from 1,024 to 1,920 px), Stream, the Tools, the chat's « + » and the
+  radio.
+- 📐 The native-semantics programme keeps its debt as a declared, shrink-only baseline
+  (`scripts/audit/semantic_debt.json`), checked with the semantic contracts at every gate.
+- 📊 The Media AI receipts publish their volume beside the registers', and a News recovery runbook
+  describes how an uncertain call is read and settled (`docs/runbooks/NEWS_RECOVERY.md`).
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides, FAQ, docs): 103,567 inventoried tests (77,496 backend and
+  26,071 frontend), 1,466,454 source lines across 72 backend domain packages, 42 agents,
+  370 tools and 38 routable domains (v6.0.0 quoted 27, where its registry held 36).
+
 ## [6.0.0] - 2026-11-28
 
 **Spaces of your own: write, watch, rehearse, learn and focus.**

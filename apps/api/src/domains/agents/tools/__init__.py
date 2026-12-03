@@ -23,8 +23,7 @@ from src.domains.agents.tools.brave_tools import (
 from src.domains.agents.tools.calendar_tools import (
     create_event_tool,
     delete_event_tool,
-    get_event_details_tool,
-    search_events_tool,
+    get_events_tool,
     update_event_tool,
 )
 from src.domains.agents.tools.context_tools import (
@@ -35,14 +34,10 @@ from src.domains.agents.tools.context_tools import (
     set_current_item,
 )
 from src.domains.agents.tools.drive_tools import (
-    get_file_details_tool,
-    list_files_tool,
-    search_files_tool,
+    get_files_tool,
 )
 from src.domains.agents.tools.google_contacts_tools import (
-    get_contact_details_tool,
-    list_contacts_tool,
-    search_contacts_tool,
+    get_contacts_tool,
 )
 from src.domains.agents.tools.labels_tools import (
     apply_labels_tool,
@@ -64,8 +59,7 @@ from src.domains.agents.tools.perplexity_tools import (
 )
 from src.domains.agents.tools.places_tools import (
     get_current_location_tool,
-    get_place_details_tool,
-    search_places_tool,
+    get_places_tool,
 )
 from src.domains.agents.tools.routes_tools import (
     RouteItem,
@@ -86,7 +80,7 @@ from src.domains.agents.tools.task_organize_tools import (
 from src.domains.agents.tools.tasks_tools import (
     complete_task_tool,
     create_task_tool,
-    list_tasks_tool,
+    get_tasks_tool,
 )
 from src.domains.agents.tools.weather_tools import (
     get_current_weather_tool,
@@ -165,9 +159,7 @@ except Exception as _browser_import_error:
 
 __all__ = [
     # Google Contacts Tools
-    "search_contacts_tool",
-    "list_contacts_tool",
-    "get_contact_details_tool",
+    "get_contacts_tool",
     # The e-mail tools are not re-exported: ``emails_tools`` imports ``emails.content_generation``,
     # which imports this package, so importing them here made a cold import of the content
     # generation fail. The tool registry imports ``emails_tools`` by its own path.
@@ -179,17 +171,14 @@ __all__ = [
     "apply_labels_tool",
     "remove_labels_tool",
     # Google Calendar Tools (LOT 5.4)
-    "search_events_tool",
-    "get_event_details_tool",
+    "get_events_tool",
     "create_event_tool",
     "update_event_tool",
     "delete_event_tool",
     # Google Drive Tools (LOT 9)
-    "search_files_tool",
-    "list_files_tool",
-    "get_file_details_tool",
+    "get_files_tool",
     # Google Tasks Tools (LOT 9)
-    "list_tasks_tool",
+    "get_tasks_tool",
     "create_task_tool",
     "complete_task_tool",
     "move_task_tool",
@@ -216,8 +205,7 @@ __all__ = [
     "WebSearchResult",
     "WikipediaResult",
     # Google Places Tools (LOT 11)
-    "search_places_tool",
-    "get_place_details_tool",
+    "get_places_tool",
     "get_current_location_tool",  # Reverse geocoding
     # Google Routes Tools
     "get_route_tool",

@@ -15,7 +15,7 @@ clients never ask for them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 from urllib.parse import urlsplit
@@ -30,6 +30,7 @@ from src.core.constants import (
 from src.domains.connectors.active_client import ActiveClient
 from src.domains.connectors.clients.drive_text import text_file_held_whole
 from src.domains.connectors.clients.protocols import FilesClientProtocol, FileViewsProtocol
+from src.domains.connectors.models import ConnectorType
 from src.domains.workbench.availability import listing_page_size
 from src.domains.workbench.calls import provider_call
 from src.domains.workbench.clients import open_tool_client
@@ -61,6 +62,7 @@ from src.domains.workbench.schemas.files import (
 from src.domains.workbench.selection_acts import act_outcome, settle_each
 
 _TOOL = WorkbenchTool.FILES
+DownloadSourceCheck = Callable[[object, ConnectorType, str], None]
 #: Drive's alias of My Drive.
 _ROOT: Final = "root"
 #: What a breadcrumb reads of each folder it walks.
@@ -166,7 +168,9 @@ async def read_file(user_id: UUID, file_id: str) -> FileDetail:
     )
 
 
-async def download_file(user_id: UUID, query: DownloadQuery) -> DriveDownload:
+async def download_file(
+    user_id: UUID, query: DownloadQuery, *, source_check: DownloadSourceCheck | None = None
+) -> DriveDownload:
     """A file's bytes — a Google document exported — never past the published ceiling.
 
     Raises:
@@ -177,6 +181,8 @@ async def download_file(user_id: UUID, query: DownloadQuery) -> DriveDownload:
     ceiling = settings.workbench_download_max_bytes
     async with one_transfer(user_id), open_tool_client(_TOOL, user_id) as opened:
         client: Any = opened.client
+        if source_check is not None:
+            source_check(client, opened.connector_type, query.id)
         async with provider_call(_TOOL, "download", act=False):
             raw = await client.get_file_metadata(query.id, fields=_DOWNLOAD_FIELDS)
             mime_type = str(raw.get("mimeType") or "")

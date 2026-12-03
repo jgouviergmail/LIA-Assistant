@@ -13,6 +13,12 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    EXACT_COUNT,
+    RESULT_COLLECTION,
+)
 
 # ============================================================================
 # WEB FETCH TOOL — Page content extraction from URL
@@ -57,6 +63,21 @@ fetch_web_page_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="enum", value=["article", "full"]),
             ],
+            semantic_disposition=BEHAVIOUR_SWITCH,
+        ),
+        ParameterSchema(
+            name="force_refresh",
+            type="boolean",
+            required=False,
+            description="Bypass the page cache and fetch the current content.",
+            schema={
+                "type": "boolean",
+                "default": False,
+                "x-semantic-disposition": {
+                    "category": "control",
+                    "reason": "Explicit cache bypass for the requested page read",
+                },
+            },
         ),
         ParameterSchema(
             name="max_length",
@@ -67,6 +88,9 @@ fetch_web_page_catalogue_manifest = ToolManifest(
                 ParameterConstraint(kind="minimum", value=WEB_FETCH_MIN_OUTPUT_LENGTH),
                 ParameterConstraint(kind="maximum", value=WEB_FETCH_MAX_OUTPUT_LENGTH),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "Upper bound on the characters the read returns"
+            ),
         ),
     ],
     outputs=[
@@ -92,6 +116,7 @@ fetch_web_page_catalogue_manifest = ToolManifest(
             path="word_count",
             type="integer",
             description="Word count of extracted content",
+            semantic_disposition=EXACT_COUNT,
         ),
         OutputFieldSchema(
             path="language",
@@ -104,6 +129,7 @@ fetch_web_page_catalogue_manifest = ToolManifest(
             path="web_fetchs",
             type="array",
             description="List of fetched page metadata for $steps references",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="web_fetchs[].title",

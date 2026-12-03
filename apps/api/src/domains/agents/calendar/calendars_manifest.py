@@ -13,11 +13,18 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+    RESULT_BOUND,
+    RESULT_COLLECTION,
+)
 
 _list_cal_desc = "**Tool: list_calendars_tool** - List available calendars to find 'calendar_id'."
 
 list_calendars_catalogue_manifest = ToolManifest(
     name="list_calendars_tool",
+    tool_category="search",
     agent="event_agent",
     description=_list_cal_desc,
     # Discriminant phrases - Calendar list operations
@@ -33,7 +40,11 @@ list_calendars_catalogue_manifest = ToolManifest(
     ],
     parameters=[
         ParameterSchema(
-            name="show_hidden", type="boolean", required=False, description="Include hidden"
+            name="show_hidden",
+            type="boolean",
+            required=False,
+            description="Include hidden",
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="max_results",
@@ -41,10 +52,16 @@ list_calendars_catalogue_manifest = ToolManifest(
             required=False,
             description="Max (def 100)",
             constraints=[ParameterConstraint(kind="maximum", value=250)],
+            semantic_disposition=RESULT_BOUND,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="calendars", type="array", description="List"),
+        OutputFieldSchema(
+            path="calendars",
+            type="array",
+            description="List",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="calendars[].id",
             type="string",
@@ -60,7 +77,14 @@ list_calendars_catalogue_manifest = ToolManifest(
             description="Access",
             semantic_type="access_role",
         ),
-        OutputFieldSchema(path="calendars[].primary", type="boolean", description="Is primary"),
+        OutputFieldSchema(
+            path="calendars[].primary",
+            type="boolean",
+            description="Is primary",
+            semantic_disposition=SemanticDisposition(
+                "description", "Whether it is the person's primary calendar"
+            ),
+        ),
     ],
     cost=CostProfile(est_tokens_in=100, est_tokens_out=300, est_cost_usd=0.001, est_latency_ms=300),
     permissions=PermissionProfile(

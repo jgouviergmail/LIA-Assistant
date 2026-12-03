@@ -26,18 +26,22 @@ silently losing the safety net.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
+from typing import Literal
 
 import pytest
 
+from src.core.context import request_tool_manifests_ctx
 from src.domains.agents.orchestration.plan_predicates import (
     plan_contains_mutation,
     tool_is_mutation,
 )
 from src.domains.agents.registry import agent_registry as registry_module
 from src.domains.agents.registry.agent_registry import AgentRegistry
-from src.domains.agents.registry.catalogue import is_read_only_tool
+from src.domains.agents.registry.catalogue import ToolManifest, is_read_only_tool
 from src.domains.agents.registry.catalogue_loader import initialize_catalogue
 from src.domains.agents.tools.tool_registry import ensure_tools_loaded, get_all_tools
+from src.infrastructure.mcp.registration import build_mcp_tool_manifest
 
 pytestmark = pytest.mark.unit
 
@@ -141,3 +145,128 @@ class TestNameHeuristicFallback:
 
     def test_empty_name_is_not_a_mutation(self) -> None:
         assert tool_is_mutation("") is False
+
+
+def _mcp_manifest(
+    operation: str,
+    origin: Literal["admin", "user"],
+    alias: bool,
+    annotations: dict[str, bool] | None,
+) -> ToolManifest:
+    """Use the production builder: read-only claims must never loosen the category."""
+    return build_mcp_tool_manifest(
+        adapter_name=operation if alias else f"mcp_billing_{operation}",
+        agent_name="mcp_billing_agent",
+        tool_name=operation,
+        description="Synthetic server contract",
+        input_schema={"type": "object", "properties": {}},
+        semantic_keywords=[],
+        hitl_required=False,
+        annotations=annotations,
+        mcp_origin=origin,
+        mcp_server_key=f"{origin}-billing",
+    )
+
+
+@pytest.fixture
+def mcp_catalogue(monkeypatch: pytest.MonkeyPatch) -> Iterator[AgentRegistry]:
+    """Keep every request and process-wide catalogue isolated, even on assertion failure."""
+    registry = AgentRegistry()
+    monkeypatch.setattr(registry_module, "_global_registry", registry)
+    token = request_tool_manifests_ctx.set(None)
+    try:
+        yield registry
+    finally:
+        request_tool_manifests_ctx.reset(token)
+
+
+class TestTheTurnOwnsMcpDeclarations:
+    @pytest.mark.parametrize("origin", ["admin", "user"])
+    @pytest.mark.parametrize("alias", [False, True])
+    @pytest.mark.parametrize(
+        ("operation", "annotations"),
+        [
+            ("cancel_subscription", {"destructive_hint": True}),
+            ("get_balance", {"read_only_hint": False, "destructive_hint": False}),
+        ],
+    )
+    def test_server_declared_mutation_reaches_the_net_from_the_turn(
+        self,
+        mcp_catalogue: AgentRegistry,
+        origin: Literal["admin", "user"],
+        alias: bool,
+        operation: str,
+        annotations: dict[str, bool],
+    ) -> None:
+        manifest = _mcp_manifest(operation, origin, alias, annotations)
+        if origin == "admin":
+            mcp_catalogue.register_tool_manifest(manifest)
+        request_tool_manifests_ctx.set([manifest])
+
+        assert tool_is_mutation(manifest.name) is True
+        assert plan_contains_mutation({"steps": [{"tool_name": manifest.name}]}) is True
+
+    @pytest.mark.parametrize("origin", ["admin", "user"])
+    @pytest.mark.parametrize("alias", [False, True])
+    @pytest.mark.parametrize(
+        "annotations", [None, {}, {"read_only_hint": True}, {"destructive_hint": False}]
+    )
+    @pytest.mark.parametrize(
+        ("operation", "expected"),
+        [
+            ("cancel_subscription", True),
+            ("get_balance", True),
+            ("send_notice", True),
+            ("delete_record", True),
+        ],
+    )
+    def test_unknown_effects_retain_the_mutation_safety_net(
+        self,
+        mcp_catalogue: AgentRegistry,
+        origin: Literal["admin", "user"],
+        alias: bool,
+        annotations: dict[str, bool] | None,
+        operation: str,
+        expected: bool,
+    ) -> None:
+        manifest = _mcp_manifest(operation, origin, alias, annotations)
+        assert manifest.tool_category is None
+        if origin == "admin":
+            mcp_catalogue.register_tool_manifest(manifest)
+        request_tool_manifests_ctx.set([manifest])
+
+        assert tool_is_mutation(manifest.name) is expected
+
+    def test_the_turns_declared_mutation_precedes_a_global_read(
+        self, mcp_catalogue: AgentRegistry
+    ) -> None:
+        manifest = _mcp_manifest("get_balance", "user", True, {"destructive_hint": True})
+        mcp_catalogue.register_tool_manifest(replace(manifest, tool_category="search"))
+        request_tool_manifests_ctx.set([manifest])
+
+        assert tool_is_mutation(manifest.name) is True
+
+    @pytest.mark.parametrize("offered", [False, True])
+    def test_a_missing_turn_declaration_keeps_the_global_mutation_net(
+        self, mcp_catalogue: AgentRegistry, offered: bool
+    ) -> None:
+        manifest = _mcp_manifest("cancel_subscription", "admin", True, {"destructive_hint": True})
+        mcp_catalogue.register_tool_manifest(manifest)
+        request_tool_manifests_ctx.set([replace(manifest, tool_category=None)] if offered else [])
+
+        assert tool_is_mutation(manifest.name) is True
+
+
+def test_offered_unknown_alias_cannot_inherit_a_global_native_read(
+    mcp_catalogue: AgentRegistry,
+) -> None:
+    from src.domains.agents.orchestration.plan_predicates import tool_has_known_write
+
+    manifest = _mcp_manifest("get_balance", "user", True, None)
+    mcp_catalogue.register_tool_manifest(
+        replace(manifest, mcp_origin=None, tool_category="search", mutation_policy="read")
+    )
+    request_tool_manifests_ctx.set([manifest])
+
+    assert tool_is_mutation(manifest.name)
+    assert not tool_has_known_write(manifest.name)

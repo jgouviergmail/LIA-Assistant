@@ -76,6 +76,28 @@ shows a radio set wherever it is named, the recorder the red recording dot.
 - `Disc` is the recording dot: red at rest as well as live, its ring's colour and pulse still the
   caller's.
 
+## Amendment 2026-12-02 — the header's sound controls say what they are, in every style
+
+Owner review of the header: the three sound controls were not explicit, and two group icons of
+the navigation read as outlines beside coloured neighbours.
+
+- **The radio is a set in the line style too.** `RadioSet` names Lucide's boombox there, no longer
+  the broadcast: a concept's line glyph is the nearest object Lucide draws, not the glyph the
+  screen happened to show. The two names no longer share a glyph in any style; the guard stays,
+  since `Radio` is still the wrong name for a radio.
+- **The recorder is a cassette at rest, the recording dot while it runs.** The dot alone said
+  « recording », not « record a meeting »: the command shows the recorder, the state shows `Disc`.
+- **The voices have one glyph: a face that speaks.** The menu holding the spoken replies and the
+  live sessions wore the replies' speaker; it is marked as an active control while a voice is on
+  (`ACTIVE_ICON_BUTTON_CLASS`, since a coloured drawing cannot take the theme's colour) and shows
+  the live waveform during a session. The plain toggle keeps its speaker.
+- **A drawing shown at navigation sizes is painted.** Where the generic recipe leaves a blue
+  outline, the drawing is filled on its Lucide geometry (`lia-special-artwork.mjs`): the notebook
+  and the dumbbell of the header's groups, the cassette, the speaking face.
+
+What is lost: the recorder no longer shows a red dot at rest, and the line style's radio is no
+longer the glyph it had since the first version.
+
 ## References
 
 - [ICON_STYLES.md](../technical/ICON_STYLES.md), [DISPLAY_PREFERENCES.md](../technical/DISPLAY_PREFERENCES.md),

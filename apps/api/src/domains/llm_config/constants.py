@@ -25,6 +25,11 @@ from src.core.constants import (
     MEDIA_CURATOR_MAX_OUTPUT_TOKENS,
     MEDIA_TRANSLATION_LLM_TYPE,
     MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS,
+    NEWS_AI_OUTPUT_TOKENS,
+    NEWS_ARTICLE_SLOT,
+    NEWS_CURATOR_SLOT,
+    NEWS_TRANSLATION_OUTPUT_TOKENS,
+    NEWS_TRANSLATION_SLOT,
     TOOL_ASSIST_MAX_OUTPUT_TOKENS,
     TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
     TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS,
@@ -59,7 +64,6 @@ class LLMTypeMetadata:
 
     llm_type: str
     display_name: str
-    category: str
     description_key: str
     required_capabilities: list[str]
     power_tier: str | None = None
@@ -69,37 +73,39 @@ class LLMTypeMetadata:
     # (overwhelming majority); ``image_generation`` overrides to ``image``.
     required_kind: LLMModelKindEnum = LLMModelKindEnum.chat
 
+    @property
+    def category(self) -> str:
+        """The rubric the admin screen files this type under (``LLM_CATEGORY_LAYOUT``)."""
+        return llm_category_of(self.llm_type)
 
-# Categories for grouping in the admin UI
+
+# Rubrics of the admin screen (owner, 2026-12-01). Each names something a person
+# knows of the application: the two catch-alls this list held (« background » and
+# « specialized ») said nothing of what a slot serves. WHICH rubric a slot stands in,
+# and in what order, is declared once, in ``LLM_CATEGORY_LAYOUT`` below the registry.
 CATEGORY_PIPELINE = "pipeline"
-CATEGORY_DOMAIN_AGENTS = "domain_agents"
 CATEGORY_QUERY_RESPONSE = "query_response"
+CATEGORY_DOMAIN_AGENTS = "domain_agents"
 CATEGORY_HITL = "hitl"
 CATEGORY_MEMORY = "memory"
-CATEGORY_BACKGROUND = "background"
+CATEGORY_PROACTIVITY = "proactivity"
 CATEGORY_BRIEFING = "briefing"
+CATEGORY_TOOLS = "tools"
+CATEGORY_INFORM = "inform"
+CATEGORY_DOCUMENT = "document"
+CATEGORY_TRAINING = "training"
+CATEGORY_CREATION = "creation"
+CATEGORY_VOICE = "voice"
 CATEGORY_RADIO = "radio"
-CATEGORY_SPECIALIZED = "specialized"
-
-# Ordered category list for UI display
-LLM_CATEGORIES_ORDER = [
-    CATEGORY_PIPELINE,
-    CATEGORY_DOMAIN_AGENTS,
-    CATEGORY_QUERY_RESPONSE,
-    CATEGORY_HITL,
-    CATEGORY_MEMORY,
-    CATEGORY_BACKGROUND,
-    CATEGORY_BRIEFING,
-    CATEGORY_RADIO,
-    CATEGORY_SPECIALIZED,
-]
+CATEGORY_WORLD = "world"
+CATEGORY_PLATFORM = "platform"
+CATEGORY_JEV = "jev"
 
 
 LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "theatre_research": LLMTypeMetadata(
         llm_type="theatre_research",
         display_name="Theatre Research",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.theatre_research",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -107,7 +113,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "language_partner": LLMTypeMetadata(
         llm_type="language_partner",
         display_name="Language Partner",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.language_partner",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -115,7 +120,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "theatre_actor": LLMTypeMetadata(
         llm_type="theatre_actor",
         display_name="Theatre Actor",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.theatre_actor",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -123,7 +127,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "language_coach": LLMTypeMetadata(
         llm_type="language_coach",
         display_name="Language Coach",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.language_coach",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -131,7 +134,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "theatre_feedback": LLMTypeMetadata(
         llm_type="theatre_feedback",
         display_name="Theatre Coach",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.theatre_feedback",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -139,15 +141,34 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "focus_coach": LLMTypeMetadata(
         llm_type="focus_coach",
         display_name="Focus Coach",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.focus_coach",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    NEWS_TRANSLATION_SLOT: LLMTypeMetadata(
+        llm_type=NEWS_TRANSLATION_SLOT,
+        display_name="News Translation",
+        description_key="settings.admin.llmConfig.types.news_translation",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    NEWS_ARTICLE_SLOT: LLMTypeMetadata(
+        llm_type=NEWS_ARTICLE_SLOT,
+        display_name="News Article",
+        description_key="settings.admin.llmConfig.types.news_article",
+        required_capabilities=[],
+        power_tier=POWER_TIER_LOW,
+    ),
+    NEWS_CURATOR_SLOT: LLMTypeMetadata(
+        llm_type=NEWS_CURATOR_SLOT,
+        display_name="News Curator",
+        description_key="settings.admin.llmConfig.types.news_curator",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
     ),
     WRITING_ASSIST_SLOT: LLMTypeMetadata(
         llm_type=WRITING_ASSIST_SLOT,
         display_name="Writing Assistant",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.writing_assist",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -155,7 +176,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "world_message_translator": LLMTypeMetadata(
         llm_type="world_message_translator",
         display_name="World Message Translator",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.world_message_translator",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -163,7 +183,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "world_companion_remarks": LLMTypeMetadata(
         llm_type="world_companion_remarks",
         display_name="World Companion Remarks",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.world_companion_remarks",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -172,7 +191,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "semantic_pivot": LLMTypeMetadata(
         llm_type="semantic_pivot",
         display_name="Semantic Pivot",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.semantic_pivot",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -180,7 +198,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "query_analyzer": LLMTypeMetadata(
         llm_type="query_analyzer",
         display_name="Query Analyzer",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.query_analyzer",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -189,7 +206,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "planner": LLMTypeMetadata(
         llm_type="planner",
         display_name="Planner",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.planner",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_HIGH,
@@ -197,7 +213,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "semantic_validator": LLMTypeMetadata(
         llm_type="semantic_validator",
         display_name="Semantic Validator",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.semantic_validator",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -207,7 +222,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "emails_agent": LLMTypeMetadata(
         llm_type="emails_agent",
         display_name="Emails Agent",
-        category=CATEGORY_DOMAIN_AGENTS,
         description_key="settings.admin.llmConfig.types.emails_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_LOW,
@@ -215,7 +229,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "browser_agent": LLMTypeMetadata(
         llm_type="browser_agent",
         display_name="Browser Agent (ReAct)",
-        category=CATEGORY_DOMAIN_AGENTS,
         description_key="settings.admin.llmConfig.types.browser_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
@@ -224,7 +237,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "query_agent": LLMTypeMetadata(
         llm_type="query_agent",
         display_name="Query Agent",
-        category=CATEGORY_QUERY_RESPONSE,
         description_key="settings.admin.llmConfig.types.query_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
@@ -232,7 +244,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "response": LLMTypeMetadata(
         llm_type="response",
         display_name="Response",
-        category=CATEGORY_QUERY_RESPONSE,
         description_key="settings.admin.llmConfig.types.response",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -241,7 +252,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "hitl_classifier": LLMTypeMetadata(
         llm_type="hitl_classifier",
         display_name="HITL Classifier",
-        category=CATEGORY_HITL,
         description_key="settings.admin.llmConfig.types.hitl_classifier",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_LOW,
@@ -249,7 +259,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "hitl_question_generator": LLMTypeMetadata(
         llm_type="hitl_question_generator",
         display_name="HITL Question Generator",
-        category=CATEGORY_HITL,
         description_key="settings.admin.llmConfig.types.hitl_question_generator",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -257,7 +266,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "hitl_plan_approval_question_generator": LLMTypeMetadata(
         llm_type="hitl_plan_approval_question_generator",
         display_name="HITL Plan Approval",
-        category=CATEGORY_HITL,
         description_key="settings.admin.llmConfig.types.hitl_plan_approval_question_generator",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -266,7 +274,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "memory_extraction": LLMTypeMetadata(
         llm_type="memory_extraction",
         display_name="Memory Extraction",
-        category=CATEGORY_MEMORY,
         description_key="settings.admin.llmConfig.types.memory_extraction",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -274,7 +281,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "memory_reference_extraction": LLMTypeMetadata(
         llm_type="memory_reference_extraction",
         display_name="Memory Reference Extraction",
-        category=CATEGORY_MEMORY,
         description_key="settings.admin.llmConfig.types.memory_reference_extraction",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -283,7 +289,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "open_loop_extraction": LLMTypeMetadata(
         llm_type="open_loop_extraction",
         display_name="Open Loop Extraction",
-        category=CATEGORY_MEMORY,
         description_key="settings.admin.llmConfig.types.open_loop_extraction",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -292,7 +297,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "memory_reference_resolution": LLMTypeMetadata(
         llm_type="memory_reference_resolution",
         display_name="Memory Reference Resolution",
-        category=CATEGORY_MEMORY,
         description_key="settings.admin.llmConfig.types.memory_reference_resolution",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -301,7 +305,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "interest_extraction": LLMTypeMetadata(
         llm_type="interest_extraction",
         display_name="Interest Extraction",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.interest_extraction",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -309,7 +312,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "interest_content": LLMTypeMetadata(
         llm_type="interest_content",
         display_name="Interest Content",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.interest_content",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -317,7 +319,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "heartbeat_decision": LLMTypeMetadata(
         llm_type="heartbeat_decision",
         display_name="Heartbeat Decision",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.heartbeat_decision",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_HIGH,
@@ -325,7 +326,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "heartbeat_message": LLMTypeMetadata(
         llm_type="heartbeat_message",
         display_name="Heartbeat Message",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.heartbeat_message",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -333,7 +333,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "broadcast_translator": LLMTypeMetadata(
         llm_type="broadcast_translator",
         display_name="Broadcast Translator",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.broadcast_translator",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -341,7 +340,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "personality_translation": LLMTypeMetadata(
         llm_type="personality_translation",
         display_name="Personality Translator",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.personality_translation",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -350,7 +348,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "briefing": LLMTypeMetadata(
         llm_type="briefing",
         display_name="Briefing (Greeting + Synthesis)",
-        category=CATEGORY_BRIEFING,
         description_key="settings.admin.llmConfig.types.briefing",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -358,7 +355,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "telephony_synthesis": LLMTypeMetadata(
         llm_type="telephony_synthesis",
         display_name="Telephony Return Synthesis",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.telephony_synthesis",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -367,7 +363,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "relation_debrief": LLMTypeMetadata(
         llm_type="relation_debrief",
         display_name="Relationship Debrief",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.relation_debrief",
         # Structured output: the debrief is rendered as fields, not prose, so a
         # model that cannot answer a schema cannot serve this slot.
@@ -378,7 +373,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "voice_comment": LLMTypeMetadata(
         llm_type="voice_comment",
         display_name="Voice Comment",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.voice_comment",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -386,7 +380,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "mcp_description": LLMTypeMetadata(
         llm_type="mcp_description",
         display_name="MCP Description",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.mcp_description",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -394,7 +387,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "mcp_app_react_agent": LLMTypeMetadata(
         llm_type="mcp_app_react_agent",
         display_name="MCP App (ReAct)",
-        category=CATEGORY_DOMAIN_AGENTS,
         description_key="settings.admin.llmConfig.types.mcp_app_react_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_CRITICAL,
@@ -402,7 +394,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "vision_analysis": LLMTypeMetadata(
         llm_type="vision_analysis",
         display_name="Vision Analysis",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.vision_analysis",
         required_capabilities=["vision"],
         power_tier=POWER_TIER_MEDIUM,
@@ -411,7 +402,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "document_ocr": LLMTypeMetadata(
         llm_type="document_ocr",
         display_name="Document OCR",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.document_ocr",
         required_capabilities=["vision"],
         power_tier=POWER_TIER_MEDIUM,
@@ -419,7 +409,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "skill_description_translator": LLMTypeMetadata(
         llm_type="skill_description_translator",
         display_name="Skill Description Translator",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.skill_description_translator",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -427,7 +416,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "evaluator": LLMTypeMetadata(
         llm_type="evaluator",
         display_name="Evaluator (LLM-as-Judge)",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.evaluator",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_MEDIUM,
@@ -435,7 +423,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "diagnostician": LLMTypeMetadata(
         llm_type="diagnostician",
         display_name="Platform Diagnostician",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.diagnostician",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_MEDIUM,
@@ -443,7 +430,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "compaction": LLMTypeMetadata(
         llm_type="compaction",
         display_name="Context Compaction",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.compaction",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -455,7 +441,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         # llm_type id stays "subagent" — DB rows, config overrides, code refs
         # (get_llm("subagent")) are unaffected by this display change.
         display_name="Sub-Agent (ReAct)",
-        category=CATEGORY_DOMAIN_AGENTS,
         description_key="settings.admin.llmConfig.types.subagent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
@@ -463,7 +448,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "journal_extraction": LLMTypeMetadata(
         llm_type="journal_extraction",
         display_name="Journal Extraction",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.journal_extraction",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -471,7 +455,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "journal_consolidation": LLMTypeMetadata(
         llm_type="journal_consolidation",
         display_name="Journal Consolidation",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.journal_consolidation",
         required_capabilities=[],
         power_tier=POWER_TIER_HIGH,
@@ -480,7 +463,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "initiative": LLMTypeMetadata(
         llm_type="initiative",
         display_name="Initiative Node",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.initiative",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_HIGH,
@@ -488,7 +470,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "mcp_react_agent": LLMTypeMetadata(
         llm_type="mcp_react_agent",
         display_name="MCP Iterative (ReAct)",
-        category=CATEGORY_DOMAIN_AGENTS,
         description_key="settings.admin.llmConfig.types.mcp_react_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
@@ -497,7 +478,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "react_agent": LLMTypeMetadata(
         llm_type="react_agent",
         display_name="ReAct Agent",
-        category=CATEGORY_PIPELINE,
         description_key="settings.admin.llmConfig.types.react_agent",
         required_capabilities=["tools"],
         power_tier=POWER_TIER_HIGH,
@@ -506,7 +486,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "psyche_summary": LLMTypeMetadata(
         llm_type="psyche_summary",
         display_name="Psyche Summary",
-        category=CATEGORY_BACKGROUND,
         description_key="settings.admin.llmConfig.types.psyche_summary",
         required_capabilities=[],
         power_tier=POWER_TIER_MEDIUM,
@@ -515,7 +494,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "image_generation": LLMTypeMetadata(
         llm_type="image_generation",
         display_name="Image Generation",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.image_generation",
         required_capabilities=[],  # Images API, not chat completions
         required_kind=LLMModelKindEnum.image,
@@ -526,7 +504,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "image_prompt_enhancement": LLMTypeMetadata(
         llm_type="image_prompt_enhancement",
         display_name="Image Prompt Enhancement",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.image_prompt_enhancement",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -537,7 +514,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "email_digest": LLMTypeMetadata(
         llm_type="email_digest",
         display_name="Email Digest",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.email_digest",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -549,7 +525,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "tool_assist": LLMTypeMetadata(
         llm_type="tool_assist",
         display_name="Tool Assist",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.tool_assist",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -561,7 +536,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     MAIL_ANALYSIS_SORT_LLM_TYPE: LLMTypeMetadata(
         llm_type=MAIL_ANALYSIS_SORT_LLM_TYPE,
         display_name="Mail Analysis Sort",
-        category=CATEGORY_BACKGROUND,
         description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_SORT_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -570,7 +544,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     MAIL_ANALYSIS_BRIEF_LLM_TYPE: LLMTypeMetadata(
         llm_type=MAIL_ANALYSIS_BRIEF_LLM_TYPE,
         display_name="Mail Analysis Brief",
-        category=CATEGORY_BACKGROUND,
         description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_BRIEF_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -583,7 +556,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     MEDIA_CURATOR_LLM_TYPE: LLMTypeMetadata(
         llm_type=MEDIA_CURATOR_LLM_TYPE,
         display_name="Media Curator",
-        category=CATEGORY_SPECIALIZED,
         description_key=f"settings.admin.llmConfig.types.{MEDIA_CURATOR_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -592,7 +564,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     MEDIA_TRANSLATION_LLM_TYPE: LLMTypeMetadata(
         llm_type=MEDIA_TRANSLATION_LLM_TYPE,
         display_name="Media Translation",
-        category=CATEGORY_SPECIALIZED,
         description_key=f"settings.admin.llmConfig.types.{MEDIA_TRANSLATION_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -604,7 +575,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     WORKBOARD_CONTRACT_JUDGE_LLM_TYPE: LLMTypeMetadata(
         llm_type=WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
         display_name="Workboard Contract Judge",
-        category=CATEGORY_BACKGROUND,
         description_key=f"settings.admin.llmConfig.types.{WORKBOARD_CONTRACT_JUDGE_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -613,7 +583,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "document_generation": LLMTypeMetadata(
         llm_type="document_generation",
         display_name="Document Generation",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.document_generation",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -625,7 +594,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "interactive_page": LLMTypeMetadata(
         llm_type="interactive_page",
         display_name="Interactive Page",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.interactive_page",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
@@ -634,7 +602,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "meeting_template_selection": LLMTypeMetadata(
         llm_type="meeting_template_selection",
         display_name="Meeting template selection (Jev)",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.meeting_template_selection",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -645,7 +612,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "meeting_synthesis": LLMTypeMetadata(
         llm_type="meeting_synthesis",
         display_name="Meeting Minutes Synthesis",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.meeting_synthesis",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_HIGH,
@@ -656,7 +622,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "voice_transcription": LLMTypeMetadata(
         llm_type="voice_transcription",
         display_name="Voice Transcription (STT)",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.voice_transcription",
         required_capabilities=[],  # Audio API, not chat completions
         required_kind=LLMModelKindEnum.audio,
@@ -669,7 +634,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "voice_tts": LLMTypeMetadata(
         llm_type="voice_tts",
         display_name="Voice Synthesis (TTS)",
-        category=CATEGORY_SPECIALIZED,
         description_key="settings.admin.llmConfig.types.voice_tts",
         required_capabilities=[],  # TTS API, not chat completions
         required_kind=LLMModelKindEnum.tts,
@@ -681,7 +645,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "radio_writer": LLMTypeMetadata(
         llm_type="radio_writer",
         display_name="Radio Script Writer",
-        category=CATEGORY_RADIO,
         description_key="settings.admin.llmConfig.types.radio_writer",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_MEDIUM,
@@ -689,7 +652,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "radio_analyst": LLMTypeMetadata(
         llm_type="radio_analyst",
         display_name="Radio Expert Analyst",
-        category=CATEGORY_RADIO,
         description_key="settings.admin.llmConfig.types.radio_analyst",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_HIGH,
@@ -697,7 +659,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "radio_verifier": LLMTypeMetadata(
         llm_type="radio_verifier",
         display_name="Radio Fact Verifier",
-        category=CATEGORY_RADIO,
         description_key="settings.admin.llmConfig.types.radio_verifier",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_MEDIUM,
@@ -707,7 +668,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "radio_translator": LLMTypeMetadata(
         llm_type="radio_translator",
         display_name="Radio Article Translator",
-        category=CATEGORY_RADIO,
         description_key="settings.admin.llmConfig.types.radio_translator",
         required_capabilities=["structured_output"],
         power_tier=POWER_TIER_LOW,
@@ -715,7 +675,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
     "radio_voice": LLMTypeMetadata(
         llm_type="radio_voice",
         display_name="Radio Voices (TTS)",
-        category=CATEGORY_RADIO,
         description_key="settings.admin.llmConfig.types.radio_voice",
         required_capabilities=[],  # TTS API, not chat completions
         required_kind=LLMModelKindEnum.tts,
@@ -797,6 +756,36 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         frequency_penalty=0.0,
         presence_penalty=0.0,
         max_tokens=FOCUS_COACH_MAX_OUTPUT_TOKENS,
+        timeout_seconds=60.0,
+    ),
+    NEWS_TRANSLATION_SLOT: LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=NEWS_TRANSLATION_OUTPUT_TOKENS,
+        timeout_seconds=60.0,
+    ),
+    NEWS_ARTICLE_SLOT: LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=NEWS_AI_OUTPUT_TOKENS,
+        timeout_seconds=60.0,
+    ),
+    NEWS_CURATOR_SLOT: LLMAgentConfig(
+        provider="openai",
+        model="gpt-4.1-mini",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=NEWS_AI_OUTPUT_TOKENS,
         timeout_seconds=60.0,
     ),
     WRITING_ASSIST_SLOT: LLMAgentConfig(
@@ -1555,11 +1544,11 @@ for _slot, _name in (
     ("jev_email_classification", "Email category, priority and expected reply (Jev)"),
     ("jev_event_classification", "Appointment category (Jev)"),
     ("jev_execution_mode", "Automatic execution engine (Jev)"),
+    ("jev_news_categories", "News categories and advertising (Jev)"),
 ):
     LLM_TYPES_REGISTRY[_slot] = LLMTypeMetadata(
         llm_type=_slot,
         display_name=_name,
-        category=CATEGORY_QUERY_RESPONSE,
         description_key=f"settings.admin.llmConfig.types.{_slot}",
         required_capabilities=[],
         power_tier=POWER_TIER_LOW,
@@ -1576,7 +1565,6 @@ for _discussion_slot, _discussion_name, _discussion_capabilities, _discussion_ou
     LLM_TYPES_REGISTRY[_discussion_slot] = LLMTypeMetadata(
         llm_type=_discussion_slot,
         display_name=_discussion_name,
-        category=CATEGORY_BACKGROUND,
         description_key=f"settings.admin.llmConfig.types.{_discussion_slot}",
         required_capabilities=_discussion_capabilities,
         power_tier=POWER_TIER_HIGH,
@@ -1629,6 +1617,170 @@ assert set(LLM_TYPES_REGISTRY.keys()) == set(LLM_DEFAULTS.keys()), (
     f"registry_only={set(LLM_TYPES_REGISTRY.keys()) - set(LLM_DEFAULTS.keys())}, "
     f"defaults_only={set(LLM_DEFAULTS.keys()) - set(LLM_TYPES_REGISTRY.keys())}"
 )
+
+
+# ============================================================================
+# THE ADMIN SCREEN'S RUBRICS (owner, 2026-12-01)
+# ============================================================================
+# ONE declaration of the rubric each slot stands in and of the order the screen
+# draws them in: the slots of one feature follow each other, and every native
+# decision (Jev) stands under its own rubric, whatever it decides about. A slot
+# missing here, or filed twice, stops the import (ADR-085: a registry keyed by a
+# domain value is held complete where it is declared).
+LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
+    CATEGORY_PIPELINE: (
+        "semantic_pivot",
+        "query_analyzer",
+        "planner",
+        "semantic_validator",
+        "initiative",
+        "react_agent",
+        "compaction",
+    ),
+    CATEGORY_QUERY_RESPONSE: ("query_agent", "response"),
+    CATEGORY_DOMAIN_AGENTS: (
+        "emails_agent",
+        "browser_agent",
+        "subagent",
+        "mcp_react_agent",
+        "mcp_app_react_agent",
+    ),
+    CATEGORY_HITL: (
+        "hitl_classifier",
+        "hitl_question_generator",
+        "hitl_plan_approval_question_generator",
+    ),
+    CATEGORY_MEMORY: (
+        "memory_extraction",
+        "memory_reference_extraction",
+        "memory_reference_resolution",
+        "open_loop_extraction",
+        "journal_extraction",
+        "journal_consolidation",
+        "psyche_summary",
+        "relation_debrief",
+    ),
+    CATEGORY_PROACTIVITY: (
+        "interest_extraction",
+        "interest_content",
+        "heartbeat_decision",
+        "heartbeat_message",
+        "discussion_context",
+        "discussion_decision",
+        "discussion_message",
+    ),
+    CATEGORY_BRIEFING: ("briefing",),
+    CATEGORY_TOOLS: (
+        "tool_assist",
+        "email_digest",
+        MAIL_ANALYSIS_SORT_LLM_TYPE,
+        MAIL_ANALYSIS_BRIEF_LLM_TYPE,
+    ),
+    CATEGORY_INFORM: (
+        NEWS_TRANSLATION_SLOT,
+        NEWS_ARTICLE_SLOT,
+        NEWS_CURATOR_SLOT,
+        MEDIA_CURATOR_LLM_TYPE,
+        MEDIA_TRANSLATION_LLM_TYPE,
+    ),
+    CATEGORY_DOCUMENT: (
+        "meeting_synthesis",
+        WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
+        WRITING_ASSIST_SLOT,
+    ),
+    CATEGORY_TRAINING: (
+        "focus_coach",
+        "theatre_research",
+        "theatre_actor",
+        "theatre_feedback",
+        "language_partner",
+        "language_coach",
+    ),
+    CATEGORY_CREATION: (
+        "document_generation",
+        "interactive_page",
+        "document_ocr",
+        "vision_analysis",
+        "image_generation",
+        "image_prompt_enhancement",
+    ),
+    CATEGORY_VOICE: (
+        "voice_transcription",
+        "voice_tts",
+        "voice_comment",
+        "telephony_synthesis",
+    ),
+    CATEGORY_RADIO: (
+        "radio_writer",
+        "radio_analyst",
+        "radio_verifier",
+        "radio_translator",
+        "radio_voice",
+    ),
+    CATEGORY_WORLD: ("world_message_translator", "world_companion_remarks"),
+    CATEGORY_PLATFORM: (
+        "mcp_description",
+        "skill_description_translator",
+        "broadcast_translator",
+        "personality_translation",
+        "evaluator",
+        "diagnostician",
+    ),
+    CATEGORY_JEV: (
+        "jev_execution_mode",
+        "jev_parameter_kind",
+        "jev_hitl_exclusion",
+        "jev_hitl_rejection",
+        "jev_memory_reference_presence",
+        "jev_observe_memory",
+        "jev_observe_interests",
+        "jev_observe_journal",
+        "jev_observe_open_loops",
+        "jev_consultation_path",
+        "jev_consultation_bounded",
+        "jev_email_classification",
+        "jev_event_classification",
+        "jev_radio_verification",
+        "jev_news_categories",
+        "meeting_template_selection",
+    ),
+}
+
+# Ordered category list for UI display
+LLM_CATEGORIES_ORDER = list(LLM_CATEGORY_LAYOUT)
+
+#: Every slot in the order the admin screen lists them: rubric by rubric.
+LLM_DISPLAY_ORDER: tuple[str, ...] = tuple(
+    slot for slots in LLM_CATEGORY_LAYOUT.values() for slot in slots
+)
+
+_CATEGORY_OF: dict[str, str] = {
+    slot: category for category, slots in LLM_CATEGORY_LAYOUT.items() for slot in slots
+}
+
+assert len(LLM_DISPLAY_ORDER) == len(_CATEGORY_OF) and set(_CATEGORY_OF) == set(
+    LLM_TYPES_REGISTRY
+), (
+    "LLM_CATEGORY_LAYOUT must file every registered slot once: "
+    f"unfiled={sorted(set(LLM_TYPES_REGISTRY) - set(_CATEGORY_OF))}, "
+    f"unknown={sorted(set(_CATEGORY_OF) - set(LLM_TYPES_REGISTRY))}, "
+    f"filed_twice={sorted({s for s in LLM_DISPLAY_ORDER if LLM_DISPLAY_ORDER.count(s) > 1})}"
+)
+
+
+def llm_category_of(llm_type: str) -> str:
+    """Return the rubric the admin screen files a slot under.
+
+    Args:
+        llm_type: A registered LLM type.
+
+    Returns:
+        The rubric's identifier (a key of ``LLM_CATEGORY_LAYOUT``).
+
+    Raises:
+        KeyError: The type is not registered.
+    """
+    return _CATEGORY_OF[llm_type]
 
 
 # Known LLM providers with display names

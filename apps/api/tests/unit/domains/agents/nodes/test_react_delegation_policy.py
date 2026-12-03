@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -17,6 +18,7 @@ from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.react_observed_gaps import observed_gaps, requested_coverage
 from src.domains.agents.nodes.react_recovery import should_recover
 from src.domains.agents.registry.catalogue import ParameterSchema, ToolManifest, is_read_only_tool
+from src.domains.agents.semantic.proof_state import effective_source_cutoff
 from src.domains.agents.semantic.value_bindings import binding_scope_from_config
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.tool_registry import register_external_tool
@@ -54,8 +56,10 @@ class Delegation:
     ) -> UnifiedToolOutput:
         assert runtime is not None
         bindings, _account, sources = binding_scope_from_config(runtime.config)
-        assert not bindings and not sources, "old semantic proof must not enter the delegate"
-        cutoff = runtime.config["configurable"]["semantic_source_valid_after"]
+        assert not bindings and all(
+            source.status != "present" for source in sources.values()
+        ), "old semantic proof must not enter the delegate"
+        cutoff = effective_source_cutoff(runtime.config)
         assert isinstance(cutoff, str)
         self.cutoffs.append(cutoff)
         self.calls.append(query)
@@ -96,7 +100,7 @@ def _proxy(coroutine: Callable[..., Awaitable[UnifiedToolOutput]]) -> ToolManife
         semantic_keywords=[],
     )
     assert manifest.delegates_execution
-    assert is_read_only_tool(manifest), "global classification remains unchanged"
+    assert not is_read_only_tool(manifest), "opaque delegation is not a verified read"
     # Even an accidental opt-in must not turn opaque execution into a cached parallel read.
     return replace(manifest, concurrency_safe=True, result_reuse_ttl_seconds=60)
 
@@ -105,7 +109,9 @@ def _assert_invalidated(state: MessagesState, delegate: Delegation) -> None:
     assert state["react_read_results"] == {}
     assert state["semantic_value_bindings"] == []
     assert state["semantic_source_observations"] == {}
-    assert state["semantic_source_valid_after"] == delegate.cutoffs[-1]
+    final_cutoff = state["semantic_source_valid_after"]
+    assert final_cutoff is not None
+    assert datetime.fromisoformat(final_cutoff) > datetime.fromisoformat(delegate.cutoffs[-1])
     assert not observed_gaps(state), "an opaque task outcome is not a started read obligation"
     assert len(state["registry"]) >= 1, "canonical successful data remains available"
 

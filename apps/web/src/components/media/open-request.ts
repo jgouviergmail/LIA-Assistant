@@ -8,6 +8,7 @@
  */
 import type { BroadcastRef, TvBroadcast } from '@/types/media';
 import type { FilmPreview } from './CinemaFilmDialog';
+import type { WorkRef } from '@/types/media-stream';
 
 /** What the page already holds of a broadcast: a list's copy of it, and its channel's name. */
 export interface SeenBroadcast {
@@ -25,4 +26,5 @@ export type MediaOpenRequest =
       /** The guide's zone the broadcast's hours are read in, when the asker knows it. */
       zone: string | null;
     }
-  | { id: number; kind: 'film'; film: FilmPreview };
+  | { id: number; kind: 'film'; film: FilmPreview }
+  | { id: number; kind: 'work'; ref: WorkRef; country: string | null };

@@ -14,17 +14,21 @@ is testable here, hermetically, in milliseconds.
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
+from pydantic import TypeAdapter
 
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence, UserGoal
 from src.domains.agents.constants import (
     STATE_KEY_MESSAGES,
     STATE_KEY_ROUTING_HISTORY,
 )
+from src.domains.agents.models import MessagesState, create_initial_state
 from src.domains.agents.nodes.draft_sequence import draft_turn_reset
 from src.domains.agents.nodes.router_node_v3 import get_router_v3_edge, router_node_v3
 from src.domains.agents.utils.react_budget import react_turn_reset
@@ -66,7 +70,7 @@ def analyzer() -> MagicMock:
 
 
 @pytest.fixture(autouse=True)
-def patched_analyzer(analyzer: MagicMock):
+def patched_analyzer(analyzer: MagicMock) -> Iterator[MagicMock]:
     """Route every `get_query_analyzer_service()` call to the stub.
 
     The router imports it lazily inside the coroutine, so the source module is
@@ -86,6 +90,12 @@ def _state(*messages: Any) -> dict[str, Any]:
 
 def _config() -> dict[str, Any]:
     return {"configurable": {}, "metadata": {"run_id": "run-test"}}
+
+
+@pytest.fixture
+def initial_state() -> MessagesState:
+    """Provide the complete state contract to directly typed readers."""
+    return create_initial_state(UUID(int=1), "router-test", "run-test")
 
 
 class TestRouterDoesNotTouchMessages:
@@ -233,6 +243,14 @@ class TestRouterResetsTheReactTurn:
             "semantic_value_bindings": [{"source_ref": "previous-turn"}],
             "semantic_source_observations": {"previous-turn": {"value": "old"}},
             "semantic_source_valid_after": "2026-10-05T10:00:00+00:00",
+            "semantic_source_revision": "previous-turn-effect",
+            "semantic_registry_proofs": {
+                "old-contact": {
+                    "account_id": "previous-turn-account",
+                    "revision": "previous-turn-effect",
+                    "usable": True,
+                }
+            },
             "react_scripts": [{"purpose": "last turn's script", "code": "print(1)"}],
             # ADR-310: a pass of the previous turn would forbid this turn's own.
             "react_recovery_passes": [{"anchor_id": "t9", "draft": "old", "unresolved": ["A"]}],
@@ -259,34 +277,43 @@ class TestRouterResetsTheReactTurn:
 
         assert update[key] == expected
 
-    async def test_an_exhausted_tool_budget_does_not_survive_the_turn_start(self) -> None:
+    async def test_an_exhausted_tool_budget_does_not_survive_the_turn_start(
+        self, initial_state: MessagesState
+    ) -> None:
         """The incident, on the node: the value that killed three attempts."""
         from src.core.config import settings
         from src.domains.agents.utils.react_budget import react_exit_reason
 
-        state = _state(HumanMessage(content="rappelle-moi samedi"))
+        state = initial_state
+        state["messages"] = [HumanMessage(content="rappelle-moi samedi")]
         state["react_tool_seconds"] = float(settings.react_tool_budget_seconds) + 13.79
         state["react_iteration"] = 1
 
         update = await router_node_v3(state, _config())
 
-        assert react_exit_reason({**state, **update}) is None
+        resumed = TypeAdapter(MessagesState).validate_python({**state, **update})
+        assert react_exit_reason(resumed) is None
 
 
 class TestRouterEdge:
     """The edge reads the decision the node just wrote."""
 
-    def test_edge_follows_the_last_decision(self) -> None:
+    def test_edge_follows_the_last_decision(self, initial_state: MessagesState) -> None:
         decision = MagicMock(next_node="planner")
-        assert get_router_v3_edge({STATE_KEY_ROUTING_HISTORY: [decision]}) == "planner"
+        initial_state["routing_history"] = [decision]
+        assert get_router_v3_edge(initial_state) == "planner"
 
-    def test_edge_defaults_to_response_without_history(self) -> None:
+    def test_edge_defaults_to_response_without_history(self, initial_state: MessagesState) -> None:
         """Fail-safe: answer the user rather than route nowhere."""
-        assert get_router_v3_edge({}) == "response"
-        assert get_router_v3_edge({STATE_KEY_ROUTING_HISTORY: []}) == "response"
+        # Deliberately malformed checkpoint: the reader must tolerate a missing key.
+        assert get_router_v3_edge(cast(MessagesState, {})) == "response"
+        assert get_router_v3_edge(initial_state) == "response"
 
-    def test_edge_defaults_to_response_on_a_decision_without_next_node(self) -> None:
-        assert get_router_v3_edge({STATE_KEY_ROUTING_HISTORY: [object()]}) == "response"
+    def test_edge_defaults_to_response_on_a_decision_without_next_node(
+        self, initial_state: MessagesState
+    ) -> None:
+        initial_state["routing_history"] = [object()]
+        assert get_router_v3_edge(initial_state) == "response"
 
 
 class TestRouterQueryExtraction:
@@ -587,7 +614,11 @@ class TestTheRouterSettlesTheEngine:
             AsyncMock(return_value=EngineReason.OPEN_ENDED),
         )
         record = turn_decision(
-            run_id="run-test", user_id=None, thread_id="t", execution_mode="auto", automated=False
+            run_id="run-test",
+            user_id=UUID(int=1),
+            thread_id="t",
+            execution_mode="auto",
+            automated=False,
         )
         token = publish_turn(record)
         try:

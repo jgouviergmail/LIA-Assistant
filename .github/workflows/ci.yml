@@ -63,6 +63,9 @@ jobs:
       - name: Lint backend
         run: task lint:backend lint:mypy-debt lint:wake lint:deps
 
+      - name: Check native semantic contracts
+        run: task semantic:check
+
   lint-frontend:
     name: Lint Frontend
     runs-on: ubuntu-24.04

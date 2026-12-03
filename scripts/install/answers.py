@@ -316,6 +316,7 @@ def collect_reconfiguration(
         writing=bool(collected["writing"]),
         personal_growth=bool(collected["personal_growth"]),
         media=bool(collected["media"]),
+        news=bool(collected["news"]),
         web_search=bool(collected["web_search"]),
         ntfy_server=bool(collected["ntfy_server"]),
         ntfy_domain=_text("ntfy_domain"),
@@ -398,6 +399,7 @@ def collect_answers(
         writing=bool(collected.get("writing", False)),
         personal_growth=bool(collected.get("personal_growth", False)),
         media=bool(collected.get("media", False)),
+        news=bool(collected.get("news", False)),
         # Always asked, so an answers file without it holds the default (on).
         web_search=bool(collected["web_search"]),
         # Always asked too, its default off; the follow-ups only when it runs.

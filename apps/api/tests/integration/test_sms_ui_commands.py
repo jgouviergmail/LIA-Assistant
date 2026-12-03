@@ -35,6 +35,28 @@ async def test_proposal_has_no_effect_and_confirm_is_once_only(db_session, test_
     assert await db_session.scalar(select(func.count()).select_from(IngestionToken)) == 1
 
 
+async def test_a_settings_action_reads_as_its_operation_in_the_register(db_session, test_user):
+    """Reported 2026-12-03: the line read « Action « draft:application_action » exécutée »."""
+    from src.core.i18n_effects import render_effect_label
+    from src.domains.agents.application.sms_ui_commands import confirm_sms_ui, propose_sms_ui
+    from src.domains.agents.effects.labels import readable_label
+    from src.domains.agents.effects.models import AgentEffect
+
+    origin = origin_for(test_user.id)
+    proposal = await propose_sms_ui(
+        db_session, test_user.id, "sms_token.create", {"label": "iPhone"}, origin
+    )
+    issued = await confirm_sms_ui(
+        db_session, test_user.id, proposal.command_id, proposal.content_digest, origin
+    )
+    effect = await db_session.scalar(select(AgentEffect))
+    assert effect is not None and effect.label is not None
+    key, values = readable_label(effect)
+    assert key == "effects.labels.app.create_lia_sms_ingestion_token"
+    assert render_effect_label({"i18n_key": key, "values": values}, "fr") == "Jeton SMS créé"
+    assert issued.secret is not None and issued.secret.token not in str(values)
+
+
 async def test_confirmation_from_another_browser_refuses_before_write(db_session, test_user):
     from src.core.application_origin import ApplicationOrigin, ApplicationSessionFacts
     from src.domains.agents.application.sms_ui_commands import confirm_sms_ui, propose_sms_ui

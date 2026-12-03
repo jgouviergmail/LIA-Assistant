@@ -115,7 +115,9 @@ MODEL_CONTEXT_WINDOWS: dict[str, int] = {
     # The models the pricing page lists carry their model page's input limit
     # (ai.google.dev/gemini-api/docs/models/<name>, read 2026-09-26).
     # Gemini 4: one 1 048 576-token window shared by input, thinking and output,
-    # the API capping the output when they overflow it (read 2026-11-18).
+    # the API capping the output when they overflow it (read 2026-11-18; Neon's
+    # model page, 2026-12-02).
+    "gemini-4-neon": 1_048_576,
     "gemini-4-hydrogen": 1_048_576,
     "gemini-4-carbon": 1_048_576,
     "gemini-4-argon": 1_048_576,

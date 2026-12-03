@@ -33,7 +33,7 @@ from src.infrastructure.mcp.confirmation import (
 from src.infrastructure.mcp.registration import build_mcp_react_task_manifest
 from src.infrastructure.mcp.user_context import cleanup_user_mcp_tools, setup_user_mcp_tools
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("isolated_mcp_embedding_boundaries")]
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +57,7 @@ def _short_sessions() -> Iterator[None]:
 
 def _server(*, hitl: bool | None, iterative: bool = False, shape: bool | None = None) -> Any:
     """A server row double shaped like test_user_context's (the preparation reads more)."""
-    server = MagicMock()
+    server = MagicMock(user_id=uuid4())
     server.id = uuid4()
     server.name = "Notes"
     server.url = "https://notes.example/mcp"

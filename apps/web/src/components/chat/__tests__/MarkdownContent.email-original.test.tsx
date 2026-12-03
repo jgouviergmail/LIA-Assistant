@@ -124,6 +124,20 @@ describe('a mail card in the chat', () => {
     expect(await screen.findByTitle(FRAME)).toBeInTheDocument();
   });
 
+  it('offers the message’s remote images as the Tools do, none loaded before the click', async () => {
+    answer('<p>Board meeting</p><img src="https://img.example.com/banner.png" alt="Banner">');
+    const user = userEvent.setup();
+    show(card());
+
+    seeDetails();
+
+    const frame = await screen.findByTitle(FRAME);
+    expect(frame.getAttribute('srcdoc')).toContain('img-src data:"');
+    const images = screen.getByRole('button', { name: 'workbench.mail.show_images' });
+    await user.click(images);
+    expect(screen.getByTitle(FRAME).getAttribute('srcdoc')).toContain('img-src https: data:');
+  });
+
   it('keeps the text, and offers nothing more, for a message with no layout', async () => {
     const get = answer(null);
     show(card());

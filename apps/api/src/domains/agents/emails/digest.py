@@ -54,6 +54,7 @@ from src.core.i18n import get_language_name, normalize_language
 from src.core.llm_config_helper import get_llm_config_for_agent, short_answer_config
 from src.core.text_paging import paginate_body
 from src.domains.agents.prompts import load_prompt
+from src.domains.connectors.clients.normalizers.html_text import link_hosts
 from src.domains.usage_limits.enforcement import spend_blocked
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.llm import get_llm
@@ -323,9 +324,12 @@ class EmailDigestService:
         self, email: dict[str, Any], language: str, user_id: str, config: RunnableConfig | None
     ) -> EmailDigest:
         """One short structured call. The body is cut at a paragraph under the
-        input budget; when it continues, the model is told so."""
+        input budget; when it continues, the model is told so. A digest says
+        no address: its links are read for where they lead (``link_hosts``),
+        so a mailing's tracking addresses never spend the budget its words
+        need."""
         body_text, parts = paginate_body(
-            str(email.get(FIELD_BODY) or ""),
+            link_hosts(str(email.get(FIELD_BODY) or "")),
             part=1,
             part_tokens=settings.emails_digest_input_max_tokens,
         )

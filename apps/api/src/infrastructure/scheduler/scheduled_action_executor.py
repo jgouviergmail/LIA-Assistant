@@ -578,18 +578,16 @@ async def _run_pipeline(
     # ONE id for the run, across its attempts: the registers, the token logs
     # and a question the turn may leave on the thread all name it.
     run_id = generate_run_id()
-    prompt = action.action_prompt
-    if gate.note:
-        # Factual context for the pipeline (raw item names — the agent
-        # phrases them in the user's language).
-        prompt = f"{action.action_prompt}\n\n[Trigger context] {gate.note}"
     result = await stream_instruction(
         StreamRequest(
             user_id=action.user_id,
             # Main by omission, or the discussion a run asked in the chat was asked in.
             conversation_id=returns.selection_of(tick.target).conversation_id,
             conversation_revision=returns.selection_of(tick.target).conversation_revision,
-            prompt=prompt,
+            prompt=action.action_prompt,
+            # What started the run (raw item names — the agent phrases them in
+            # the owner's language): read by the model, never shown as their words.
+            trigger_note=gate.note,
             session_id=f"{SCHEDULED_ACTIONS_SESSION_PREFIX}{action.id}",
             language=user_language,
             timezone=user.timezone or DEFAULT_USER_DISPLAY_TIMEZONE,

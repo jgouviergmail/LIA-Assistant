@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Mapping
 from typing import Any, Final
 
 from src.core.constants import OFFICE_FILE_MAX_BYTES
@@ -144,6 +145,30 @@ class OneDriveSpreadsheets:
             "properties": {"title": name},
             "sheets": await asyncio.to_thread(read_sheets, data),
         }
+
+    async def sheet_identity(
+        self, spreadsheet_id: str, sheet: str, *, metadata: Mapping[str, object] | None = None
+    ) -> str:
+        """Read Graph's durable worksheet ID; downloaded workbook names cannot prove it.
+
+        Args:
+            spreadsheet_id: The drive file ID of the workbook.
+            sheet: Its exact worksheet name.
+            metadata: Preview metadata, unused because it contains no Graph identity.
+
+        Returns:
+            The native worksheet ID from a current provider read.
+
+        Raises:
+            OfficeContentRefusedError: The name changed or its identity is absent.
+        """
+        answer = await self._drive.workbook_request(
+            "GET", spreadsheet_id, _sheet_path(sheet), params={"$select": "id,name"}
+        )
+        identity = answer.get("id")
+        if answer.get("name") != sheet or not isinstance(identity, str) or not identity:
+            raise OfficeContentRefusedError(OfficeRefusal.CHANGED)
+        return identity
 
     async def read_rows(self, spreadsheet_id: str, sheet: str, max_rows: int) -> list[list[str]]:
         """The first rows of a sheet."""

@@ -20,11 +20,7 @@ import pytest
 from langgraph.prebuilt.tool_node import ToolRuntime
 
 from src.domains.agents.effects.treatments import treatment_collector
-from src.domains.agents.tools import (
-    get_contact_details_tool,
-    list_contacts_tool,
-    search_contacts_tool,
-)
+from src.domains.agents.tools import get_contacts_tool
 from src.domains.agents.tools.output import UnifiedToolOutput
 from tests.helpers.runtime_context import installed_runtime_context, make_tool_runtime
 
@@ -334,7 +330,7 @@ async def test_search_contacts_tool_success(mock_registry, mock_contacts_client)
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await search_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "query": "Jean",
                 "runtime": runtime,
@@ -357,7 +353,7 @@ async def test_search_contacts_tool_connector_disabled(mock_registry):
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await search_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "query": "Jean",
                 "runtime": runtime,
@@ -380,9 +376,9 @@ async def test_list_contacts_tool_success(mock_registry, mock_contacts_client):
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await list_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
-                "page_size": 10,
+                "max_results": 10,
                 "runtime": runtime,
             },
         )
@@ -402,9 +398,9 @@ async def test_list_contacts_tool_connector_disabled(mock_registry):
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await list_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
-                "page_size": 10,
+                "max_results": 10,
                 "runtime": runtime,
             },
         )
@@ -424,7 +420,7 @@ async def test_get_contact_details_tool_success(mock_registry, mock_contacts_cli
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await get_contact_details_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "resource_names": "people/c123456",
                 "runtime": runtime,
@@ -446,7 +442,7 @@ async def test_get_contact_details_tool_connector_disabled(mock_registry):
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await get_contact_details_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "resource_names": "people/c123456",
                 "runtime": runtime,
@@ -479,7 +475,7 @@ async def test_search_contacts_tool_http_exception(mock_registry, mock_contacts_
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await search_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "query": "Jean",
                 "runtime": runtime,
@@ -506,7 +502,7 @@ async def test_search_contacts_tool_unexpected_error(mock_registry, mock_contact
     runtime = create_mock_runtime(TEST_USER_ID, tool_deps=tool_deps)
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
-        result = await search_contacts_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "query": "Jean",
                 "runtime": runtime,
@@ -531,7 +527,7 @@ async def test_get_contact_details_tool_resource_names_string_coercion(
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
         # Pass string instead of list - should be handled correctly
-        result = await get_contact_details_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "resource_names": "people/c123456",  # String, not list
                 "runtime": runtime,
@@ -557,7 +553,7 @@ async def test_get_contact_details_tool_resource_names_list_still_works(
 
     with patch("src.domains.agents.tools.base.get_dependencies", return_value=tool_deps):
         # Pass list - should also work
-        result = await get_contact_details_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "resource_names": ["people/c123456", "people/c789012"],
                 "runtime": runtime,
@@ -594,7 +590,7 @@ async def test_get_contact_details_tool_resource_names_empty_string(mock_registr
         return_value=tool_deps,
     ):
         # Pass empty string (simulates Jinja2 "{% if false %}...{% endif %}")
-        result = await get_contact_details_tool.ainvoke(
+        result = await get_contacts_tool.ainvoke(
             {
                 "resource_names": "",
                 "runtime": runtime,

@@ -117,6 +117,92 @@ _TURN = "a quotation of one turn, itself held to TRAINING_MESSAGE_MAX_CHARS"
 
 
 DECLARED: dict[Bound, Declaration] = {
+    ("NewsAIAnswer", "points", "maxItems"): Stated("news_assist_prompt", "news_ai_points_max"),
+    ("NewsAIAnswer", "points[].text", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_point_chars"
+    ),
+    ("NewsAIAnswer", "points[].quotes", "maxItems"): Stated(
+        "news_assist_prompt", "news_ai_quotes_per_point"
+    ),
+    ("NewsAIAnswer", "points[].quotes[].quote", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_quote_chars"
+    ),
+    ("NewsAIAnswer", "groups", "maxItems"): Stated("news_assist_prompt", "news_ai_selection_max"),
+    ("NewsAIAnswer", "groups[].title", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_title_chars"
+    ),
+    ("NewsAIAnswer", "groups[].articles", "maxItems"): Stated(
+        "news_assist_prompt", "news_ai_selection_max"
+    ),
+    ("NewsAIAnswer", "groups[].quotes", "maxItems"): Stated(
+        "news_assist_prompt", "news_ai_selection_max"
+    ),
+    ("NewsAIAnswer", "groups[].quotes[].quote", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_quote_chars"
+    ),
+    ("NewsAIAnswer", "insights", "maxItems"): Stated("news_assist_prompt", "news_ai_insights_max"),
+    ("NewsAIAnswer", "insights[].text", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_point_chars"
+    ),
+    ("NewsAIAnswer", "matches", "maxItems"): Stated("news_assist_prompt", "news_ai_matches_max"),
+    ("NewsAIAnswer", "matches[].reason", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_point_chars"
+    ),
+    ("NewsAIAnswer", "matches[].quotes", "maxItems"): Stated(
+        "news_assist_prompt", "news_ai_quotes_per_point"
+    ),
+    ("NewsAIAnswer", "matches[].quotes[].quote", "maxLength"): Stated(
+        "news_assist_prompt", "news_ai_quote_chars"
+    ),
+    # News fact-check: the claims of an article, then their verdicts.
+    ("NewsClaimsAnswer", "claims", "maxItems"): Stated(
+        "news_factcheck_claims_prompt", "claims_listed_max"
+    ),
+    ("NewsClaimsAnswer", "claims[].statement", "maxLength"): Stated(
+        "news_factcheck_claims_prompt", "statement_chars"
+    ),
+    ("NewsClaimsAnswer", "claims[].quote", "maxLength"): Stated(
+        "news_factcheck_claims_prompt", "quote_chars"
+    ),
+    ("NewsClaimsAnswer", "claims[].domains", "maxItems"): Stated(
+        "news_factcheck_claims_prompt", "domains_per_claim"
+    ),
+    ("NewsClaimsAnswer", "claims[].sources", "maxItems"): Stated(
+        "news_factcheck_claims_prompt", "sources_max"
+    ),
+    ("NewsClaimsAnswer", "claims[].queries", "maxItems"): Stated(
+        "news_factcheck_claims_prompt", "queries_per_claim"
+    ),
+    ("NewsClaimsAnswer", "claims[].queries[]", "maxLength"): Stated(
+        "news_factcheck_claims_prompt", "query_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts", "maxItems"): Stated(
+        "news_factcheck_verdicts_prompt", "verdicts_max"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].evidence", "maxItems"): Stated(
+        "news_factcheck_verdicts_prompt", "evidence_per_claim"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].evidence[].quote", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "quote_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].evidence[].fact", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "field_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].evidence[].value", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "value_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].evidence[].date", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "value_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].context", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "text_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].confidence_reason", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "field_chars"
+    ),
+    ("NewsFactCheckAnswer", "verdicts[].unverified", "maxLength"): Stated(
+        "news_factcheck_verdicts_prompt", "text_chars"
+    ),
     # Theatre
     ("ActorReply", "text", "maxLength"): Stated("theatre_actor_prompt", "reply_max_chars"),
     ("GeneratedFeedback", "overall_assessment", "maxLength"): Stated(

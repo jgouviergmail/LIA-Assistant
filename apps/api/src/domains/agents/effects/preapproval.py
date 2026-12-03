@@ -2,7 +2,8 @@
 
 Two approvals given before the call, read at ONE point of the effect gate:
 
-- the person's « never ask » for one personal MCP tool whose declaration owes a
+- the person's valid « never ask » or resolved non-destructive strategy for an MCP
+  tool whose declaration owes a
   confirmation: its offered manifest is ``approved_in_advance``, and the call runs
   under an APPROVED scope filed as ``standing_choice`` with the server as its
   reference — attended or not, with no routine pre-approval needed;
@@ -30,7 +31,7 @@ from src.domains.shared.mcp_preapproval import (
 if TYPE_CHECKING:
     from src.domains.agents.registry.catalogue import ToolManifest
 
-#: How the effect register names the person's « never ask » for one tool.
+#: How the register names standing authority from a tool choice or resolved strategy.
 STANDING_CHOICE_KIND = "standing_choice"
 
 

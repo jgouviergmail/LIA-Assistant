@@ -351,6 +351,10 @@ async def test_a_network_failure_of_the_forecast_reads_as_unavailable(
     assert (await _ledger(async_session, action_id))["last_check_error"] == "unavailable"
 
 
+#: How a page note says nothing from the page was ever told (``page_watch_lines``).
+_FIRST_REPORT = "nothing from it was reported before"
+
+
 async def test_a_watched_page_tells_a_line_that_comes_back(async_session: AsyncSession) -> None:
     """ADR-387: the ledger of a page is a snapshot — « back in stock » is news again."""
     trigger = TRIGGERS["page_change"]
@@ -365,7 +369,7 @@ async def test_a_watched_page_tells_a_line_that_comes_back(async_session: AsyncS
     # The first reading is told as such, every line in it.
     action, gate = await _check(async_session, trigger, action_id, user_id, shown)
     assert gate is not None and gate.note is not None
-    assert "Nothing from this routine's watched page has been reported yet" in gate.note
+    assert _FIRST_REPORT in gate.note
     assert "Chaise Oslo" in gate.note and "En stock" in gate.note
     await _serve(async_session, action, gate, succeeded=True)
     first = await _ledger(async_session, action_id)
@@ -379,7 +383,7 @@ async def test_a_watched_page_tells_a_line_that_comes_back(async_session: AsyncS
     # It comes back: news again, on itself alone, and no longer a first reading.
     action, gate = await _check(async_session, trigger, action_id, user_id, shown)
     assert gate is not None and gate.note is not None
-    assert "1 line(s) appeared" in gate.note
+    assert "the 1 line(s) that follow appeared on it since it was last reported" in gate.note
     assert "En stock" in gate.note and "Chaise Oslo" not in gate.note
 
 
@@ -392,12 +396,12 @@ async def test_a_first_report_whose_run_failed_is_retried_as_a_first_report(
 
     action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
     assert gate is not None and gate.note is not None
-    assert "Nothing from this routine's watched page has been reported yet" in gate.note
+    assert _FIRST_REPORT in gate.note
     await _serve(async_session, action, gate, succeeded=False)
 
     action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
     assert gate is not None and gate.note is not None
-    assert "Nothing from this routine's watched page has been reported yet" in gate.note
+    assert _FIRST_REPORT in gate.note
     assert "appeared" not in gate.note
 
 
@@ -416,4 +420,4 @@ async def test_a_line_matching_a_filter_at_last_is_a_first_report(
 
     _action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
     assert gate is not None and gate.note is not None
-    assert "Nothing from this routine's watched page has been reported yet" in gate.note
+    assert _FIRST_REPORT in gate.note

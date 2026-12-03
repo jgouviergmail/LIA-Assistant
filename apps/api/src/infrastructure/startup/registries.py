@@ -50,6 +50,19 @@ def init_notification_devices() -> None:
     configure_notification_devices(SavedNotificationDevices())
 
 
+def init_news_invalidation() -> None:
+    """Bind retained-record invalidation even when new News collection is disabled."""
+    from src.domains.briefing.news_invalidation import invalidate_news_card
+    from src.domains.news.events import configure_news_invalidator, news_invalidator
+
+    configure_news_invalidator(None)
+    configure_news_invalidator(invalidate_news_card)
+    try:
+        news_invalidator()
+    except RuntimeError as exc:
+        raise StartupCompletenessError("news_invalidator_not_installed") from exc
+
+
 def init_conversation_cleanup() -> None:
     """Install the native cleanup adapter before any reset or scheduler can run."""
     from src.domains.conversations.cleanup_port import configure_runtime_cleanup
@@ -753,20 +766,17 @@ def _validate_weather_alert_vocabulary() -> None:
 
 
 def _validate_media_registries() -> None:
-    """Refuse to boot on a Media country or TV guide the section could not serve (ADR-085).
+    """Refuse to boot on an incomplete Media source or selection registry (ADR-085).
 
     Raises:
         StartupCompletenessError: A language opens on an undeclared country, a
             guide is incomplete, ``MEDIA_TV_SOURCE_URLS`` names an undeclared country,
-            or a cinema origin is not exactly a country or a part of the world.
+            a cinema origin is not exactly a country or a part of the world,
+            or a Stream brand has no admission rule.
     """
-    from src.domains.media.cinema_origins import assert_origins_complete
-    from src.domains.media.countries import assert_countries_complete
-    from src.domains.media.tv_sources import assert_tv_sources_complete
+    from src.domains.media.registry import assert_media_registries_complete
 
-    assert_countries_complete()
-    assert_tv_sources_complete()
-    assert_origins_complete()
+    assert_media_registries_complete()
 
 
 def _validate_diagnostics_registries() -> None:

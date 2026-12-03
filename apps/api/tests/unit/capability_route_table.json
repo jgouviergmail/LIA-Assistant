@@ -328,9 +328,6 @@
   "/mail-analysis/items/dismiss": {
    "POST": []
   },
-  "/mail-analysis/items/left": {
-   "POST": []
-  },
   "/mail-analysis/items/{row_id}/category": {
    "PUT": []
   },
@@ -466,6 +463,12 @@
     "mcp"
    ]
   },
+  "/media/ai/metadata": {
+   "GET": []
+  },
+  "/media/ai/requests/{request_id}": {
+   "GET": []
+  },
   "/media/ai/search": {
    "POST": [
     "media",
@@ -510,6 +513,11 @@
     "media"
    ]
   },
+  "/media/cinema/search": {
+   "GET": [
+    "media"
+   ]
+  },
   "/media/images/{reference}": {
    "GET": [
     "media"
@@ -518,6 +526,36 @@
   "/media/preferences": {
    "GET": [],
    "PATCH": [
+    "media"
+   ]
+  },
+  "/media/stream": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/stream/genres": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/stream/platforms": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/stream/refresh": {
+   "POST": [
+    "media"
+   ]
+  },
+  "/media/stream/search": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/stream/works/{kind}/{tmdb_id}": {
+   "GET": [
     "media"
    ]
   },
@@ -536,11 +574,35 @@
     "media"
    ]
   },
+  "/media/usage/today": {
+   "GET": [
+    "media"
+   ]
+  },
   "/media/watchlist": {
    "GET": []
   },
   "/media/watchlist/ids": {
    "GET": []
+  },
+  "/media/watchlist/works": {
+   "GET": []
+  },
+  "/media/watchlist/works/ids": {
+   "GET": []
+  },
+  "/media/watchlist/works/offers": {
+   "GET": [
+    "media"
+   ]
+  },
+  "/media/watchlist/works/{kind}/{tmdb_id}": {
+   "DELETE": [
+    "media"
+   ],
+   "PUT": [
+    "media"
+   ]
   },
   "/media/watchlist/{tmdb_id}": {
    "DELETE": [
@@ -685,6 +747,102 @@
    "DELETE": [
     "meetings"
    ]
+  },
+  "/news/articles/{article_id}": {
+   "GET": []
+  },
+  "/news/articles/{article_id}/image": {
+   "GET": []
+  },
+  "/news/articles/{article_id}/source": {
+   "GET": []
+  },
+  "/news/articles/{article_id}/state": {
+   "PATCH": []
+  },
+  "/news/assists": {
+   "POST": [
+    "news",
+    "news_ai"
+   ]
+  },
+  "/news/assists/feed": {
+   "GET": []
+  },
+  "/news/assists/history": {
+   "POST": []
+  },
+  "/news/assists/{job_id}": {
+   "GET": []
+  },
+  "/news/jobs/{job_id}": {
+   "GET": []
+  },
+  "/news/limits": {
+   "GET": []
+  },
+  "/news/preferences": {
+   "GET": [],
+   "PATCH": []
+  },
+  "/news/query": {
+   "POST": []
+  },
+  "/news/saved": {
+   "POST": [
+    "news"
+   ]
+  },
+  "/news/saved/{saved_id}": {
+   "DELETE": [],
+   "GET": []
+  },
+  "/news/saved/{saved_id}/image": {
+   "GET": []
+  },
+  "/news/saved/{saved_id}/source": {
+   "GET": []
+  },
+  "/news/sources": {
+   "GET": [],
+   "POST": [
+    "news"
+   ]
+  },
+  "/news/sources/discover": {
+   "POST": [
+    "news"
+   ]
+  },
+  "/news/sources/{source_id}": {
+   "DELETE": [],
+   "PATCH": []
+  },
+  "/news/sources/{source_id}/address": {
+   "PUT": [
+    "news"
+   ]
+  },
+  "/news/sources/{source_id}/refresh": {
+   "POST": [
+    "news"
+   ]
+  },
+  "/news/topics": {
+   "GET": [],
+   "POST": []
+  },
+  "/news/topics/{topic_id}": {
+   "DELETE": [],
+   "PUT": []
+  },
+  "/news/translations": {
+   "POST": [
+    "news"
+   ]
+  },
+  "/news/usage/today": {
+   "GET": []
   },
   "/notifications/admin/broadcast": {
    "POST": []
@@ -1905,6 +2063,12 @@
     "workbench"
    ]
   },
+  "/workbench/files/to-chat": {
+   "POST": [
+    "attachments",
+    "workbench"
+   ]
+  },
   "/workbench/files/trash": {
    "POST": [
     "workbench"
@@ -2140,6 +2304,11 @@
     "workbench"
    ]
   },
+  "/workbench/record-sources/mail-marks": {
+   "POST": [
+    "workbench"
+   ]
+  },
   "/workbench/record-sources/{source_id}/mail": {
    "GET": [
     "workbench"
@@ -2360,6 +2529,87 @@
   },
   "/world/ws": {
    "WS": []
+  },
+  "/writing": {
+   "GET": [],
+   "POST": []
+  },
+  "/writing/from-drive": {
+   "POST": [
+    "workbench"
+   ]
+  },
+  "/writing/from-generated": {
+   "POST": []
+  },
+  "/writing/from-knowledge-document": {
+   "POST": [
+    "rag_spaces"
+   ]
+  },
+  "/writing/import": {
+   "POST": []
+  },
+  "/writing/{document_id}": {
+   "DELETE": [],
+   "GET": [],
+   "PUT": []
+  },
+  "/writing/{document_id}/archive": {
+   "POST": []
+  },
+  "/writing/{document_id}/assists": {
+   "GET": [],
+   "POST": []
+  },
+  "/writing/{document_id}/assists/usage": {
+   "GET": []
+  },
+  "/writing/{document_id}/assists/{job_id}/cancel": {
+   "POST": []
+  },
+  "/writing/{document_id}/drive": {
+   "GET": []
+  },
+  "/writing/{document_id}/duplicate": {
+   "POST": []
+  },
+  "/writing/{document_id}/exports": {
+   "GET": [],
+   "POST": []
+  },
+  "/writing/{document_id}/exports/{receipt_id}": {
+   "GET": []
+  },
+  "/writing/{document_id}/file": {
+   "GET": []
+  },
+  "/writing/{document_id}/history": {
+   "GET": []
+  },
+  "/writing/{document_id}/image": {
+   "POST": []
+  },
+  "/writing/{document_id}/native": {
+   "PUT": []
+  },
+  "/writing/{document_id}/proposals": {
+   "GET": []
+  },
+  "/writing/{document_id}/proposals/{suggestion_id}/acceptance": {
+   "POST": []
+  },
+  "/writing/{document_id}/proposals/{suggestion_id}/decision": {
+   "POST": []
+  },
+  "/writing/{document_id}/proposals/{suggestion_id}/review": {
+   "GET": []
+  },
+  "/writing/{document_id}/restore": {
+   "POST": []
+  },
+  "/writing/{document_id}/table": {
+   "POST": []
   }
  },
  "router_flags": {

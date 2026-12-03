@@ -28,7 +28,7 @@ BOOKMARK_KEEP_MANIFEST = ToolManifest(
     cost=CostProfile(),
     permissions=PermissionProfile(data_classification="CONFIDENTIAL"),
     binding_unit="lia_saved_answers",
-    tool_category="system",
+    tool_category="create",
     mutation_policy="draft",
     initiative_eligible=False,
     semantic_keywords=["keep an answer", "save answer as bookmark", "retain assistant answer"],

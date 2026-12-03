@@ -3,15 +3,15 @@
  *
  * What a person must be able to rely on:
  *  - the header offers it right after the world, and the dock still holds its
- *    row at 1064 px, the narrowest width it is drawn at;
+ *    row at 1184 px, the narrowest width it is drawn at;
  *  - the guide opens on the person's own view, reads its times on the guide's
  *    clock, shows what airs now and how far it aired, and opens a broadcast whole
  *    (its credits, its film's trailer), the keyboard coming back where it was;
  *  - a star keeps a channel among the favourites at once, and is saved;
  *  - the whole grid opens on « now »;
  *  - the cinema shows its posters, opens a film whole and credits TMDB;
- *  - a poster's bookmark keeps a film at once, « My list » shows it with when it is
- *    next on TV, its page says where it airs, and a film taken out leaves the list
+ *  - a poster's bookmark keeps a film at once, « My list » stays cinema-specific,
+ *    its detail may say where it airs, and a film taken out leaves the list
  *    with the keyboard kept (lot G);
  *  - a broadcast is set as a reminder on the person's clock, said in place, and
  *    handed to the calendar's editor (lot G);
@@ -30,7 +30,10 @@ import type { Page } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
 import { FONT_SIZE_MAX_PX } from '../../src/constants/fonts';
-import { PALETTE, gradientPng } from '../fixtures/gradient-png';
+import { keepShot } from '../fixtures/evidence';
+import { PALETTE } from '../fixtures/gradient-png';
+import { mediaProofImage } from '../fixtures/media-proof-image';
+import { platformRoutes } from '../fixtures/media-platforms';
 
 /** 21:30 in Paris: the first part of the evening is on air. */
 const NOW = new Date('2026-11-26T20:30:00Z');
@@ -52,7 +55,7 @@ function config(media: boolean, ai = false) {
   };
 }
 
-// --- Pictures: a gradient PNG each (fixtures/gradient-png), never a real poster ----------
+// --- Hermetic images, optionally local photographic fixtures for visual review ---------
 
 function picture(index: number): string {
   return `/api/v1/media/images/demo-${index}`;
@@ -215,7 +218,7 @@ const FILMS = [
   genre_ids: [18],
   vote_average: index === 3 ? null : 6.2 + index * 0.3,
   vote_count: index === 3 ? 0 : 120 * (index + 1),
-  poster_url: picture(index % PALETTE.length),
+  poster_url: `${picture(index % PALETTE.length)}?poster=1`,
   backdrop_url: picture((index + 2) % PALETTE.length),
 }));
 
@@ -323,8 +326,15 @@ const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.s
 function listRoutes(state: MediaState): MockRoute[] {
   return [
     {
-      url: /\/api\/v1\/media\/watchlist\/ids$/,
-      handler: route => route.fulfill(json({ tmdb_ids: state.kept, watchlist_max: 200 })),
+      url: /\/api\/v1\/media\/watchlist\/works\/ids(\?.*)?$/,
+      handler: route =>
+        route.fulfill(
+          json({
+            refs: state.kept.map(tmdb_id => ({ kind: 'movie', tmdb_id })),
+            total: state.kept.length,
+            maximum: 200,
+          })
+        ),
     },
     {
       url: /\/api\/v1\/media\/watchlist(\?.*)?$/,
@@ -349,7 +359,9 @@ function listRoutes(state: MediaState): MockRoute[] {
         if (route.request().method() === 'PUT') {
           state.puts.push(tmdbId);
           state.kept = [tmdbId, ...state.kept.filter(id => id !== tmdbId)];
-          await route.fulfill(json(keptItem(tmdbId)));
+          await route.fulfill(
+            json({ ...keptItem(tmdbId), ref: { kind: 'movie', tmdb_id: tmdbId } })
+          );
           return;
         }
         state.deletes.push(tmdbId);
@@ -402,6 +414,8 @@ function listRoutes(state: MediaState): MockRoute[] {
 function mediaRoutes(saved: unknown[], state: MediaState = freshState()): MockRoute[] {
   return [
     { url: '**/api/v1/config', json: config(true) },
+    { url: '**/api/v1/media/stream/genres', json: { movie: [], tv: [] } },
+    ...platformRoutes(),
     {
       url: /\/api\/v1\/media\/preferences(\?.*)?$/,
       handler: async route => {
@@ -429,6 +443,13 @@ function mediaRoutes(saved: unknown[], state: MediaState = freshState()): MockRo
             favorite_tv_genres: ['documentary'],
             favorite_cinema_genres: [18],
             favorite_cinema_genres_max: 30,
+            stream_view: 'all',
+            stream_kind: null,
+            favorite_stream_platforms: [],
+            favorite_stream_movie_genres: [],
+            favorite_stream_tv_genres: [],
+            favorite_stream_genres_max: 30,
+            favorite_stream_platforms_max: 8,
           }),
         });
       },
@@ -467,21 +488,18 @@ function mediaRoutes(saved: unknown[], state: MediaState = freshState()): MockRo
     },
     { url: /\/api\/v1\/media\/cinema\/films\/\d+$/, json: FILM_DETAIL },
     {
-      // A picture names the frame it is drawn for (`?variant=`): the server composes it.
+      // Poster fixtures keep their source aspect ratio; TV stills use a wide frame.
       url: /\/api\/v1\/media\/images\/demo-\d+(\?.*)?$/,
       handler: async route => {
         const reference = new URL(route.request().url()).pathname.split('demo-').pop();
         const index = Number(reference) % PALETTE.length;
-        const [from, to] = PALETTE[index];
         await route.fulfill({
-          contentType: 'image/png',
+          ...mediaProofImage(index, new URL(route.request().url()).searchParams.has('poster')),
           headers: {
             'Access-Control-Allow-Origin': new URL(route.request().url()).origin,
             'Access-Control-Allow-Credentials': 'true',
             'Cross-Origin-Resource-Policy': 'cross-origin',
           },
-          // A 16:9 frame, as the server draws every still.
-          body: gradientPng(64, 36, from, to),
         });
       },
     },
@@ -645,15 +663,19 @@ test.describe('the Media destination', () => {
     await mockApi(mediaRoutes(saved));
     await openMedia(page, 1280, 900);
 
-    // The header's row offers it right after the world.
-    const header = page.locator('header');
-    // The dock's tiles are named by their label (the row draws the pointed one's title);
-    // counted once the row is drawn (`evaluateAll` waits for nothing).
-    await expect(header.getByRole('link', { name: 'Media', exact: true })).toBeVisible();
-    const links = await header
-      .getByRole('link')
-      .evaluateAll(anchors => anchors.map(anchor => anchor.getAttribute('aria-label')));
-    expect(links.indexOf('Media')).toBe(links.indexOf('LIA World') + 1);
+    // Media stands under « Stay informed », with the weather (owner, 2026-12-02): the row
+    // shows the rubric — said to hold the page on screen — and the rubric opens Media.
+    const rubric = page
+      .locator('header nav')
+      .getByRole('button', { name: 'Stay informed', exact: true });
+    await expect(rubric).toHaveAttribute('aria-current', 'true');
+    await rubric.click();
+    await expect(page.getByRole('menuitem', { name: 'Media', exact: true })).toHaveAttribute(
+      'href',
+      /\/dashboard\/media$/
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     await expect(page.getByRole('tab', { name: 'TV', exact: true })).toHaveAttribute(
       'aria-selected',
@@ -724,7 +746,7 @@ test.describe('the Media destination', () => {
       channel: { source_id: 'Gulli.fr', name: 'Gulli', logo_url: null, rank: null },
     };
     const asked: string[] = [];
-    await authenticate();
+    await authenticate({ font_size: FONT_SIZE_MAX_PX });
     await mockApi([
       ...mediaRoutes([]),
       {
@@ -764,9 +786,6 @@ test.describe('the Media destination', () => {
     far.channel.name = 'SWR Fernsehen Rheinland-Pfalz HD';
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(`/en/dashboard/media?view=prime&day=2026-11-26&channel=Gulli.fr&at=${at}`);
-    await page.evaluate(() =>
-      document.documentElement.style.setProperty('--lia-text-scale', '1.25')
-    );
     const narrow = page.getByRole('dialog');
     await expect(narrow.getByRole('heading', { name: 'Le Polar du soir' })).toBeVisible();
     const line = await narrow.evaluate(element => {
@@ -795,7 +814,7 @@ test.describe('the Media destination', () => {
     await page.screenshot({ path: testInfo.outputPath('media-named-broadcast-320.png') });
   });
 
-  test('shows the cinema, opens a film whole and credits TMDB', async ({
+  test('shows the cinema and opens a film whole, its credits left to the settings', async ({
     page,
     authenticate,
     mockApi,
@@ -808,22 +827,10 @@ test.describe('the Media destination', () => {
     await page.getByRole('tab', { name: 'Cinema' }).click();
     await expect(page).toHaveURL(/\?tab=cinema$/);
     await expect(page.getByRole('button', { name: 'Nuit Blanche', exact: true })).toBeVisible();
-    await expect(
-      page.getByText(
-        'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.'
-      )
-    ).toBeVisible();
-    // TMDB's own logo, loaded, pointing to TMDB.
-    await expect(page.getByRole('link', { name: /TMDB, The Movie Database/ })).toHaveAttribute(
-      'href',
-      'https://www.themoviedb.org/'
-    );
-    await expect(page.getByAltText('TMDB, The Movie Database')).toHaveJSProperty('complete', true);
-    expect(
-      await page
-        .getByAltText('TMDB, The Movie Database')
-        .evaluate(image => (image as HTMLImageElement).naturalWidth)
-    ).toBeGreaterThan(0);
+    // The data's credits stand in Settings › Media (owner, 2026-12-01): the lists carry
+    // neither TMDB's notice nor its logo (`settings-media.spec.ts` holds them there).
+    await expect(page.getByText(/This product uses TMDB/)).toHaveCount(0);
+    await expect(page.getByAltText('TMDB, The Movie Database')).toHaveCount(0);
     await expectNoAxeViolation(page);
     await page.screenshot({
       path: test.info().outputPath('media-cinema-1280-light.png'),
@@ -849,9 +856,28 @@ test.describe('the Media destination', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
+    // « My genres » stands on the page, the filters' panel closed (owner, 2026-12-02): one
+    // press applies the person's genres, a second takes them away.
+    await expect(page.getByRole('region', { name: 'Filters' })).toHaveCount(0);
+    const mine = page.getByRole('button', { name: 'My genres' });
+    await mine.click();
+    await expect(mine).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page
+        .getByRole('group', { name: 'Filters applied' })
+        .getByRole('button', { name: 'Remove the filter Drame' })
+    ).toBeVisible();
+    await keepShot(page, 'media-cinema-my-genres-1280-light.png');
+    await mine.click();
+    await expect(page.getByRole('group', { name: 'Filters applied' })).toHaveCount(0);
+
     // The films are narrowed by where they come from: one choice in a native list, the
     // countries named by the engine in the reader's language, then the parts of the world.
     await page.getByRole('button', { name: 'Filters' }).click();
+    // The panel keeps the genres one by one, without the chip that left it.
+    await expect(
+      page.getByRole('region', { name: 'Filters' }).getByRole('button', { name: 'My genres' })
+    ).toHaveCount(0);
     const origin = page.getByLabel('Origin', { exact: true });
     await expect(origin.locator('optgroup')).toHaveCount(2);
     await expect(origin.getByRole('option', { name: 'South Korea' })).toBeAttached();
@@ -898,6 +924,14 @@ test.describe('the Media destination', () => {
     const first = page.locator('section[aria-labelledby]').first();
     const card = (await first.boundingBox())!;
     expect(card.y).toBeLessThan(844 / 2);
+    // « My genres » (or where to choose them) is on the page itself, whole in the first
+    // screen, before any panel is opened (owner, 2026-12-02).
+    await expect(
+      page
+        .getByRole('button', { name: 'My genres' })
+        .or(page.getByRole('link', { name: 'Choose my genres' }))
+    ).toBeInViewport({ ratio: 1 });
+    await keepShot(page, 'media-tv-my-genres-390-dark.png');
     const picture = (await first.locator('picture img').boundingBox())!;
     expect(Math.abs(picture.width - card.width)).toBeLessThanOrEqual(2);
     expect(Math.abs(picture.width / picture.height - 16 / 9)).toBeLessThan(0.02);
@@ -1158,19 +1192,22 @@ test.describe('the Media destination', () => {
   }) => {
     await authenticate();
     await mockApi(mediaRoutes([]));
-    await openMedia(page, 1064, 800);
-    const media = page.locator('header').getByRole('link', { name: 'Media' });
+    await openMedia(page, 1184, 800);
+    // The rubric that holds Media is the row's tile for it.
+    const media = page
+      .locator('header nav')
+      .getByRole('button', { name: 'Stay informed', exact: true });
     await expect(media).toBeVisible();
     const box = await media.boundingBox();
     expect(box).not.toBeNull();
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1064);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1184);
     await expectNoPageOverflow(page);
-    await page.screenshot({ path: test.info().outputPath('media-dock-1064.png') });
+    await page.screenshot({ path: test.info().outputPath('media-dock-1184.png') });
   });
 });
 
 test.describe('the list, where a film airs, and a broadcast kept in mind (lot G)', () => {
-  test('keeps a film from its poster, finds it in My list with where it airs', async ({
+  test('keeps a cinema film in My list without TV commentary', async ({
     page,
     authenticate,
     mockApi,
@@ -1193,9 +1230,8 @@ test.describe('the list, where a film airs, and a broadcast kept in mind (lot G)
 
     await page.getByRole('button', { name: 'My list' }).click();
     await expect(page).toHaveURL(/\?tab=cinema&view=watchlist$/);
-    await expect(page.getByText('1 film in your list (200 at most)')).toBeVisible();
-    // On the guide's clock: 19:55 UTC is 20:55 in Paris, « 8:55 PM » in English.
-    await expect(page.getByText('Arte, Sat, Nov 28 at 8:55 PM')).toBeVisible();
+    await expect(page.getByText('1 title in your list (200 at most)')).toBeVisible();
+    await expect(page.getByText('Arte, Sat, Nov 28 at 8:55 PM')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Genres' })).toHaveCount(0);
     await expectNoAxeViolation(page);
     await page.screenshot({
@@ -1283,8 +1319,8 @@ test.describe('the list, where a film airs, and a broadcast kept in mind (lot G)
 
     await page.getByRole('tab', { name: 'Cinema' }).click();
     await page.getByRole('button', { name: 'My list' }).click();
-    await expect(page.getByText('3 films in your list (200 at most)')).toBeVisible();
-    await expect(page.getByText('Arte, Sat, Nov 28 at 8:55 PM')).toBeVisible();
+    await expect(page.getByText('3 titles in your list (200 at most)')).toBeVisible();
+    await expect(page.getByText('Arte, Sat, Nov 28 at 8:55 PM')).toHaveCount(0);
     // The view chosen stays seen once its list is drawn.
     await expect(page.getByRole('button', { name: 'My list' })).toBeInViewport({ ratio: 1 });
     await expectNoPageOverflow(page);
@@ -1371,6 +1407,7 @@ function tonightAnswer() {
 }
 
 function aiRoutes(asks: AiAsks): MockRoute[] {
+  const receipts = new Map<string, object>();
   const record = async (
     route: Parameters<NonNullable<MockRoute['handler']>>[0],
     answer: unknown
@@ -1378,10 +1415,48 @@ function aiRoutes(asks: AiAsks): MockRoute[] {
     const request = route.request();
     asks.paths.push(new URL(request.url()).pathname);
     asks.bodies.push(request.postDataJSON());
-    await route.fulfill(json(answer));
+    const body: unknown = request.postDataJSON();
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('request_id' in body) ||
+      typeof body.request_id !== 'string'
+    )
+      throw new Error('Missing receipt identity');
+    if (!answer || typeof answer !== 'object' || !('usage' in answer))
+      throw new Error('Missing original usage');
+    const receipt = {
+      request_id: body.request_id,
+      operation: new URL(request.url()).pathname.split('/').pop(),
+      state: 'succeeded',
+      deadline: '2026-12-01T10:00:00Z',
+      result: answer,
+      result_available: true,
+      original_usage: answer.usage,
+      cost_known: true,
+      replayed: false,
+      response_origin: 'generated',
+      error_code: null,
+    };
+    receipts.set(body.request_id, receipt);
+    await route.fulfill(json(receipt));
   };
   return [
     { url: '**/api/v1/config', json: config(true, true) },
+    {
+      url: '**/api/v1/media/ai/metadata',
+      json: {
+        timeout_seconds: { tonight: 180, search: 180, why: 180, translate: 180 },
+        poll_budget_seconds: 60,
+      },
+    },
+    {
+      url: /\/api\/v1\/media\/ai\/requests\/[^/]+$/,
+      handler: route => {
+        const id = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+        return route.fulfill(json({ ...receipts.get(id), replayed: true }));
+      },
+    },
     { url: /\/api\/v1\/media\/ai\/tonight$/, handler: route => record(route, tonightAnswer()) },
     {
       url: /\/api\/v1\/media\/ai\/why$/,
@@ -1496,7 +1571,11 @@ test.describe('the section s AI (lot H)', () => {
     await expect(brief).toContainText('A quiet drama about a man');
     await expect(brief).toBeFocused();
     await expect(brief.getByText(/976 tokens/)).toBeVisible();
-    expect(asks.bodies.at(-1)).toEqual({ channel: 'TF1.fr', start: UTC(20, 10) });
+    expect(asks.bodies.at(-1)).toEqual({
+      channel: 'TF1.fr',
+      start: UTC(20, 10),
+      request_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+    });
     await page.screenshot({ path: test.info().outputPath('media-ai-why-1280-light.png') });
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -1547,7 +1626,11 @@ test.describe('the section s AI (lot H)', () => {
       applied.getByRole('button', { name: 'Remove the filter Documentary' })
     ).toBeVisible();
     await expect(tv.getByRole('button', { name: /^Filters/ })).toContainText('2');
-    expect(asks.bodies.at(-1)).toEqual({ text: 'a documentary tonight on Arte', tab: 'tv' });
+    expect(asks.bodies.at(-1)).toEqual({
+      text: 'a documentary tonight on Arte',
+      tab: 'tv',
+      request_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
+    });
     await page.screenshot({
       path: test.info().outputPath('media-ai-search-tv-1280-light.png'),
       fullPage: true,

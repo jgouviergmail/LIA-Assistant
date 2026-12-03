@@ -8,6 +8,7 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 
 claude_server_task_catalogue_manifest = ToolManifest(
     name="claude_server_task_tool",
@@ -38,6 +39,9 @@ claude_server_task_catalogue_manifest = ToolManifest(
             type="string",
             required=False,
             description="Target server name. Leave empty to use the default (first configured) server.",
+            semantic_disposition=SemanticDisposition(
+                "control", "One of the declared servers, by its name"
+            ),
         ),
         ParameterSchema(
             name="context",
@@ -73,6 +77,7 @@ claude_server_task_catalogue_manifest = ToolManifest(
             type="string",
             description="Server name used after approval",
             nullable=True,
+            semantic_disposition=SemanticDisposition("description", "The server the task ran on"),
         ),
         OutputFieldSchema(
             path="session_id",

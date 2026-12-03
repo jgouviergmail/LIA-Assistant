@@ -10,9 +10,14 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import EXACT_COUNT, RESULT_COLLECTION
+
+#: A group of the person's contacts, named as the provider resolves it (lot 5c).
+CONTACT_GROUP_NAME = "contact_group_name"
 
 list_contact_groups_catalogue_manifest = ToolManifest(
     name="list_contact_groups_tool",
+    tool_category="search",
     agent="contact_agent",
     description=(
         "**Tool: list_contact_groups_tool** - List the user's contact groups "
@@ -26,16 +31,30 @@ list_contact_groups_catalogue_manifest = ToolManifest(
     ],
     parameters=[],
     outputs=[
-        OutputFieldSchema(path="groups", type="array", description="User-defined groups"),
         OutputFieldSchema(
-            path="groups[].name", type="string", description="Group name", semantic_type="Text"
+            path="groups",
+            type="array",
+            description="User-defined groups",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
+        OutputFieldSchema(
+            path="groups[].name",
+            type="string",
+            description="Group name",
+            semantic_type=CONTACT_GROUP_NAME,
         ),
         OutputFieldSchema(
             path="groups[].member_count",
             type="integer",
             description="Exact member count (API aggregate)",
+            semantic_disposition=EXACT_COUNT,
         ),
-        OutputFieldSchema(path="total", type="integer", description="Number of groups"),
+        OutputFieldSchema(
+            path="total",
+            type="integer",
+            description="Number of groups",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=50, est_tokens_out=150, est_cost_usd=0.002, est_latency_ms=400),
     permissions=PermissionProfile(
@@ -58,6 +77,7 @@ list_contact_groups_catalogue_manifest = ToolManifest(
 
 get_contact_group_members_catalogue_manifest = ToolManifest(
     name="get_contact_group_members_tool",
+    tool_category="search",
     agent="contact_agent",
     description=(
         "**Tool: get_contact_group_members_tool** - Get the members of one "
@@ -81,17 +101,28 @@ get_contact_group_members_catalogue_manifest = ToolManifest(
                 "Matched case-insensitively against the user's groups."
             ),
             constraints=[ParameterConstraint(kind="min_length", value=1)],
+            semantic_type=CONTACT_GROUP_NAME,
         ),
     ],
     outputs=[
-        OutputFieldSchema(path="group", type="object", description="Resolved group"),
+        OutputFieldSchema(
+            path="group",
+            type="object",
+            description="Resolved group",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="group.name",
             type="string",
             description="Resolved group name",
-            semantic_type="Text",
+            semantic_type=CONTACT_GROUP_NAME,
         ),
-        OutputFieldSchema(path="members", type="array", description="Members"),
+        OutputFieldSchema(
+            path="members",
+            type="array",
+            description="Members",
+            semantic_disposition=RESULT_COLLECTION,
+        ),
         OutputFieldSchema(
             path="members[].name",
             type="string",
@@ -104,7 +135,12 @@ get_contact_group_members_catalogue_manifest = ToolManifest(
             description="Member email addresses",
             semantic_type="email_address",  # Cross-domain: feeds email recipients
         ),
-        OutputFieldSchema(path="total", type="integer", description="Member count"),
+        OutputFieldSchema(
+            path="total",
+            type="integer",
+            description="Member count",
+            semantic_disposition=EXACT_COUNT,
+        ),
     ],
     cost=CostProfile(est_tokens_in=80, est_tokens_out=300, est_cost_usd=0.004, est_latency_ms=800),
     permissions=PermissionProfile(

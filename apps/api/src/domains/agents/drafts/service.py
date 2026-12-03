@@ -56,6 +56,7 @@ from src.domains.agents.data_registry.models import (
     RegistryItemMeta,
     RegistryItemType,
 )
+from src.domains.agents.draft_source import SourceDestination, SourceTarget
 from src.domains.agents.drafts.action_models import (
     DraftActionRequest,
     DraftActionResult,
@@ -1027,6 +1028,8 @@ def create_email_draft(
     source_tool: str = "send_email_tool",
     files: list[dict[str, Any]] | None = None,
     user_language: str | None = None,
+    source_target: SourceDestination | None = None,
+    source_dependencies: list[SourceTarget] | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an email draft.
@@ -1048,6 +1051,8 @@ def create_email_draft(
     """
     service = DraftService()
     draft_input = EmailDraftInput(
+        source_target=source_target,
+        source_dependencies=source_dependencies or [],
         to=to,
         subject=subject,
         body=body,
@@ -1104,6 +1109,7 @@ def create_email_delete_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "delete_email_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create an email delete draft.
@@ -1126,6 +1132,7 @@ def create_email_delete_draft(
 
     service = DraftService()
     draft_input = EmailDeleteDraftInput(
+        source_target=source_target,
         message_id=message_id,
         subject=subject,
         from_addr=from_addr,
@@ -1243,6 +1250,7 @@ def create_file_delete_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "delete_file_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a file delete draft.
@@ -1253,6 +1261,7 @@ def create_file_delete_draft(
         related_registry_ids: Related registry items
         source_tool: Source tool name
         user_language: Language for HITL
+        source_target: Server-captured provider and account; required before execution.
 
     Returns:
         UnifiedToolOutput with draft
@@ -1260,6 +1269,7 @@ def create_file_delete_draft(
     service = DraftService()
     draft_input = FileDeleteDraftInput(
         file_id=file_id,
+        source_target=source_target,
         file=file or {},
         related_registry_ids=related_registry_ids or [],
         user_language=resolve_language(user_language),
@@ -1275,6 +1285,8 @@ def create_label_delete_draft(
     related_registry_ids: list[str] | None = None,
     source_tool: str = "delete_label_tool",
     user_language: str | None = None,
+    source_target: SourceTarget | None = None,
+    source_dependencies: list[SourceTarget] | None = None,
 ) -> UnifiedToolOutput:
     """
     Convenience function to create a label delete draft.
@@ -1295,6 +1307,8 @@ def create_label_delete_draft(
     draft_input = LabelDeleteDraftInput(
         label_id=label_id,
         label_name=label_name,
+        source_target=source_target,
+        source_dependencies=source_dependencies or [],
         sublabels=sublabels or [],
         children_only=children_only,
         related_registry_ids=related_registry_ids or [],

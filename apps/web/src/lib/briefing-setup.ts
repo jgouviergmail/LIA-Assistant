@@ -69,6 +69,7 @@ export const SECTION_SETTINGS_TARGET: Readonly<
   workboard: null,
   // The person's country and favourite channels have defaults: nothing to set up first.
   media: null,
+  news: 'news',
 };
 
 /**
@@ -93,7 +94,10 @@ export const INSTANCE_GATED_SECTIONS: ReadonlySet<BriefingSection> = new Set<Bri
 export const PERSON_FIXABLE_ONLY: ReadonlyMap<BriefingSection, string> = new Map<
   BriefingSection,
   string
->([['weather', ERROR_CODE_LOCATION_NOT_CONFIGURED]]);
+>([
+  ['weather', ERROR_CODE_LOCATION_NOT_CONFIGURED],
+  ['news', 'news_sources_not_configured'],
+]);
 
 /** Whether a `not_configured` card waits for the PERSON, not the instance. */
 function waitsForThePerson(
@@ -127,6 +131,11 @@ export interface UnconfiguredCard {
   /** Settings section to deep-link to, when one exists. */
   target: SettingsSectionToken | null;
 }
+
+/** A source-management label is more actionable than the unconfigured card's title. */
+export const SETUP_LINK_LABEL_KEYS: Readonly<Partial<Record<BriefingSection, string>>> = {
+  news: 'dashboard.briefing.cards.news.sources',
+};
 
 /**
  * List the visible cards that report a missing configuration.

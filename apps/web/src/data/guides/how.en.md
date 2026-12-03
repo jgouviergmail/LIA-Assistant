@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Date**: 2026-11-14
-**Application**: LIA v6.0.0
+**Application**: LIA v6.1.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -69,7 +69,7 @@ In orders of magnitude: nearly 400 ADRs, hundreds of Prometheus metrics, tens of
 
 ## 2. A backend split by domain
 
-The backend follows Domain-Driven Design. Each business domain (agents, connectors, voice, memory, writing, media…) is an isolated context in `src/domains/`, split the same way: router, service, repository, model, schema. Alongside them, a cross-cutting core (`core`) carries the configuration and the shared rules, and a shared infrastructure layer groups what they all need: the model factory, the cache, the MCP client, the browser, rate limits, the job scheduler, observability.
+The backend follows Domain-Driven Design. Each business domain (agents, connectors, voice, memory, writing, media, news…) is an isolated context in `src/domains/`, split the same way: router, service, repository, model, schema. Alongside them, a cross-cutting core (`core`) carries the configuration and the shared rules, and a shared infrastructure layer groups what they all need: the model factory, the cache, the MCP client, the browser, rate limits, the job scheduler, observability.
 
 I chose a hexagonal architecture for external services. Tools know only Python protocols (ports), and the Google, Microsoft, Apple or Philips Hue clients implement them (adapters). Adding a provider therefore does not touch the code that calls it.
 

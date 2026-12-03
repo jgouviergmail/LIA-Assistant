@@ -30,6 +30,7 @@ from src.core.time_utils import resolve_user_timezone
 from src.domains.feature_switches import guard
 from src.domains.mail_analysis import service as service_module
 from src.domains.mail_analysis.brief import BRIEF_NODE
+from src.domains.mail_analysis.inbox_moves import apply_inbox_moves
 from src.domains.mail_analysis.models import MailAnalysisPreferences, MailAnalysisSenderRule
 from src.domains.mail_analysis.privacy import MailHeader, seal_header
 from src.domains.mail_analysis.repository import MailAnalysisItemRepository
@@ -43,10 +44,13 @@ from src.domains.mail_analysis.vocabulary import (
     MailNature,
     MailPriority,
 )
+from src.domains.shared.inbox_moves import InboxMoves
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from tests.helpers.committed_users import commit_owner
 from tests.integration.domains.mail_analysis.rows import (
+    GMAIL,
+    OUTLOOK,
     analysis_owner,
     analysis_row,
     billed,
@@ -284,23 +288,28 @@ async def test_a_complete_reanalysis_sorts_again_what_was_analysed_and_nothing_s
     assert asked.whole_inbox and asked.sync_requested_at is not None
 
 
+def _moves(owner: UUID, **ids: tuple[str, ...]) -> InboxMoves:
+    """What an act did to the inbox of the Gmail mailbox the rows are read from."""
+    return InboxMoves(owner, GMAIL.provider.value, GMAIL.binding, **ids)
+
+
 @pytest.mark.asyncio
-async def test_a_mail_put_in_the_trash_leaves_the_panel_its_analysis_kept(
+async def test_a_mail_moved_out_of_the_inbox_leaves_the_panel_its_analysis_kept(
     async_engine: AsyncEngine, committed_user_ids: list[UUID]
 ) -> None:
+    # Owner request 2026-12-03: a mail deleted in the Tools leaves the analysed mails at once.
     owner = await analysis_owner(async_engine, committed_user_ids)
     trashed = await analysis_row(
         async_engine, owner, "m1", status=MailAnalysisStatus.READY, analysis_encrypted="record"
     )
+    elsewhere = await analysis_row(async_engine, owner, "m1", source=OUTLOOK)
 
-    async with get_db_context() as db:
-        assert await MailAnalysisService(db).left(owner, [trashed]) == [trashed]
+    await apply_inbox_moves(_moves(owner, left=("m1",)))
     first = await stored_row(async_engine, trashed)
-    async with get_db_context() as db:
-        assert await MailAnalysisService(db).left(owner, [trashed]) == [trashed]
+    await apply_inbox_moves(_moves(owner, left=("m1",)))
 
     # Gone from the panel at once, as a read not finding it would say; its words kept, so a
-    # mail taken back out of the trash is given back as it was by the next read.
+    # mail brought back into the inbox is given back as it was.
     row = await stored_row(async_engine, trashed)
     assert first.left_at is not None and row.left_at == first.left_at, "said once"
     assert (row.status, row.header_encrypted, row.analysis_encrypted) == (
@@ -308,6 +317,12 @@ async def test_a_mail_put_in_the_trash_leaves_the_panel_its_analysis_kept(
         "sealed",
         "record",
     )
+    # Another mailbox's mail of the same id is no mail of this one.
+    assert (await stored_row(async_engine, elsewhere)).left_at is None
+
+    await apply_inbox_moves(_moves(owner, back=("m1",)))
+
+    assert (await stored_row(async_engine, trashed)).left_at is None
 
 
 @pytest.mark.asyncio
@@ -436,7 +451,9 @@ async def test_another_person_s_row_or_rule_is_not_found(
     async with get_db_context() as db:
         service = MailAnalysisService(db)
         assert await service.dismiss(stranger, [row_id]) == []
-        assert await service.left(stranger, [row_id]) == []
+    # A move in another person's mailbox leaves none of theirs, whatever its ids.
+    await apply_inbox_moves(_moves(stranger, left=("m1",)))
+    assert (await stored_row(async_engine, row_id)).left_at is None
     for act in (
         lambda service: service.retry(stranger, row_id),
         lambda service: service.correct(

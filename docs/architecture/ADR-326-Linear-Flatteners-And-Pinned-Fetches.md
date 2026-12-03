@@ -431,3 +431,20 @@ the bracketed authority to that same native pool and reuses HTTPX's stream and e
 mapping. Logical TLS verification remains separate. Literal IPv6 URLs use HTTPX's native
 `netloc` for their Host header. An injected test transport closes exactly once with its
 client, including when no request ran, and never during an origin eviction.
+
+
+## Amendment 2026-11-30 — the pinned client is a type, not only a check
+
+The amendment of 2026-11-21 made `pinned_stream` require a `PinnedAsyncClient` by a check at
+run time, while its signature still read `httpx.AsyncClient`. One caller kept a plain client:
+the page watch of a routine (ADR-387) opened its own, and its tests replaced the fetch, so from
+v6.0.0 every watched page failed on that check, shown to its owner as « the source did not
+answer » (found on production 2026-11-30). `pinned_stream` now takes a `PinnedAsyncClient` by
+type, and so does every function that hands it a client: `fetch_public` and the newsroom's
+readers (feeds, articles, robots.txt, source discovery), the skill library's `fetch` chain
+(GitHub, portals, resolver), the skill URL import and ntfy. MyPy refuses a plain client before
+anything runs; the check at run time stays for an untyped caller. The web fetch tool sits in a
+module whose call checks the MyPy debt still disables (`agents.tools.*`, audit F020): its
+annotation now names the client its caller already built. Enabling those checks there surfaced
+two unrelated mismatches (a `str` user id handed to the web-search cache, which keys on its text
+either way), left to that debt's own work.

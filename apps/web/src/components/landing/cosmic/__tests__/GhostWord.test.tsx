@@ -50,7 +50,10 @@ describe('GhostWord', () => {
     const frame = container.querySelector('.cosmos-ghost-frame');
     expect(frame).toHaveAttribute('aria-hidden', 'true');
     // The setup i18n stub echoes the key.
-    expect(frame?.querySelector('.cosmos-ghost')).toHaveTextContent('landing.cosmos.ghost.act');
+    const word = frame?.querySelector('.cosmos-ghost');
+    expect(word).toHaveAttribute('data-word', 'landing.cosmos.ghost.act');
+    // Drawn by CSS: no text node of decoration reaches the page's text or an audit.
+    expect(word?.textContent).toBe('');
   });
 
   it('drifts positively for direction 1 when the section is past its midpoint', () => {

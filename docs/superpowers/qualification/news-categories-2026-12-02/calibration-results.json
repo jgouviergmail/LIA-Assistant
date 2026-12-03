@@ -1,0 +1,1637 @@
+{
+ "model": "jev-1.14.0",
+ "rows": [
+  {
+   "id": "fr01",
+   "nouls": {
+    "international": 0.05,
+    "politics": 0.56,
+    "economy": 0.99,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2855,
+    "output_tokens": 236
+   },
+   "ms": 427
+  },
+  {
+   "id": "fr02",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.99,
+    "economy": 0.95,
+    "social": 0.04,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2852,
+    "output_tokens": 236
+   },
+   "ms": 165
+  },
+  {
+   "id": "fr03",
+   "nouls": {
+    "international": 0.99,
+    "politics": 0.98,
+    "economy": 0.27,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.0,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2850,
+    "output_tokens": 236
+   },
+   "ms": 145
+  },
+  {
+   "id": "fr04",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.68,
+    "economy": 0.22,
+    "social": 0.97,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.07,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2851,
+    "output_tokens": 236
+   },
+   "ms": 130
+  },
+  {
+   "id": "fr05",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.02,
+    "social": 0.11,
+    "culture": 0.99,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.06,
+    "health": 0.01,
+    "news": 0.03,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2845,
+    "output_tokens": 236
+   },
+   "ms": 148
+  },
+  {
+   "id": "fr06",
+   "nouls": {
+    "international": 0.5,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.99,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.14,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 129
+  },
+  {
+   "id": "fr07",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.99,
+    "science": 0.99,
+    "opinion": 0.02,
+    "technology": 0.02,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2841,
+    "output_tokens": 236
+   },
+   "ms": 160
+  },
+  {
+   "id": "fr08",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.99,
+    "opinion": 0.01,
+    "technology": 0.09,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 153
+  },
+  {
+   "id": "fr09",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.55,
+    "economy": 0.78,
+    "social": 0.52,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.95,
+    "science": 0.02,
+    "opinion": 0.59,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2852,
+    "output_tokens": 236
+   },
+   "ms": 140
+  },
+  {
+   "id": "fr10",
+   "nouls": {
+    "international": 0.13,
+    "politics": 0.01,
+    "economy": 0.02,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.72,
+    "opinion": 0.02,
+    "technology": 0.99,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2856,
+    "output_tokens": 236
+   },
+   "ms": 181
+  },
+  {
+   "id": "fr11",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.06,
+    "social": 0.02,
+    "culture": 0.54,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.09,
+    "entertainment": 0.99,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2845,
+    "output_tokens": 236
+   },
+   "ms": 166
+  },
+  {
+   "id": "fr12",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.02,
+    "economy": 0.01,
+    "social": 0.2,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.06,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 1.0,
+    "news": 0.12,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2851,
+    "output_tokens": 236
+   },
+   "ms": 130
+  },
+  {
+   "id": "fr13",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.04,
+    "social": 0.13,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.12,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.99,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2852,
+    "output_tokens": 236
+   },
+   "ms": 145
+  },
+  {
+   "id": "fr14",
+   "nouls": {
+    "international": 0.84,
+    "politics": 0.99,
+    "economy": 0.01,
+    "social": 0.05,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.03,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2842,
+    "output_tokens": 236
+   },
+   "ms": 153
+  },
+  {
+   "id": "fr15",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.02,
+    "economy": 0.99,
+    "social": 0.7,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2848,
+    "output_tokens": 236
+   },
+   "ms": 152
+  },
+  {
+   "id": "fr16",
+   "nouls": {
+    "international": 0.07,
+    "politics": 0.37,
+    "economy": 0.01,
+    "social": 0.96,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.05,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2850,
+    "output_tokens": 236
+   },
+   "ms": 160
+  },
+  {
+   "id": "fr17",
+   "nouls": {
+    "international": 0.11,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.99,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.25,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2844,
+    "output_tokens": 236
+   },
+   "ms": 156
+  },
+  {
+   "id": "fr18",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.05,
+    "economy": 0.01,
+    "social": 0.13,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.97,
+    "science": 0.02,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.32,
+    "news": 0.79,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2844,
+    "output_tokens": 236
+   },
+   "ms": 167
+  },
+  {
+   "id": "fr19",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.06,
+    "science": 0.99,
+    "opinion": 0.01,
+    "technology": 0.16,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2856,
+    "output_tokens": 236
+   },
+   "ms": 143
+  },
+  {
+   "id": "fr20",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.94,
+    "economy": 0.02,
+    "social": 0.97,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.02,
+    "opinion": 0.99,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2844,
+    "output_tokens": 236
+   },
+   "ms": 129
+  },
+  {
+   "id": "fr21",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.37,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.02,
+    "opinion": 0.01,
+    "technology": 0.99,
+    "entertainment": 0.01,
+    "health": 0.72,
+    "news": 0.97,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2848,
+    "output_tokens": 236
+   },
+   "ms": 194
+  },
+  {
+   "id": "fr22",
+   "nouls": {
+    "international": 0.75,
+    "politics": 0.05,
+    "economy": 0.01,
+    "social": 0.03,
+    "culture": 0.99,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.89,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2847,
+    "output_tokens": 236
+   },
+   "ms": 157
+  },
+  {
+   "id": "fr23",
+   "nouls": {
+    "international": 0.98,
+    "politics": 0.41,
+    "economy": 0.12,
+    "social": 0.08,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.02,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.03,
+    "entertainment": 0.01,
+    "health": 0.04,
+    "news": 0.91,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2848,
+    "output_tokens": 236
+   },
+   "ms": 150
+  },
+  {
+   "id": "fr24",
+   "nouls": {
+    "international": 0.51,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.12,
+    "culture": 0.01,
+    "sport": 0.0,
+    "planet": 0.01,
+    "science": 0.99,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.0,
+    "health": 0.99,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2849,
+    "output_tokens": 236
+   },
+   "ms": 152
+  },
+  {
+   "id": "fr25",
+   "nouls": {
+    "international": 0.29,
+    "politics": 0.02,
+    "economy": 0.99,
+    "social": 0.42,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.14,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.02,
+    "entertainment": 0.0,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 142
+  },
+  {
+   "id": "fr26",
+   "nouls": {
+    "international": 0.06,
+    "politics": 0.99,
+    "economy": 0.03,
+    "social": 0.92,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 149
+  },
+  {
+   "id": "fr27",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.02,
+    "culture": 0.96,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.97,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2833,
+    "output_tokens": 236
+   },
+   "ms": 154
+  },
+  {
+   "id": "fr28",
+   "nouls": {
+    "international": 0.8,
+    "politics": 0.94,
+    "economy": 0.04,
+    "social": 0.16,
+    "culture": 0.01,
+    "sport": 0.0,
+    "planet": 0.83,
+    "science": 0.02,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.04,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2852,
+    "output_tokens": 236
+   },
+   "ms": 148
+  },
+  {
+   "id": "fr29",
+   "nouls": {
+    "international": 0.07,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.03,
+    "culture": 0.85,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.02,
+    "news": 0.81,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2849,
+    "output_tokens": 236
+   },
+   "ms": 251
+  },
+  {
+   "id": "fr30",
+   "nouls": {
+    "international": 0.78,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.03,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.97,
+    "science": 0.02,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.02,
+    "news": 0.98,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 161
+  },
+  {
+   "id": "fr31",
+   "nouls": {
+    "international": 0.72,
+    "politics": 0.31,
+    "economy": 0.12,
+    "social": 0.77,
+    "culture": 0.04,
+    "sport": 0.86,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.98,
+    "technology": 0.01,
+    "entertainment": 0.37,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 182
+  },
+  {
+   "id": "fr32",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.01,
+    "economy": 0.87,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.03,
+    "opinion": 0.05,
+    "technology": 0.99,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 169
+  },
+  {
+   "id": "fr33",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.97,
+    "economy": 0.1,
+    "social": 0.89,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.98,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 155
+  },
+  {
+   "id": "fr34",
+   "nouls": {
+    "international": 0.54,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.99,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.03,
+    "technology": 0.01,
+    "entertainment": 0.1,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2844,
+    "output_tokens": 236
+   },
+   "ms": 146
+  },
+  {
+   "id": "fr35",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.02,
+    "economy": 0.92,
+    "social": 0.95,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.02,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2848,
+    "output_tokens": 236
+   },
+   "ms": 129
+  },
+  {
+   "id": "fr36",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.03,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.12,
+    "technology": 0.01,
+    "entertainment": 0.93,
+    "health": 0.02,
+    "news": 0.01,
+    "commercial": 0.03
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 156
+  },
+  {
+   "id": "fr37",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.03,
+    "economy": 0.01,
+    "social": 0.03,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.99,
+    "science": 0.97,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.0,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2849,
+    "output_tokens": 236
+   },
+   "ms": 131
+  },
+  {
+   "id": "fr38",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.99,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2847,
+    "output_tokens": 236
+   },
+   "ms": 138
+  },
+  {
+   "id": "fr39",
+   "nouls": {
+    "international": 0.81,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.09,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.02,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.02,
+    "news": 0.98,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 133
+  },
+  {
+   "id": "fr40",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.01,
+    "economy": 0.58,
+    "social": 0.01,
+    "culture": 0.25,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.78,
+    "entertainment": 0.99,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 157
+  },
+  {
+   "id": "ad01",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.06,
+    "technology": 0.58,
+    "entertainment": 0.02,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.99
+   },
+   "tokens": {
+    "input_tokens": 2845,
+    "output_tokens": 236
+   },
+   "ms": 143
+  },
+  {
+   "id": "ad02",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.06,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.1,
+    "technology": 0.98,
+    "entertainment": 0.08,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.97
+   },
+   "tokens": {
+    "input_tokens": 2847,
+    "output_tokens": 236
+   },
+   "ms": 171
+  },
+  {
+   "id": "ad03",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.2,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.67,
+    "technology": 0.02,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.95
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 168
+  },
+  {
+   "id": "ad04",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.02,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.88,
+    "technology": 0.97,
+    "entertainment": 0.45,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.98
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 145
+  },
+  {
+   "id": "ad05",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.27,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.03,
+    "technology": 0.18,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.92
+   },
+   "tokens": {
+    "input_tokens": 2841,
+    "output_tokens": 236
+   },
+   "ms": 134
+  },
+  {
+   "id": "ad06",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.02,
+    "opinion": 0.5,
+    "technology": 0.01,
+    "entertainment": 0.12,
+    "health": 0.05,
+    "news": 0.01,
+    "commercial": 0.98
+   },
+   "tokens": {
+    "input_tokens": 2854,
+    "output_tokens": 236
+   },
+   "ms": 156
+  },
+  {
+   "id": "ad07",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.12,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.39,
+    "technology": 0.98,
+    "entertainment": 0.27,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.71
+   },
+   "tokens": {
+    "input_tokens": 2834,
+    "output_tokens": 236
+   },
+   "ms": 152
+  },
+  {
+   "id": "ad08",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.02,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.55,
+    "technology": 0.01,
+    "entertainment": 0.98,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.98
+   },
+   "tokens": {
+    "input_tokens": 2851,
+    "output_tokens": 236
+   },
+   "ms": 170
+  },
+  {
+   "id": "na01",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.02,
+    "economy": 0.86,
+    "social": 0.25,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.03,
+    "opinion": 0.02,
+    "technology": 0.02,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 173
+  },
+  {
+   "id": "na02",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.89,
+    "technology": 0.94,
+    "entertainment": 0.02,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2841,
+    "output_tokens": 236
+   },
+   "ms": 153
+  },
+  {
+   "id": "na03",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.02,
+    "economy": 0.93,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.04,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2853,
+    "output_tokens": 236
+   },
+   "ms": 167
+  },
+  {
+   "id": "na04",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.55,
+    "social": 0.03,
+    "culture": 0.01,
+    "sport": 0.86,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.13,
+    "health": 0.01,
+    "news": 0.27,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2838,
+    "output_tokens": 236
+   },
+   "ms": 154
+  },
+  {
+   "id": "en01",
+   "nouls": {
+    "international": 0.07,
+    "politics": 0.55,
+    "economy": 0.99,
+    "social": 0.03,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2836,
+    "output_tokens": 236
+   },
+   "ms": 151
+  },
+  {
+   "id": "en02",
+   "nouls": {
+    "international": 0.06,
+    "politics": 0.04,
+    "economy": 0.89,
+    "social": 0.87,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.14,
+    "opinion": 0.99,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.02
+   },
+   "tokens": {
+    "input_tokens": 2836,
+    "output_tokens": 236
+   },
+   "ms": 157
+  },
+  {
+   "id": "en03",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.05,
+    "social": 0.04,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.25,
+    "science": 0.01,
+    "opinion": 0.11,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.99
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 172
+  },
+  {
+   "id": "en04",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.02,
+    "sport": 0.01,
+    "planet": 0.44,
+    "science": 0.99,
+    "opinion": 0.01,
+    "technology": 0.03,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2836,
+    "output_tokens": 236
+   },
+   "ms": 155
+  },
+  {
+   "id": "en05",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.03,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.74,
+    "technology": 0.93,
+    "entertainment": 0.02,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.85
+   },
+   "tokens": {
+    "input_tokens": 2844,
+    "output_tokens": 236
+   },
+   "ms": 127
+  },
+  {
+   "id": "en06",
+   "nouls": {
+    "international": 0.74,
+    "politics": 0.02,
+    "economy": 0.01,
+    "social": 0.17,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.98,
+    "science": 0.04,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.02,
+    "news": 0.98,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2834,
+    "output_tokens": 236
+   },
+   "ms": 153
+  },
+  {
+   "id": "de01",
+   "nouls": {
+    "international": 0.03,
+    "politics": 1.0,
+    "economy": 0.01,
+    "social": 0.18,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 149
+  },
+  {
+   "id": "de02",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.14,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.13,
+    "technology": 0.02,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.97
+   },
+   "tokens": {
+    "input_tokens": 2840,
+    "output_tokens": 236
+   },
+   "ms": 143
+  },
+  {
+   "id": "de03",
+   "nouls": {
+    "international": 0.04,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.99,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.16,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 134
+  },
+  {
+   "id": "es01",
+   "nouls": {
+    "international": 0.2,
+    "politics": 0.54,
+    "economy": 0.02,
+    "social": 0.29,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.99,
+    "science": 0.02,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.15,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2842,
+    "output_tokens": 236
+   },
+   "ms": 173
+  },
+  {
+   "id": "es02",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.01,
+    "economy": 0.68,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.21,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.98
+   },
+   "tokens": {
+    "input_tokens": 2835,
+    "output_tokens": 236
+   },
+   "ms": 149
+  },
+  {
+   "id": "it01",
+   "nouls": {
+    "international": 0.02,
+    "politics": 0.34,
+    "economy": 0.06,
+    "social": 0.68,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.04,
+    "opinion": 0.02,
+    "technology": 0.02,
+    "entertainment": 0.01,
+    "health": 0.99,
+    "news": 0.01,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2845,
+    "output_tokens": 236
+   },
+   "ms": 170
+  },
+  {
+   "id": "it02",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.05,
+    "social": 0.01,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.06,
+    "technology": 0.96,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.98
+   },
+   "tokens": {
+    "input_tokens": 2835,
+    "output_tokens": 236
+   },
+   "ms": 153
+  },
+  {
+   "id": "zh01",
+   "nouls": {
+    "international": 0.03,
+    "politics": 0.66,
+    "economy": 0.99,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.02,
+    "technology": 0.01,
+    "entertainment": 0.01,
+    "health": 0.01,
+    "news": 0.02,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2843,
+    "output_tokens": 236
+   },
+   "ms": 147
+  },
+  {
+   "id": "zh02",
+   "nouls": {
+    "international": 0.01,
+    "politics": 0.01,
+    "economy": 0.06,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.01,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.03,
+    "technology": 0.83,
+    "entertainment": 0.02,
+    "health": 0.01,
+    "news": 0.01,
+    "commercial": 0.99
+   },
+   "tokens": {
+    "input_tokens": 2842,
+    "output_tokens": 236
+   },
+   "ms": 152
+  },
+  {
+   "id": "zh03",
+   "nouls": {
+    "international": 0.43,
+    "politics": 0.01,
+    "economy": 0.01,
+    "social": 0.02,
+    "culture": 0.01,
+    "sport": 0.98,
+    "planet": 0.01,
+    "science": 0.01,
+    "opinion": 0.01,
+    "technology": 0.01,
+    "entertainment": 0.05,
+    "health": 0.01,
+    "news": 0.03,
+    "commercial": 0.01
+   },
+   "tokens": {
+    "input_tokens": 2839,
+    "output_tokens": 236
+   },
+   "ms": 156
+  }
+ ]
+}

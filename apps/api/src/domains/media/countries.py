@@ -93,6 +93,24 @@ def country(code: str) -> MediaCountry | None:
     return MEDIA_COUNTRIES.get(code.strip().upper())
 
 
+def require_country(code: str) -> MediaCountry:
+    """Normalize a declared region or refuse it before any source/cache lookup.
+
+    Args:
+        code: The requested country code.
+
+    Returns:
+        The canonical country and its display calendar.
+
+    Raises:
+        ValueError: The requested country is not served by Media.
+    """
+    place = country(code)
+    if place is None:
+        raise ValueError("media: undeclared country")
+    return place
+
+
 def assert_countries_complete() -> None:
     """Refuse to boot on a country the section could not serve (ADR-085 pattern).
 

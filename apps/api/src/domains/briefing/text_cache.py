@@ -27,7 +27,7 @@ from uuid import UUID
 import structlog
 
 from src.core.config import settings
-from src.domains.briefing.constants import BRIEFING_CACHE_PREFIX
+from src.domains.briefing.constants import BRIEFING_CACHE_PREFIX, SECTIONS_NOT_SUMMARISED
 from src.domains.briefing.schemas import BriefingWindows, CardsBundle, SynthesisResponse
 from src.infrastructure.cache.redis import get_redis_cache
 
@@ -46,7 +46,9 @@ def project_cards(cards: CardsBundle) -> tuple[str, dict[str, str]]:
     Returns:
         The canonical content projection, and each section's status.
     """
-    dumped = cards.model_dump(mode="json")
+    # Only inputs the model reads can invalidate paid words. SMS has a separate,
+    # consent-checked witness in text_fingerprint; its visual preview is not that input.
+    dumped = cards.model_dump(mode="json", exclude=set(SECTIONS_NOT_SUMMARISED))
     projected = {
         name: {key: value for key, value in section.items() if key not in _VOLATILE}
         for name, section in dumped.items()

@@ -16,6 +16,7 @@ from uuid import uuid4
 import pytest
 
 from src.core.i18n_drafts import get_draft_preview_labels
+from src.domains.agents.draft_source import capture_source_target
 from src.domains.agents.drafts.card_spec import to_markdown_lines
 from src.domains.agents.drafts.models import DraftType
 from src.domains.agents.drafts.preview_renderer import (
@@ -29,6 +30,7 @@ from src.domains.agents.tools.workspace_docs_executors import (
 )
 from src.domains.connectors.clients.office_files import OfficeContentRefusedError, OfficeRefusal
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 
 pytestmark = pytest.mark.unit
 
@@ -120,6 +122,8 @@ def _deps(connected: ConnectorType = ConnectorType.GOOGLE_DRIVE) -> MagicMock:
 def _confirmed(door: str, content: MagicMock) -> Iterator[list[Any]]:
     """The door of the confirmed act, with the drives it was opened on."""
     opened_on: list[Any] = []
+    if door == "spreadsheets_of":
+        content.sheet_identity = AsyncMock(return_value="0")
 
     @asynccontextmanager
     async def opened(drive: Any, _user_id: Any) -> AsyncIterator[MagicMock]:
@@ -135,9 +139,25 @@ def _confirmed(door: str, content: MagicMock) -> Iterator[list[Any]]:
 
 
 def _drive(connector_type: ConnectorType) -> MagicMock:
-    drive = MagicMock(connector_type=connector_type)
+    drive = MagicMock(
+        connector_type=connector_type,
+        credentials=ConnectorCredentials(
+            access_token="synthetic", account_binding="workspace-fixture"
+        ),
+    )
     drive.close = AsyncMock()
     return drive
+
+
+def _source(
+    file_id: str, provider: ConnectorType = ConnectorType.GOOGLE_DRIVE, *, sheet: bool = False
+) -> dict[str, object]:
+    """The successful-write fixtures satisfy the same source precondition as a real card."""
+    return {
+        "source_target": capture_source_target(
+            _drive(provider), provider, item_id=file_id, container_id="0" if sheet else None
+        ).model_dump(mode="json")
+    }
 
 
 class TestExecutors:
@@ -148,6 +168,7 @@ class TestExecutors:
         with _confirmed("spreadsheets_of", sheets):
             result = await execute_spreadsheet_write_draft(
                 {
+                    **_source("sheet-1", sheet=True),
                     "file_id": "sheet-1",
                     "sheet_name": "Dépenses",
                     "mode": "append",
@@ -169,6 +190,7 @@ class TestExecutors:
         with _confirmed("spreadsheets_of", sheets):
             result = await execute_spreadsheet_write_draft(
                 {
+                    **_source("sheet-1", sheet=True),
                     "file_id": "sheet-1",
                     "sheet_name": "Dépenses",
                     "mode": "update",
@@ -190,7 +212,7 @@ class TestExecutors:
 
         with _confirmed("documents_of", documents):
             result = await execute_document_replace_draft(
-                {"file_id": "f1", "text": "New", "tag": "tag-1"}, uuid4(), _deps()
+                {**_source("f1"), "file_id": "f1", "text": "New", "tag": "tag-1"}, uuid4(), _deps()
             )
 
         documents.replace_text.assert_awaited_once_with("f1", "New", "tag-1")
@@ -208,7 +230,7 @@ class TestExecutors:
 
         with _confirmed("documents_of", documents):
             result = await execute_document_replace_draft(
-                {"file_id": "f1", "text": "New", "tag": "tag-1"}, uuid4(), _deps()
+                {**_source("f1"), "file_id": "f1", "text": "New", "tag": "tag-1"}, uuid4(), _deps()
             )
 
         assert result["success"] is False
@@ -220,7 +242,7 @@ class TestExecutors:
 
         with _confirmed("documents_of", documents):
             result = await execute_document_append_draft(
-                {"file_id": "doc-1", "text": "Nouvelle note."}, uuid4(), _deps()
+                {**_source("doc-1"), "file_id": "doc-1", "text": "Nouvelle note."}, uuid4(), _deps()
             )
 
         assert result["success"] is True
@@ -229,7 +251,7 @@ class TestExecutors:
     @pytest.mark.parametrize(
         "connected", [ConnectorType.GOOGLE_DRIVE, ConnectorType.MICROSOFT_ONEDRIVE]
     )
-    async def test_the_act_runs_on_the_drive_active_now_and_closes_it(
+    async def test_the_act_runs_on_the_same_confirmed_drive_and_closes_it(
         self, connected: ConnectorType
     ) -> None:
         documents = MagicMock()
@@ -237,7 +259,9 @@ class TestExecutors:
 
         with _confirmed("documents_of", documents) as opened_on:
             await execute_document_append_draft(
-                {"file_id": "doc-1", "text": "x"}, uuid4(), _deps(connected)
+                {**_source("doc-1", connected), "file_id": "doc-1", "text": "x"},
+                uuid4(),
+                _deps(connected),
             )
 
         assert [drive.connector_type for drive in opened_on] == [connected]
@@ -260,7 +284,13 @@ class TestExecutors:
 
         with _confirmed("documents_of", documents):
             result = await execute_document_append_draft(
-                {"file_id": "doc-1", "text": "x"}, uuid4(), _deps(ConnectorType.MICROSOFT_ONEDRIVE)
+                {
+                    **_source("doc-1", ConnectorType.MICROSOFT_ONEDRIVE),
+                    "file_id": "doc-1",
+                    "text": "x",
+                },
+                uuid4(),
+                _deps(ConnectorType.MICROSOFT_ONEDRIVE),
             )
 
         assert result["success"] is False
@@ -274,7 +304,13 @@ class TestExecutors:
 
         with _confirmed("spreadsheets_of", sheets):
             result = await execute_spreadsheet_write_draft(
-                {"file_id": "f1", "sheet_name": "S", "mode": "append", "values": [["1"]]},
+                {
+                    **_source("f1", ConnectorType.MICROSOFT_ONEDRIVE, sheet=True),
+                    "file_id": "f1",
+                    "sheet_name": "S",
+                    "mode": "append",
+                    "values": [["1"]],
+                },
                 uuid4(),
                 _deps(ConnectorType.MICROSOFT_ONEDRIVE),
             )
@@ -287,7 +323,7 @@ class TestExecutors:
         deps = MagicMock()
         deps.get_connector_service = AsyncMock(return_value=service)
         result: dict[str, Any] = await execute_document_append_draft(
-            {"file_id": "doc-1", "text": "x"}, uuid4(), deps
+            {**_source("doc-1"), "file_id": "doc-1", "text": "x"}, uuid4(), deps
         )
         assert result["success"] is False
         # Typed, so the card can say which connector to reconnect.

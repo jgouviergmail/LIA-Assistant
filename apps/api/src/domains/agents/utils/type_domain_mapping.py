@@ -16,11 +16,12 @@ When adding a new domain, add it to TYPE_TO_DOMAIN_MAP and update the
 derived sets below — all consumers will pick it up automatically.
 """
 
+from src.domains.agents.media.work_identity import WORK_VOCABULARY
+
 # Type -> Domain mapping (used by response_node, SSE, formatters, context resolution)
 # Format: type_name -> (domain_name, items_key)
 # domain_name: The canonical domain identifier (singular: contact, email, event, etc.)
-# items_key: The result key = domain + "s" (contacts, emails, events, weathers, etc.)
-# Convention v3.2: items_key always follows the domain+"s" pattern
+# items_key: The declared result key, including irregular forms such as series.
 TYPE_TO_DOMAIN_MAP: dict[str, tuple[str, str]] = {
     # Google Workspace domain types
     "CONTACT": ("contact", "contacts"),
@@ -38,12 +39,16 @@ TYPE_TO_DOMAIN_MAP: dict[str, tuple[str, str]] = {
     "WIKIPEDIA_ARTICLE": ("wikipedia", "wikipedias"),  # domain + "s" pattern
     "SEARCH_RESULT": ("perplexity", "perplexitys"),  # domain + "s" pattern
     "WEB_SEARCH": ("web_search", "web_searchs"),  # Unified triple source search
+    "NEWS_ARTICLE": ("news_article", "news_articles"),
     # Internal domain types (no OAuth)
     "REMINDER": ("reminder", "reminders"),  # User reminders (internal)
     "TICKET": ("ticket", "tickets"),  # Workboard tickets (ADR-276, internal)
     "HUE_LIGHT": ("hue", "hues"),
     "BROADCAST": ("broadcast", "broadcasts"),  # The Media section's TV guide (lot F)
-    "FILM": ("film", "films"),  # The Media section's cinema, from TMDB (lot F)
+    **{
+        value.item_type.value: (value.domain, value.result_key)
+        for value in WORK_VOCABULARY.values()
+    },
     "NOTE": ("note", "notes"),  # Authorized RAG excerpts declare their scope in the payload
     "WEB_PAGE": ("web_fetch", "web_fetchs"),  # Fetched web page content (evolution F1)
     "MCP_RESULT": ("mcp", "mcps"),  # MCP tool results (evolution F2.3)

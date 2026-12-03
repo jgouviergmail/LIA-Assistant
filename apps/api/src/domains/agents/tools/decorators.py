@@ -43,10 +43,12 @@ Usage Example:
         pass
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from functools import wraps
 from typing import Literal, TypeVar, cast
 
+from langchain.tools import ToolRuntime
 from langchain_core.tools import tool
 
 from src.core.config import get_settings
@@ -334,12 +336,14 @@ def expensive_tool(
     )
 
 
-def with_user_preferences(func: Callable[..., T]) -> Callable[..., T]:
+def with_user_preferences[**P, Result](
+    func: Callable[P, Awaitable[Result]],
+) -> Callable[P, Awaitable[Result]]:
     """
     Decorator that automatically injects user preferences into tool kwargs.
 
     This decorator eliminates the duplicate try-except pattern for user preferences
-    fetching that appears in 25+ tool methods. It automatically:
+    fetching across tool methods. It automatically:
     1. Fetches user timezone, language, and locale from database
     2. Injects them into kwargs as 'user_timezone' and 'locale'
     3. Falls back to "UTC" and the declared language's locale on any error
@@ -368,8 +372,8 @@ def with_user_preferences(func: Callable[..., T]) -> Callable[..., T]:
         >>> async def search_events_tool(
         ...     query: str,
         ...     runtime: Annotated[ToolRuntime, InjectedToolArg],
-        ...     user_timezone: str = "UTC",  # Injected by decorator
-        ...     locale: str | None = None,   # Injected by decorator
+        ...     user_timezone: Annotated[str, InjectedToolArg] = "UTC",
+        ...     locale: Annotated[str | None, InjectedToolArg] = None,
         ... ) -> UnifiedToolOutput:
         ...     # user_timezone and locale are already available
         ...     # No need for try-except get_user_preferences() boilerplate
@@ -379,14 +383,13 @@ def with_user_preferences(func: Callable[..., T]) -> Callable[..., T]:
     Note:
         - This decorator should be applied AFTER @connector_tool (closer to the function)
         - It's fail-safe: any error in preferences fetch falls back to defaults
-        - The injected values can be overridden by explicit kwargs if needed
+        - Stored account preferences replace supplied values and schema defaults.
+        - Mark these arguments with InjectedToolArg to keep them out of model inputs.
     """
-    from functools import wraps
-
     from src.core.i18n import get_locale_for_language
 
     @wraps(func)
-    async def wrapper(*args, **kwargs):
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Result:
         # Extract runtime from kwargs (injected by LangChain)
         runtime = kwargs.get("runtime")
 
@@ -394,7 +397,7 @@ def with_user_preferences(func: Callable[..., T]) -> Callable[..., T]:
         user_timezone = "UTC"
         locale = get_locale_for_language(None)
 
-        if runtime:
+        if isinstance(runtime, ToolRuntime):
             # Silent fallback to defaults
             # Logging is already done in get_user_preferences()
             with suppress(Exception):
@@ -406,11 +409,11 @@ def with_user_preferences(func: Callable[..., T]) -> Callable[..., T]:
                 user_timezone = fetched_tz
                 locale = fetched_locale
 
-        # Inject into kwargs (unless already provided)
-        kwargs.setdefault("user_timezone", user_timezone)
-        kwargs.setdefault("locale", locale)
+        # The server owns preferences, including when the input parser inserts defaults.
+        kwargs["user_timezone"] = user_timezone
+        kwargs["locale"] = locale
 
         # Call original function with injected preferences
         return await func(*args, **kwargs)
 
-    return cast(Callable[..., T], wrapper)
+    return wrapper

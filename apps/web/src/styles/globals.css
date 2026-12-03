@@ -83,12 +83,11 @@
 @theme {
   /* Custom breakpoints - Mobile ends at 880px */
   --breakpoint-mobile: 880px;
-  /* The header draws its row of destinations from here (owner, 2026-11-26): the
-     width where its widest form (15 icons) fits beside the controls with the
-     dock wave's room. Below it, the logo's menu carries the destinations.
-     Measured before, on `lg`: at 1024 px the last icons ran 24 px under the
-     controls. */
-  --breakpoint-dock: 66.5rem;
+  /* The complete destination row, including News and Media, fits at 1184 px
+     with room for its hover wave (browser proof, 2026-12-01). At 1104 px Help
+     still overlaps the execution control; 1144 px fits at rest; the larger boundary reserves the wave. Below
+     this boundary the existing logo menu carries every destination. */
+  --breakpoint-dock: 74rem;
 
   /* What a large screen opens (owner, 2026-11-04: the interface breathes when the
      screen allows it). Each ceiling is declared here alone, read by its `max-w-*`
@@ -2205,6 +2204,11 @@ html:not(.dark) .cosmos .cosmos-grain {
   opacity: 0.85;
   user-select: none;
   will-change: transform;
+}
+/* The word itself: generated content, so no text node of decoration reaches the
+   page's text, a crawler or a contrast audit (GhostWord). */
+.cosmos-ghost::before {
+  content: attr(data-word);
 }
 .cosmos section,
 .cosmos .landing-section {

@@ -18,6 +18,8 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import { Disclosure } from '@/components/ui/disclosure';
+import { HeadingRule } from '@/components/ui/heading-rule';
 import {
   Dialog,
   DialogContent,
@@ -55,6 +57,7 @@ import type {
   VoicesResponse,
 } from '@/types/llm-config';
 import { orderedCategories } from '@/types/llm-config';
+import { LLM_CATEGORY_ICONS } from './llm-config/categoryIcons';
 import { FishAudioTuning, FishPinnedVoices } from './llm-config/FishAudioTuning';
 import { ReasoningWidget } from './llm-config/ReasoningWidget';
 import {
@@ -1676,16 +1679,20 @@ export default function AdminLLMConfigSection({ lng }: BaseSettingsProps) {
       <ListSkeleton rows={6} label={t('common.loading')} />
     ) : (
       <div className="space-y-8">
-        {/* Provider Keys Section */}
-        <div>
-          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <Key className="h-4 w-4" />
-            {t('settings.admin.llmConfig.providers.title')}
-          </h3>
-          <p className="text-xs text-muted-foreground mb-3">
-            {t('settings.admin.llmConfig.providers.description')}
-          </p>
-          <div className="space-y-2">
+        {/* The providers' keys are set once and seldom opened again: folded, the screen
+            starts on the slots (owner, 2026-12-01). The fold says how many are set. */}
+        <Disclosure
+          icon={Key}
+          title={t('settings.admin.llmConfig.providers.title')}
+          description={t('settings.admin.llmConfig.providers.description')}
+          badge={t('settings.admin.llmConfig.providers.count', {
+            configured: providers.filter(p => p.has_db_key).length,
+            total: providers.length,
+          })}
+          // A key being typed survives a fold: closing must not lose it.
+          keepMounted
+        >
+          <div className="space-y-2 pt-1">
             {providers.map(p => (
               <ProviderKeyRow
                 key={p.provider}
@@ -1697,12 +1704,12 @@ export default function AdminLLMConfigSection({ lng }: BaseSettingsProps) {
               />
             ))}
           </div>
-        </div>
+        </Disclosure>
 
         {/* LLM Types Section */}
         <div>
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <Cpu className="h-4 w-4" />
+            <Cpu className="h-4 w-4 text-primary" aria-hidden="true" />
             {t('settings.admin.llmConfig.types.title')}
           </h3>
           <p className="text-xs text-muted-foreground mb-4">
@@ -1712,11 +1719,24 @@ export default function AdminLLMConfigSection({ lng }: BaseSettingsProps) {
           {categories.map(cat => {
             const catConfigs = configsByCategory[cat];
             if (!catConfigs?.length) return null;
+            const CategoryIcon = LLM_CATEGORY_ICONS[cat] ?? Cpu;
 
             return (
-              <div key={cat} className="mb-6">
-                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                  {t(`settings.admin.llmConfig.categories.${cat}`)}
+              <section key={cat} aria-labelledby={`llm-category-${cat}`} className="mb-6">
+                {/* A rubric is a title of the page: its icon in the theme colour, its
+                    count beside it, the rule that carries it to the panel's edge. */}
+                <h4
+                  id={`llm-category-${cat}`}
+                  className="mb-2 flex items-center gap-2 text-sm font-semibold"
+                >
+                  <CategoryIcon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    {t(`settings.admin.llmConfig.categories.${cat}`)}
+                  </span>
+                  <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                    {catConfigs.length}
+                  </span>
+                  <HeadingRule />
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                   {catConfigs.map(c => {
@@ -1734,7 +1754,7 @@ export default function AdminLLMConfigSection({ lng }: BaseSettingsProps) {
                     );
                   })}
                 </div>
-              </div>
+              </section>
             );
           })}
         </div>

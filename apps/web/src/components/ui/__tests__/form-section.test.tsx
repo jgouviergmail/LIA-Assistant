@@ -84,6 +84,22 @@ describe('FormSection', () => {
     expect(group.querySelector('legend')).toHaveClass('text-base', 'font-semibold', 'border-b');
   });
 
+  it.each([undefined, 'grid gap-2'])(
+    'lets its group shrink with its card, whatever spacing the caller asks (%s)',
+    className => {
+      // A fieldset is as wide as its widest unbreakable content unless told otherwise: one
+      // long address inside it pushed the group's buttons past the card on a phone.
+      render(
+        <FormSection icon={Clock} title="Quand" className={className}>
+          <span />
+        </FormSection>
+      );
+      const group = screen.getByRole('group', { name: 'Quand' });
+      expect(group).toHaveClass('min-w-0');
+      expect(group).toHaveClass(...(className ?? 'space-y-4').split(' '));
+    }
+  );
+
   it('draws no panel when no surface is asked for', () => {
     render(
       <FormSection icon={Clock} title="Quand">

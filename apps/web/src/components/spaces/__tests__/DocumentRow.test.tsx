@@ -131,6 +131,53 @@ describe('DocumentRow', () => {
     expect(onDelete).toHaveBeenCalledWith('d1');
   });
 
+  it('opens a copy in Rédaction from its own action, left of the download', async () => {
+    const onOpen = vi.fn();
+    const { user } = render({
+      document: document({ original_filename: 'notes.md' }),
+      writing: { onOpen, busy: false },
+    });
+    const row = screen.getByRole('listitem', { name: 'notes.md' });
+    const writing = within(row).getByRole('button', { name: 'writing.openInWriting' });
+    const download = within(row).getByRole('link', { name: 'spaces.documents.download' });
+    // Left of the download, so before it in the reading order.
+    expect(writing.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    await user.click(writing);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('says on its own action that the copy is being opened, and takes no second press', async () => {
+    const onOpen = vi.fn();
+    const { user } = render({
+      document: document({ original_filename: 'notes.md' }),
+      writing: { onOpen, busy: true },
+    });
+    const writing = screen.getByRole('button', { name: 'writing.openInWriting' });
+    expect(writing).toHaveAttribute('aria-busy', 'true');
+    await user.click(writing);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('offers no Rédaction where its caller offers none, nor on a lost original', () => {
+    render({ document: document({ original_filename: 'notes.md' }) });
+    expect(screen.queryByRole('button', { name: 'writing.openInWriting' })).not.toBeInTheDocument();
+  });
+
+  it('opens nothing in Rédaction from a lost original', () => {
+    render({
+      document: document({ original_filename: 'notes.md', original_available: false }),
+      writing: { onOpen: vi.fn(), busy: false },
+    });
+    expect(screen.queryByRole('button', { name: 'writing.openInWriting' })).not.toBeInTheDocument();
+  });
+
+  it('names the Rédaction action in English and in French', () => {
+    expect(en.writing.openInWriting).toBe('Open in Writing');
+    expect(fr.writing.openInWriting).toBe('Ouvrir dans Rédaction');
+  });
+
   it('offers no move on a row another system manages', () => {
     render({ document: document({ source_type: 'drive', drive_file_id: 'f1' }) });
     expect(screen.queryByRole('button', { name: 'spaces.documents.move' })).not.toBeInTheDocument();

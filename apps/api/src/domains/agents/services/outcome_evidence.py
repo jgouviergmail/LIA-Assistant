@@ -16,14 +16,19 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE, MCP_TOOL_NAME_PREFIX
+from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.domains.agents.analysis.requested_outcomes import (
     GoalFieldExpectation,
     GoalRequirement,
 )
 from src.domains.agents.application.outcomes import ApplicationExecutionOutcome
 from src.domains.agents.application.registry import APPLICATION_OPERATIONS
-from src.domains.agents.registry.catalogue import get_tool_category, is_read_only_tool
+from src.domains.agents.registry.catalogue import (
+    get_tool_category,
+    is_read_only_tool,
+    is_third_party_tool,
+    tool_effect,
+)
 from src.domains.agents.semantic.manifest_semantics import available_manifest
 
 OutcomeStatus = Literal[
@@ -119,10 +124,12 @@ def observe_requested_outcome(
     evidence = OutcomeEvidence(
         tool_name=tool_name,
         domain=manifest.agent.removesuffix("_agent"),
-        kind=_observed_kind(manifest.delegates_execution, read_only),
+        kind=_observed_kind(
+            manifest.delegates_execution or tool_effect(manifest) == "unknown", read_only
+        ),
         operation=(
             None
-            if read_only or tool_name.startswith(MCP_TOOL_NAME_PREFIX)
+            if read_only or is_third_party_tool(manifest) or tool_effect(manifest) == "unknown"
             else get_tool_category(manifest)
         ),
         success=success if isinstance(success, bool) else None,

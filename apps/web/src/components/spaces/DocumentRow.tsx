@@ -3,7 +3,8 @@
 /**
  * One document of a knowledge space (ADR-259): a named checkbox for the
  * selection, the file's facts, its indexing state, and its actions ONE way
- * (ADR-208, `RowActions`) — download as a real link, move (uploads only:
+ * (ADR-208, `RowActions`) — a copy opened in Rédaction where it opens that
+ * format (owner request 2026-12-03), download as a real link, move (uploads only:
  * Drive keeps its own files in sync and a meeting owns its minutes), delete
  * red at rest — except on a kept answer, whose record is the bookmark and
  * whose projection goes with it (2026-09-16 design). Nothing is revealed by
@@ -17,6 +18,7 @@ import {
   Bookmark,
   ClipboardList,
   Coins,
+  FilePenLine,
   FileText,
   FileType2,
   FileWarning,
@@ -51,6 +53,11 @@ export interface DocumentRowProps {
   /** The download endpoint of this document's file. */
   downloadHref: string;
   deleting?: boolean;
+  /**
+   * Opens a copy of the document in Rédaction (owner request 2026-12-03), where its format is
+   * one Rédaction opens; `busy` while this one is being opened.
+   */
+  writing?: { onOpen: () => void; busy: boolean };
 }
 
 function getFileIcon(contentType: string) {
@@ -181,6 +188,7 @@ export function DocumentRow({
   onMove,
   downloadHref,
   deleting,
+  writing,
 }: DocumentRowProps) {
   const { t } = useTranslation();
   const name = doc.original_filename;
@@ -194,9 +202,21 @@ export function DocumentRow({
   // synced copy is synchronised, a rendering is written again, an upload is
   // added again — never « upload it again » for a copy a source manages.
   const recovery = t(ORIGINAL_RECOVERY_KEYS[doc.source_type]);
+  // Rédaction copies the stored original: it is offered beside the download, never without it.
   const actions: RowAction[] = originalLost
     ? []
     : [
+        ...(writing
+          ? [
+              {
+                key: 'writing',
+                label: t('writing.openInWriting'),
+                icon: FilePenLine,
+                onSelect: writing.onOpen,
+                loading: writing.busy,
+              },
+            ]
+          : []),
         {
           key: 'download',
           label: t('spaces.documents.download'),

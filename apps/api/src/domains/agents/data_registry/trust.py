@@ -103,7 +103,9 @@ TRUST_BY_REGISTRY_TYPE: dict[RegistryItemType, ContentTrust] = {
     # a guide's titles and synopses are a broadcaster's words, relayed by a
     # community feed; a film's overview, tagline and names are TMDB's members'.
     RegistryItemType.BROADCAST: ContentTrust.EXTERNAL,
+    RegistryItemType.NEWS_ARTICLE: ContentTrust.EXTERNAL,
     RegistryItemType.FILM: ContentTrust.EXTERNAL,
+    RegistryItemType.SERIES: ContentTrust.EXTERNAL,
     # --- Machine-generated or user/LIA-authored ---------------------------
     # reverse geocoding, computed itinerary: no free-text author.
     RegistryItemType.LOCATION: ContentTrust.INTERNAL,

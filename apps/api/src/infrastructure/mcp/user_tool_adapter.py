@@ -167,8 +167,9 @@ class UserMCPToolAdapter(EffectGatedMCPTool, BaseTool):
     args_schema: type[BaseModel] | None = None
     timeout_seconds: int = 30
     app_resource_uri: str | None = None
-    #: Server-declared behaviour hints. UNTRUSTED per the MCP spec: read only
-    #: where they TIGHTEN a decision (see ``derive_mcp_mutation_policy``).
+    #: Server-declared behaviour hints. UNTRUSTED per the MCP spec: they grant
+    #: nothing by themselves; only an owner's follow-declarations strategy lets a
+    #: declared read or addition go unasked (``resolve_tool_confirmation``).
     annotations: dict[str, Any] | None = None
 
     @classmethod

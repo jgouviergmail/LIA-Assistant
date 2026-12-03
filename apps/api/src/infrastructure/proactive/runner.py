@@ -715,7 +715,11 @@ class ProactiveTaskRunner:
             )
 
             async with proactive_notification_effect(
-                user_id=user.id, run_id=run_id, task_type=self.task.task_type
+                user_id=user.id,
+                run_id=run_id,
+                task_type=self.task.task_type,
+                # A sweep is LIA's own idea: the source its generation is billed under.
+                source="proactive",
             ) as notified:
                 notification_result = await self._dispatch_notification(
                     user=user,

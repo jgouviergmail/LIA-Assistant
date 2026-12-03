@@ -25,6 +25,8 @@ MEDIA_AI_FAILED: Final = "media_ai_failed"
 MEDIA_AI_TOO_LARGE: Final = "media_ai_too_large"
 #: There is no text to translate, or it is already in the reader's language.
 MEDIA_AI_NOTHING_TO_TRANSLATE: Final = "media_ai_nothing_to_translate"
+MEDIA_AI_REQUEST_CONFLICT: Final = "media_ai_request_conflict"
+MEDIA_AI_REQUEST_REQUIRED: Final = "media_ai_request_required"
 
 _STATUSES: Final[dict[str, int]] = {
     MEDIA_AI_QUOTA: status.HTTP_429_TOO_MANY_REQUESTS,
@@ -32,6 +34,8 @@ _STATUSES: Final[dict[str, int]] = {
     MEDIA_AI_FAILED: status.HTTP_502_BAD_GATEWAY,
     MEDIA_AI_TOO_LARGE: status.HTTP_413_CONTENT_TOO_LARGE,
     MEDIA_AI_NOTHING_TO_TRANSLATE: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    MEDIA_AI_REQUEST_CONFLICT: status.HTTP_409_CONFLICT,
+    MEDIA_AI_REQUEST_REQUIRED: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 #: Every code the page must be able to tell (a guard holds the web app's words to it).
 MEDIA_AI_CODES: Final[frozenset[str]] = frozenset(_STATUSES)

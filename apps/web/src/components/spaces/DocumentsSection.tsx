@@ -4,7 +4,9 @@
  * The documents of a space with their selection (ADR-259): the rows, the bar
  * once something is selected, the move dialog, the confirmed bulk delete,
  * and the toasts that state what moved, what was deleted and what was left
- * in place — with the reasons, never a silent partial success.
+ * in place — with the reasons, never a silent partial success. A document in a
+ * format Rédaction opens offers a copy there (owner request 2026-12-03): its
+ * stored original is copied, the space untouched, and the draft opens.
  */
 
 import { useState } from 'react';
@@ -15,11 +17,23 @@ import { DocumentRow } from '@/components/spaces/DocumentRow';
 import { DocumentSelectionBar } from '@/components/spaces/DocumentSelectionBar';
 import { MoveDocumentsDialog } from '@/components/spaces/MoveDocumentsDialog';
 import { useConfirm } from '@/components/ui/use-confirm';
+import { useAppConfig } from '@/hooks/useAppConfig';
+import { sourceKey, useOpenInWriting, type WritingSourceFields } from '@/hooks/useOpenInWriting';
+import { WRITING_API } from '@/hooks/useWriting';
+import { languageOf } from '@/i18n/settings';
 import { skippedSentence } from '@/lib/batch-report';
+import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
 import { pageSelectionState, toggleId } from '@/lib/selection';
 import type { RAGDocument, RAGDocumentBatchResponse, RAGSpace } from '@/types/rag-spaces';
 
+/** A space's document, as Rédaction's door names it. */
+function writingFields(spaceId: string, doc: RAGDocument): WritingSourceFields {
+  return { space_id: spaceId, document_id: doc.id };
+}
+
 export interface DocumentsSectionProps {
+  /** The space the documents belong to. */
+  spaceId: string;
   documents: RAGDocument[];
   /** The spaces a document may move to (the current one excluded). */
   otherSpaces: RAGSpace[];
@@ -34,6 +48,7 @@ export interface DocumentsSectionProps {
 }
 
 export function DocumentsSection({
+  spaceId,
   documents,
   otherSpaces,
   deleting,
@@ -45,10 +60,23 @@ export function DocumentsSection({
   moveDocuments,
   bulkDeleteDocuments,
 }: DocumentsSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { confirm, confirmDialog } = useConfirm();
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [moveIds, setMoveIds] = useState<string[] | null>(null);
+  const { config } = useAppConfig();
+  const writing = useOpenInWriting(
+    languageOf(i18n.language),
+    `${WRITING_API}/from-knowledge-document`
+  );
+  // The copy reads a space: offered while the spaces' switch is on, in a format Rédaction opens.
+  const writingOf = (doc: RAGDocument) =>
+    ragSpacesAvailable(config) && writing.canOpen(doc.original_filename)
+      ? {
+          onOpen: () => void writing.open(writingFields(spaceId, doc)),
+          busy: writing.pending === sourceKey(writingFields(spaceId, doc)),
+        }
+      : undefined;
 
   const ids = documents.map(doc => doc.id);
   const chosen = ids.filter(id => selected.has(id));
@@ -120,6 +148,7 @@ export function DocumentsSection({
             onMove={id => setMoveIds([id])}
             downloadHref={downloadHref(doc.id)}
             deleting={deleting}
+            writing={writingOf(doc)}
           />
         ))}
       </ul>

@@ -21,6 +21,7 @@ import { i18nRouter } from 'next-i18n-router';
 import { languages, fallbackLng, cookieName, isLanguage } from './i18n/settings';
 import type { Language } from './i18n/settings';
 import { isPublicContentPath } from './lib/public-pages';
+import { LIA_GENDER_COOKIE } from './lib/constants';
 
 /** Type for i18n router config passed to localeDetector */
 interface I18nConfig {
@@ -138,6 +139,23 @@ export function proxy(request: NextRequest) {
     prefixDefault: request.nextUrl.pathname.split('/')[1] === fallbackLng,
   };
   const response = i18nRouter(request, isPublicContent ? publicI18nConfig : applicationConfig);
+
+  // A device's first actual visit starts the demonstrator on masculine BIP.
+  // The existing preference hook owns later choices; prefetches save nothing.
+  if (
+    process.env.DEMO_MODE_ENABLED === 'true' &&
+    request.headers.get('sec-fetch-dest') === 'document' &&
+    !request.cookies.has(LIA_GENDER_COOKIE)
+  ) {
+    const expires = new Date();
+    expires.setFullYear(expires.getFullYear() + 1);
+    response.cookies.set(LIA_GENDER_COOKIE, 'male', {
+      expires,
+      path: '/',
+      sameSite: 'lax',
+      secure: request.nextUrl.protocol === 'https:',
+    });
+  }
 
   // With negotiation off, the public router redirects only to remove /fr.
   // That URL normalization is permanent; preference-dependent redirects in

@@ -28,6 +28,8 @@ from src.core.constants import (
 )
 from src.core.context import catalogue_metrics, panic_mode_used
 from src.domains.agents.analysis.query_intelligence import QueryIntelligence
+from src.domains.agents.registry.input_requirements import input_requirement_metadata
+from src.domains.agents.registry.schema_projection import model_schema
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -215,42 +217,6 @@ class SmartCatalogueService:
                 return domain
         return None
 
-    def _get_tool_category(self, tool_name: str) -> str:
-        """
-        Extract category from tool name.
-
-        Updated 2026-01: Unified architecture - all data retrieval (get/search/list/detail)
-        is now unified under "search" category.
-        """
-        name_lower = tool_name.lower()
-
-        # Action tools (check first to avoid confusion with "get_")
-        if "create" in name_lower or "add_" in name_lower:
-            return "create"
-        elif (
-            "update" in name_lower
-            or "modify" in name_lower
-            or "edit" in name_lower
-            or "apply" in name_lower
-        ):
-            return "update"
-        elif "delete" in name_lower or "remove" in name_lower:
-            return "delete"
-        elif "send" in name_lower or "reply" in name_lower or "forward" in name_lower:
-            return "send"
-
-        # Unified data retrieval category (2026-01: search/list/detail/get → "search")
-        elif (
-            "search" in name_lower
-            or "find" in name_lower
-            or "list" in name_lower
-            or "detail" in name_lower
-            or name_lower.startswith("get_")
-        ):
-            return "search"
-
-        return "utility"
-
     def _manifest_to_dict(self, manifest: ToolManifest) -> dict:
         """
         Convert manifest to COMPACT dict for prompt injection.
@@ -341,7 +307,9 @@ class SmartCatalogueService:
             # Critical for MCP tools with structured inputs (e.g., Excalidraw elements).
             schema_val = getattr(p, "schema", None)
             if schema_val and isinstance(schema_val, dict):
-                param["schema"] = schema_val
+                param["schema"] = (
+                    model_schema(schema_val) if manifest.mcp_origin is None else schema_val
+                )
             compact_params.append(param)
 
         # Get result_key for $steps references
@@ -361,6 +329,7 @@ class SmartCatalogueService:
             "agent": manifest.agent if hasattr(manifest, "agent") else None,
             "result_key": result_key,  # Canonical key for $steps.STEP_ID.{result_key}
         }
+        result.update(input_requirement_metadata(manifest.name))
         # The turn's catalogue found no provider for this category tool's source.
         if manifest.unserved_category is not None:
             result[UNSERVED_SOURCE_KEY] = False

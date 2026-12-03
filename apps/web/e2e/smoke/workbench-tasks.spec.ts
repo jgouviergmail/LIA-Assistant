@@ -8,7 +8,11 @@
  * own words; the keyboard opens a task and gets its row back when it closes.
  * Every list together (2026-11-10): « All tasks » heads the lists and names each
  * task's list in a badge, a task opens BESIDE it and closing comes back to it;
- * « All » cuts what is late, today's and the days ahead into titled stretches.
+ * « All » cuts everything to do into late, today's, coming up — however far —
+ * and undated stretches (2026-12-02). The « Completed » switch stands in every
+ * view: what is done joins last, a tick shows at once and the keyboard follows
+ * the task; refused, it comes back in the refusal's words. The API keeps what a
+ * completion changed, so every next read says it.
  * With nothing named in the address the screen opens on « All tasks » (owner, 2026-11-10):
  * the default list is where a new task goes, not where the screen starts.
  */
@@ -17,6 +21,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
+import { keepShot } from '../fixtures/evidence';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import {
   expectInside,
@@ -124,37 +129,33 @@ const TASKS = [
   },
 ];
 
-const VIEW = {
-  tasks: [{ id: 't1', list_id: 'l2', title: 'Send back the insurance form', due: TODAY }],
-  truncated: false,
-  failed: [],
-};
-
 /** A list whose name no row of a phone holds whole. */
 const LONG_LIST = 'Household paperwork and everything the family keeps putting off until later';
 
-/** What is late, today's and the days ahead, as the server orders them. */
-const TIMELINE = [
+/** Every task the views know, as the server orders them: the earliest first, the undated last. */
+const EVERY = [
   { id: 't3', list_id: 'l1', title: 'Call the plumber', due: shifted(-2) },
   { id: 't1', list_id: 'l2', title: 'Send back the insurance form', due: TODAY },
+  { id: 't6', list_id: 'l2', title: 'Water the plants', due: TODAY },
   { id: 't2', list_id: 'l1', title: 'Prepare the committee deck', due: shifted(4) },
+  { id: 't4', list_id: 'l3', title: 'Renew the passport', due: shifted(40) },
+  { id: 't2a', list_id: 'l1', title: 'Gather the quarter figures', due: null },
 ];
 
-/** What each view across the lists answers; the days' own views keep `VIEW`. */
-const VIEWS: Record<string, { tasks: object[]; truncated: boolean; failed: string[] }> = {
-  timeline: { tasks: TIMELINE, truncated: false, failed: [] },
-  all: {
-    tasks: [
-      ...TIMELINE,
-      { id: 't4', list_id: 'l3', title: 'Renew the passport', due: shifted(40) },
-      { id: 't2a', list_id: 'l1', title: 'Gather the quarter figures', due: null },
-    ],
-    truncated: false,
-    failed: [],
-  },
-};
+/** The tasks done when a spec starts: what the « Completed » switch adds. */
+const DONE_AT_FIRST = ['t6'];
+
+/** Whether a day falls in a view: today's, every day before, every day after, or any. */
+function inView(view: string, due: string | null): boolean {
+  if (view === 'today') return due === TODAY;
+  if (view === 'overdue') return due !== null && due < TODAY;
+  if (view === 'upcoming') return due !== null && due > TODAY;
+  return true;
+}
 
 async function playTheApi(mockApi: (routes: MockRoute[]) => Promise<void>, refuse = false) {
+  // The provider's own state: what a completion sent changes, every next read says.
+  const done = new Set(DONE_AT_FIRST);
   await mockApi([
     {
       url: '**/api/v1/config',
@@ -180,8 +181,13 @@ async function playTheApi(mockApi: (routes: MockRoute[]) => Promise<void>, refus
       url: '**/api/v1/workbench/tasks/view*',
       method: 'GET',
       handler: async route => {
-        const view = new URL(route.request().url()).searchParams.get('view') ?? '';
-        await route.fulfill({ json: VIEWS[view] ?? VIEW });
+        const asked = new URL(route.request().url()).searchParams;
+        const view = asked.get('view') ?? '';
+        const withDone = asked.get('show_completed') === 'true';
+        const tasks = EVERY.map(task => ({ ...task, completed: done.has(task.id) })).filter(
+          task => inView(view, task.due) && (withDone || !task.completed)
+        );
+        await route.fulfill({ json: { tasks, truncated: false, failed: [] } });
       },
     },
     {
@@ -214,8 +220,12 @@ async function playTheApi(mockApi: (routes: MockRoute[]) => Promise<void>, refus
           return;
         }
         const change = route.request().postDataJSON() as { task_id: string; completed?: boolean };
-        const task = TASKS.find(item => item.id === change.task_id);
-        await route.fulfill({ json: { ...task, ...change } });
+        if (change.completed === true) done.add(change.task_id);
+        if (change.completed === false) done.delete(change.task_id);
+        const task =
+          TASKS.find(item => item.id === change.task_id) ??
+          EVERY.find(item => item.id === change.task_id);
+        await route.fulfill({ json: { ...TASKS[0], ...task, ...change, id: change.task_id } });
       },
     },
   ]);
@@ -325,6 +335,7 @@ test("a view gathers the lists, names each task's list and stays within a phone"
   await expectNoOverflow(page, 'a view at 390px');
   const scan = await new AxeBuilder({ page }).include('main').analyze();
   expect(scan.violations).toEqual([]);
+  await keepShot(page, 'tasks-view-today-390.png', { fullPage: true });
 });
 
 for (const theme of ['light', 'dark', 'oled'] as const) {
@@ -341,7 +352,7 @@ for (const theme of ['light', 'dark', 'oled'] as const) {
     await page.goto('/en/dashboard/tools/tasks');
     await waitForHydration(page, 'input[type="checkbox"]');
     const lists = page.getByRole('navigation', { name: 'Lists' });
-    // It heads the lists, the three days together head the views.
+    // It heads the lists; « All », everything to do in time order, heads the views.
     await expect(lists.getByRole('link').first()).toHaveText('All');
     await lists.getByRole('link', { name: 'All tasks' }).click();
     await expect(page).toHaveURL(/view=all$/);
@@ -392,7 +403,7 @@ for (const theme of ['light', 'dark', 'oled'] as const) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`« all » cuts what is late, today and ahead into titled stretches, on a phone in ${theme}`, async ({
+  test(`« all » cuts everything to do into late, today, ahead and undated, on a phone in ${theme}`, async ({
     page,
     authenticate,
     mockApi,
@@ -411,16 +422,109 @@ for (const theme of ['light', 'dark'] as const) {
       /Overdue/,
       /Today/,
       /Coming up/,
+      /No due date/,
     ]);
     const late = page.getByRole('region', { name: /Overdue/ });
     await expect(late.getByRole('link', { name: /Call the plumber/ })).toContainText('My tasks');
     await expect(late).toContainText('1 to do');
     await expect(page.getByRole('region', { name: /Today/ }).getByRole('link')).toHaveCount(1);
-    await expect(page.getByRole('region', { name: /Coming up/ }).getByRole('link')).toHaveCount(1);
+    // However far ahead: forty days are « coming up » as much as four (owner, 2026-12-02).
+    const ahead = page.getByRole('region', { name: /Coming up/ });
+    await expect(ahead.getByRole('link')).toHaveCount(2);
+    await expect(ahead.getByRole('link', { name: /Renew the passport/ })).toBeVisible();
+    const undated = page.getByRole('region', { name: /No due date/ });
+    await expect(undated.getByRole('link', { name: /Gather the quarter figures/ })).toBeVisible();
     await expectNoOverflow(page, `the timeline at 390px in ${theme}`);
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+    await keepShot(page, `tasks-view-timeline-390-${theme}.png`, { fullPage: true });
   });
 }
+
+test('« Completed » stands in every view: what is done joins last, the keyboard following a tick', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  await playTheApi(mockApi);
+
+  await page.goto('/en/dashboard/tools/tasks?view=today');
+  await waitForHydration(page, 'input[type="checkbox"]');
+  const toggle = page.getByRole('switch', { name: 'Completed' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByRole('link', { name: /Water the plants/ })).toHaveCount(0);
+
+  await toggle.click();
+  const done = page.getByRole('region', { name: /Completed/ });
+  await expect(
+    done.getByRole('checkbox', { name: 'Mark as not done: Water the plants' })
+  ).toBeChecked();
+  await expect(page.getByText('1 to do', { exact: true })).toBeVisible();
+  await expectNoOverflow(page, 'today with what is done');
+  expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
+  await keepShot(page, 'tasks-view-today-completed-1280.png');
+
+  // A tick from the keyboard shows at once; the view read again puts the task among what is
+  // done, and the focus goes with it.
+  await page.getByRole('checkbox', { name: 'Mark as done: Send back the insurance form' }).focus();
+  await page.keyboard.press('Space');
+  const moved = done.getByRole('checkbox', {
+    name: 'Mark as not done: Send back the insurance form',
+  });
+  await expect(moved).toBeChecked();
+  await expect(moved).toBeFocused();
+  // Once the provider took it, the view read again keeps it there.
+  await expect(moved).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(moved).toBeFocused();
+  await expect(page.getByText('0 to do', { exact: true })).toBeVisible();
+
+  // Space again reopens it: back among what is to do, the keyboard still on it.
+  await page.keyboard.press('Space');
+  const back = page.getByRole('checkbox', { name: 'Mark as done: Send back the insurance form' });
+  await expect(back).toBeFocused();
+  await expect(back).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('1 to do', { exact: true })).toBeVisible();
+
+  // One switch for the whole screen: on in a view, on in « All tasks » and in a list.
+  const lists = page.getByRole('navigation', { name: 'Lists' });
+  await lists.getByRole('link', { name: 'All tasks' }).click();
+  await expect(page).toHaveURL(/view=all$/);
+  await expect(page.getByRole('switch', { name: 'Completed' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  await expect(
+    page.getByRole('region', { name: /Completed/ }).getByRole('link', { name: /Water the plants/ })
+  ).toBeVisible();
+  await keepShot(page, 'tasks-view-all-completed-1280.png');
+  await lists.getByRole('link', { name: 'My tasks' }).click();
+  await expect(page).toHaveURL(/list=l1$/);
+  await expect(page.getByRole('switch', { name: 'Completed' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+});
+
+test('a tick a view sent and the provider refused comes back, in the refusal’s words', async ({
+  page,
+  authenticate,
+  mockApi,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await authenticate({ timezone: 'Europe/Paris' });
+  await playTheApi(mockApi, true);
+
+  await page.goto('/en/dashboard/tools/tasks?view=overdue');
+  await waitForHydration(page, 'input[type="checkbox"]');
+  const box = page.getByRole('checkbox', { name: 'Mark as done: Call the plumber' });
+  await box.focus();
+  await page.keyboard.press('Space');
+
+  await expect(page.getByText('The service is not answering: try again later.')).toBeVisible();
+  await expect(box).not.toBeChecked();
+  await expect(box).toBeFocused();
+});
 
 test('on a phone, « all tasks » keeps a long list name inside its row, and a task replaces it', async ({
   page,

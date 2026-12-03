@@ -43,11 +43,13 @@ describe('EditorialChapters', () => {
     expect(first).toHaveAttribute('id', 'chapter-tools');
     expect(within(first!).getByTestId('screenshot-tools')).toBeInTheDocument();
     expect(CHAPTERS[0]?.num).toBe('01');
-    // The two workshops follow the tools; personal growth comes just before the World.
-    expect(CHAPTERS[1]?.id).toBe('studio');
-    expect(CHAPTERS.find(chapter => chapter.id === 'act')?.num).toBe('03');
+    // The exchanges follow the tools; the application's two rubrics, « Stay informed » then
+    // « Document », come just before personal growth and the World (owner, 2026-12-03).
+    expect(CHAPTERS[1]?.id).toBe('act');
+    expect(CHAPTERS.find(chapter => chapter.id === 'inform')?.num).toBe('08');
+    expect(CHAPTERS.find(chapter => chapter.id === 'document')?.num).toBe('09');
     expect(CHAPTERS.at(-2)?.id).toBe('practice');
-    expect(CHAPTERS.at(-1)?.num).toBe('10');
+    expect(CHAPTERS.at(-1)?.num).toBe('11');
   });
 
   it('shows each chapter its capture, and the others their scene', async () => {
@@ -61,8 +63,9 @@ describe('EditorialChapters', () => {
     expect(shown('c3', 'scene-watch')).toBeInTheDocument();
     expect(shown('c4', 'scene-call')).toBeInTheDocument();
     expect(shown('c5', 'screenshot-knowledge')).toBeInTheDocument();
-    // The two v6.0.0 chapters open on the real pages: a proposal in Writing, the quarter.
-    expect(shown('c9', 'screenshot-writing')).toBeInTheDocument();
+    // The two rubrics open on their real pages: tonight's TV, then a proposal in Writing.
+    expect(shown('c9', 'screenshot-media')).toBeInTheDocument();
+    expect(shown('c11', 'screenshot-writing')).toBeInTheDocument();
     expect(shown('c10', 'screenshot-language_quarter')).toBeInTheDocument();
   });
 

@@ -79,6 +79,7 @@ export type SettingsInstanceFlag =
   | 'avatarEnabled'
   | 'radioEnabled'
   | 'mediaEnabled'
+  | 'newsEnabled'
   | 'channelsEnabled'
   | 'psycheEnabled'
   | 'journalsEnabled'
@@ -324,6 +325,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     keywordsKey: `${KEYWORDS_PREFIX}.media`,
     group: 'voice_media',
     gate: { kind: 'instanceFlag', flag: 'mediaEnabled' },
+  },
+  news: {
+    titleKey: 'news.settings.title',
+    descriptionKey: 'news.settings.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.news`,
+    group: 'voice_media',
+    gate: { kind: 'instanceFlag', flag: 'newsEnabled' },
   },
   'image-generation': {
     titleKey: 'settings.image_generation.title',
@@ -757,6 +765,8 @@ export interface SettingsSearchAvailability {
   radioEnabled: boolean;
   /** `/config` → the Media section's deployment flag: the choices are a record (ADR-280). */
   mediaEnabled: boolean;
+  /** News records stay mounted under both deployment and operator switches. */
+  newsEnabled: boolean;
   /** `/config` → the channels' EFFECTIVE state: their router refuses under the switch. */
   channelsEnabled: boolean;
   /** `/config` → the psyche's EFFECTIVE state, from the capability map alone. */

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
 
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.services.catalogue.source_paths import (
@@ -44,7 +43,7 @@ class ClosureResult:
     blocked_providers: set[str] = field(default_factory=set)
 
     def __bool__(self) -> bool:
-        """True when runnable provider tools should be added."""
+        """True when a useful source or a conditional lookup should be added."""
         return bool(self.additions)
 
 
@@ -124,8 +123,8 @@ def _add_constructive_provider(
 
 
 def resolve_closure_additions(
-    kept_manifests: Sequence[Any],
-    candidate_manifests: Sequence[Any],
+    kept_manifests: Sequence[ToolManifest],
+    candidate_manifests: Sequence[ToolManifest],
     tool_scores: Mapping[str, float] | None = None,
     *,
     seeded_parameters: Mapping[str, Collection[str]] | None = None,
@@ -144,17 +143,33 @@ def resolve_closure_additions(
         tool, which requires no handle).
     """
     scores = tool_scores or {}
-    kept_by_name: dict[str, Any] = {manifest.name: manifest for manifest in kept_manifests}
+    kept_by_name = {manifest.name: manifest for manifest in kept_manifests}
     additions: list[str] = []
 
     seeds = seeded_parameters or {}
     pool = {manifest.name: manifest for manifest in [*candidate_manifests, *kept_manifests]}
     index = construct_source_paths(list(pool.values()), scores, seeds)
     initial = _constructive_unsatisfied(list(kept_by_name.values()), index, seeds)
+    conditional = (
+        construct_source_paths(list(pool.values()), scores, seeds, allow_missing_inputs=True)
+        if initial
+        else index
+    )
     consumers = {name for names in initial.values() for name in names}
     for options in sorted(initial, key=lambda group: tuple(sorted(group))):
+        # Prefer a proved source. A conditional lookup remains useful when no
+        # such source exists, but the final gap is still measured on `index`.
+        ready = (
+            set().union(*(index.providers.get(name, set()) for name in options)) - initial[options]
+        )
         _add_constructive_provider(
-            options, initial[options], pool, kept_by_name, index, scores, additions
+            options,
+            initial[options],
+            pool,
+            kept_by_name,
+            index if ready else conditional,
+            scores,
+            additions,
         )
     unresolved_by_type = _constructive_unsatisfied(list(kept_by_name.values()), index, seeds)
     unresolved = _gaps_by_consumer(unresolved_by_type)

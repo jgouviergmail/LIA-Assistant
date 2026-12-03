@@ -26,8 +26,10 @@ from uuid import UUID
 import structlog
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg
+from pydantic import Field
 
 from src.core.config import get_settings
+from src.core.constants import TELEPHONY_OBJECTIVE_MAX_LENGTH
 from src.core.i18n import resolve_language
 from src.core.i18n_telephony import get_tool_phrases
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
@@ -344,14 +346,15 @@ async def _build_call_me_output(
 )
 @with_user_preferences
 async def call_me_tool(
+    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
     objective: Annotated[
         str,
+        Field(max_length=TELEPHONY_OBJECTIVE_MAX_LENGTH),
         "What the call is about, in the user's words (e.g. 'go over tomorrow's meetings', "
         "'take my shopping list'). Express dates absolutely. Empty means a catch-up call.",
-    ],
-    runtime: Annotated[ToolRuntime[LiaRuntimeContext, Any], InjectedToolArg],
-    user_timezone: str = "UTC",
-    locale: str | None = None,
+    ] = "",
+    user_timezone: Annotated[str, InjectedToolArg] = "UTC",
+    locale: Annotated[str | None, InjectedToolArg] = None,
 ) -> UnifiedToolOutput:
     """Call the user on their own verified phone number (no confirmation needed).
 
@@ -372,6 +375,11 @@ async def call_me_tool(
     config = validate_runtime_config(runtime, "call_me_tool")
     if isinstance(config, UnifiedToolOutput):
         return config
+    if not isinstance(objective, str) or len(objective) > TELEPHONY_OBJECTIVE_MAX_LENGTH:
+        return UnifiedToolOutput.failure(
+            message=f"objective must be text of at most {TELEPHONY_OBJECTIVE_MAX_LENGTH} characters.",
+            error_code="INVALID_INPUT",
+        )
     return await _build_call_me_output(
         user_id=parse_user_id(config.user_id),
         locale=locale or resolve_language(),

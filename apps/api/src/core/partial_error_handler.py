@@ -683,7 +683,7 @@ class PartialErrorHandler:
             "fr": {
                 RecoveryAction.RETRY: "Tu peux réessayer immédiatement.",
                 RecoveryAction.REAUTHENTICATE: (
-                    "Reconnecte le service dans Paramètres > Connecteurs."
+                    "Reconnecte le service dans Réglages › Connecteurs."
                 ),
                 RecoveryAction.WAIT: (
                     f"Réessaie dans {retry_seconds} secondes."
@@ -697,7 +697,7 @@ class PartialErrorHandler:
             },
             "en": {
                 RecoveryAction.RETRY: "You can try again immediately.",
-                RecoveryAction.REAUTHENTICATE: ("Reconnect the service in Settings > Connectors."),
+                RecoveryAction.REAUTHENTICATE: ("Reconnect the service in Settings › Connectors."),
                 RecoveryAction.WAIT: (
                     f"Try again in {retry_seconds} seconds."
                     if context.retry_after_seconds
@@ -708,9 +708,7 @@ class PartialErrorHandler:
             },
             "es": {
                 RecoveryAction.RETRY: "Puedes volver a intentarlo inmediatamente.",
-                RecoveryAction.REAUTHENTICATE: (
-                    "Reconecta el servicio en Configuración > Conectores."
-                ),
+                RecoveryAction.REAUTHENTICATE: ("Reconecta el servicio en Ajustes › Conectores."),
                 RecoveryAction.WAIT: (
                     f"Vuelve a intentarlo en {retry_seconds} segundos."
                     if context.retry_after_seconds
@@ -724,7 +722,7 @@ class PartialErrorHandler:
             "de": {
                 RecoveryAction.RETRY: "Du kannst es sofort erneut versuchen.",
                 RecoveryAction.REAUTHENTICATE: (
-                    "Verbinde den Dienst unter Einstellungen > Konnektoren erneut."
+                    "Verbinde den Dienst unter Einstellungen › Konnektoren erneut."
                 ),
                 RecoveryAction.WAIT: (
                     f"Versuche es in {retry_seconds} Sekunden erneut."
@@ -739,7 +737,7 @@ class PartialErrorHandler:
             "it": {
                 RecoveryAction.RETRY: "Puoi riprovare immediatamente.",
                 RecoveryAction.REAUTHENTICATE: (
-                    "Riconnetti il servizio in Impostazioni > Connettori."
+                    "Riconnetti il servizio in Impostazioni › Connettori."
                 ),
                 RecoveryAction.WAIT: (
                     f"Riprova tra {retry_seconds} secondi."
@@ -753,7 +751,7 @@ class PartialErrorHandler:
             },
             "zh-CN": {
                 RecoveryAction.RETRY: "你可以立即重试。",
-                RecoveryAction.REAUTHENTICATE: "请在设置 > 连接器中重新连接服务。",
+                RecoveryAction.REAUTHENTICATE: "请在“设置 › 连接器”中重新连接服务。",
                 RecoveryAction.WAIT: (
                     f"请在{retry_seconds}秒后重试。"
                     if context.retry_after_seconds

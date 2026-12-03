@@ -4,6 +4,7 @@ import { bookmarksReadable } from '@/lib/bookmarks/availability';
 import { capabilityAvailable } from '@/lib/capability-availability';
 import { meetingsAvailable } from '@/lib/meetings/availability';
 import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
+import { workbenchAvailable } from '@/lib/workbench/availability';
 
 /**
  * The composer's instance flags (module-level — CC discipline): attachments
@@ -15,8 +16,11 @@ import { ragSpacesAvailable } from '@/lib/rag-spaces/availability';
  * a part of them — and the knowledge documents are offered where the instance
  * offers them NOW, the operator's switch included: their routes refuse once
  * it is off (ADR-280). The kept answers follow the bookmark routes; the
- * generated files are always the person's to bring back (2026-10-24). What an
- * upload takes is the instance's own allowlist, published by `/config`.
+ * generated files are always the person's to bring back (2026-10-24); the
+ * drive's files follow the Tools, which read it, AND the attachments, since each
+ * becomes an upload (2026-12-03: whether a drive is connected, the picker reads
+ * itself when it opens). What an upload takes is the instance's own allowlist,
+ * published by `/config`.
  *
  * While LIA answers (`textOnly`), no source of an attachment is offered: the
  * words typed meanwhile wait for their turn, and only words can (ADR-384).
@@ -29,6 +33,7 @@ export function composerFeatureFlags(
   attachmentsEnabled: boolean;
   attachmentFormats: AttachmentFormats;
   knowledgeDocumentsEnabled: boolean;
+  driveFilesEnabled: boolean;
   bookmarksEnabled: boolean;
   generatedFilesEnabled: boolean;
   meetingImportEnabled: boolean;
@@ -36,10 +41,12 @@ export function composerFeatureFlags(
 } {
   const meetings = meetingsAvailable(config);
   const attachable = !textOnly;
+  const uploads = attachable && capabilityAvailable(config, 'attachments', true);
   return {
-    attachmentsEnabled: attachable && capabilityAvailable(config, 'attachments', true),
+    attachmentsEnabled: uploads,
     attachmentFormats: attachmentFormats(config),
     knowledgeDocumentsEnabled: attachable && ragSpacesAvailable(config),
+    driveFilesEnabled: uploads && workbenchAvailable(config),
     bookmarksEnabled: attachable && bookmarksReadable(config),
     generatedFilesEnabled: attachable,
     meetingImportEnabled: meetings && (config?.features?.meetings_import_enabled ?? false),

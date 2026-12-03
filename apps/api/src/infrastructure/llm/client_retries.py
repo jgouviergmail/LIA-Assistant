@@ -25,6 +25,7 @@ import openai
 from langchain_core.runnables import RunnableBinding
 
 from src.core.config import settings
+from src.infrastructure.llm.attempt_policy import relaunch_forbidden
 from src.infrastructure.llm.structured_output_errors import provider_answered, provider_refused
 from src.infrastructure.utils.request_outcome import (
     error_chain,
@@ -76,7 +77,8 @@ def caller_may_relaunch(llm: object, error: BaseException, relaunches_made: int)
         loop of its own, within ``LLM_TRANSIENT_RETRY_MAX``.
     """
     return (
-        not client_owns_its_retries(llm)
+        not relaunch_forbidden()
+        and not client_owns_its_retries(llm)
         and never_reached_the_server(error)
         and relaunches_made < settings.llm_transient_retry_max
     )
@@ -103,7 +105,7 @@ def may_send_in_another_form(llm: object, error: BaseException) -> bool:
         provider failure — an unknown outcome, or a transient one whose relaunch budget
         the client already spent.
     """
-    if stream_began(error):
+    if relaunch_forbidden() or stream_began(error):
         return False
     if not _from_the_wire(error):
         return True

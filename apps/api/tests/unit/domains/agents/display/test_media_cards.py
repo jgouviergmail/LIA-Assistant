@@ -482,7 +482,9 @@ class TestWhereToSeeAFilmOnTv:
         assert "<b>Arte</b>" not in markup
         assert "&lt;b&gt;Arte&lt;/b&gt;" in markup
 
-    def test_a_kept_film_reads_its_next_broadcast_and_never_says_it_is_kept(self) -> None:
+    def test_a_saved_cinema_card_ignores_legacy_tv_fields_and_never_claims_current_membership(
+        self,
+    ) -> None:
         kept = WatchlistItemResponse(
             tmdb_id=603,
             title="Matrix",
@@ -500,12 +502,11 @@ class TestWhereToSeeAFilmOnTv:
             ),
             airings_total=3,
         )
-        payload = watchlist_film_payload(kept, zone=GUIDE_ZONE, country="FR")
+        payload = watchlist_film_payload(kept)
 
         markup = _card(film_item(payload, "get_watchlist_tool"), "fr")
 
-        assert markup.count("<li>") == 1 and ">20:55</time>" in markup
-        assert "et 2 autres diffusions" in markup
+        assert "20:55" not in markup and "diffusions" not in markup
         # A later change of the person's list would make a stored « kept » false: the card
         # is the same whether the payload says the film is kept or not.
         unsaid = {key: value for key, value in payload.items() if key != "kept"}

@@ -159,8 +159,8 @@ async def test_the_table_itself_refuses_a_film_kept_twice(
     owner = await commit_owner(async_engine, committed_user_ids)
     await _keep(async_engine, owner, 7)
 
-    # Past the service's door, the unique constraint holds (``uq_media_watchlist_film``).
+    # Past the service's door, the unique typed-work constraint still refuses a duplicate film.
     async with AsyncSession(async_engine) as db:
         db.add(MediaWatchlistItem(user_id=owner, tmdb_id=7, title="Film 7"))
-        with pytest.raises(IntegrityError, match="uq_media_watchlist_film"):
+        with pytest.raises(IntegrityError, match="uq_media_watchlist_work"):
             await db.commit()

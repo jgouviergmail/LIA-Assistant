@@ -45,6 +45,7 @@ import {
   useNotifications,
 } from '../useNotifications';
 import type { Notification } from '@/hooks/useNotifications';
+import { NEWS_SIGNAL_SPACING_MS } from '@/lib/constants';
 import { logger } from '@/lib/logger';
 import { useCompanionEnvironmentStore } from '@/stores/companionEnvironmentStore';
 import { useMailAnalysisSignalStore } from '@/stores/mailAnalysisStore';
@@ -716,5 +717,83 @@ describe('SMS reception signals', () => {
     act(() => live().onopen?.());
     expect(read).toHaveBeenCalledOnce();
     unsubscribe();
+  });
+  it('routes owned News hints to rereads, never to notifications, and recovers after reconnect', async () => {
+    const { subscribeApplicationResource } = await import('@/lib/application-resources');
+    const read = vi.fn();
+    const unsubscribe = subscribeApplicationResource(owner, 'news', read);
+    vi.useFakeTimers();
+    const { source, result } = connected({ ownerId: owner });
+    const news = {
+      type: 'news_changed',
+      user_id: owner,
+      signal_id: '33333333-3333-4333-8333-333333333333',
+      observed_at: '2026-12-01T10:00:00Z',
+    };
+    act(() => source.emit({ ...news, user_id: other }));
+    expect(read).not.toHaveBeenCalled();
+    act(() => source.emit(news));
+    act(() => source.emit(news));
+    expect(read).toHaveBeenCalledOnce();
+    expect(result.current.notifications).toEqual([]);
+    act(() => source.fail());
+    act(() => vi.advanceTimersByTime(RECONNECT_DELAY_MS));
+    act(() => live().onopen?.());
+    // The recovery is read once the spacing of the last read has passed, never lost.
+    act(() => vi.advanceTimersByTime(NEWS_SIGNAL_SPACING_MS));
+    expect(read).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  });
+  it('reads a burst of distinct News hints once now and once at the spacing’s end', async () => {
+    const { subscribeApplicationResource } = await import('@/lib/application-resources');
+    const read = vi.fn();
+    const unsubscribe = subscribeApplicationResource(owner, 'news', read);
+    vi.useFakeTimers();
+    const { source } = connected({ ownerId: owner });
+    // A source's backlog: one hint per article shown, each its own signal.
+    for (let index = 0; index < 40; index += 1) {
+      act(() =>
+        source.emit({
+          type: 'news_changed',
+          user_id: owner,
+          signal_id: `33333333-3333-4333-8333-${String(index).padStart(12, '0')}`,
+          observed_at: '2026-12-01T10:00:00Z',
+        })
+      );
+    }
+    expect(read).toHaveBeenCalledOnce();
+    act(() => vi.advanceTimersByTime(NEWS_SIGNAL_SPACING_MS));
+    expect(read).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(NEWS_SIGNAL_SPACING_MS * 4));
+    expect(read).toHaveBeenCalledTimes(2);
+    unsubscribe();
+  });
+  it('ignores malformed News hints and queued signals belonging to the previous account', async () => {
+    const { subscribeApplicationResource } = await import('@/lib/application-resources');
+    const firstRead = vi.fn(),
+      secondRead = vi.fn();
+    const firstStop = subscribeApplicationResource(owner, 'news', firstRead);
+    const secondStop = subscribeApplicationResource(other, 'news', secondRead);
+    const { rerender } = renderHook(
+      ({ ownerId }) => useNotifications({ isAuthenticated: true, ownerId, enableFCM: false }),
+      { initialProps: { ownerId: owner } }
+    );
+    const old = live();
+    const news = {
+      type: 'news_changed',
+      user_id: owner,
+      signal_id: '33333333-3333-4333-8333-333333333333',
+      observed_at: '2026-12-01T10:00:00Z',
+    };
+    act(() => old.emit({ ...news, signal_id: 'invalid' }));
+    rerender({ ownerId: other });
+    act(() => old.emit(news));
+    act(() => live().emit(news));
+    expect(firstRead).not.toHaveBeenCalled();
+    expect(secondRead).not.toHaveBeenCalled();
+    act(() => live().emit({ ...news, user_id: other }));
+    expect(secondRead).toHaveBeenCalledOnce();
+    firstStop();
+    secondStop();
   });
 });

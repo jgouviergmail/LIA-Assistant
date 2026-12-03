@@ -7,7 +7,9 @@
  * its field whichever way it was chosen, read on the account's wall as the route reads it, and one
  * press away for the common ones. A moment already gone is said here and sends nothing; a refusal
  * leaves everything as typed. It is the person's own act, a reminder like any other (ADR-268):
- * nothing here calls a model.
+ * nothing here calls a model. What else follows the reminder is its caller's (`onCreated`): the
+ * dialog also opens from the home, where the Tools may be switched off, so it keeps nothing of
+ * theirs itself.
  */
 import { useRef, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
@@ -16,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { FilterChip } from '@/components/ui/filter-chip';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { Reminder } from '@/hooks/useReminders';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import apiClient from '@/lib/api-client';
@@ -28,6 +31,11 @@ export interface ReminderDialogProps {
   words: string;
   /** The account's zone. */
   zone: string;
+  /**
+   * Handed the reminder once it exists, before the dialog closes: the Tools keep the mail it was
+   * set from as its source (owner, 2026-12-02).
+   */
+  onCreated?: (reminder: Reminder) => void;
   onClose: () => void;
 }
 
@@ -37,7 +45,7 @@ function firstChoice(zone: string): string {
   return choices.find(choice => choice.key === 'tomorrow')?.at ?? choices[0].at;
 }
 
-export function ReminderDialog({ lng, words, zone, onClose }: ReminderDialogProps) {
+export function ReminderDialog({ lng, words, zone, onCreated, onClose }: ReminderDialogProps) {
   const { t } = useTranslation(lng);
   const [content, setContent] = useState(words);
   const [moment, setMoment] = useState(() => firstChoice(zone));
@@ -59,12 +67,14 @@ export function ReminderDialog({ lng, words, zone, onClose }: ReminderDialogProp
     setBusy(true);
     setProblem(null);
     try {
-      await apiClient.post('/reminders', {
+      const created = await apiClient.post<Reminder>('/reminders', {
         content: said,
         original_message: said,
         trigger_at: reminderInstant(moment),
       });
       toast.success(t('workbench.assist.remind.done'));
+      // An answer without its id names nothing the caller could follow it with.
+      if (created?.id) onCreated?.(created);
       onClose();
     } catch {
       setProblem('workbench.assist.remind.failed');

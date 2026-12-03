@@ -71,9 +71,9 @@ export function SettingsSection({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h3 className="text-base font-semibold leading-snug tracking-tight sm:text-lg">
+            <h2 className="text-base font-semibold leading-snug tracking-tight sm:text-lg">
               {title}
-            </h3>
+            </h2>
             {headerAccessory}
           </div>
           {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}

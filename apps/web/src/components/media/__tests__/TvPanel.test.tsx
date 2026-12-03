@@ -7,6 +7,7 @@
 import { act, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
+import { resetAIAccount } from './ai-http-fixture';
 import type {
   MediaPreferences,
   SearchResponse,
@@ -38,14 +39,19 @@ const { get, patch, post, toastError, stub } = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/api-client', async importOriginal => {
   const original = await importOriginal<typeof import('@/lib/api-client')>();
-  return { ...original, default: { ...original.default, get, patch, post } };
+  const { receiptWire } = await import('./ai-http-fixture');
+  const wire = receiptWire(get, post);
+  return { ...original, default: { ...original.default, ...wire, patch } };
 });
 vi.mock('react-i18next', () => ({
   useTranslation: () => stub,
   Trans: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { timezone: 'Europe/Paris' } }) }));
+vi.mock('@/hooks/useAuth', async () => {
+  const { account } = await import('./ai-http-fixture');
+  return { useAuth: () => ({ user: account }) };
+});
 
 import { TvPanel } from '../TvPanel';
 
@@ -95,7 +101,7 @@ type User = ReturnType<typeof renderPanel>['user'];
 
 /** The filters wait behind their button: open them. */
 async function openFilters(user: User) {
-  await user.click(screen.getByRole('button', { name: /^common\.filters/ }));
+  await user.click(screen.getByRole('button', { name: /^common\.filters(?!_)/ }));
 }
 
 /** The search in plain words waits behind the sparkle: open it. */
@@ -110,6 +116,7 @@ function echoing(base: Partial<TvGuide> = {}) {
 }
 
 beforeEach(() => {
+  resetAIAccount();
   get.mockReset();
   patch.mockReset();
   post.mockReset();
@@ -216,13 +223,13 @@ describe('the views', () => {
     await waitFor(() => expect(lastGuideRead()).toMatchObject({ view: 'day', slices: ['night'] }));
 
     // What is applied shows under the bar, counted on the button, and a press takes it away.
-    expect(screen.getByRole('button', { name: /^common\.filters/ })).toHaveTextContent('1');
-    const applied = screen.getByRole('group', { name: 'media.filters.applied_label' });
+    expect(screen.getByRole('button', { name: /^common\.filters(?!_)/ })).toHaveTextContent('1');
+    const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
     await user.click(
-      within(applied).getByRole('button', { name: /media\.filters\.remove.*slices\.night/ })
+      within(applied).getByRole('button', { name: /common\.filters_remove.*slices\.night/ })
     );
     await waitFor(() => expect(lastGuideRead()).not.toHaveProperty('slices', expect.anything()));
-    expect(screen.queryByRole('group', { name: 'media.filters.applied_label' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'common.filters_applied_label' })).toBeNull();
   });
 
   it('shows « tomorrow » as the day list of the second day, and another day as a day', async () => {
@@ -325,8 +332,9 @@ describe('what an answer says', () => {
     held = preferences({ favorite_tv_genres: ['documentary', 'movie'] });
     const first = renderPanel();
     await screen.findByRole('heading', { name: 'TF1' });
-    await openFilters(first.user);
+    // On the page itself, the filters' panel closed (owner, 2026-12-02).
     const mine = await screen.findByRole('button', { name: 'media.filters.my_genres' });
+    expect(screen.queryByRole('region', { name: 'common.filters' })).toBeNull();
     await first.user.click(mine);
     await waitFor(() =>
       expect(lastGuideRead()).toMatchObject({ genres: ['documentary', 'movie'] })
@@ -336,7 +344,7 @@ describe('what an answer says', () => {
       'true'
     );
     // Each genre applied shows under the bar: none acts out of sight.
-    const applied = screen.getByRole('group', { name: 'media.filters.applied_label' });
+    const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
     expect(within(applied).getAllByRole('button')).toHaveLength(3);
     await first.user.click(screen.getByRole('button', { name: 'media.filters.my_genres' }));
     await waitFor(() => expect(lastGuideRead()).not.toHaveProperty('genres', expect.anything()));
@@ -346,12 +354,18 @@ describe('what an answer says', () => {
     held = preferences();
     const second = renderPanel();
     await screen.findByRole('heading', { name: 'TF1' });
-    await openFilters(second.user);
     expect(
       (await screen.findByRole('link', { name: 'media.filters.my_genres_choose' })).getAttribute(
         'href'
       )
     ).toMatch(/^\/fr\/dashboard\/settings/);
+    // The genres one by one stay in the panel, without the chip that left it.
+    await openFilters(second.user);
+    const panel = screen.getByRole('region', { name: 'common.filters' });
+    expect(within(panel).getByRole('group', { name: 'media.tv.filters.genres' })).toBeVisible();
+    expect(
+      within(panel).queryByRole('link', { name: 'media.filters.my_genres_choose' })
+    ).toBeNull();
   });
 
   it('shows how far a live broadcast has aired, and how long it still runs', async () => {
@@ -856,10 +870,10 @@ describe('the section s AI', () => {
     );
     expect(onLinkChange).toHaveBeenLastCalledWith('day', null);
     // What the words named is applied in the open: three filters under the bar, counted.
-    const applied = screen.getByRole('group', { name: 'media.filters.applied_label' });
-    const arte = within(applied).getByRole('button', { name: /media\.filters\.remove.*Arte/ });
+    const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
+    const arte = within(applied).getByRole('button', { name: /common\.filters_remove.*Arte/ });
     expect(arte).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /^common\.filters/ })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^common\.filters(?!_)/ })).toHaveTextContent('3');
     await openFilters(user);
     const channels = screen.getByRole('group', { name: 'media.tv.filters.channels' });
     expect(

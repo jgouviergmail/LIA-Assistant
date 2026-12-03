@@ -13,6 +13,7 @@ step, which is published as the bound a change is held to.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import ceil
@@ -26,6 +27,8 @@ from src.core.config import settings
 from src.core.constants import MEDIA_AIRING_ALERT_LEAD_HOURS_MIN, MEDIA_REMINDER_LEAD_MINUTES
 from src.core.exceptions import raise_invalid_input
 from src.core.i18n import normalize_language
+from src.core.i18n_types import Language
+from src.domains.media.cinema_service import read_work_genres
 from src.domains.media.countries import MEDIA_COUNTRIES, default_country_for
 from src.domains.media.models import MediaPreferences
 from src.domains.media.schemas import (
@@ -33,11 +36,14 @@ from src.domains.media.schemas import (
     MediaPreferencesResponse,
     MediaPreferencesUpdate,
 )
+from src.domains.media.stream_preferences import stream_genre_choices, validate_stream_genres
 from src.domains.media.views import CinemaView, TvView
+from src.domains.media.works import WorkKind
 from src.domains.users.models import User
 
-#: The fields whose ``null`` means « follow the instance (or the language) again ».
-_FOLLOWING_INSTANCE = (
+#: An explicit null restores the field's documented default (instance, language or both types).
+_NULL_RESETS = (
+    "stream_kind",
     "country",
     "airing_alert_lead_hours",
     "airing_alert_start_hour",
@@ -130,6 +136,17 @@ def _response(
         airing_alert_end_hour=alert.end_hour,
         favorite_tv_genres=list(preferences.favorite_tv_genres) if preferences else [],
         favorite_cinema_genres=list(preferences.favorite_cinema_genres) if preferences else [],
+        stream_view=preferences.stream_view if preferences else "all",
+        stream_kind=preferences.stream_kind if preferences else None,
+        favorite_stream_platforms=(
+            list(preferences.favorite_stream_platforms) if preferences else []
+        ),
+        favorite_stream_movie_genres=(
+            list(preferences.favorite_stream_movie_genres) if preferences else []
+        ),
+        favorite_stream_tv_genres=(
+            list(preferences.favorite_stream_tv_genres) if preferences else []
+        ),
     )
 
 
@@ -199,8 +216,8 @@ def _refuse_a_lead_no_look_can_honour(change: MediaPreferencesUpdate) -> None:
 def _replaced_columns(change: MediaPreferencesUpdate) -> list[str]:
     """The columns a change replaces on a row that exists.
 
-    A view or a list sent as null is no change; a value of ``_FOLLOWING_INSTANCE`` sent as
-    null IS one: it follows the instance (or the language) again.
+    A view or a list sent as null is no change; a value of ``_NULL_RESETS`` sent as
+    null IS one: it returns to its documented default.
     """
     carried = change.model_fields_set
     kept_when_null = (
@@ -210,9 +227,13 @@ def _replaced_columns(change: MediaPreferencesUpdate) -> list[str]:
         ("airing_alerts", change.airing_alerts),
         ("favorite_tv_genres", change.favorite_tv_genres),
         ("favorite_cinema_genres", change.favorite_cinema_genres),
+        ("stream_view", change.stream_view),
+        ("favorite_stream_platforms", change.favorite_stream_platforms),
+        ("favorite_stream_movie_genres", change.favorite_stream_movie_genres),
+        ("favorite_stream_tv_genres", change.favorite_stream_tv_genres),
     )
     replaced = [name for name, value in kept_when_null if name in carried and value is not None]
-    replaced.extend(name for name in _FOLLOWING_INSTANCE if name in carried)
+    replaced.extend(name for name in _NULL_RESETS if name in carried)
     return replaced
 
 
@@ -234,13 +255,37 @@ def _first_row(user_id: UUID, change: MediaPreferencesUpdate, now: datetime) -> 
         "reminder_lead_minutes": change.reminder_lead_minutes,
         "favorite_tv_genres": [genre.value for genre in change.favorite_tv_genres or []],
         "favorite_cinema_genres": list(change.favorite_cinema_genres or []),
+        "stream_view": change.stream_view or "all",
+        "stream_kind": change.stream_kind,
+        "favorite_stream_platforms": [
+            platform.value for platform in change.favorite_stream_platforms or []
+        ],
+        "favorite_stream_movie_genres": list(change.favorite_stream_movie_genres or []),
+        "favorite_stream_tv_genres": list(change.favorite_stream_tv_genres or []),
         "created_at": now,
         "updated_at": now,
     }
 
 
+async def prepare_stream_genres(
+    change: MediaPreferencesUpdate,
+    language: Language,
+) -> dict[WorkKind, frozenset[int]]:
+    """Fetch only requested genre references before a write session is opened."""
+    result: dict[WorkKind, frozenset[int]] = {}
+    for kind, choices in stream_genre_choices(change).items():
+        if choices:
+            result[kind] = frozenset(genre.id for genre in await read_work_genres(kind, language))
+    return result
+
+
 async def update_preferences(
-    db: AsyncSession, user_id: UUID, language: str | None, change: MediaPreferencesUpdate
+    db: AsyncSession,
+    user_id: UUID,
+    language: str | None,
+    change: MediaPreferencesUpdate,
+    *,
+    known_stream_genres: Mapping[WorkKind, frozenset[int]] | None = None,
 ) -> MediaPreferencesResponse:
     """Change the fields the request carries, atomically.
 
@@ -250,6 +295,8 @@ async def update_preferences(
         language: Their language.
         change: The fields to change; ``country: null`` follows the language again, and
             an alert or reminder value sent as null follows the instance's again.
+        known_stream_genres: Detached references read before opening this session. Nonempty
+            Stream genre choices cannot be written without a reference for their namespace.
 
     Returns:
         The choices after the change.
@@ -258,6 +305,7 @@ async def update_preferences(
         ValidationError: The alert lead asked is shorter than the sweep can honour.
     """
     _refuse_a_lead_no_look_can_honour(change)
+    validate_stream_genres(change, known_stream_genres or {})
     now = datetime.now(UTC)
     insert = pg_insert(MediaPreferences).values(**_first_row(user_id, change, now))
     await db.execute(

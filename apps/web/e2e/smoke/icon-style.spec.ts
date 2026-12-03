@@ -229,7 +229,7 @@ for (const theme of ['light', 'dark'] as const) {
         style
       );
       for (const [key, name] of [
-        ['meetings.header.record', 'Disc'],
+        ['meetings.header.record', 'CassetteTape'],
         ['radio.header.start', 'RadioSet'],
         ['voice.toggle.enable', 'VolumeX'],
         ['tokens_display.toggle.disable', 'CircleDollarSign'],

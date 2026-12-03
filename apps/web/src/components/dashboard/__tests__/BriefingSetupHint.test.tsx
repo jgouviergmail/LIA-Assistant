@@ -27,6 +27,7 @@ const CONTENT: Record<string, string> = {
   'dashboard.briefing.cards.mails.title': 'Mails',
   'dashboard.briefing.cards.health.title': 'Santé',
   'dashboard.briefing.cards.reminders.title': 'Rappels',
+  'dashboard.briefing.cards.news.sources': 'Mes sources',
 };
 
 const { translate } = vi.hoisted(() => ({
@@ -57,6 +58,14 @@ vi.mock('react-i18next', async importOriginal => {
 import { BriefingSetupHint } from '../BriefingSetupHint';
 
 describe('BriefingSetupHint', () => {
+  it('makes the News source setup directly discoverable', () => {
+    renderWithProviders(
+      <BriefingSetupHint cards={[{ section: 'news', target: 'news' }]} lng="fr" />
+    );
+    expect(screen.getByRole('link', { name: 'Configurer la carte Mes sources' })).toHaveTextContent(
+      'Mes sources'
+    );
+  });
   it('renders nothing when every card is configured', () => {
     const { container } = renderWithProviders(<BriefingSetupHint cards={[]} lng="fr" />);
     expect(container).toBeEmptyDOMElement();

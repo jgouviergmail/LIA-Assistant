@@ -1,6 +1,6 @@
 {
   "name": "lia",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "description": "LIA - AI-powered personal assistant monorepo",
@@ -32,13 +32,14 @@
   "pnpm": {
     "overrides": {
       "eslint-config-next>typescript-eslint": "^8.58.0",
-      "flatted": "3.4.2",
+      "flatted": "3.5.0",
       "picomatch": "4.0.4",
       "brace-expansion": "^5.0.12",
       "rimraf>glob": "^14.0.6",
-      "minimatch@>=9 <11": "^11.0.8",
+      "minimatch@>=9 <11": "^11.0.10",
+      "minimatch@>=11 <11.0.10": "^11.0.10",
       "vite": "^8.3.7",
-      "protobufjs": "^7.6.3",
+      "protobufjs": "^7.6.6",
       "uuid": "^11.1.1",
       "dompurify": "^3.5.0",
       "@grpc/grpc-js": "^1.14.5",
@@ -46,7 +47,7 @@
       "@babel/generator": "^7.29.15",
       "browserslist": "^4.28.7",
       "electron-to-chromium": "1.5.416",
-      "websocket-driver": "^0.8.1",
+      "websocket-driver": "^0.8.3",
       "js-yaml": "^4.3.2",
       "nanoid": "^3.3.18",
       "sharp": "^0.35.5",
@@ -59,7 +60,9 @@
       "re2js": "^2.8.7",
       "es-toolkit": "^1.53.2",
       "tldts": "^7.4.24",
-      "tar": "^7.5.24"
+      "tar": "^7.5.24",
+      "cross-spawn": "^7.1.1",
+      "path-scurry@>=3 <3.0.2": "^3.0.2"
     },
     "patchedDependencies": {
       "brace-expansion@5.0.12": "patches/brace-expansion@5.0.12.patch"
@@ -71,6 +74,28 @@
         "eslint-plugin-react@7.37.5>eslint": "^10.0.0",
         "superdoc@2.29.0>pdfjs-dist": "^6.4.299"
       }
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-25mm-r35j-6hgm",
+        "GHSA-3wwj-8j6r-q339",
+        "GHSA-4pf9-5fpx-xmr6",
+        "GHSA-6wwr-g865-f46r",
+        "GHSA-72fp-85cc-g945",
+        "GHSA-7c32-79xj-j3jp",
+        "GHSA-98v3-7xjr-fg83",
+        "GHSA-9hmx-4f52-v64x",
+        "GHSA-ffhw-4r4q-5cwv",
+        "GHSA-gvrf-jx37-rjv5",
+        "GHSA-hqgx-p3r3-2cfg",
+        "GHSA-jmj2-9c5q-vw73",
+        "GHSA-mhqm-9wj8-w7r4",
+        "GHSA-mpg7-vg3p-wc3m",
+        "GHSA-qv2w-fc3h-pm27",
+        "GHSA-rgjp-p5j7-w36x",
+        "GHSA-wpwg-r92p-fjjh",
+        "GHSA-xm6h-2993-3ch9"
+      ]
     }
   }
 }

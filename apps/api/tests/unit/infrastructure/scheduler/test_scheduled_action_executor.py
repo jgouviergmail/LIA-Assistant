@@ -29,6 +29,7 @@ from src.core.config import settings
 from src.core.constants import ROUTINE_WEBHOOK_SERVED_RETENTION_DAYS
 from src.core.exceptions import ResourceNotFoundError
 from src.core.recurrence import DailyTimes, RecurrenceSpec, TimeOfDay
+from src.domains.agents.api.trigger_note import archived_request
 from src.domains.scheduled_actions.models import ScheduledRunOutcome
 from src.domains.users.schemas import UserProfile
 from src.infrastructure.scheduler.out_of_turn_run import RunOutcome, RunResult
@@ -861,13 +862,44 @@ class TestAConditionRoutine:
 
             assert result == "done"
             prompt = env.agent_service.stream_chat_response.call_args.kwargs["user_message"]
-            assert prompt.endswith("[Trigger context] Matching mails: New invoice")
+            assert prompt.startswith(env.action.action_prompt)
+            assert prompt.endswith("\nMatching mails: New invoice")
+            context = prompt[prompt.index("[Trigger context]") :]
+            # Every condition, not only a page: the run is told its watch already
+            # runs — read as a new request, « tell me when… » set it up again
+            # (production, 2026-11-30).
+            assert "nothing needs setting up again" in context
             state = env.repo.mark_execution_success.await_args.kwargs["condition_state"]
             assert set(state["seen"]) == {"k-seen", "k-new"}
             recorded = _recorded(env)
             assert recorded["outcome"] is ScheduledRunOutcome.SUCCESS
             # The run serves the check that fired: its own start.
             assert recorded["slot_at"] == NOW
+
+    @pytest.mark.asyncio
+    async def test_the_thread_shows_the_instruction_while_the_model_reads_the_fact(
+        self,
+    ) -> None:
+        """What started the run is its context, never the owner's words (ADR-387
+        amendment 2026-11-30): the chat showed a watched page's lines under the
+        routine's instruction, as if its owner had typed them."""
+        with _executor_env(chunks=[_chunk("token", "done")]) as env:
+            _as_watch(env)
+            shown: list[str] = []
+            stream = env.agent_service.stream_chat_response.side_effect
+
+            def _observed(*args: Any, **kwargs: Any) -> Any:
+                # What the archive door would store for this turn's request.
+                shown.append(archived_request(kwargs["user_message"]))
+                return stream(*args, **kwargs)
+
+            env.agent_service.stream_chat_response.side_effect = _observed
+            with _verdict(env, ConditionVerdict(facts=(_NEW,), note_prefix="Matching mails: ")):
+                await execute_single_action(action_id=env.action_id, user_id=env.user_id)
+
+        assert shown == [env.action.action_prompt]
+        # Published for the run alone.
+        assert archived_request("a person's own words") == "a person's own words"
 
     @pytest.mark.asyncio
     async def test_nothing_is_held_open_while_the_source_or_the_model_answers(self) -> None:

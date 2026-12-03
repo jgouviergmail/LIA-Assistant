@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v6.0.0
+**Anwendung**: LIA v6.1.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Fast der gesamte Code wurde von einer KI geschrieben. Meine Arbeit bestand darin
 | Indikator | Wert |
 | --- | --- |
 | Code, geschrieben von einer KI, die geführt, in einen Rahmen eingebunden und kontrolliert wurde | **≈ 100 %** |
-| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.409.638** |
-| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **99.148** |
-| Dokumentierte Architekturentscheidungen (ADR) | **399** |
-| In regelmäßigem Rhythmus gelieferte Versionen | **299** |
+| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.466.454** |
+| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **103.567** |
+| Dokumentierte Architekturentscheidungen (ADR) | **400** |
+| In regelmäßigem Rhythmus gelieferte Versionen | **300** |
 | Sprachen, mit automatisch geprüfter Parität | **6** |
 | Technisches Audit über 24 Bereiche | **7,9/10** |
 
@@ -29,7 +29,7 @@ Was ich daraus mitnehme: KI-gestützte Entwicklung lässt sich schon heute indus
 
 Dieselbe Disziplin habe ich auf das Produkt angewandt. Wenn LIA eine kleine Entscheidung einem Modell überlässt, etwa die Wahl eines Wegs oder eines Formats, begrenzt sie die möglichen Optionen, misst, was das kostet, und behält die Befugnis, das Ergebnis zu prüfen und zu bestätigen. Diese Entscheidungen sind optional, und wie sicher sich ein Modell ist, wird nie zu einer Berechtigung.
 
-Auch die Funktionen, die auf Dauer nützen, zeigen ihre Grenzen. Eine Entscheidung findet man im vollständigen Protokoll einer Besprechung wieder. Wiederverwendbares Know-how gibt man an eine Vertrauensperson weiter: Eine geteilte Fähigkeit kommt deaktiviert an, ohne die Zugangsdaten der Person, die sie schickt. LIA kann eine E-Mail einstufen, aber diese Einstufung bleibt ein Hinweis und beweist nicht, dass die E-Mail sicher ist. Sie kann die Orte, die sie vorschlägt, gemeinsam auf einer Karte zeigen; diese interaktive Karte zu öffnen bleibt die Entscheidung der Person, und ihre Kosten werden angezeigt. Ein auf der Karte gewählter Ort liefert seine Details und eine Route, die einmal abgerechnet und gezählt wird. In der Schreibwerkstatt betrifft ein Vorschlag von LIA die Fassung, die sie gelesen hat, und kommt als Änderungsverfolgung an, die erst die Annahme der Person schreibt; eine Probe oder eine Sprachsitzung dagegen speist weder das Gedächtnis noch die Tagebücher.
+Auch die Funktionen, die auf Dauer nützen, zeigen ihre Grenzen. Eine Entscheidung findet man im vollständigen Protokoll einer Besprechung wieder. Wiederverwendbares Know-how gibt man an eine Vertrauensperson weiter: Eine geteilte Fähigkeit kommt deaktiviert an, ohne die Zugangsdaten der Person, die sie schickt. LIA kann eine E-Mail einstufen, aber diese Einstufung bleibt ein Hinweis und beweist nicht, dass die E-Mail sicher ist. Sie kann die Orte, die sie vorschlägt, gemeinsam auf einer Karte zeigen; diese interaktive Karte zu öffnen bleibt die Entscheidung der Person, und ihre Kosten werden angezeigt. Ein auf der Karte gewählter Ort liefert seine Details und eine Route, die einmal abgerechnet und gezählt wird. In der Schreibwerkstatt betrifft ein Vorschlag von LIA die Fassung, die sie gelesen hat, und kommt als Änderungsverfolgung an, die erst die Annahme der Person schreibt; in News sagt ein Urteil über die Fakten eines Artikels nicht mehr als seine Quellen; eine Probe oder eine Sprachsitzung dagegen speist weder das Gedächtnis noch die Tagebücher.
 
 LIA kann auch von sich aus ein persönliches Gespräch beginnen, aber nur zu den Zeiten, aus den Quellen und zu den Themen, die die Person erlaubt hat. Sie zeigt, warum sie schreibt, auf welchen Kontext sie sich stützt und was das kostet, und mit vier Reaktionen lässt sich darauf antworten. SMS, die ein Telefon weiterleitet, landen in einem privaten Archiv, das die Assistentin nur mit einer gesonderten Einwilligung liest.
 
@@ -64,7 +64,7 @@ Die gemeinsame Welt gibt der Assistentin Orte: eine Bibliothek für das Wissen, 
 
 Ein Assistent sollte auch Raum lassen, Dinge selbst zu erledigen. Werkzeuge nutzt dieselben verbundenen Dienste, doch was man dort von Hand tut, ruft kein Modell auf und zählt nicht als LIAs Handlung; worum ein Klick sie bittet, bleibt ein Vorschlag, nachverfolgt und dem berechnet, der darum gebeten hat. Delegation und direkte Kontrolle können eine Oberfläche teilen, solange erkennbar bleibt, wer entschieden, wer gehandelt und was genehmigt wurde.
 
-Hier sind drei strukturelle Entscheidungen, unter den 399 dokumentierten.
+Hier sind drei strukturelle Entscheidungen, unter den 400 dokumentierten.
 
 Die erste betrifft die **Souveränität**: Ich wollte keine irreversible Abhängigkeit von einem Anbieter. Die KI-Modelle (OpenAI, Anthropic, Google, DeepSeek, Qwen, Perplexity und lokale Modelle über Ollama) laufen alle über dieselbe Abstraktion, sodass sich für jeden Einsatzzweck der Anbieter per einfacher Konfiguration wechseln lässt, mit Kostenvergleich. Bei den Diensten sind Google, Apple und Microsoft in jeder Kategorie austauschbar, ob E-Mail, Kalender oder Kontakte. Selbsthosting gibt die Kontrolle über den Server: Die Kontodaten liegen auf der Instanz, und die Zugangsdaten der Konnektoren sind verschlüsselt. Die externen Dienste, die die Person wählt, erhalten trotzdem die Daten, die sie für ihren Teil der Anfrage brauchen.
 

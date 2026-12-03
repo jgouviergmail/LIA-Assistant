@@ -5,7 +5,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import Any, Protocol
 
 import structlog
@@ -38,13 +37,20 @@ from src.domains.agents.nodes.react_result_reading import (
     tool_message_metadata,
     tool_message_status,
 )
-from src.domains.agents.registry.catalogue import is_read_only_tool
+from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.argument_guard import guard_tool_arguments
 from src.domains.agents.semantic.manifest_semantics import available_manifest
 from src.domains.agents.semantic.param_guard import (
     config_with_binding_evidence,
     turn_person_names,
     turn_request,
+)
+from src.domains.agents.semantic.plan_proof_scope import (
+    effective_source_cutoff,
+    effective_source_revision,
+    plan_proof_config,
+    plan_proof_scope,
+    record_registry_proofs,
 )
 from src.domains.agents.semantic.registry_value_bindings import registry_source_observations
 from src.domains.agents.services.connector_error_notice import emit_connector_notice_for_exception
@@ -117,6 +123,8 @@ class Executed:
     evidence: ReadEvidence = field(default_factory=lambda: {"outcome": "failed"})
     requested_evidence: dict[str, object] | None = None
     source_valid_after: str | None = None
+    source_revision: str | None = None
+    registry_proofs: dict[str, dict[str, object]] = field(default_factory=dict)
 
 
 def _mapping(value: object) -> dict[str, object]:
@@ -170,7 +178,7 @@ def _recovery_guard(call: ToolCall, state: MessagesState) -> ToolMessage | None:
     if not state.get("react_recovery_passes"):
         return None
     manifest = available_manifest(call["name"])
-    if manifest is not None and not manifest.delegates_execution and is_read_only_tool(manifest):
+    if manifest is not None and is_pure_read_tool(manifest):
         return None
     return tool_call_not_run(
         "Recovery passes may read evidence only. This action was not executed; "
@@ -304,16 +312,17 @@ def _timeout(call: ToolCall, bound: float, elapsed: float, state: MessagesState)
 
 
 def _failure(call: ToolCall, error: Exception, state: MessagesState) -> Executed:
+    # An exception text may quote a provider answer or an argument (ADR-317): the
+    # loop reads a structural failure, the log its type; a connector notice says the rest.
     logger.warning(
         "react_execute_tools_error",
         tool_name=call["name"],
-        error=str(error),
         error_type=type(error).__name__,
     )
     emit_connector_notice_for_exception(error, tool_name=call["name"])
     return Executed(
         ToolMessage(
-            content=f"Error executing {call['name']}: {error!s}",
+            content="INTERNAL_ERROR: The tool failed.",
             tool_call_id=call["id"],
             name=call["name"],
             status="error",
@@ -340,27 +349,26 @@ async def _invoke(
         return _unknown(call)
     tool_timeout = ports.timeout(call["name"], None)
     started = time.perf_counter()
-    invocation_state = _invocation_state(call, state)
-    source_valid_after = (
-        invocation_state.get("semantic_source_valid_after")
-        if invocation_state is not state
-        else None
-    )
-    invocation_config = config_with_binding_evidence(config, invocation_state)
+    invocation_config = plan_proof_config(config_with_binding_evidence(config, state))
+    before = effective_source_revision(invocation_config)
     try:
         injected = ports.runtime(
             wrapper._original_tool, dict(call["args"]), invocation_config, ports.store
         )
         approved = asked_in_the_loop(call["name"], state)
-        with effect_scope(react_call_scope(invocation_config, call["id"], approved=approved)):
+        with (
+            effect_scope(react_call_scope(invocation_config, call["id"], approved=approved)),
+            plan_proof_scope(invocation_config) as proof_window,
+        ):
             raw = await ports.invoke(
                 wrapper,
                 injected,
                 timeout=tool_timeout,
-                state=invocation_state,
+                state=state,
                 tool_name=call["name"],
             )
         result = _process(call, raw, wrapper, ports, state)
+        result.registry_proofs = record_registry_proofs(proof_window, result.registry, result=raw)
     except GraphInterrupt:
         raise
     except TimeoutError:
@@ -368,26 +376,13 @@ async def _invoke(
     except Exception as error:
         result = _failure(call, error, state)
     result.seconds = time.perf_counter() - started
-    result.source_valid_after = source_valid_after
+    after = effective_source_revision(invocation_config)
+    result.source_valid_after = (
+        effective_source_cutoff(invocation_config) if after != before else None
+    )
+    result.source_revision = after
     react_agent_tools_called_total.labels(tool_name=call["name"]).inc()
     return result
-
-
-def _mutation(call: ToolCall) -> bool:
-    manifest = available_manifest(call["name"])
-    return manifest is None or manifest.delegates_execution or not is_read_only_tool(manifest)
-
-
-def _invocation_state(call: ToolCall, state: MessagesState) -> MessagesState:
-    """Invalidate possible mutable effects before delegating, preserving canonical records."""
-    if not _mutation(call):
-        return state
-    invocation = state.copy()
-    invocation["react_read_results"] = {}
-    invocation["semantic_value_bindings"] = []
-    invocation["semantic_source_observations"] = {}
-    invocation["semantic_source_valid_after"] = datetime.now(UTC).isoformat()
-    return invocation
 
 
 def _draft_update(outcome: Executed, state: MessagesState) -> dict[str, object]:
@@ -445,6 +440,10 @@ def _book(
         result["react_iteration"] = get_settings().react_agent_max_iterations
     if outcome.source_valid_after is not None:
         result["semantic_source_valid_after"] = outcome.source_valid_after
+        result["semantic_source_revision"] = outcome.source_revision
+    if outcome.registry_proofs:
+        result["semantic_registry_proofs"] = outcome.registry_proofs
+        result["semantic_source_revision"] = outcome.source_revision
     if outcome.registry:
         result["registry"] = outcome.registry
         result["current_turn_registry"] = {
@@ -472,7 +471,11 @@ def _semantic_source_update(outcome: Executed, state: MessagesState) -> dict[str
     if context is None or not outcome.registry:
         return {}
     observed = registry_source_observations(
-        outcome.registry, str(context.user_id), valid_after=state.get("semantic_source_valid_after")
+        outcome.registry,
+        str(context.user_id),
+        valid_after=outcome.source_valid_after or state.get("semantic_source_valid_after"),
+        revision=outcome.source_revision,
+        proofs=outcome.registry_proofs,
     )
     sources = dict(state.get("semantic_source_observations") or {})
     sources.update({ref: value.model_dump(mode="json") for ref, value in observed.items()})

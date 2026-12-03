@@ -19,10 +19,11 @@ import {
   PENDING_TOOL_CONFIRMATION,
   sseDone,
 } from '../fixtures/chat-approval';
-import type { Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
+import en from '../../locales/en/translation.json';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, waitForHydration, waitForMockGate } from '../fixtures';
-import { prepareTheme } from './overflow-report';
+import { expectNoOverflow, prepareTheme } from './overflow-report';
 
 /** Pending egress question (ADR-298): a script asks to reach a host nobody
  * permitted yet; the card offers THREE answers and names what would travel. */
@@ -439,7 +440,7 @@ const PENDING_CHOICE = {
 const CHOICE_CARD = 'section[aria-label="Lequel voulais-tu dire ?"]';
 
 test.describe('chat HITL choice among shown items (ADR-367)', () => {
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 320]) {
     test(`chooses the second e-mail by keyboard at ${width}px`, async ({
       page,
       authenticate,
@@ -473,6 +474,8 @@ test.describe('chat HITL choice among shown items (ADR-367)', () => {
       const accessibility = await new AxeBuilder({ page }).include(CHOICE_CARD).analyze();
       expect(accessibility.violations).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`choice-${width}.png`) });
+      // Native semantics lot 7: the long sender and subject wrap inside the card.
+      await expectNoOverflow(page, `choice at ${width}px`);
 
       const second = options.getByRole('button', { name: /^2\. Marc Dubois/ });
       await second.focus();
@@ -512,5 +515,121 @@ test.describe('chat HITL choice among shown items (ADR-367)', () => {
 
     await expect.poll(() => decisions.length).toBe(1);
     expect(decisions[0]).toEqual({ message_id: PENDING_CHOICE.message_id, action: 'none' });
+  });
+
+  /** The decisions the stream receives; `answers` says how each send is answered. */
+  function choiceRoutes(
+    decisions: Array<Record<string, unknown>>,
+    answers: Array<'fail' | 'done'>
+  ): ReturnType<typeof baseRoutes> {
+    return baseRoutes(PENDING_CHOICE, sseDone).map(route =>
+      route.url === '**/api/v1/agents/chat/stream'
+        ? {
+            ...route,
+            handler: async (r: Route) => {
+              const body = (r.request().postDataJSON() ?? {}) as {
+                hitl_decision?: Record<string, unknown>;
+              };
+              decisions.push(body.hitl_decision ?? {});
+              if (answers[decisions.length - 1] === 'fail') {
+                await r.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+                return;
+              }
+              await r.fulfill({ status: 200, contentType: 'text/event-stream', body: sseDone() });
+            },
+          }
+        : route
+    );
+  }
+
+  /** What holds the keyboard: a tag and a name, never the page itself. */
+  async function focused(page: Page): Promise<{ tag: string; name: string }> {
+    return page.evaluate(() => {
+      const active = document.activeElement;
+      return {
+        tag: active?.tagName ?? '',
+        name: (active?.getAttribute('aria-label') ?? active?.textContent ?? '').trim(),
+      };
+    });
+  }
+
+  test('a double activation sends one decision, and the keyboard outlives the card', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    // Native semantics lot 7: a choice is sent once, and when the card leaves with the
+    // pressed option the keyboard goes on to what follows it, never to the page or a field.
+    const decisions: Array<Record<string, unknown>> = [];
+    await authenticate();
+    await mockApi(choiceRoutes(decisions, ['done', 'done']));
+    await page.goto('/fr/dashboard/chat');
+
+    const card = page.locator(CHOICE_CARD);
+    const second = card
+      .getByRole('group', { name: 'Éléments correspondants' })
+      .getByRole('button', { name: /^2\. Marc Dubois/ });
+    await second.dblclick();
+
+    await expect(card).toHaveCount(0);
+    // Give a second request every chance to leave before counting.
+    await page.waitForTimeout(500);
+    expect(decisions).toEqual([
+      { message_id: PENDING_CHOICE.message_id, action: 'select', selected_index: 2 },
+    ]);
+    const holder = await focused(page);
+    expect(holder.tag).not.toBe('BODY');
+    expect(['TEXTAREA', 'INPUT']).not.toContain(holder.tag);
+  });
+
+  test('a send that fails re-arms the choice, which then goes through', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    // Native semantics lot 7: the transport failing used to leave the card submitting
+    // forever, its buttons inert and a typed reply unable to resolve it.
+    const decisions: Array<Record<string, unknown>> = [];
+    await authenticate();
+    await mockApi(choiceRoutes(decisions, ['fail', 'done']));
+    await page.goto('/fr/dashboard/chat');
+
+    const card = page.locator(CHOICE_CARD);
+    const second = card
+      .getByRole('group', { name: 'Éléments correspondants' })
+      .getByRole('button', { name: /^2\. Marc Dubois/ });
+    await second.focus();
+    await second.press('Enter');
+
+    await expect.poll(() => decisions.length).toBe(1);
+    await expect(second).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(second).toBeFocused();
+
+    await second.press('Enter');
+    await expect(card).toHaveCount(0);
+    expect(decisions).toEqual([
+      { message_id: PENDING_CHOICE.message_id, action: 'select', selected_index: 2 },
+      { message_id: PENDING_CHOICE.message_id, action: 'select', selected_index: 2 },
+    ]);
+  });
+
+  test('speaks English to an English reader', async ({ page, authenticate, mockApi }) => {
+    const decisions: Array<Record<string, unknown>> = [];
+    await authenticate();
+    await mockApi(choiceRoutes(decisions, ['done']));
+    await page.goto('/en/dashboard/chat');
+
+    const card = page.locator(`section[aria-label="${en.chat.hitl.title.entity_disambiguation}"]`);
+    const options = card.getByRole('group', { name: en.chat.hitl.choice.options });
+    await expect(options.getByRole('button')).toHaveCount(2);
+    await expect(card.getByRole('button', { name: en.chat.hitl.actions.none })).toBeVisible();
+    await options.getByRole('button', { name: /^1\. Marc Dubois/ }).click();
+
+    await expect.poll(() => decisions.length).toBe(1);
+    expect(decisions[0]).toEqual({
+      message_id: PENDING_CHOICE.message_id,
+      action: 'select',
+      selected_index: 1,
+    });
   });
 });

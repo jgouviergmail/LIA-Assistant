@@ -11,17 +11,15 @@ reach the model only, never a log.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
+from typing import Final, get_args
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from src.core.constants import (
     MEDIA_CURATOR_LLM_TYPE,
-    MEDIA_TV_FILTER_VALUES_MAX,
+    MEDIA_FILM_SEARCH_MAX_CHARS,
     MEDIA_TV_SEARCH_MAX_CHARS,
 )
 from src.core.exceptions import raise_service_not_set_up
@@ -29,7 +27,13 @@ from src.core.i18n_types import Language
 from src.core.prompt_store import read_prompt_file
 from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.ai.answers import SearchFilters
-from src.domains.media.ai.door import Answered, MediaAIFeature, MediaAIRun, media_ai_click
+from src.domains.media.ai.door import (
+    Answered,
+    MediaAIFeature,
+    MediaAIRun,
+    MediaAISection,
+    media_ai_click,
+)
 from src.domains.media.ai.facts import weekday_name
 from src.domains.media.ai.llm import ask_media_slot
 from src.domains.media.ai.schemas import (
@@ -40,24 +44,37 @@ from src.domains.media.ai.schemas import (
     SearchRequest,
     TvSearchFilters,
 )
+from src.domains.media.ai.search_values import Resolution, value_table
+from src.domains.media.ai.stream_search import (
+    StreamVocabulary,
+    resolve_stream,
+    stream_vocabulary,
+    stream_vocabulary_block,
+)
 from src.domains.media.ai.works import served_country, tmdb_failed
 from src.domains.media.cinema_origins import CinemaOrigin, origins_line
 from src.domains.media.cinema_service import CinemaUnavailable, read_genres
+from src.domains.media.stream_models import StreamView
+from src.domains.media.stream_platforms import STREAM_PLATFORMS
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.tv_guide import active_guide, guide_snapshot, read_channels
 from src.domains.media.tv_windows import SLICE_BOUNDS, TimeSlice, covered_days, tv_day_of
 from src.domains.media.views import CinemaView, TvView
-from src.domains.shared.text_normalization import normalize_search_text
 
 SEARCH_PROMPT: Final = "media_search"
+#: The catalogue each tab's words are read against, as the consultation register names it:
+#: the guide's channels, TMDB's film genres, and both of Stream's (films and series).
+TAB_SECTIONS: Final[dict[str, tuple[MediaAISection, ...]]] = {
+    "tv": ("guide",),
+    "cinema": ("film",),
+    "stream": ("film", "series"),
+}
 #: The cinema tab's views as the page names them: the API's, and the person's own list.
 CINEMA_TAB_VIEWS: Final[tuple[CinemaTabView, ...]] = (*CinemaView, "watchlist")
 #: The genres a search may set: the page's chips, which invite no adult content.
 SEARCHABLE_TV_GENRES: Final[tuple[TvGenre, ...]] = tuple(
     genre for genre in TvGenre if genre is not TvGenre.ADULT
 )
-#: What may follow a listed value in the prompt: its explanation in parentheses, or after « = ».
-_ANNOTATION = re.compile(r"\s*(?:\(.*|=.*)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,50 +95,6 @@ class CinemaVocabulary:
     genres: tuple[tuple[int, str], ...] = ()
 
 
-@dataclass(slots=True)
-class _Resolution:
-    """How many of a model's values named nothing, counted while they are read."""
-
-    unmatched: int = 0
-
-    def one[T](self, value: str | None, table: dict[str, T], *, bare: bool = True) -> T | None:
-        """The member a value names, or ``None``; a value naming nothing is counted.
-
-        Args:
-            value: What the model answered.
-            table: The vocabulary, keyed by folded name.
-            bare: Read the value without an annotation its listing gave it (a day's weekday,
-                a moment's hours, a genre's meaning); a channel's or a genre's NAME is whole.
-
-        Returns:
-            The member, or ``None``.
-        """
-        if value is None or not value.strip():
-            return None
-        spelled = _ANNOTATION.sub("", value.strip()) if bare else value.strip()
-        found = table.get(normalize_search_text(spelled))
-        if found is None:
-            self.unmatched += 1
-        return found
-
-    def many[T](self, values: Sequence[str], table: dict[str, T], *, bare: bool = True) -> list[T]:
-        """The members values name, once each, in their order, cut to the filter's count."""
-        found: list[T] = []
-        for value in values:
-            member = self.one(value, table, bare=bare)
-            if member is not None and member not in found:
-                found.append(member)
-        return found[:MEDIA_TV_FILTER_VALUES_MAX]
-
-
-def _table[T](pairs: Sequence[tuple[str, T]]) -> dict[str, T]:
-    """Names folded once (case and accents), the first name of a fold winning."""
-    table: dict[str, T] = {}
-    for name, member in pairs:
-        table.setdefault(normalize_search_text(name), member)
-    return table
-
-
 def resolve_tv(filters: SearchFilters, vocabulary: TvVocabulary) -> tuple[TvSearchFilters, int]:
     """The guide's filters a model's answer names, and how many of its values named nothing.
 
@@ -132,20 +105,20 @@ def resolve_tv(filters: SearchFilters, vocabulary: TvVocabulary) -> tuple[TvSear
     Returns:
         The filters, and the count of values set aside.
     """
-    resolution = _Resolution()
+    resolution = Resolution()
     words = " ".join((filters.title_words or "").split())[:MEDIA_TV_SEARCH_MAX_CHARS].strip()
     # A guide without categories files every broadcast under « other »: a genre filter on it
     # would empty the page, behind a row of chips the page does not draw.
     genres = SEARCHABLE_TV_GENRES if vocabulary.genres_available else ()
     tv = TvSearchFilters(
-        view=resolution.one(filters.view, _table([(view.value, view) for view in TvView])),
+        view=resolution.one(filters.view, value_table([(view.value, view) for view in TvView])),
         day=resolution.one(
-            filters.day, _table([(day.isoformat(), day) for day in vocabulary.days])
+            filters.day, value_table([(day.isoformat(), day) for day in vocabulary.days])
         ),
-        genres=resolution.many(filters.genres, _table([(g.value, g) for g in genres])),
-        slices=resolution.many(filters.moments, _table([(s.value, s) for s in TimeSlice])),
+        genres=resolution.many(filters.genres, value_table([(g.value, g) for g in genres])),
+        slices=resolution.many(filters.moments, value_table([(s.value, s) for s in TimeSlice])),
         channels=resolution.many(
-            filters.channels, _table([(c.name, c) for c in vocabulary.channels]), bare=False
+            filters.channels, value_table([(c.name, c) for c in vocabulary.channels]), bare=False
         ),
         search=words or None,
     )
@@ -167,13 +140,13 @@ def resolve_cinema(
     Returns:
         The filters, and the count of values set aside.
     """
-    resolution = _Resolution()
+    resolution = Resolution()
     cinema = CinemaSearchFilters(
-        view=resolution.one(filters.view, _table([(str(v), v) for v in CINEMA_TAB_VIEWS])),
+        view=resolution.one(filters.view, value_table([(str(v), v) for v in CINEMA_TAB_VIEWS])),
         genres=resolution.many(
-            filters.genres, _table([(n, i) for i, n in vocabulary.genres]), bare=False
+            filters.genres, value_table([(n, i) for i, n in vocabulary.genres]), bare=False
         ),
-        origin=resolution.one(filters.origin, _table([(o.value, o) for o in CinemaOrigin])),
+        origin=resolution.one(filters.origin, value_table([(o.value, o) for o in CinemaOrigin])),
     )
     return cinema, resolution.unmatched
 
@@ -186,8 +159,10 @@ def moments_line() -> str:
     )
 
 
-def vocabulary_block(vocabulary: TvVocabulary | CinemaVocabulary) -> str:
+def vocabulary_block(vocabulary: TvVocabulary | CinemaVocabulary | StreamVocabulary) -> str:
     """The tab's own values, listed for the model below the marker."""
+    if isinstance(vocabulary, StreamVocabulary):
+        return stream_vocabulary_block(vocabulary)
     if isinstance(vocabulary, CinemaVocabulary):
         names = ", ".join(name for _genre_id, name in vocabulary.genres) or "none"
         return f"Cinema genres: {names}"
@@ -202,12 +177,22 @@ def vocabulary_block(vocabulary: TvVocabulary | CinemaVocabulary) -> str:
 
 
 def render_search_prompt(
-    text: str, tab: str, vocabulary: TvVocabulary | CinemaVocabulary, zone: ZoneInfo, now: datetime
+    text: str,
+    tab: str,
+    vocabulary: TvVocabulary | CinemaVocabulary | StreamVocabulary,
+    zone: ZoneInfo,
+    now: datetime,
 ) -> str:
     """The search's prompt, its vocabulary and the person's words filled."""
     today = tv_day_of(now, zone)
     return read_prompt_file(SEARCH_PROMPT).format(
-        title_words_max_chars=MEDIA_TV_SEARCH_MAX_CHARS,
+        title_words_max_chars=(
+            MEDIA_FILM_SEARCH_MAX_CHARS if tab == "stream" else MEDIA_TV_SEARCH_MAX_CHARS
+        ),
+        stream_views=", ".join(get_args(StreamView.__value__)),
+        stream_platforms=", ".join(
+            f"{key.value} ({value.name})" for key, value in STREAM_PLATFORMS.items()
+        ),
         moments=moments_line(),
         origins=origins_line(),
         tab=tab,
@@ -258,15 +243,16 @@ async def search_in_plain_words(
     """
     async with media_ai_click(MediaAIFeature.SEARCH) as click:
         zone = served_country(code)
-        vocabulary: TvVocabulary | CinemaVocabulary = (
-            await _tv_vocabulary(code, zone, now)
-            if request.tab == "tv"
-            else await _cinema_vocabulary(language)
+        vocabulary = await click.read(
+            _vocabulary(request.tab, code, zone, now, language), *TAB_SECTIONS[request.tab]
         )
         prompt = render_search_prompt(request.text, request.tab, vocabulary, zone, now)
 
         async def filters(run: MediaAIRun) -> SearchAnswer:
             said = await ask_media_slot(run, prompt, SearchFilters)
+            if isinstance(vocabulary, StreamVocabulary):
+                stream, unmatched = resolve_stream(said, vocabulary)
+                return SearchAnswer(tab="stream", stream=stream, unmatched=unmatched)
             if isinstance(vocabulary, CinemaVocabulary):
                 cinema, unmatched = resolve_cinema(said, vocabulary)
                 return SearchAnswer(tab="cinema", cinema=cinema, unmatched=unmatched)
@@ -276,6 +262,17 @@ async def search_in_plain_words(
         return await click.ask(
             user_id=user_id, language=language, slot=MEDIA_CURATOR_LLM_TYPE, work=filters
         )
+
+
+async def _vocabulary(
+    tab: str, code: str, zone: ZoneInfo, now: datetime, language: Language
+) -> TvVocabulary | CinemaVocabulary | StreamVocabulary:
+    """An explicit third tab, never an else branch that silently reads Cinema or TV."""
+    if tab == "stream":
+        return await stream_vocabulary(language)
+    if tab == "cinema":
+        return await _cinema_vocabulary(language)
+    return await _tv_vocabulary(code, zone, now)
 
 
 __all__ = [

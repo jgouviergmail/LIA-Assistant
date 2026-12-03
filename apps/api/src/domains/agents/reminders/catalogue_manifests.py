@@ -21,6 +21,11 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
 )
 from src.domains.agents.registry.recurrence_parameters import recurrence_parameters
+from src.domains.agents.registry.value_contracts import SemanticDisposition
+from src.domains.agents.registry.value_dispositions import (
+    CONFIRMATION_ENVELOPE,
+    RESULT_COLLECTION,
+)
 
 # =============================================================================
 # Agent Manifest: reminder_agent
@@ -120,6 +125,9 @@ create_reminder_catalogue_manifest = ToolManifest(
                     value=r"^.+\|[+-]?\d+[dhm](\|@?\d{2}:\d{2})?$",  # @TIME prefix optional
                 ),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control", "A trigger relative to another item's instant, read by the tool"
+            ),
         ),
         ParameterSchema(
             name="original_message",
@@ -139,7 +147,10 @@ create_reminder_catalogue_manifest = ToolManifest(
     ],
     outputs=[
         OutputFieldSchema(
-            path="draft", type="object", description="Pending exact creation confirmation"
+            path="draft",
+            type="object",
+            description="Pending exact creation confirmation",
+            semantic_disposition=CONFIRMATION_ENVELOPE,
         )
     ],
     cost=CostProfile(
@@ -219,6 +230,7 @@ list_reminders_catalogue_manifest = ToolManifest(
             path="reminders",
             type="array",
             description="List of pending reminders",
+            semantic_disposition=RESULT_COLLECTION,
         ),
         OutputFieldSchema(
             path="reminders[].id",
@@ -311,11 +323,18 @@ cancel_reminder_catalogue_manifest = ToolManifest(
             constraints=[
                 ParameterConstraint(kind="min_length", value=1),
             ],
+            semantic_disposition=SemanticDisposition(
+                "control",
+                "A reminder by its id or a natural reference ('next'), resolved by the tool",
+            ),
         ),
     ],
     outputs=[
         OutputFieldSchema(
-            path="draft", type="object", description="Pending exact deletion confirmation"
+            path="draft",
+            type="object",
+            description="Pending exact deletion confirmation",
+            semantic_disposition=CONFIRMATION_ENVELOPE,
         )
     ],
     cost=CostProfile(

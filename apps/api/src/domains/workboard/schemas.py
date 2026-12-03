@@ -14,10 +14,10 @@ between « leave this alone » and « clear it ».
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from src.core.constants import OUT_OF_TURN_EXECUTION_MODE_DEFAULT, ExecutionMode
 from src.domains.workboard.contract import ContractVerdict
@@ -27,6 +27,34 @@ from src.domains.workboard.contract import ContractVerdict
 #: resolved against the accepted connections and that resolution belongs to
 #: the caller's own client, never to a free string on the wire.
 AssigneeRef = Literal["me", "lia"]
+
+
+def _meaning(category: str, reason: str) -> dict[str, JsonValue]:
+    """Census metadata the agents' semantic inventory reads; no model ever reads it."""
+    return {"x-semantic-disposition": {"category": category, "reason": reason}}
+
+
+#: What the agents' semantic census reads of these requests (native semantics lot 5c):
+#: a ticket's UUID is a ticket identity; every other field says why it names no object.
+_TICKET_ID: Final[dict[str, JsonValue]] = {"x-semantic-type": "ticket_id"}
+_INSTANT: Final = _meaning("control", "An instant of the ticket's own schedule, with its offset")
+_STATUS: Final = _meaning("control", "A column of the board, in its own vocabulary")
+_PRIORITY: Final = _meaning("control", "The ticket's priority, in the board's own vocabulary")
+_WORDS: Final = _meaning("description", "The owner's own words for the ticket; never a reference")
+_CONTRACT: Final = _meaning(
+    "description", "Criteria a run is checked against, one per line; never a plan step"
+)
+_POLICY: Final = _meaning("control", "A choice of how the ticket behaves; names no object")
+_HOLDER: Final = _meaning(
+    "control", "Who holds the ticket: the owner's hands, their LIA or a connected account"
+)
+_LANE: Final = _meaning(
+    "control", "One of the owner's board categories by id; the assistant names one instead"
+)
+_ORDER: Final = _meaning(
+    "control", "The board's own order for the ticket; never a dependency between plan steps"
+)
+_PLACE: Final = _meaning("control", "Where the ticket lands within its column")
 
 
 class TicketCreate(BaseModel):
@@ -40,9 +68,11 @@ class TicketCreate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(description="What the ticket is.")
+    title: str = Field(description="What the ticket is.", json_schema_extra=_WORDS)
     description: str | None = Field(
-        default=None, description="The brief LIA runs when assigned; the owner's words."
+        default=None,
+        description="The brief LIA runs when assigned; the owner's words.",
+        json_schema_extra=_WORDS,
     )
     done_when: str | None = Field(
         default=None,
@@ -50,26 +80,41 @@ class TicketCreate(BaseModel):
             "When the ticket is done, one criterion per line — the owner's words. "
             "Each run that ends is checked against it."
         ),
+        json_schema_extra=_CONTRACT,
     )
     close_when_met: bool = Field(
         default=False,
         description="Close the ticket once its contract is kept, rather than ask for validation.",
+        json_schema_extra=_POLICY,
     )
-    priority: str = Field(default="medium", description="low | medium | high | urgent")
-    status: str = Field(default="todo", description="The column to create it in.")
-    start_at: datetime | None = Field(default=None, description="UTC instant work may start.")
-    due_at: datetime | None = Field(default=None, description="UTC instant it is due.")
-    assignee: AssigneeRef = Field(default="me", description="me | lia")
+    priority: str = Field(
+        default="medium", description="low | medium | high | urgent", json_schema_extra=_PRIORITY
+    )
+    status: str = Field(
+        default="todo", description="The column to create it in.", json_schema_extra=_STATUS
+    )
+    start_at: datetime | None = Field(
+        default=None, description="UTC instant work may start.", json_schema_extra=_INSTANT
+    )
+    due_at: datetime | None = Field(
+        default=None, description="UTC instant it is due.", json_schema_extra=_INSTANT
+    )
+    assignee: AssigneeRef = Field(default="me", description="me | lia", json_schema_extra=_HOLDER)
     assignee_user_id: UUID | None = Field(
-        default=None, description="A CONNECTED peer's account id."
+        default=None, description="A CONNECTED peer's account id.", json_schema_extra=_HOLDER
     )
-    parent_id: UUID | None = Field(default=None, description="Parent ticket (one level only).")
+    parent_id: UUID | None = Field(
+        default=None, description="Parent ticket (one level only).", json_schema_extra=_TICKET_ID
+    )
     execution_mode: ExecutionMode = Field(
         default=OUT_OF_TURN_EXECUTION_MODE_DEFAULT,
         description="How LIA runs it: react (autonomous loop) or pipeline.",
+        json_schema_extra=_POLICY,
     )
     follow: bool = Field(
-        default=False, description="Notify me in the chat about what happens on this ticket."
+        default=False,
+        description="Notify me in the chat about what happens on this ticket.",
+        json_schema_extra=_POLICY,
     )
     category_id: UUID | None = Field(
         default=None,
@@ -77,14 +122,16 @@ class TicketCreate(BaseModel):
             "One of the caller's OWN categories — the board lane to file it under. "
             "Omitted, a step takes its parent's and any other ticket stays unfiled."
         ),
+        json_schema_extra=_LANE,
     )
-    after: list[UUID] = Field(
+    after: list[Annotated[UUID, Field(json_schema_extra=_TICKET_ID)]] = Field(
         default_factory=list,
         description=(
             "Tickets of the caller's OWN board this one comes after: LIA takes it "
             "only once each of them is done, and reads what they delivered. Written "
             "with the ticket, so it is never claimable before it is told what it waits for."
         ),
+        json_schema_extra=_ORDER,
     )
 
     @model_validator(mode="after")
@@ -119,43 +166,57 @@ class TicketUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str | None = None
-    description: str | None = None
+    title: str | None = Field(default=None, json_schema_extra=_WORDS)
+    description: str | None = Field(default=None, json_schema_extra=_WORDS)
     done_when: str | None = Field(
         default=None,
         description="Rewrite the contract (owner only); an empty one removes it.",
+        json_schema_extra=_CONTRACT,
     )
     close_when_met: bool | None = Field(
-        default=None, description="Close the ticket once its contract is kept (owner only)."
+        default=None,
+        description="Close the ticket once its contract is kept (owner only).",
+        json_schema_extra=_POLICY,
     )
-    priority: str | None = None
-    status: str | None = None
-    start_at: datetime | None = None
-    due_at: datetime | None = None
-    clear_start_at: bool = Field(default=False, description="Remove the start date.")
-    clear_due_at: bool = Field(default=False, description="Remove the due date.")
-    assignee: AssigneeRef | None = None
-    assignee_user_id: UUID | None = None
+    priority: str | None = Field(default=None, json_schema_extra=_PRIORITY)
+    status: str | None = Field(default=None, json_schema_extra=_STATUS)
+    start_at: datetime | None = Field(default=None, json_schema_extra=_INSTANT)
+    due_at: datetime | None = Field(default=None, json_schema_extra=_INSTANT)
+    clear_start_at: bool = Field(
+        default=False, description="Remove the start date.", json_schema_extra=_POLICY
+    )
+    clear_due_at: bool = Field(
+        default=False, description="Remove the due date.", json_schema_extra=_POLICY
+    )
+    assignee: AssigneeRef | None = Field(default=None, json_schema_extra=_HOLDER)
+    assignee_user_id: UUID | None = Field(default=None, json_schema_extra=_HOLDER)
     execution_mode: ExecutionMode | None = Field(
         default=None,
         description="Changeable at any point of the ticket's life; the next run reads it.",
+        json_schema_extra=_POLICY,
     )
     follow: bool | None = Field(
-        default=None, description="The CALLER's own follow flag, never the other side's."
+        default=None,
+        description="The CALLER's own follow flag, never the other side's.",
+        json_schema_extra=_POLICY,
     )
     category_id: UUID | None = Field(
         default=None,
         description="File it under this category of the owner's (owner only); absent leaves it.",
+        json_schema_extra=_LANE,
     )
     clear_category: bool = Field(
-        default=False, description="Take it out of its category (owner only)."
+        default=False,
+        description="Take it out of its category (owner only).",
+        json_schema_extra=_POLICY,
     )
-    after: list[UUID] | None = Field(
+    after: list[Annotated[UUID, Field(json_schema_extra=_TICKET_ID)]] | None = Field(
         default=None,
         description=(
             "Replace the WHOLE list of tickets it comes after (owner only): an empty "
             "list clears the order, absent leaves it as it is."
         ),
+        json_schema_extra=_ORDER,
     )
 
     @model_validator(mode="before")
@@ -262,13 +323,19 @@ class MoveRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: str = Field(description="The column to move into.")
-    position: int = Field(ge=0, description="Index within the column, 0 first.")
+    status: str = Field(description="The column to move into.", json_schema_extra=_STATUS)
+    position: int = Field(
+        ge=0, description="Index within the column, 0 first.", json_schema_extra=_PLACE
+    )
     category_id: UUID | None = Field(
-        default=None, description="The lane it lands in (owner only); absent leaves it."
+        default=None,
+        description="The lane it lands in (owner only); absent leaves it.",
+        json_schema_extra=_LANE,
     )
     clear_category: bool = Field(
-        default=False, description="It lands in the unfiled lane (owner only)."
+        default=False,
+        description="It lands in the unfiled lane (owner only).",
+        json_schema_extra=_POLICY,
     )
 
     @model_validator(mode="after")

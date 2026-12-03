@@ -21,7 +21,6 @@ import {
   ownWords,
   withProposal,
   keptFiles,
-  linkOf,
   localProblem,
   recipientsOf,
   textToHtml,
@@ -300,26 +299,6 @@ describe('textToHtml', () => {
   it('leaves nothing as nothing', () => {
     expect(textToHtml('')).toBe('');
   });
-});
-
-describe('linkOf', () => {
-  it.each([
-    ['https://example.org/a', 'https://example.org/a'],
-    ['HTTP://example.org', 'HTTP://example.org'],
-    ['mailto:ana@example.org', 'mailto:ana@example.org'],
-    ['example.org/a', 'https://example.org/a'],
-    ['  example.org  ', 'https://example.org'],
-    ['ana@example.org', 'mailto:ana@example.org'],
-  ])('reads %s as an address people can follow', (typed, address) => {
-    expect(linkOf(typed)).toBe(address);
-  });
-
-  it.each(['', '   ', 'javascript:alert(1)', 'data:text/html,x', 'vbscript:x', 'file:///etc'])(
-    'refuses %j',
-    typed => {
-      expect(linkOf(typed)).toBeNull();
-    }
-  );
 });
 
 describe('initialFields — a signature', () => {

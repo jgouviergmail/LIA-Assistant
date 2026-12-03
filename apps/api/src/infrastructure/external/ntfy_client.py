@@ -151,7 +151,7 @@ class NtfyClient:
         self._transport = transport
         self._resolver = resolver
 
-    def _client(self) -> httpx.AsyncClient:
+    def _client(self) -> PinnedAsyncClient:
         return PinnedAsyncClient(
             timeout=self._timeout, transport=self._transport, follow_redirects=False
         )

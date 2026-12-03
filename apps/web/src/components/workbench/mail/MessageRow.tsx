@@ -53,8 +53,10 @@ import {
   type MailSendAct,
   type MailWhen,
 } from '@/lib/workbench/mail';
+import type { RecordSourceKind } from '@/lib/workbench/record-sources';
 import type { MailReplyMark, MailSummary } from '@/lib/workbench/types';
 
+import { MadeMarkIcon } from './MadeMarkIcon';
 import { ReplyMarkIcon } from './ReplyMarkIcon';
 import type { TextTranslator } from '@/i18n/types';
 
@@ -92,6 +94,8 @@ export interface MessageRowProps {
   conversation?: boolean;
   /** Where it stands in its conversation, when something happened (ADR-379). */
   replyMark?: MailReplyMark;
+  /** What was created from it — an event, a task, a reminder — each kind once (2026-12-02). */
+  made?: readonly RecordSourceKind[];
   linkRef: (messageId: string, link: HTMLAnchorElement | null) => void;
 }
 
@@ -105,6 +109,19 @@ const OVER_THE_FIRST_LINE_ON_A_PHONE =
 /** The room that line leaves them: a compact square (28 px) or a phone's (40 px) each, and a gap. */
 const CLEAR_OF_THE_ACTS = 'pr-[calc(var(--row-acts)*2rem)]';
 const CLEAR_OF_THE_ACTS_ON_A_PHONE = 'max-sm:pr-[calc(var(--row-acts)*2.75rem)]';
+/**
+ * The sender and the time, together. Marks that leave them less than their width stand on a line
+ * of their own, before them, never squeeze the name out (`marksBefore`, 2026-12-03).
+ */
+const SENDER_AND_WHEN = 'flex flex-1 items-baseline gap-2';
+/**
+ * The width they keep, or the line's whole width when narrower. Beside two marks at most: the
+ * 40 px of a name a phone's row was measured to keep (2026-11-27), the gap and a time with its day
+ * stacked under it. Beside more: eight characters of a name, as a row holding what was made from
+ * its mail, its files and its star left « Ca… » at 390 px.
+ */
+const KEPT_BESIDE_FEW_MARKS = 'min-w-[min(100%,6.25rem)]';
+const KEPT_BESIDE_MANY_MARKS = 'min-w-[min(100%,8rem)]';
 /**
  * Beside the open message and on a phone an earlier day's label stands in two lines of 12 px:
  * together exactly the sender's 24-px line, so the row keeps its height and its acts stay
@@ -147,6 +164,7 @@ export function MessageRow({
   draggable = false,
   conversation = false,
   replyMark,
+  made,
   linkRef,
 }: MessageRowProps) {
   const { t } = useTranslation(lng);
@@ -179,6 +197,7 @@ export function MessageRow({
       roomy={roomy}
       conversation={conversation}
       replyMark={replyMark}
+      made={made}
     />
   );
   return (
@@ -218,6 +237,7 @@ export function MessageRow({
             chips={chipsOf(message, labelName, note)}
             narrow={narrow}
             marks={marks}
+            crowded={marksBefore(message, replyMark, conversation, made) > 2}
             acts={foldedSquares(actions)}
           />
         )}
@@ -238,6 +258,17 @@ export function MessageRow({
 /** How many squares the folded acts take on the first line: the « ⋮ », and the delete kept beside it. */
 function foldedSquares(actions: readonly RowAction[]): number {
   return actions.filter(action => action.pinned).length + 1;
+}
+
+/** How many marks stand before the sender: what was made from it, then what the row says of itself. */
+function marksBefore(
+  message: MailSummary,
+  replyMark: MailReplyMark | undefined,
+  conversation: boolean,
+  made: readonly RecordSourceKind[] | undefined
+): number {
+  const said = [Boolean(replyMark), conversation, message.has_attachments, message.is_starred];
+  return (made?.length ?? 0) + said.filter(Boolean).length;
 }
 
 /** The checkbox on the sender's line: one line's, or the first of three; centred laid out. */
@@ -280,7 +311,8 @@ function starPlace(roomy: boolean): string | undefined {
 function marksPlace(compact: boolean, roomy: boolean, others: boolean): string {
   return cn(
     'flex shrink-0',
-    compact ? 'items-start gap-3' : 'items-center gap-1.5 self-center',
+    // On a line of its own the marks keep the sender's 24 px: the acts stay centred on it.
+    compact ? 'items-start gap-3' : 'min-h-6 items-center gap-1.5 self-center',
     compact && roomy && 'sm:items-center',
     roomy && !others && 'sm:hidden'
   );
@@ -297,10 +329,12 @@ function RowMarks({
   roomy,
   conversation,
   replyMark,
+  made,
 }: {
   lng: Language;
   message: MailSummary;
   replyMark: MailReplyMark | undefined;
+  made: readonly RecordSourceKind[] | undefined;
   compact: boolean;
   /** Laid out at its width: its acts are drawn, the star among them. */
   roomy: boolean;
@@ -308,10 +342,14 @@ function RowMarks({
 }) {
   const { t } = useTranslation(lng);
   const place = markPlace(compact, roomy);
-  const others = Boolean(replyMark) || conversation || message.has_attachments;
+  const others =
+    Boolean(replyMark) || conversation || message.has_attachments || (made?.length ?? 0) > 0;
   if (!others && !message.is_starred) return null;
   return (
     <span className={marksPlace(compact, roomy, others)}>
+      {made?.map(kind => (
+        <MadeMarkIcon key={kind} lng={lng} kind={kind} className={place} />
+      ))}
       {replyMark && <ReplyMarkIcon lng={lng} mark={replyMark} className={place} />}
       {conversation && (
         <MessagesSquare
@@ -546,6 +584,7 @@ function ComfortableLines({
   chips,
   narrow,
   marks,
+  crowded,
   acts,
 }: {
   shown: RowShown;
@@ -553,6 +592,8 @@ function ComfortableLines({
   narrow: boolean;
   /** What the row says of itself, before the sender. */
   marks: ReactNode;
+  /** More than two marks stand before the sender. */
+  crowded: boolean;
   /** How many squares its folded acts take at the end of the line. */
   acts: number;
 }) {
@@ -562,13 +603,17 @@ function ComfortableLines({
       <span
         style={{ '--row-acts': acts } as CSSProperties}
         className={cn(
-          'flex min-w-0 items-baseline gap-2',
+          'flex min-w-0 flex-wrap items-baseline gap-x-2',
           narrow ? CLEAR_OF_THE_ACTS : CLEAR_OF_THE_ACTS_ON_A_PHONE
         )}
       >
         {marks}
-        <Sender shown={shown} />
-        <When shown={shown} strong={unread} narrow={narrow} />
+        <span
+          className={cn(SENDER_AND_WHEN, crowded ? KEPT_BESIDE_MANY_MARKS : KEPT_BESIDE_FEW_MARKS)}
+        >
+          <Sender shown={shown} />
+          <When shown={shown} strong={unread} narrow={narrow} />
+        </span>
       </span>
       <span className={cn('min-w-0 truncate', unread && 'font-semibold')}>{subject}</span>
       {message.snippet && (

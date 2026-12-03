@@ -25,6 +25,7 @@ class JevUsage(StrEnum):
     EMAIL_CLASSIFICATION = "email_classification"
     EVENT_CLASSIFICATION = "event_classification"
     EXECUTION_MODE = "execution_mode"
+    NEWS_CATEGORIES = "news_categories"
 
 
 @dataclass(frozen=True)
@@ -127,6 +128,12 @@ JEV_USAGES: dict[JevUsage, JevUsageSpec] = {
         "jev_execution_mode",
         "settings.admin.jev.usages.execution_mode",
         SystemSettingKey.JEV_EXECUTION_MODE_THRESHOLDS,
+    ),
+    JevUsage.NEWS_CATEGORIES: JevUsageSpec(
+        SystemSettingKey.JEV_NEWS_CATEGORIES_ENABLED,
+        "jev_news_categories",
+        "settings.admin.jev.usages.news_categories",
+        SystemSettingKey.JEV_NEWS_CATEGORIES_THRESHOLDS,
     ),
 }
 

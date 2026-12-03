@@ -2480,51 +2480,6 @@
    "description": "Conditional writes of a personal MCP server's catalogue snapshot: published, or refused because the row was edited (configuration_changed), switched off (inactive), deleted (missing), or already holds a newer discovery (superseded). Per hour."
   },
   {
-   "id": 62,
-   "type": "timeseries",
-   "title": "Personal read_me fetches at real use, by outcome",
-   "datasource": {
-    "type": "prometheus",
-    "uid": "$datasource"
-   },
-   "gridPos": {
-    "h": 8,
-    "w": 12,
-    "x": 12,
-    "y": 159
-   },
-   "targets": [
-    {
-     "expr": "sum by (outcome) (increase(mcp_user_reference_fetches_total[1h])) or vector(0)",
-     "legendFormat": "{{outcome}}",
-     "refId": "A"
-    }
-   ],
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "0",
-     "custom": {
-      "drawStyle": "line",
-      "lineInterpolation": "smooth",
-      "fillOpacity": 10,
-      "showPoints": "auto"
-     }
-    },
-    "overrides": []
-   },
-   "options": {
-    "tooltip": {
-     "mode": "multi"
-    },
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    }
-   },
-   "description": "A personal server's read_me fetched when the pipeline planner prepares a turn about it (spec 2026-10-21 §5.5b): fetched, empty (no text), failed, timed_out (bounded by MCP_USER_DISCOVERY_TIMEOUT_SECONDS) or busy (another worker held the claim). Discovery never calls read_me."
-  },
-  {
    "id": 63,
    "type": "timeseries",
    "title": "Personal server preparation p95 (s), by source and outcome",
@@ -2810,73 +2765,73 @@
    ]
   },
   {
-    "id": 71,
-    "type": "timeseries",
-    "title": "Tools: what LIA was asked (by assist and outcome)",
-    "description": "Every assist asked from the Tools, by outcome: 'ok' answered, 'held' served from what was already held at no cost, 'quota' a ceiling refused it, 'refused' a refusal in the workbench's words, 'failed' no usable answer, 'abandoned' the person left.",
-    "datasource": {
+   "id": 71,
+   "type": "timeseries",
+   "title": "Tools: what LIA was asked (by assist and outcome)",
+   "description": "Every assist asked from the Tools, by outcome: 'ok' answered, 'held' served from what was already held at no cost, 'quota' a ceiling refused it, 'refused' a refusal in the workbench's words, 'failed' no usable answer, 'abandoned' the person left.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 200
+   },
+   "targets": [
+    {
+     "expr": "sum by (assist, outcome) (rate(tool_assists_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{assist}} · {{outcome}}",
+     "refId": "A",
+     "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
-    },
-    "fieldConfig": {
-      "defaults": {
-        "custom": {},
-        "noValue": "0"
-      },
-      "overrides": []
-    },
-    "gridPos": {
-      "h": 8,
-      "w": 12,
-      "x": 0,
-      "y": 200
-    },
-    "targets": [
-      {
-        "expr": "sum by (assist, outcome) (rate(tool_assists_total[$__rate_interval])) or vector(0)",
-        "legendFormat": "{{assist}} · {{outcome}}",
-        "refId": "A",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        }
-      }
-    ]
+     }
+    }
+   ]
   },
   {
-    "id": 72,
-    "type": "timeseries",
-    "title": "Tools: time a person waited for LIA p95 (by assist)",
-    "description": "How long a person waited for one assist, the read of its source included.",
-    "datasource": {
+   "id": 72,
+   "type": "timeseries",
+   "title": "Tools: time a person waited for LIA p95 (by assist)",
+   "description": "How long a person waited for one assist, the read of its source included.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0",
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 200
+   },
+   "targets": [
+    {
+     "expr": "histogram_quantile(0.95, sum by (assist, le) (rate(tool_assist_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
+     "legendFormat": "{{assist}}",
+     "refId": "A",
+     "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
-    },
-    "fieldConfig": {
-      "defaults": {
-        "custom": {},
-        "noValue": "0",
-        "unit": "s"
-      },
-      "overrides": []
-    },
-    "gridPos": {
-      "h": 8,
-      "w": 12,
-      "x": 12,
-      "y": 200
-    },
-    "targets": [
-      {
-        "expr": "histogram_quantile(0.95, sum by (assist, le) (rate(tool_assist_duration_seconds_bucket[$__rate_interval]))) or vector(0)",
-        "legendFormat": "{{assist}}",
-        "refId": "A",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        }
-      }
-    ]
+     }
+    }
+   ]
   },
   {
    "id": 73,
@@ -3238,6 +3193,134 @@
      }
     }
    ]
+  },
+  {
+   "id": 85,
+   "type": "timeseries",
+   "title": "Stream jobs by kind and outcome",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 266
+   },
+   "targets": [
+    {
+     "expr": "sum by (kind, outcome) (increase(media_stream_jobs_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{kind}} / {{outcome}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 86,
+   "type": "timeseries",
+   "title": "Stream background HTTP admissions",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 266
+   },
+   "targets": [
+    {
+     "expr": "sum by (kind) (rate(media_stream_http_admissions_total[$__rate_interval])) or vector(0)",
+     "legendFormat": "{{kind}}",
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 87,
+   "type": "timeseries",
+   "title": "Retained Media AI receipts (estimated rows)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0",
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 274
+   },
+   "targets": [
+    {
+     "expr": "media_ai_receipt_rows or vector(0)",
+     "refId": "A",
+     "legendFormat": "Retained Media AI receipts (estimated rows)"
+    }
+   ],
+   "description": "Durable replay authority, retained until account deletion. Rows use the database estimate after ANALYZE; bytes include indexes."
+  },
+  {
+   "id": 88,
+   "type": "timeseries",
+   "title": "Media AI receipt table and indexes",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "custom": {},
+     "noValue": "0",
+     "unit": "bytes"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 274
+   },
+   "targets": [
+    {
+     "expr": "media_ai_receipt_bytes or vector(0)",
+     "refId": "A",
+     "legendFormat": "Media AI receipt table and indexes"
+    }
+   ],
+   "description": "Durable replay authority, retained until account deletion. Rows use the database estimate after ANALYZE; bytes include indexes."
   }
  ]
 }

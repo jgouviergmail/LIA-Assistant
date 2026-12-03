@@ -7,6 +7,7 @@ import { writingEmptyAssists } from '../fixtures/writing';
 import { writingNativeFixture } from '../fixtures/writing-native';
 import type { ApiNetworkGuard } from '../fixtures/api-network-guard';
 import { installDevHmr } from '../fixtures/dev-hmr';
+import { keepShot } from '../fixtures/evidence';
 import type { Page } from '@playwright/test';
 import type { WritingHistoryPage, WritingSnapshot } from '../../src/types/writing';
 
@@ -99,6 +100,8 @@ function nativeRoutes(
     native_editor: { ...writingNativeFixture.native_editor, file_base64: file },
   };
   const writes: ReturnType<typeof probe>[] = [];
+  /** Each package written, as the browser sent it. */
+  const packages: Uint8Array[] = [];
   const versions = new Map([[1, snapshot]]);
   const receive = guard.captureMultipartUpload({
     upstream: new URL(baseURL).origin,
@@ -113,6 +116,7 @@ function nativeRoutes(
       ]);
       const result = probe(raw);
       writes.push(result);
+      packages.push(raw);
       const revision = snapshot.document.revision + 1;
       const blocks = result.paragraphs.map((p, id) => ({
         id,
@@ -201,7 +205,24 @@ function nativeRoutes(
       },
     },
   ];
-  return { routes, writes, id, origin: receive.origin, receive };
+  return { routes, writes, packages, id, origin: receive.origin, receive };
+}
+
+/** The links a written package states, by the independent OOXML oracle. */
+function hyperlinks(raw: Uint8Array): { target: string; text: string }[] {
+  return execFileSync('python3', ['fixtures/writing-native-probe.py', '--hyperlinks'], {
+    input: raw,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean)
+    .map(line => {
+      const [target, text = ''] = line.split('\t');
+      return {
+        target: Buffer.from(target, 'base64').toString('utf8'),
+        text: Buffer.from(text, 'base64').toString('utf8'),
+      };
+    });
 }
 
 test('edits bookmarked Word text with a real caret, retains native Undo after saving and keeps zoom out of history', async ({
@@ -327,6 +348,65 @@ test('formats only the selected text and paragraph in a native document', async 
     .toBe('Heading2');
   expect(writes.at(-1)?.paragraphs[0].alignment).toBe('center');
   expect(writes.at(-1)?.paragraphs[1].heading).not.toBe('Heading2');
+});
+
+test('links the selected words of a native document, then takes the link off, its words kept', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  // Owner request 2026-12-03: « Lien » in the Word formatting bar.
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, packages, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+  const link = page.getByRole('button', { name: 'Lien', exact: true });
+  await expect(link).toHaveAttribute('aria-pressed', 'false');
+  await link.click();
+
+  const dialog = page.getByRole('dialog', { name: 'Ajouter un lien' });
+  await expect(dialog).toBeVisible();
+  // The selection is the words: none are asked.
+  await expect(dialog.getByRole('textbox', { name: 'Mots du lien' })).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Adresse' }).fill('example.org/plan');
+  await keepShot(page, 'word-link-dialog-1440.png');
+  await dialog.getByRole('button', { name: 'Ajouter le lien', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(link).toHaveAttribute('aria-pressed', 'true');
+  await keepShot(page, 'word-link-pressed-1440.png');
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
+  const linked = hyperlinks(packages[0]);
+  expect(linked.map(entry => entry.target)).toEqual(['https://example.org/plan']);
+  expect(linked[0].text.trim()).toBe('Editable');
+
+  // On the link, the same button changes it or takes it off; its words stay.
+  await link.click();
+  const edit = page.getByRole('dialog', { name: 'Modifier le lien' });
+  await expect(edit.getByRole('textbox', { name: 'Adresse' })).toHaveValue(
+    'https://example.org/plan'
+  );
+  await edit.getByRole('button', { name: 'Retirer le lien', exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(link).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect.poll(() => writes.length, { timeout: 20000 }).toBe(2);
+  expect(hyperlinks(packages[1])).toEqual([]);
+  expect(writes[1].paragraphs[0].text).toBe(writes[0].paragraphs[0].text);
 });
 
 test('inserts tables and pasted pictures and saves landscape paper without flattening the native document', async ({

@@ -611,6 +611,43 @@ faits (`--rows-out`). La quatrième question a été qualifiée ainsi en deux to
 premier a échoué en validation (« who am I supposed to meet », lu comme les
 participants d'une réunion), le second, sur un jeu neuf, est passé sans fuite.
 
+## Catégories et publicité des News
+
+L'usage `news_categories` (« Catégories et publicité des News »,
+[ADR-402, amendement (d)](../architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md))
+pose, pour UN article et en UN appel, quatorze questions Noul sur le titre et le chapô
+tels que le lecteur les voit : treize disent de quoi parle l'article, une dit s'il est
+publicitaire ou sponsorisé. « Divers » n'est jamais demandé : c'est ce qui reste quand
+aucune condition ne tient. L'état transmis est l'article seul
+(`{"article": {"title", "lead", "language"}}`), un article par requête : l'échec de l'un
+n'annule la réponse d'aucun autre. Les conditions et leurs trois règles vivent dans deux
+fichiers de lignes versionnés, assemblés par
+[labels/conditions.py](../../apps/api/src/domains/news/labels/conditions.py) ; un test
+les tient égales, mots et ordre, aux questions mesurées.
+
+Les deux portes sont des marges (`GateKind.MARGIN`) : une condition TIENT quand sa
+probabilité atteint `1 - marge`. 0,30 pour une catégorie (elle tient à partir de 0,70),
+0,50 pour la publicité, réglables de 0,05 à 0,50. Une réponse dans la marge ne classe
+rien. Une réponse incomplète ne donne aucun verdict. Désactivé, indisponible, refusé par
+un plafond ou en panne, l'usage ne juge rien : les catégories et la curation ne sont
+plus proposées (`/news/limits`), ce qui est déjà classé reste lisible.
+
+La passe (`labels/automatic.py`) est hors tour : elle sert les comptes dont la collecte
+est due, dans deux bornes par compte (`NEWS_LABELLING_BATCH` par passe,
+`NEWS_LABELLING_DAILY_MAX` par jour UTC), sous les deux plafonds de la porte. Chaque
+passe facturée est UNE exécution, déposée une fois au registre des décisions.
+
+Qualification du 2 décembre 2026, sur `jev-1.14.0`, deux corpus inventés dans les six
+langues (68 puis 45 articles) : une catégorie à 0,70 retrouve 62 étiquettes attendues
+sur 64 puis 38 sur 43, avec 4 puis 0 étiquettes fausses ; la publicité à 0,50 trouve
+24 publicités sur 24 sans écarter un seul article éditorial. Environ 2 850 jetons
+facturés et 155 ms par article, soit 0,12 $ pour 1 000 articles. Le relevé, ses limites
+et les probabilités par article sont dans
+[le dossier de qualification](../superpowers/qualification/news-categories-2026-12-02/README.md).
+Se rejoue depuis le dépôt : `task news:labels:measure -- --budget-eur 0.05`
+(`--dry-run` n'appelle rien), par la porte de production, sur le compte de preuve, que
+l'usage soit activé ou non.
+
 ## Qualification avant activation
 
 Le [bilan des lots 4 à 8](../superpowers/plans/2026-09-29-jev-lots-4-8.md)

@@ -166,17 +166,23 @@ describe('semantically exact multicolor complements', () => {
     }
   );
 
-  it('keeps the broadcast glyph for the radio set in the line style', () => {
+  it('draws the radio set as a set in the line style too: the boombox, never the broadcast', () => {
     const { getByTestId } = render(
       <IconStyleContext.Provider value="lucide">
         <icons.RadioSet data-testid="set" />
+        <original.BoomBox data-testid="boombox" />
         <original.Radio data-testid="broadcast" />
       </IconStyleContext.Provider>
     );
     const set = getByTestId('set');
     expect(set).toHaveAttribute('data-icon-style', 'lucide');
     expect(set).toHaveAttribute('data-icon-name', 'RadioSet');
-    expect(geometrySignatures(set)).toEqual(geometrySignatures(getByTestId('broadcast')));
+    expect(geometrySignatures(set)).toEqual(geometrySignatures(getByTestId('boombox')));
+    // The broadcast glyph is the live and signal controls': the radio shares none of it.
+    const drawn = geometrySignatures(set);
+    for (const signature of geometrySignatures(getByTestId('broadcast'))) {
+      expect(drawn.has(signature)).toBe(false);
+    }
   });
 
   it.each(COLORED_STYLES)('draws the set itself, not a broadcast, in %s', style => {

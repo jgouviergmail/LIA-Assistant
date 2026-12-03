@@ -1488,6 +1488,36 @@
       "reason": "The pinned Flex Flat collection has no BookmarkCheck artwork preserving the same concept and state."
     }
   },
+  "BoomBox": {
+    "fluent": {
+      "source": "lia:BoomBox",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/boom-box.mjs"
+      },
+      "recipe": "BoomBox",
+      "palette": "communication",
+      "treatment": "LIA Soft",
+      "reason": "The pinned Fluent Color collection has no BoomBox artwork preserving the same concept and state."
+    },
+    "flex": {
+      "source": "lia:BoomBox",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/boom-box.mjs"
+      },
+      "recipe": "BoomBox",
+      "palette": "communication",
+      "treatment": "LIA Flat",
+      "reason": "The pinned Flex Flat collection has no BoomBox artwork preserving the same concept and state."
+    }
+  },
   "Bot": {
     "fluent": {
       "source": "bot_24_color.svg",
@@ -2299,6 +2329,36 @@
       },
       "colorAdaptation": "LIA contrasting ink and chromatic surface",
       "palette": "blue"
+    }
+  },
+  "CassetteTape": {
+    "fluent": {
+      "source": "lia:CassetteTape",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/cassette-tape.mjs"
+      },
+      "recipe": "CassetteTape",
+      "palette": "communication",
+      "treatment": "LIA Soft",
+      "reason": "The pinned Fluent Color collection has no CassetteTape artwork preserving the same concept and state."
+    },
+    "flex": {
+      "source": "lia:CassetteTape",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/cassette-tape.mjs"
+      },
+      "recipe": "CassetteTape",
+      "palette": "communication",
+      "treatment": "LIA Flat",
+      "reason": "The cassette artwork reads as a face at navigation sizes: its reels fill the shell and no label separates them from it."
     }
   },
   "ChartLine": {
@@ -10270,12 +10330,12 @@
         "package": "lucide-react",
         "version": "1.55.0",
         "license": "ISC",
-        "glyph": "Radio",
-        "geometry": "./icons/radio.mjs"
+        "glyph": "BoomBox",
+        "geometry": "./icons/boom-box.mjs"
       },
       "palette": "communication",
       "treatment": "LIA Soft",
-      "reason": "The radio is shown as the set itself wherever it is named. Lucide draws a broadcast, which also marks the live and signal controls; neither color collection draws a radio."
+      "reason": "The radio is shown as a set wherever it is named: a portable set drawn outright in color, since neither color collection draws one, and the boombox in line. The broadcast glyph named Radio marks the live and signal controls, never the radio."
     },
     "flex": {
       "source": "lia:RadioSet",
@@ -10284,12 +10344,12 @@
         "package": "lucide-react",
         "version": "1.55.0",
         "license": "ISC",
-        "glyph": "Radio",
-        "geometry": "./icons/radio.mjs"
+        "glyph": "BoomBox",
+        "geometry": "./icons/boom-box.mjs"
       },
       "palette": "communication",
       "treatment": "LIA Flat",
-      "reason": "The radio is shown as the set itself wherever it is named. Lucide draws a broadcast, which also marks the live and signal controls; neither color collection draws a radio."
+      "reason": "The radio is shown as a set wherever it is named: a portable set drawn outright in color, since neither color collection draws one, and the boombox in line. The broadcast glyph named Radio marks the live and signal controls, never the radio."
     }
   },
   "Receipt": {
@@ -11818,6 +11878,36 @@
       },
       "colorAdaptation": "LIA contrasting ink and chromatic surface",
       "palette": "blue"
+    }
+  },
+  "Speech": {
+    "fluent": {
+      "source": "lia:Speech",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/speech.mjs"
+      },
+      "recipe": "Speech",
+      "palette": "communication",
+      "treatment": "LIA Soft",
+      "reason": "The pinned Fluent Color collection has no Speech artwork preserving the same concept and state."
+    },
+    "flex": {
+      "source": "lia:Speech",
+      "kind": "lia-complement",
+      "basedOn": {
+        "package": "lucide-react",
+        "version": "1.55.0",
+        "license": "ISC",
+        "geometry": "./icons/speech.mjs"
+      },
+      "recipe": "Speech",
+      "palette": "communication",
+      "treatment": "LIA Flat",
+      "reason": "The pinned Flex Flat collection has no Speech artwork preserving the same concept and state."
     }
   },
   "SpellCheck": {

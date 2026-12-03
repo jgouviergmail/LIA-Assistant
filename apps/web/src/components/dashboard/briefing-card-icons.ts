@@ -21,6 +21,7 @@ import {
   ListTodo,
   Mail,
   MessageSquare,
+  Newspaper,
   Sparkles,
   SquareKanban,
 } from '@/lib/icons';
@@ -42,4 +43,5 @@ export const BRIEFING_CARD_ICONS: Record<BriefingSection, LucideIcon> = {
   workboard: SquareKanban,
   // The Media section's own glyph, as in the header and the settings.
   media: Clapperboard,
+  news: Newspaper,
 };

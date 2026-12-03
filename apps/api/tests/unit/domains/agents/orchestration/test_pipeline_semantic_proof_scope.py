@@ -2,9 +2,10 @@
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
 
 from src.core.context import request_tool_manifests_ctx
@@ -21,6 +22,7 @@ from src.domains.agents.registry.catalogue import (
 )
 from src.domains.agents.semantic.plan_proof_scope import effective_source_cutoff, plan_proof_config
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.agents.tools.tool_registry import _install_effect_gate
 from src.domains.agents.weather.catalogue_manifests import get_current_weather_catalogue_manifest
 from src.infrastructure.mcp.registration import build_mcp_react_task_manifest
 
@@ -75,7 +77,8 @@ async def test_read_mutation_old_consumer_is_blocked_then_fresh_read_can_feed_co
         cost=CostProfile(),
         permissions=PermissionProfile(),
         tool_category="update",
-        mutation_policy="gated",
+        mutation_policy="reversible",
+        mutation_policy_reason="Fixture reversible mutation",
     )
     if delegated_mutation:
         mutation = build_mcp_react_task_manifest(
@@ -87,7 +90,7 @@ async def test_read_mutation_old_consumer_is_blocked_then_fresh_read_can_feed_co
             semantic_keywords=[],
         )
         assert mutation.delegates_execution
-        assert is_read_only_tool(mutation)
+        assert not is_read_only_tool(mutation)
     manifests = {
         manifest.name: manifest
         for manifest in [
@@ -107,19 +110,22 @@ async def test_read_mutation_old_consumer_is_blocked_then_fresh_read_can_feed_co
             coroutine=read_weather, name="get_current_weather_tool", description="Weather oracle"
         ),
     }
+    for tool in tools.values():
+        _install_effect_gate(tool)
     registry = MagicMock()
     registry.get_tool.side_effect = tools.__getitem__
-    caller_config = {
+    caller_config: RunnableConfig = {
         "metadata": {"user_id": "00000000-0000-0000-0000-000000000001"},
         "configurable": {FIELD_RESOLVED_PERSON_NAMES: ["nancy"]},
     }
     config = plan_proof_config(caller_config)
-    completed: dict = {}
-    accumulated: dict = {}
+    completed: dict[str, dict[str, object]] = {}
+    accumulated: dict[str, object] = {}
 
     def manifest_for_step(**kwargs: object) -> tuple[ToolManifest, None]:
         step = kwargs["step"]
         assert isinstance(step, ExecutionStep)
+        assert step.tool_name is not None
         return manifests[step.tool_name], None
 
     async def execute(
@@ -148,6 +154,7 @@ async def test_read_mutation_old_consumer_is_blocked_then_fresh_read_can_feed_co
         with (
             patch.object(pe.ToolRegistry, "get_instance", return_value=registry),
             patch.object(pe, "_get_tool_manifest_for_step", side_effect=manifest_for_step),
+            patch("src.domains.agents.effects.runtime.record_integrity_event", new=AsyncMock()),
         ):
             assert (await execute("read_before", "get_current_location_tool", {})).success
             assert effective_source_cutoff(config) is None

@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
     from src.domains.agents.registry import AgentRegistry
-    from src.domains.conversations.checkpointer import InstrumentedAsyncPostgresSaver
+    from src.domains.conversations.instrumented_checkpointer import InstrumentedAsyncPostgresSaver
 
 logger = structlog.get_logger(__name__)
 
@@ -81,10 +81,9 @@ def _assert_catalogue_completeness(registry: Any) -> None:
 
     - every user-invocable capability directive maps to a spec, and every spec
       to a REGISTERED tool (ADR-191);
-    - every native manifest has a safety category (ADR-256): one with neither a
-      declared ``tool_category`` nor a naming convention falls back to
-      ``readonly``, which decides whether it counts as a mutation and whether
-      the read-only initiative may run it — four writing tools sat there;
+    - every native manifest declares its safety category (ADR-256); a read
+      policy requires a data-read category, except for declared context tools;
+      no naming convention substitutes for either declaration;
     - every acting tool says what confirmation it owes (ADR-263): measured
       2026-09-03, 13 native mutations had no gate in either execution mode;
     - every read tool keeping its data out of the pipeline's data block says
@@ -102,6 +101,7 @@ def _assert_catalogue_completeness(registry: Any) -> None:
         assert_pipeline_data_channel_completeness,
         assert_tool_category_completeness,
     )
+    from src.domains.agents.semantic.registry_integrity import assert_loaded_semantic_contracts
 
     _run_boot_guards(
         (
@@ -124,6 +124,11 @@ def _assert_catalogue_completeness(registry: Any) -> None:
                 "pipeline_data_channel_registry_incomplete",
                 "Pipeline data channel registry",
                 lambda: assert_pipeline_data_channel_completeness(registry.list_tool_manifests()),
+            ),
+            (
+                "semantic_registry_incomplete",
+                "Semantic registry",
+                lambda: assert_loaded_semantic_contracts(registry.list_tool_manifests()),
             ),
         )
     )
@@ -163,12 +168,14 @@ def _assert_effect_completeness(registry: Any) -> None:
     from src.domains.agents.effects.treatment_labels import (
         assert_treatment_domain_completeness,
     )
+    from src.domains.agents.services.draft_executor_registry import assert_draft_source_completeness
     from src.domains.tool_assists.catalogue import assert_assist_registry_completeness
     from src.domains.tool_assists.passage import assert_passage_origins_complete
     from src.domains.tool_assists.selection import assert_selection_actions_complete
 
     guards: tuple[BootGuard, ...] = (
         ("effect_gate_incomplete", "Effect gate", assert_effect_gate_completeness),
+        ("draft_sources_incomplete", "Draft source authority", assert_draft_source_completeness),
         ("tool_assists_incomplete", "Tool assists", assert_assist_registry_completeness),
         ("selection_actions_incomplete", "Selection actions", assert_selection_actions_complete),
         ("passage_origins_incomplete", "Passage origins", assert_passage_origins_complete),

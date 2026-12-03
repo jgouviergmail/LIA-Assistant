@@ -5,7 +5,9 @@
 -- added and applying the bundle retired four models it prices only in the past;
 -- on 2026-11-18 GPT-6.2 Astra and Sol, Gemini 4 Carbon and Hydrogen and the
 -- Gemini Nano Banana 2.1 image model joined, read on their vendors' pages, and the
--- tariff an administrator had saved again that night was carried)
+-- tariff an administrator had saved again that night was carried; on 2026-12-02
+-- GPT-Live-1.1, Gemini 4 Neon and Fish Audio S3 Pro joined, read on their
+-- vendors' pages)
 -- Prices in USD per the unit each row declares (per_1m_tokens for text
 -- models, per_audio_hour for speech models — the unit travels with the row
 -- since 2026-08-15; the previous generation hardcoded per_1m_tokens and
@@ -142,6 +144,12 @@ INSERT INTO llm_models (
     ('openai', 'gpt-realtime-1.5', 32000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
     ('openai', 'gpt-realtime-mini', 128000, 4096, true, true, false, true, false, false, true, true, true, true, 'realtime', NULL, NULL, true),
     ('openai', 'gpt-live-1', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    -- GPT-Live-1.1, read 2026-12-02 on developers.openai.com/api/docs/models/gpt-live-1.1:
+    -- audio and text in and out, no image, streaming and function calling, no
+    -- structured outputs. The page states no token limit, so the window keeps the
+    -- catalogue's defaults and the row stays `declared`, like gpt-live-1's.
+    -- Mirrored by migration 3cb8a9b75bd0.
+    ('openai', 'gpt-live-1.1', 8192, 4096, true, false, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
     ('openai', 'o1', 200000, 100000, true, true, true, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_o_series', false),
     ('openai', 'o1-mini', 128000, 65536, true, true, true, true, true, false, false, false, false, false, 'chat', NULL, NULL, true),
     ('openai', 'o1-pro', 200000, 100000, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'openai_o_series', false),
@@ -286,6 +294,14 @@ INSERT INTO llm_models (
     -- and refuses `xhigh` at construction: the row offers what LIA can send.
     ('gemini', 'gemini-4-carbon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
     ('gemini', 'gemini-4-hydrogen', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
+    -- Gemini 4 Neon, read 2026-12-02 on its model page and its « What's new » page
+    -- (aistudio.google.com/docs/models/gemini-4-neon): Hydrogen's shape -- the
+    -- shared 1 048 576-token window, 64K synchronous output, text, image, video,
+    -- audio and PDF in, function calling, structured outputs, implicit caching
+    -- only, temperature/top_p/top_k ignored (a 400 out of range), no off switch,
+    -- `minimal` refused, `high` unasked, and `xhigh`, which the pinned SDK cannot
+    -- send. Paid tier only. Mirrored by migration 3cb8a9b75bd0.
+    ('gemini', 'gemini-4-neon', 1048576, 65536, true, true, false, true, true, true, false, false, false, false, 'chat', '["low", "medium", "high"]'::jsonb, NULL, true),
     -- Four Gemini models added 2026-09-26, each read on its page under
     -- ai.google.dev/gemini-api/docs/models/<name>. gemini-3.1-flash-lite (the
     -- stable release of the preview above): input 1 048 576 / output 65 536,
@@ -358,6 +374,12 @@ INSERT INTO llm_models (
     ('fishaudio', 's2-pro', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     ('fishaudio', 's1', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     ('fishaudio', 'drama-3', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
+    -- Fish Audio S3 Pro, read 2026-12-02 on the vendor's pricing page and API
+    -- reference (docs.fish.audio): the model id is `s3-pro`, billed like the S2
+    -- models; no request length is stated, so the window keeps the column default
+    -- (provenance 'declared'). No free S3 model exists: a name the API does not
+    -- know is served and billed as s2.1-pro. Mirrored by migration c7b3ae4fe3ed.
+    ('fishaudio', 's3-pro', 8192, 1, false, false, false, true, false, false, false, false, false, false, 'tts', NULL, NULL, true),
     -- Fish Audio speech-to-text (ADR-345), the shape of every remote transcription row.
     ('fishaudio', 'transcribe-1', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
     ('fishaudio', 'transcribe-1-pro', 1, 1, false, false, false, false, false, false, false, false, false, false, 'audio', NULL, NULL, true),
@@ -402,6 +424,14 @@ WHERE model_name IN ('gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-carbon', 'gemini-
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
+-- Read on its vendor's pages on 2026-12-02 (migration 3cb8a9b75bd0 carries it).
+-- GPT-Live-1.1, added the same day, is not vouched for: its page states no window.
+UPDATE llm_models
+SET capability_provenance = 'verified'
+WHERE model_name = 'gemini-4-neon'
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
 -- The bundle is materialised once: the model set below is read TWICE (to retire
 -- the tariffs this bundle supersedes, then to insert its own), and duplicating
 -- its rows to read them twice is how the two copies drift apart.
@@ -443,6 +473,10 @@ INSERT INTO _lia_pricing_bundle VALUES
     -- output includes thinking, implicit cache only, no context tier.
     ('gemini-4-carbon', 4.000000, 0.200000, 20.000000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
     ('gemini-4-hydrogen', 1.500000, 0.075000, 7.500000, 'per_1m_tokens', '2026-11-18T00:00:00+00:00', true),
+    -- Gemini 4 Neon, read 2026-12-02 on its model page and the pricing page: the
+    -- paid Standard tier (no free tier, no introductory rate), output includes
+    -- thinking, implicit cache only (a 95 % discount on a hit), no context tier.
+    ('gemini-4-neon', 3.000000, 0.150000, 15.000000, 'per_1m_tokens', '2026-12-02T00:00:00+00:00', true),
     -- Gemini Nano Banana 2.1, the TOKEN part of its bill (the images are priced per
     -- image in image_generation_pricing_seed.sql): input, text and image, 1.50, and
     -- output text and thinking, 7.50 -- the Standard tier of
@@ -724,6 +758,9 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('drama-3', 10.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-13T00:00:00+00:00', false),
     ('drama-3', 10.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-19T10:25:17.632972+00:00', false),
     ('drama-3', 50.000000, NULL, 0.000000, 'per_1m_tokens', '2026-10-31T20:13:27.469366+00:00', true),
+    -- Fish Audio S3 Pro, read 2026-12-02 on the pricing page: 15 USD per million
+    -- UTF-8 bytes, the S2 models' price. Migration c7b3ae4fe3ed.
+    ('s3-pro', 15.000000, NULL, 0.000000, 'per_1m_tokens', '2026-12-02T00:00:00+00:00', true),
     -- Fish Audio speech-to-text, per audio hour rounded up to the second (pricing page).
     ('transcribe-1', 0.360000, NULL, 0.000000, 'per_audio_hour', '2026-10-13T00:00:00+00:00', false),
     ('transcribe-1', 0.360000, NULL, 0.000000, 'per_audio_hour', '2026-10-19T10:28:08.382368+00:00', true),
@@ -731,6 +768,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('transcribe-1-pro', 0.360000, NULL, 0.000000, 'per_audio_hour', '2026-10-19T10:28:11.53458+00:00', true),
     ('gpt-live-1', 0.050000, NULL, 0.000000, 'per_audio_minute', '2026-09-19T14:00:00+00:00', false),
     ('gpt-live-1', 0.050000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:24.092953+00:00', true),
+    -- GPT-Live-1.1, read 2026-12-02 on its model page and the pricing page: 0.05
+    -- per ACTIVE minute, billed per second; backend model and tool usage are
+    -- billed apart. The 0.02 standby rate (a WebRTC session whose inference is
+    -- paused) is not expressed: LIA's standby holds no connection (ADR-329).
+    ('gpt-live-1.1', 0.050000, NULL, 0.000000, 'per_audio_minute', '2026-12-02T00:00:00+00:00', true),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-05-07T23:19:14.990416+00:00', false),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-05-07T23:20:54.056007+00:00', false),
     ('scribe_v1', 0.220000, NULL, 0.000000, 'per_audio_hour', '2026-10-19T10:27:55.57525+00:00', true),

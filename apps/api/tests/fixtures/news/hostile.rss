@@ -1,0 +1,1 @@
+<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY theft SYSTEM "file:///etc/passwd">]><rss version="2.0"><channel><title>&theft;</title><link>https://example.org</link><description>Do not read local files</description></channel></rss>

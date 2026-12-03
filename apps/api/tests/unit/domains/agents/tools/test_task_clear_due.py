@@ -21,6 +21,9 @@ from src.domains.agents.tasks.parameter_descriptions import TASK_CLEAR_DUE_DESCR
 from src.domains.agents.tools import tasks_draft_executors, tasks_tools
 from src.domains.agents.tools.exceptions import ToolValidationError
 from src.domains.agents.tools.tasks_tools import UpdateTaskDraftTool, update_task_tool
+from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = pytest.mark.unit
 
@@ -45,7 +48,11 @@ def test_the_draft_round_trips_the_removal() -> None:
 class TestTheDraftTool:
     async def _prepare(self, **kwargs: Any) -> dict[str, Any]:
         tool = UpdateTaskDraftTool()
-        client = MagicMock(get_task=AsyncMock(return_value={"id": "t1", "due": _DUE}))
+        client = MagicMock(
+            connector_type=ConnectorType.GOOGLE_TASKS,
+            credentials=ConnectorCredentials(access_token="unit", account_binding="due-account"),
+            get_task=AsyncMock(return_value={"id": "t1", "due": _DUE}),
+        )
         with (
             patch.object(tasks_tools, "own_task_list_id", AsyncMock(return_value="l1")),
             patch.object(tool, "get_user_preferences_safe", AsyncMock(return_value=("UTC", "en"))),
@@ -86,8 +93,15 @@ def test_the_card_says_the_date_goes() -> None:
 
 
 async def test_the_executor_hands_the_removal_to_the_client() -> None:
-    client = MagicMock(update_task=AsyncMock(return_value={"id": "t1", "title": "Pay"}))
+    client = MagicMock(
+        connector_type=ConnectorType.GOOGLE_TASKS,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="due-account"),
+        close=AsyncMock(),
+        update_task=AsyncMock(return_value={"id": "t1", "title": "Pay"}),
+    )
     content = TaskUpdateDraftInput(task_id="t1", clear_due=True, user_language="en").model_dump()
+    content.update(source_fields(client, client.connector_type, item_id="t1", container_id="l1"))
+    content["task_list_id"] = "l1"
 
     with patch.object(
         tasks_draft_executors, "_resolve_tasks_client", AsyncMock(return_value=client)

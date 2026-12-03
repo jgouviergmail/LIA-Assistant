@@ -4,13 +4,15 @@
 
 Writing is your workshop for documents: you create or import one, edit it in the browser, and can ask LIA to rework it. **LIA proposes, you decide**: nothing changes in your text without your agreement.
 
-**📍 Where:** the **Writing** entry of the application's menu. If it does not appear, Writing is not offered on this instance: your administrator is the one who switches it on.
+**📍 Where:** the **Writing** entry of the **Document** section, in the application's menu. If it does not appear, Writing is not offered on this instance: your administrator is the one who switches it on.
 
 **📄 Three formats:** plain text, Markdown and Word (.docx). Word is switched on separately: your instance may offer Writing without it.
 
 ## How do I create, import and organize my documents?
 
 In the library, **New document** creates an empty document: you give it a title and a format. **Import a file** brings in an existing file (text, Markdown or Word). You can also open in Writing a copy of a text, Markdown or Word document LIA generated in the chat, from **Settings › Preferences › My generated files**.
+
+**📚 From what you already hold:** where your knowledge spaces or the Tools are on, **Import a file** becomes a menu — **From this device**, **From a knowledge space** and **From your storage (Files)**. The two last open the chat's own pickers: your spaces, then a space's documents, or a search across all of them; your Google Drive or OneDrive, a folder opening in the list, or a search across the whole drive. You pick ONE document, and a copy of it opens as your draft: the space or the drive is never touched. A document Writing does not open (a PDF, a Google document, Word where your instance does not offer it) is listed with its reason, never ticked. In a knowledge space as in **Tools › Files**, a text, Markdown or Word document also carries the **Open in Writing** icon, left of its download: one press copies it into Writing and opens it.
 
 **🗂️ Organize:** each document shows its format and its dates. You can duplicate, archive or delete it, alone or several at once by ticking them. An archived document stays readable under the **Archived** filter, but can no longer be edited until you unarchive it. Deleting a document also deletes all its versions.
 
@@ -23,6 +25,7 @@ You write straight into the page, and **saving is automatic**: a few seconds aft
 **✍️ By format:**
 • text and Markdown: a formatting bar and **Find and replace**; in Markdown, **Document outline** leads to each heading
 • Word: a real page, as on paper, with bold, colors, headings, lists, tables and pictures; zoom is set above the page, and **Formatting** also holds inserting a picture or a table and the page orientation
+• Word, a link: **Link** in **Formatting** makes a link of the selected words, or writes linked words at the cursor (the address itself when you leave the words empty); on a link, the same button — shown pressed — changes its address or takes it off, its words kept. An address is read as you type it (`example.org` becomes `https://example.org`, an e-mail address a `mailto:` link), and one nobody should follow is refused
 
 **📱 On a phone,** a bar at the bottom of the screen carries the **Format** and **LIA** buttons, and **Insert** in Markdown: each opens its panel at the top of the screen, and the panel stays open while you select or scroll.
 

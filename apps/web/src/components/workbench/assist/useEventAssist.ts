@@ -8,7 +8,7 @@
  * Its guests can be written to with LIA (2026-11-07): a new message to each of them once, the
  * person's own address left out, opening on « Write from an instruction ».
  */
-import { ClipboardList, Disc, PenLine } from '@/lib/icons';
+import { CassetteTape, ClipboardList, PenLine } from '@/lib/icons';
 
 import { useMeetingRecorderContext } from '@/components/meetings/MeetingRecorderProvider';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -85,7 +85,7 @@ export function useEventAssist(
   if (recordable && isRecordableNow(event, now.getTime())) {
     meeting.push({
       label: t('workbench.assist.calendar.record'),
-      icon: Disc,
+      icon: CassetteTape,
       onSelect: () => void recorder.start(),
     });
   }

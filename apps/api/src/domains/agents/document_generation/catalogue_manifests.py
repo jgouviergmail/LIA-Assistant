@@ -17,6 +17,9 @@ from src.domains.agents.registry.catalogue import (
     PermissionProfile,
     ToolManifest,
 )
+from src.domains.agents.registry.value_dispositions import (
+    BEHAVIOUR_SWITCH,
+)
 from src.domains.document_generation.schemas import DocumentType
 
 # ============================================================================
@@ -85,6 +88,7 @@ generate_document_catalogue_manifest = ToolManifest(
             required=True,
             description="Target format.",
             constraints=[ParameterConstraint(kind="enum", value=_DOC_TYPE_VALUES)],
+            semantic_disposition=BEHAVIOUR_SWITCH,
         ),
         ParameterSchema(
             name="source_data",

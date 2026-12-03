@@ -150,3 +150,31 @@ an event) keeps its card: its account says the act whole.
   `test_behavior_web_contract.py` (the browser reads exactly what the API serves); on
   PostgreSQL `test_tool_choices.py` and `test_application_personal_mcp_settings.py`; a
   hermetic browser journey (`e2e/smoke/mcp-confirmation-strategy.spec.ts`, 1,280 and 320 px).
+
+## Amendment 2026-11-30 — unknown effects, existing authority preserved
+
+Every individual MCP manifest carries `confirm`. Authority is resolved separately:
+
+- A valid per-tool *never* still wins and remains bound to its unchanged annotations/input
+  schema fingerprint. *Always* wins over the levels below. No choice row is rewritten.
+- The resolved *follow declarations* strategy still authorizes a declared read or a tool
+  explicitly declared non-read-only and non-destructive. This preserves server, account
+  and operator settings alike. It never authorizes a destructive or unclassified effect.
+  The manifest carries this standing authority through `approved_in_advance`; the existing
+  gate records `standing_choice`, with the server as reference, instead of inventing a click.
+- The installation default now asks. Existing configured false values remain effective;
+  the environment templates describe the new default, not a migration of installed settings.
+- Approved task scopes and routine server preapprovals keep their existing scope. A dedicated
+  task asks once whenever an individual still asks, then resumes and finishes normally.
+
+A server hint alone cannot waive confirmation. The owner's resolved strategy is an explicit
+authorization rule, not evidence that the server tells the truth. Neither standing authority
+nor confirmation grants read trust or initiative eligibility. An unknown effect requires
+confirmation even under *follow declarations*, unless a valid per-tool choice or scope covers it.
+
+The behavior preview and runtime read the same resolution, including administrator and
+personal registration. The six-language reason `unverified_effect` explains why an opaque
+tool asks. A personal adapter built from a stale catalogue snapshot refuses any changed
+annotations/input schema fingerprint
+before execution, including a reassuring change; a description-only edit remains compatible.
+This replaces the previous rank-only check, which could retain obsolete standing authority.

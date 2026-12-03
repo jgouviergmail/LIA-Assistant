@@ -682,7 +682,13 @@ export function workflowScreenshotRoutes(): { url: string; json: unknown }[] {
       json: {
         tasks: tasks
           .filter(task => !task.completed)
-          .map(task => ({ id: task.id, list_id: 'atlas', title: task.title, due: task.due })),
+          .map(task => ({
+            id: task.id,
+            list_id: 'atlas',
+            title: task.title,
+            due: task.due,
+            completed: false,
+          })),
         truncated: false,
         failed: [],
       },

@@ -132,7 +132,8 @@ class MCPDiscoveredTool(BaseModel):
         default=None,
         description=(
             "Server-declared behaviour hints (readOnlyHint, destructiveHint, ...). "
-            "UNTRUSTED per the MCP spec: read only where they tighten a decision."
+            "UNTRUSTED per the MCP spec: they grant nothing by themselves; only an "
+            "owner's follow-declarations strategy lets a declared read or addition go unasked."
         ),
     )
     app_resource_uri: str | None = Field(

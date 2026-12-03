@@ -41,6 +41,7 @@ from src.core.time_utils import resolve_user_timezone
 from src.domains.agents.services.qualification.publication import source_binding
 from src.domains.briefing.classification import classify_briefing_items
 from src.domains.briefing.constants import (
+    BRIEFING_TASKS_PAGES_MAX,
     EDITORIAL_MAIL_SCAN_MAX,
     ERROR_CODE_CONNECTOR_OAUTH_EXPIRED,
 )
@@ -73,7 +74,7 @@ from src.domains.briefing.schemas import (
     RemindersData,
     TasksData,
 )
-from src.domains.briefing.tasks_card import card_items
+from src.domains.briefing.tasks_card import card_items, card_rows, in_window, provider_due_max
 from src.domains.connectors.clients.calendar_lists import event_key, read_owned_events
 from src.domains.connectors.clients.event_order import soonest_first
 from src.domains.connectors.clients.normalizers.calendar_links import CONFERENCE_FIELDS
@@ -490,23 +491,28 @@ _READ_FAILURES: tuple[type[Exception], ...] = (*_TRANSPORT_FAILURES, ConnectorAP
 async def fetch_tasks(*, user: User, user_tz: ZoneInfo, whole_page: bool = False) -> TasksData:
     """Fetch strictly pending/overdue tasks of EVERY list of the active tasks provider.
 
-    Scope (2026-07-22 arbitration): open items only, overdue (unbounded past)
-    + due within ``briefing_tasks_horizon_days``; undated tasks are outside
-    the card's temporal scope (the provider ``due_max`` filter excludes
-    them). ``days_until_due`` renders client-side.
+    Scope (2026-07-22 arbitration, its window read on the person's days since
+    2026-12-02): open items only, overdue (unbounded past) + due today + due
+    within the next ``briefing_tasks_horizon_days`` days; undated tasks are
+    outside the card's temporal scope. The provider is asked a wider bound and
+    ``tasks_card.in_window`` decides (``tasks_card`` says why).
+    ``days_until_due`` renders client-side.
 
     Every list is read (owner, 2026-11-10), a few at a time through the one
-    walk (``connectors/clients/task_lists``), and assembled by ``tasks_card``:
-    each task names its own list by its real id, where the Tools open it. A list
-    that fails leaves the others
-    on the card, which then says it is partial; with nothing left to show the
-    failure is the card's, « nothing to do » never being told on a list nobody
-    read (ADR-303).
+    walk (``connectors/clients/task_lists``), page after page up to
+    ``BRIEFING_TASKS_PAGES_MAX`` (a reader of a window drains its pages,
+    ADR-185 amendment 2026-11-15), and assembled by ``tasks_card``: each task
+    names its own list by its real id, where the Tools open it. A list that
+    fails, or holds more than its pages, leaves the others on the card, which
+    then says it is partial; with nothing left to show the failure is the
+    card's, « nothing to do » never being told on a list nobody read (ADR-303).
 
-    ``whole_page`` keeps every task read instead of the card's first
-    ``briefing_max_tasks_items``. A task routine (ADR-322) waits for the NEWEST
-    overdue task, which the card's oldest-first cut drops as soon as the person
-    has that many older ones.
+    The card shows every task of today and of the coming days, and the late
+    ones up to ``briefing_max_tasks_items`` (owner, 2026-12-02: the week was
+    cut whenever that many tasks were late); ``overdue_count`` counts every
+    late one read. ``whole_page`` keeps every task of the window instead: a
+    task routine (ADR-322) waits for the NEWEST overdue task, which the card's
+    oldest-first cut drops as soon as the person has that many older ones.
 
     Raises:
         ConnectorNotConfiguredError: if no active tasks connector.
@@ -514,15 +520,18 @@ async def fetch_tasks(*, user: User, user_tz: ZoneInfo, whole_page: bool = False
     """
     from src.domains.connectors.active_client import ActiveClient, open_active_client
 
-    due_max = (datetime.now(UTC) + timedelta(days=settings.briefing_tasks_horizon_days)).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
+    today = datetime.now(user_tz).date()
+    horizon = settings.briefing_tasks_horizon_days
     # Same door as the heartbeat: provider and credentials in one short
     # session; nothing held while Tasks answers.
     async with open_active_client("tasks", user.id) as opened:
         if not isinstance(opened, ActiveClient):
             raise ConnectorNotConfiguredError("tasks")
-        listing = TaskListing(max_results=settings.briefing_max_tasks_items * 4, due_max=due_max)
+        listing = TaskListing(
+            max_results=settings.api_max_items_per_request,
+            pages_max=BRIEFING_TASKS_PAGES_MAX,
+            due_max=provider_due_max(today, horizon),
+        )
         try:
             every = await read_every_task_list(
                 opened.client,
@@ -533,16 +542,19 @@ async def fetch_tasks(*, user: User, user_tz: ZoneInfo, whole_page: bool = False
         except _TRANSPORT_FAILURES as exc:
             raise _tasks_access_error(exc) from exc
 
-    items = card_items(every.tasks(), today=datetime.now(user_tz).date(), zone=user_tz)
+    items = [
+        item
+        for item in card_items(every.tasks(), today=today, zone=user_tz)
+        if in_window(item, horizon)
+    ]
     failure = every.first_failure
     if failure is not None and not items:
         _raise_tasks_failure(failure)
+    overdue_count = sum(1 for item in items if item.overdue)
     if not whole_page:
-        items = items[: settings.briefing_max_tasks_items]
+        items = card_rows(items, overdue_max=settings.briefing_max_tasks_items)
     return TasksData(
-        items=items,
-        overdue_count=sum(1 for t in items if t.overdue),
-        partial=every.partial,
+        items=items, overdue_count=overdue_count, partial=every.partial, horizon_days=horizon
     )
 
 

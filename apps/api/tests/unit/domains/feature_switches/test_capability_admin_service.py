@@ -11,6 +11,8 @@ nothing more, which is why these tests focus on that composition.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -30,13 +32,15 @@ def _settings(**flags: bool) -> MagicMock:
     return fake
 
 
-def _stored(value: bool | None) -> object:
+@contextmanager
+def _stored(value: bool | None) -> Iterator[None]:
     """Patch the generic store read: value plus the row it came from."""
     setting = MagicMock(updated_by=uuid4(), updated_at=None) if value is not None else None
-    return patch(
+    with patch(
         "src.domains.feature_switches.admin_service.read_setting_with_metadata",
         AsyncMock(return_value=(True if value is None else value, setting)),
-    )
+    ):
+        yield
 
 
 async def test_every_capability_is_listed() -> None:
@@ -93,10 +97,18 @@ async def test_each_row_says_where_the_switch_is_enforced() -> None:
     with patch("src.domains.feature_switches.registry.settings", _settings()), _stored(True):
         rows = {row.capability: row for row in await service.list_switches()}
 
-    # Catalogue-only (no route of its own), so the panel can explain what
-    # switching it off actually does.
+    # Catalogue and native invocation, with no HTTP route of its own.
     assert rows[PlatformCapability.WEB_SEARCH.value].enforced_in_catalogue is True
     assert rows[PlatformCapability.WEB_SEARCH.value].enforced_on_routes is False
+    # A shared-agent unit and a bare tool are enforced in the catalogue too.
+    assert rows[PlatformCapability.SKILLS.value].enforced_in_catalogue is True
+    assert rows[PlatformCapability.PYTHON_SANDBOX.value].enforced_in_catalogue is True
+    for owned in (
+        PlatformCapability.WEB_SEARCH,
+        PlatformCapability.SKILLS,
+        PlatformCapability.PYTHON_SANDBOX,
+    ):
+        assert rows[owned.value].enforced_in_service is True
     # Route-enforced, no catalogue entry.
     assert rows[PlatformCapability.ATTACHMENTS.value].enforced_on_routes is True
     assert rows[PlatformCapability.ATTACHMENTS.value].enforced_in_catalogue is False
@@ -136,6 +148,7 @@ async def test_flipping_a_switch_writes_through_the_generic_store() -> None:
         )
 
     write.assert_awaited_once()
+    assert write.await_args is not None
     kwargs = write.await_args.kwargs
     # Audit and invalidation come free from the store; the action name carries
     # the capability so the trail is readable.

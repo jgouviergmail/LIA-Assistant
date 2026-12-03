@@ -1,0 +1,23 @@
+[
+  "tests/integration/domains/focus/test_focus_session_reader.py",
+  "tests/integration/domains/mail_analysis/test_inbox_analysis_tool_pg.py",
+  "tests/integration/domains/media\\test_airing_alert_claims.py",
+  "tests/integration/domains/media\\test_media_preferences.py",
+  "tests/integration/domains/media\\test_title_matching.py",
+  "tests/integration/domains/media\\test_tv_guide.py",
+  "tests/integration/domains/media\\test_tv_ingestion.py",
+  "tests/integration/domains/media\\test_watchlist.py",
+  "tests/integration/domains/rag_spaces/test_document_text.py",
+  "tests/integration/domains/training/test_theatre_session_reader.py",
+  "tests/integration/domains/workboard/test_contract_db.py",
+  "tests/integration/domains/workboard/test_links_db.py",
+  "tests/integration/test_application_asset_retention_flow.py",
+  "tests/integration/test_application_gallery_read.py",
+  "tests/integration/test_semantic_expansion_iso.py",
+  "tests/integration/test_sms_agent_model_flow.py",
+  "tests/integration/test_sms_assistant_send.py",
+  "tests/integration/test_sms_authority_races.py",
+  "tests/integration/test_sms_directions.py",
+  "tests/integration/test_sms_identity_registry.py",
+  "tests/integration/test_sms_tool_flows.py"
+]

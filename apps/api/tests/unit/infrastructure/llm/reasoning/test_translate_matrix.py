@@ -35,6 +35,7 @@ MODELS = [
     ("gemini", "gemini-4-argon"),
     ("gemini", "gemini-4-carbon"),
     ("gemini", "gemini-4-hydrogen"),
+    ("gemini", "gemini-4-neon"),
     ("gemini", "gemini-3.5-flash"),
     ("gemini", "gemini-2.5-flash"),
     ("gemini", "gemini-2.5-pro"),

@@ -35,7 +35,9 @@ from src.domains.agents.tools.emails_tools import (
 from src.domains.agents.tools.exceptions import EmailValidationError
 from src.domains.connectors.active_client import ActiveClient, ClientUnavailable
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 from src.infrastructure.email.outgoing import OutgoingAttachment
+from tests.helpers.native_draft_sources import source_fields
 
 pytestmark = [pytest.mark.unit]
 
@@ -88,12 +90,21 @@ def _drive(client: Any) -> Any:
 
 def _active(**fields: Any) -> ActiveClient:
     return ActiveClient(
-        client=MagicMock(**fields), connector_type=ConnectorType.GOOGLE_DRIVE, preferred_name=None
+        client=MagicMock(
+            connector_type=ConnectorType.GOOGLE_DRIVE,
+            credentials=ConnectorCredentials(access_token="unit", account_binding="drive-fixture"),
+            **fields,
+        ),
+        connector_type=ConnectorType.GOOGLE_DRIVE,
+        preferred_name=None,
     )
 
 
 def _mail_client(ceiling: int = 1000) -> AsyncMock:
-    client = AsyncMock()
+    client = AsyncMock(
+        connector_type=ConnectorType.GOOGLE_GMAIL,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+    )
     client.OUTGOING_FILE_MAX_BYTES = ceiling
     client.get_message = AsyncMock(return_value=dict(ORIGINAL))
     client.get_own_address = AsyncMock(return_value="me@example.com")
@@ -108,7 +119,11 @@ class TestAForwardOnEveryProvider:
     """Outlook and iCloud answer the neutral vocabulary and nothing else."""
 
     def _neutral_client(self, **fields: Any) -> Any:
-        client = MagicMock(spec=["get_message"])
+        client = MagicMock(
+            spec=["get_message", "connector_type", "credentials"],
+            connector_type=ConnectorType.GOOGLE_GMAIL,
+            credentials=ConnectorCredentials(access_token="unit", account_binding="mail-fixture"),
+        )
         client.get_message = AsyncMock(return_value={**ORIGINAL, **fields})
         return client
 
@@ -198,11 +213,13 @@ class TestWhatTheCardNames:
         metadata = AsyncMock(
             return_value={"id": "f1", "name": "Plan", "mimeType": "text/plain", "size": "40"}
         )
-        with _drive(_active(get_file_metadata=metadata)):
+        active = _active(get_file_metadata=metadata)
+        with _drive(active):
             files = await email_files.card_files(_mail_client(), USER, None, ["f1"])
 
         assert files == [
             {
+                **source_fields(active.client, active.connector_type, item_id="f1"),
                 "id": "f1",
                 "filename": "Plan",
                 "mime_type": "text/plain",
@@ -371,10 +388,15 @@ class TestTheSignature:
 
     async def test_what_leaves_is_what_the_card_showed(self) -> None:
         client = _mail_client()
-        content = {"to": "a@example.org", "subject": "S", "body": f"Hi{self.SIGNED}"}
+        content = {
+            **source_fields(client, client.connector_type),
+            "to": "a@example.org",
+            "subject": "S",
+            "body": f"Hi{self.SIGNED}",
+        }
         with patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
-            AsyncMock(return_value=(client, "email")),
+            AsyncMock(return_value=(client, client.connector_type)),
         ):
             await execute_email_draft(content, USER, object())
 
@@ -402,7 +424,7 @@ class TestWhatLeaves:
     def _resolved(self, client: Any) -> Any:
         return patch(
             "src.domains.connectors.provider_resolver.resolve_client_for_category",
-            AsyncMock(return_value=(client, "email")),
+            AsyncMock(return_value=(client, client.connector_type)),
         )
 
     async def test_the_files_confirmed_are_read_with_the_provider_s_bound(self) -> None:
@@ -413,7 +435,9 @@ class TestWhatLeaves:
             )
 
         assert files == (OWN, KEPT)
-        read.assert_awaited_once_with(USER, [HELD_ID], ["f1"], max_bytes=1000)
+        check = read.await_args.kwargs["source_check"]
+        assert callable(check)
+        read.assert_awaited_once_with(USER, [HELD_ID], ["f1"], max_bytes=1000, source_check=check)
 
     async def test_a_card_with_no_file_reads_nothing(self) -> None:
         with self._read() as read:
@@ -423,7 +447,13 @@ class TestWhatLeaves:
 
     async def test_a_new_message_leaves_with_them(self) -> None:
         client = _mail_client()
-        content = {"to": "a@example.org", "subject": "S", "body": "B", "files": [self.HELD]}
+        content = {
+            **source_fields(client, client.connector_type),
+            "to": "a@example.org",
+            "subject": "S",
+            "body": "B",
+            "files": [self.HELD],
+        }
         with self._resolved(client), self._read():
             await execute_email_draft(content, USER, object())
 
@@ -432,6 +462,7 @@ class TestWhatLeaves:
     async def test_a_reply_leaves_with_them_to_whom_the_card_showed(self) -> None:
         client = _mail_client()
         content = {
+            **source_fields(client, client.connector_type, item_id="m1"),
             "message_id": "m1",
             "to": "a@example.org",
             "cc": "b@example.org",
@@ -447,7 +478,12 @@ class TestWhatLeaves:
 
     async def test_a_forward_leaves_with_them(self) -> None:
         client = _mail_client()
-        content = {"message_id": "m1", "to": "a@example.org", "files": [self.HELD]}
+        content = {
+            **source_fields(client, client.connector_type, item_id="m1"),
+            "message_id": "m1",
+            "to": "a@example.org",
+            "files": [self.HELD],
+        }
         with self._resolved(client), self._read():
             await execute_email_forward_draft(content, USER, object())
 

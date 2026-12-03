@@ -23,6 +23,7 @@ from src.core.constants import (
 from src.core.text_clip import clip_on_word
 from src.domains.media.cinema import FilmDetail
 from src.domains.media.schemas import CinemaFilmResponse, TvBroadcastResponse, TvFilmMatchResponse
+from src.domains.media.stream_detail_models import WorkDetail
 
 #: The credit roles a brief may name, in the order they are told.
 _CREDIT_ROLES: Final = ("director", "actor", "presenter")
@@ -35,6 +36,50 @@ _WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Sat
 def digest(*blocks: str) -> str:
     """A stable, short name for what a model was handed (the key of a kept answer)."""
     return hashlib.sha256("\n\x1f\n".join(blocks).encode("utf-8")).hexdigest()[:_DIGEST_CHARS]
+
+
+def stream_lines(detail: WorkDetail) -> list[str]:
+    """Project bounded source facts; series episode length is never a whole-work duration."""
+    work = detail.work
+    lines = _present(
+        [
+            f"Work: {work.ref.key}",
+            f"Title: {work.title}",
+            _original(work.title, work.original_title),
+            _line("First release", work.release_date),
+            _line("Genres", ", ".join(detail.genres)),
+            _line("Origins", ", ".join(work.origin_countries or ())),
+            _synopsis(work.overview),
+            (
+                rating_line(work.vote_average, work.vote_count)
+                if work.vote_count is not None
+                else None
+            ),
+            _line("Movie minutes", detail.runtime_minutes),
+            _line("Typical episode minutes", detail.episode_runtime_minutes),
+            _line("Last episode minutes", detail.last_episode_runtime_minutes),
+            _line("Seasons", detail.seasons),
+            _line("Episodes", detail.episodes),
+            _line("Regional certification", detail.certification),
+            _line("Creators", ", ".join(p.name for p in detail.creators[:MEDIA_AI_FACTS_CAST_MAX])),
+            _line(
+                "Directors", ", ".join(p.name for p in detail.directors[:MEDIA_AI_FACTS_CAST_MAX])
+            ),
+            _line("Cast", ", ".join(p.name for p in detail.cast[:MEDIA_AI_FACTS_CAST_MAX])),
+        ]
+    )
+    offers = work.availability
+    if offers is not None:
+        lines.append(
+            f"Offers observed in {offers.country} at {offers.observed_at.isoformat()}; valid until {offers.expires_at.isoformat()}"
+        )
+        lines.extend(
+            f"Offer: {offer.provider_name or offer.provider_id}, {offer.monetization}"
+            for offer in offers.offers
+        )
+    else:
+        lines.append("Regional offers unknown")
+    return lines
 
 
 def weekday_name(day: date) -> str:

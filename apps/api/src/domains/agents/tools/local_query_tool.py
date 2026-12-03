@@ -70,6 +70,7 @@ from src.domains.agents.orchestration.query_engine import (
     QueryExecutor,
     QueryOperation,
 )
+from src.domains.agents.registry.value_contracts import SemanticDisposition
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.utils.rate_limiting import rate_limit
 from src.infrastructure.observability.decorators import track_tool_metrics
@@ -79,6 +80,11 @@ from src.infrastructure.observability.metrics_agents import (
 )
 
 logger = structlog.get_logger(__name__)
+
+#: A query plan's fields: a shape the query engine reads, naming no object.
+_QUERY_PART = SemanticDisposition(
+    "dynamic", "A part of a query plan over the turn's data, read by the query engine"
+)
 
 
 # ============================================================================
@@ -123,7 +129,7 @@ ContextTypeRegistry.register(
     scope="user",
 )
 async def local_query_engine_tool(
-    query: dict[str, Any],
+    query: dict[str, Annotated[Any, _QUERY_PART]],
     injected_registry_items: Annotated[list[Any], InjectedToolArg] = None,
     source: str = "registry",
     output_as_registry: bool = True,

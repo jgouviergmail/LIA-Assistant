@@ -19,6 +19,7 @@ export const IDLE_RADIO_VIEW: RadioView = {
   sessionId: null,
   current: null,
   next: null,
+  skippable: false,
   costEur: null,
   stopAt: null,
   startupEstimateS: null,

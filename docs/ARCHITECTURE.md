@@ -5,6 +5,8 @@
 
 ## Contrats transverses des données consultées
 
+[News](technical/NEWS.md) collecte hors du graphe, conserve des révisions immuables et prépare des traductions par compte. Le flux, le lecteur, le dashboard et les outils de l'assistant lisent les mêmes projections passives. Les opérations payantes passent par des revendications PostgreSQL et la comptabilité native ; les textes et les reçus financiers ont des cycles de rétention distincts ([ADR-402](architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md)).
+
 La qualification d'une source intervient après son autorisation et sa mise en
 forme. Les mêmes annotations typées admises alimentent les cartes et la réponse
 de l'assistante ; le doute laisse la source lisible sans inventer de badge.
@@ -113,7 +115,10 @@ et chaque capacité s'éteint sans effacer ce qui a été gardé
   [WRITING_WORKSPACE](technical/WRITING_WORKSPACE.md)).
 - **Média** (`domains/media/`) : un programme TV lu à des sources XMLTV déclarées par pays et
   stocké par génération (un rafraîchissement raté garde la dernière bonne), le cinéma lu chez
-  TMDB, une alerte « film de ma liste » revendiquée une fois par journée TV
+  TMDB, Stream pour les films et séries avec offres régionales datées, une liste personnelle
+  typée commune et une alerte « film de ma liste » revendiquée une fois par journée TV.
+  L'admission Stream est partagée entre workers ; chaque geste IA possède un reçu PostgreSQL
+  durable, relu sans réexécution après perte du cache ou résultat incertain
   ([ADR-401](architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md),
   [MEDIA](technical/MEDIA.md)).
 - **Théâtre et Quartier des langues** (`domains/training/`, `domains/language_learning/`) : une
@@ -921,7 +926,7 @@ class BaseGoogleClient:
 │                  ▼                                                   │
 │  ┌──────────────────────────────────────────────────────────────┐   │
 │  │ NIVEAU 1: SemanticDomainSelector                              │   │
-│  │ 27 domaines → Filtrage → 1-3 domaines pertinents             │   │
+│  │ 38 domaines → Filtrage → 1-3 domaines pertinents             │   │
 │  │ Seuils: PRIMARY=0.75, SECONDARY=0.65                         │   │
 │  └──────────────────────────────────────────────────────────────┘   │
 │                  │                                                   │
@@ -933,7 +938,7 @@ class BaseGoogleClient:
 │  └──────────────────────────────────────────────────────────────┘   │
 │                  │                                                   │
 │                  ▼                                                   │
-│  RÉSULTAT: 356 tools → 8 tools au plus (réduction ~98%)             │
+│  RÉSULTAT: 370 tools → 8 tools au plus (réduction ~98%)             │
 │                                                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -3340,7 +3345,7 @@ data/skills/
 │                    ├─ OpenAI TTS (tts-1 / tts-1-hd)                 │
 │                    ├─ ElevenLabs (multilingual_v2 / turbo / flash)  │
 │                    ├─ Gemini (jetons rapportés)                     │
-│                    └─ Fish Audio (S2 / s1 / drama-3, ADR-345)       │
+│                    └─ Fish Audio (S2 / S3 / s1 / drama-3, ADR-345)  │
 │                                                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```

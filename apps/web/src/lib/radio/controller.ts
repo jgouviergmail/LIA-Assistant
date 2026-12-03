@@ -29,6 +29,13 @@
  * the reports keep naming the programme it cut, at the position it stopped;
  * once it ended, they say which flash was heard. A flash the network will not
  * hand over is skipped like a missing segment, and never holds the next one.
+ *
+ * The listener may skip the programme on air (owner request 2026-12-03): it ends
+ * at once, as a programme played out ends — the API reads every programme the
+ * player moved past as heard, so its stories do not come back in another session
+ * (ADR-324 decision 35, amended) — and the next one airs with no rest between
+ * them; nothing ready yet, the music holds until it is. A news flash is no
+ * programme: it airs to its end, the programme it cut can be skipped once back.
  */
 import { withArticles, type RadioArticleRef } from './articles';
 import { startRefusalOf, type RadioBudgetRefusal, type RadioStartRefusal } from './errors';
@@ -58,6 +65,8 @@ export interface RadioAudio {
   music(mood: MusicMood): void;
   /** Play one segment, once, the music lowered under it — from `startAt` seconds (0: its start). */
   playSegment(url: string, startAt?: number): Promise<void>;
+  /** End the segment on air now, the music raised; its end is never reported. */
+  cutSegment(): void;
   pause(): void;
   resume(): Promise<void>;
   stop(): void;
@@ -86,6 +95,8 @@ export interface RadioView {
   current: RadioSegment | null;
   /** The ready segment that airs after the current one, if any. */
   next: RadioSegment | null;
+  /** A programme plays that the listener can skip now (a news flash airs to its end). */
+  skippable: boolean;
   costEur: number | null;
   stopAt: string | null;
   startupEstimateS: number | null;
@@ -175,6 +186,8 @@ export class RadioController {
   private gapMs = 0;
   /** The music resting between two programmes: its timer, until it ends. */
   private resting: number | null = null;
+  /** Whether the last view published let the listener skip: it is published again when it changes. */
+  private publishedSkippable = false;
 
   constructor(private readonly deps: RadioControllerDeps) {
     deps.audio.onSegmentEnded(() => void this.segmentEnded());
@@ -250,6 +263,28 @@ export class RadioController {
     if (!lifetime.aborted) void this.report();
   }
 
+  /**
+   * Skip the programme on air (owner request 2026-12-03): it ends here and the next one airs
+   * with no rest between them, or the music holds until it is ready. Nothing happens unless a
+   * programme plays — paused, between two, a flash on air — or while the next is being aired.
+   */
+  async skip(): Promise<void> {
+    if (!this.skippable()) return;
+    this.deps.audio.cutSegment();
+    await this.leaveProgramme(false);
+  }
+
+  /** Whether the listener can skip now: a programme of the session plays, nothing else moves. */
+  private skippable(): boolean {
+    return (
+      this.status === 'playing' &&
+      this.current !== null &&
+      this.flashOnAir === null &&
+      this.advancing === null &&
+      !this.cutting
+    );
+  }
+
   /** Seconds into the segment on air (the captions follow it). */
   position(): number {
     return this.current ? this.deps.audio.position() : 0;
@@ -261,6 +296,7 @@ export class RadioController {
       sessionId: this.sessionId,
       current: this.current,
       next: nextSegment(this.queue, this.programmeSeq()),
+      skippable: this.skippable(),
       costEur: this.costEur,
       stopAt: this.stopAt,
       // Told for as long as the first programme is awaited, never after it.
@@ -280,8 +316,22 @@ export class RadioController {
     const next = transition(this.status, event);
     if (next === this.status && event !== 'segment_started') return false;
     this.status = next;
-    this.deps.onChange(this.view());
+    this.publish();
     return true;
+  }
+
+  private publish(): void {
+    const view = this.view();
+    this.publishedSkippable = view.skippable;
+    this.deps.onChange(view);
+  }
+
+  /**
+   * An advance or a flash's cut settled: what the listener may skip can have changed with no
+   * state moving (a programme aired by an advance plays before the advance returns).
+   */
+  private publishSkippable(): void {
+    if (this.skippable() !== this.publishedSkippable) this.publish();
   }
 
   private reset(): void {
@@ -375,7 +425,7 @@ export class RadioController {
     this.mood = state.mood ?? this.mood;
     this.gapMs = Math.max(0, (state.segment_gap_s ?? 0) * 1000);
     this.noteFlash(state.flash ?? null);
-    this.deps.onChange(this.view());
+    this.publish();
     if (this.status === 'waiting') {
       // Nothing on air: the music is that of what airs next.
       this.deps.audio.music(this.mood ?? FALLBACK_MOOD);
@@ -423,7 +473,10 @@ export class RadioController {
       // A flash the element cannot play ends like a flash heard.
       if (!lifetime.aborted) await this.flashEnded();
     } finally {
-      if (!lifetime.aborted) this.cutting = false;
+      if (!lifetime.aborted) {
+        this.cutting = false;
+        this.publishSkippable();
+      }
     }
   }
 
@@ -513,7 +566,9 @@ export class RadioController {
   private advance(): Promise<void> {
     if (!this.advancing) {
       const pending = this.airNext().finally(() => {
-        if (this.advancing === pending) this.advancing = null;
+        if (this.advancing !== pending) return;
+        this.advancing = null;
+        this.publishSkippable();
       });
       this.advancing = pending;
     }
@@ -580,19 +635,28 @@ export class RadioController {
   }
 
   private async segmentEnded(): Promise<void> {
-    const lifetime = this.fetches.signal;
     if (this.current === null) return;
     if (this.flashOnAir && this.current === this.flashOnAir) {
       await this.flashEnded();
       return;
     }
+    await this.leaveProgramme(true);
+  }
+
+  /**
+   * The programme on air is over — played out, or skipped — and the next one is aired: after the
+   * music's rest when it played out (`rest`), at once when the listener skipped it.
+   */
+  private async leaveProgramme(rest: boolean): Promise<void> {
+    const lifetime = this.fetches.signal;
+    if (this.current === null) return;
     this.lastPlayed = this.current.seq;
     this.queue = this.queue.filter(segment => segment.seq > this.lastPlayed);
     if (this.currentUrl) this.deps.urls.revoke(this.currentUrl);
     this.current = null;
     this.currentUrl = null;
     if (!this.move('drained')) return;
-    this.rest();
+    if (rest) this.rest();
     await this.advance();
     if (lifetime.aborted) return;
     if (this.status === 'waiting' && this.current === null) {

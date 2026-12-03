@@ -43,6 +43,7 @@ class KeyScope(str, Enum):
 
 #: Family prefix (``:``-separated segments, no trailing colon) → scope.
 KEY_FAMILIES: dict[str, KeyScope] = {
+    "news:image": KeyScope.USER_CACHE,
     "world:runtime": KeyScope.GLOBAL,
     "world:ticket": KeyScope.USER_RUNTIME,
     # Two-sided ephemeral correspondence: native account cleanup invokes the
@@ -76,6 +77,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "contacts_directory": KeyScope.USER_CACHE,
     # Tonight's picks and their reasons, per account and TV day (the Media section, lot H).
     "media:ai:tonight": KeyScope.USER_CACHE,
+    "media:ai:result": KeyScope.USER_CACHE,
+    "media:stream:search": KeyScope.USER_CACHE,
     "places_search": KeyScope.USER_CACHE,
     "places_nearby": KeyScope.USER_CACHE,
     "gmail:message": KeyScope.USER_CACHE,

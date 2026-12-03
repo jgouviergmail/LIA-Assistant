@@ -368,7 +368,7 @@ def pinned_request_parts(
 
 @asynccontextmanager
 async def pinned_stream(
-    client: httpx.AsyncClient,
+    client: PinnedAsyncClient,
     method: str,
     verdict: UrlValidationResult,
     *,
@@ -396,7 +396,13 @@ async def pinned_stream(
     later request of the client fail to build.
 
     Args:
-        client: The caller's client.
+        client: The caller's client — a :class:`PinnedAsyncClient`, the only
+            one whose transport connects to the address it is handed. Typed so,
+            MyPy refuses any other at every caller; the check below stays for
+            an untyped one. Annotated ``httpx.AsyncClient`` when v6.0.0 moved
+            the pinning into that transport, it let the page watch keep its
+            plain client: every watched page failed on the check, read as « the
+            source did not answer » (ADR-326 amendment 2026-11-30).
         method: The HTTP method.
         verdict: A valid verdict of :func:`validate_url`.
         headers: The caller's headers. The pinning ``Host`` wins over any
@@ -413,6 +419,7 @@ async def pinned_stream(
 
     Raises:
         ValueError: The verdict is a refusal, or validated no address.
+        TypeError: An untyped caller handed another client.
         httpx.ConnectError: No validated address accepted a connection (the
             last refusal).
     """

@@ -105,6 +105,24 @@ beforeEach(() => {
     if (endpoint === '/media/preferences') return preferencesRead();
     if (endpoint === '/media/tv/channels') return Promise.resolve(channels);
     if (endpoint === '/media/cinema/genres') return genresRead();
+    if (endpoint === '/media/stream/genres')
+      return Promise.resolve({ movie: GENRES, tv: [{ id: 18, name: 'Séries dramatiques' }] });
+    if (endpoint === '/media/stream/platforms')
+      return Promise.resolve({
+        country: 'FR',
+        sources: { movie: 'used', tv: 'used' },
+        platforms: [
+          {
+            key: 'netflix',
+            name: 'Netflix',
+            provider_ids: [8],
+            monetizations: ['flatrate'],
+            variants: [
+              { provider_id: 8, name: 'Netflix', logo_url: '/api/v1/media/images/netflix' },
+            ],
+          },
+        ],
+      });
     return Promise.reject(new Error(`unexpected read ${endpoint}`));
   });
   patch.mockImplementation((_endpoint: string, body: Partial<MediaPreferences>) =>
@@ -117,6 +135,52 @@ afterEach(() => {
 });
 
 describe('the choices', () => {
+  it('draws a platform with its logo, and a lettered tile where the source pictures none', async () => {
+    renderSection();
+    const netflix = await screen.findByRole('button', { name: 'media.stream.brands.netflix' });
+    await waitFor(() =>
+      expect(netflix.querySelector('img')?.getAttribute('src')).toContain('/media/images/netflix')
+    );
+    const arte = screen.getByRole('button', { name: 'media.stream.brands.arte' });
+    expect(arte.querySelector('img')).toBeNull();
+    expect(arte.querySelector('[aria-hidden="true"]')).toHaveTextContent('m');
+  });
+
+  it('credits the section’s sources here, where the Media page no longer does', async () => {
+    renderSection();
+    const credits = await screen.findByRole('group', { name: 'media.settings.credits_title' });
+    expect(within(credits).getByText('media.cinema.attribution')).toBeVisible();
+    expect(
+      within(credits).getByRole('link', { name: /media\.cinema\.attribution_link/ })
+    ).toHaveAttribute('href', 'https://www.themoviedb.org/');
+    expect(within(credits).getByRole('link', { name: /media\.stream\.attribution/ })).toHaveAttribute(
+      'href',
+      'https://www.justwatch.com/'
+    );
+  });
+
+  it('shows Stream intentions immediately and sends the last typed choice after a delayed save', async () => {
+    let finish: (value: MediaPreferences) => void = () => undefined;
+    patch.mockImplementationOnce(
+      () =>
+        new Promise<MediaPreferences>(resolve => {
+          finish = resolve;
+        })
+    );
+    const { user } = renderSection();
+    const platform = await screen.findByRole('button', { name: 'media.stream.brands.netflix' });
+    await user.click(platform);
+    expect(platform).toHaveAttribute('aria-pressed', 'true');
+    await user.click(platform);
+    expect(platform).toHaveAttribute('aria-pressed', 'false');
+    await act(async () => finish(preferences({ favorite_stream_platforms: ['netflix'] })));
+    await waitFor(() =>
+      expect(patches()).toEqual([
+        { favorite_stream_platforms: ['netflix'] },
+        { favorite_stream_platforms: [] },
+      ])
+    );
+  });
   it('shows the country the language names, the opening views and the favourites by name', async () => {
     renderSection();
     const country = await screen.findByLabelText('media.settings.country');
@@ -327,7 +391,9 @@ describe('the preferred genres (lot O)', () => {
   it('names the cinema genres as TMDB does and sends their ids', async () => {
     held = preferences({ favorite_cinema_genres: [18] });
     const { user } = renderSection();
-    const drama = await screen.findByRole('button', { name: 'Drame' });
+    const drama = await within(
+      await screen.findByRole('group', { name: 'media.settings.genres_cinema' })
+    ).findByRole('button', { name: 'Drame' });
     expect(drama).toHaveAttribute('aria-pressed', 'true');
     await user.click(cinemaGenres().getByRole('button', { name: 'Horreur' }));
     await waitFor(() => expect(patches()).toEqual([{ favorite_cinema_genres: [18, 27] }]));
@@ -336,7 +402,9 @@ describe('the preferred genres (lot O)', () => {
   it('lets a full list of cinema genres only let go', async () => {
     held = preferences({ favorite_cinema_genres: [18], favorite_cinema_genres_max: 1 });
     const { user } = renderSection();
-    await screen.findByRole('button', { name: 'Drame' });
+    await within(
+      await screen.findByRole('group', { name: 'media.settings.genres_cinema' })
+    ).findByRole('button', { name: 'Drame' });
     expect(cinemaGenres().getByRole('button', { name: 'Comédie' })).toBeDisabled();
     await user.click(cinemaGenres().getByRole('button', { name: 'Drame' }));
     await waitFor(() => expect(patches()).toEqual([{ favorite_cinema_genres: [] }]));
@@ -353,7 +421,9 @@ describe('the preferred genres (lot O)', () => {
     // The TV genres do not depend on that read.
     expect(tvGenres().getByRole('button', { name: 'media.tv.genres.movie' })).toBeEnabled();
     await user.click(cinemaGenres().getByRole('button', { name: 'media.tv.states.retry' }));
-    const first = await screen.findByRole('button', { name: 'Drame' });
+    const first = await within(
+      await screen.findByRole('group', { name: 'media.settings.genres_cinema' })
+    ).findByRole('button', { name: 'Drame' });
     // The Retry left with the failure: the keyboard it held lands on what it read.
     await waitFor(() => expect(first).toHaveFocus());
     expect(tries).toBe(2);

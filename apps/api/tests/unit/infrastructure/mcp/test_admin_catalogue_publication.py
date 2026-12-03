@@ -114,13 +114,12 @@ def test_standard_partial_adapter_set_has_no_phantom_agent_tools() -> None:
     assert "missing" not in description and "search" in description
 
 
-@pytest.mark.parametrize("mode", ["missing", "empty", "app_only", "reference_prefetched"])
+@pytest.mark.parametrize("mode", ["missing", "empty", "app_only"])
 def test_unusable_standard_server_is_absent_while_healthy_server_remains(mode: str) -> None:
     broken = {
         "missing": [_tool("Broken", "lost")],
         "empty": [],
         "app_only": [_tool("Broken", "iframe", app_only=True)],
-        "reference_prefetched": [_tool("Broken", "read_me")],
     }[mode]
     tools = {"Healthy": [_tool("Healthy", "search")], "Broken": broken}
     adapters = registration.build_mcp_adapters(tools)
@@ -128,9 +127,8 @@ def test_unusable_standard_server_is_absent_while_healthy_server_remains(mode: s
         adapters = {
             name: adapter for name, adapter in adapters.items() if adapter.server_name != "Broken"
         }
-    references = {"Broken": "Already injected reference"} if mode == "reference_prefetched" else {}
     registry = AgentRegistry()
-    count = registration.register_mcp_tools(registry, tools, adapters, {}, False, references)
+    count = registration.register_mcp_tools(registry, tools, adapters, {}, False)
     assert count == 1
     _assert_published(registry, {"Healthy": {"search"}})
 
@@ -195,16 +193,12 @@ def test_iterative_proxy_requires_a_usable_individual_tool(mode: str) -> None:
     assert not any("Broken" in name for name in tool_registry.list_tool_names())
 
 
-@pytest.mark.parametrize("prefetched", [False, True])
-def test_iterative_reference_only_is_usable_when_the_reference_tool_is_callable(
-    prefetched: bool,
-) -> None:
+def test_iterative_reference_only_is_usable_when_the_reference_tool_is_callable() -> None:
     tools = {"Reference": [_tool("Reference", "read_me")]}
     adapters = registration.build_mcp_adapters(tools)
     registry = AgentRegistry()
-    references = {"Reference": "Cached reference"} if prefetched else {}
     count = registration.register_mcp_tools(
-        registry, tools, adapters, {"Reference": _config(iterative=True)}, False, references
+        registry, tools, adapters, {"Reference": _config(iterative=True)}, False
     )
     assert count == 1
     _assert_published(registry, {"Reference": {"read_me"}}, iterative=True)
@@ -279,3 +273,13 @@ def test_iterative_task_registration_reports_a_real_callable_success() -> None:
     assert original is not None
     assert registration._register_iterative_task_tool(name, "Fixture", "Read records") is True
     assert tool_registry.get_tool(name) is original
+
+
+def test_handshake_guidance_does_not_hide_the_reference_tool() -> None:
+    tools = {"Notes": [_tool("Notes", "read_me")]}
+    adapters = registration.build_mcp_adapters(tools)
+    registry = AgentRegistry()
+    count = registration.register_mcp_tools(registry, tools, adapters, {}, True)
+    assert count == 1
+    _assert_published(registry, {"Notes": {"read_me"}})
+    assert registry.get_tool_manifest("mcp_Notes_read_me").permissions.hitl_required

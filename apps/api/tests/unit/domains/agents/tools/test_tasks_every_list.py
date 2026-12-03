@@ -44,6 +44,7 @@ from src.domains.agents.tools.tasks_tools import (
     get_tasks_tool,
 )
 from src.domains.connectors.models import ConnectorType
+from src.domains.connectors.schemas import ConnectorCredentials
 from tests.helpers.runtime_context import make_tool_runtime
 
 pytestmark = pytest.mark.unit
@@ -66,7 +67,10 @@ def _client(pages: dict[str, Any] | None = None, **methods: Any) -> MagicMock:
             raise answer
         return {"items": [dict(task) for task in answer], "next_page_token": None}
 
-    client = MagicMock(connector_type=ConnectorType.GOOGLE_TASKS)
+    client = MagicMock(
+        connector_type=ConnectorType.GOOGLE_TASKS,
+        credentials=ConnectorCredentials(access_token="unit", account_binding="lists-account"),
+    )
     client.list_tasks = AsyncMock(side_effect=read)
     client.list_task_lists = AsyncMock(
         return_value={"items": [{"id": key, "title": key.upper()} for key in held]}

@@ -1,8 +1,8 @@
 """Routes of the « Source » badge of the Tools' records (``record_sources``, 2026-11-25).
 
 Mounted under ``/workbench`` (the capability guard is the parent router's). A source is kept when
-the person saves a form a mail opened, the badges of one screen are read in one request, and the
-way back says where the mail is now. A provider id travels in the body or the query string
+the person saves a form a mail opened, the badges of one screen are read in one request, a page of
+mails reads what was created from each (its marks), and the way back says where the mail is now. A provider id travels in the body or the query string
 (``ids``); a source's id is LIA's own. Each is counted in its window (``rate_limits``).
 """
 
@@ -18,6 +18,8 @@ from src.domains.users.models import User
 from src.domains.workbench import record_sources
 from src.domains.workbench.rate_limits import rate_limit_read, rate_limit_write
 from src.domains.workbench.schemas.record_sources import (
+    MailMarks,
+    MailMarksRequest,
     MailWayBack,
     RecordSourceOut,
     RecordSourceRequest,
@@ -53,6 +55,17 @@ async def read_sources(
 ) -> RecordSources:
     """One kind, one container, its ids; a record with no source is absent."""
     return await record_sources.sources_of(user.id, query)
+
+
+@router.post(
+    "/mail-marks",
+    response_model=MailMarks,
+    summary="What was created from the mails a page shows: events, tasks, reminders",
+    dependencies=[Depends(rate_limit_read)],
+)
+async def read_mail_marks(request: MailMarksRequest, user: _Account) -> MailMarks:
+    """A read, posted because a page of ids fits no address; the mailbox read now answers."""
+    return await record_sources.mail_marks(user.id, request)
 
 
 @router.get(
