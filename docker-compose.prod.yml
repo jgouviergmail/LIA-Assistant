@@ -111,7 +111,7 @@ services:
 
   # Redis for caching and sessions
   redis:
-    image: redis:7.4.11-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     container_name: lia-redis-prod
     restart: unless-stopped
     security_opt:
