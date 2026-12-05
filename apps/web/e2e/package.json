@@ -14,10 +14,10 @@
     "codegen": "playwright codegen http://localhost:3000/en/login"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
-    "@playwright/cli": "0.1.22",
-    "@playwright/test": "1.64.0",
-    "@types/node": "24.19.2",
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/cli": "0.1.25",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
     "typescript": "6.0.3",
     "zod": "4.6.7"
   }
