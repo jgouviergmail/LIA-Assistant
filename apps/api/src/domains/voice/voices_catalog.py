@@ -19,6 +19,7 @@ encodes the same way (:func:`encode_voice_options`).
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ import httpx
 import structlog
 from redis.exceptions import RedisError
 
+from src.core.config import settings
 from src.core.constants import (
     ELEVENLABS_VOICES_CACHE_TTL_SECONDS,
     OLLAMA_CAPABILITY_SPEECH,
@@ -43,6 +45,26 @@ from src.domains.voice.vendor_refusal import (
 from src.infrastructure.cache.redis import get_redis_cache
 
 logger = structlog.get_logger(__name__)
+
+#: Domain separation: this HMAC is never mistaken for another use of the secret.
+_VOICES_CACHE_KEY_CONTEXT = b"lia:voices-cache:v1:"
+
+
+def _keyed_digest(material: bytes) -> str:
+    """The name part of a voice list's cache entry, keyed by the instance secret.
+
+    What a list belongs to is a credential (an API key) or may carry one (an
+    Ollama address with a password in it): an unkeyed fast hash in a Redis key
+    name would let whoever reads the key names test guesses against it.
+
+    Args:
+        material: What the cached list belongs to.
+
+    Returns:
+        The hexadecimal HMAC-SHA256 digest.
+    """
+    key = settings.secret_key.encode("utf-8")
+    return hmac.new(key, _VOICES_CACHE_KEY_CONTEXT + material, hashlib.sha256).hexdigest()
 
 
 @dataclass
@@ -294,8 +316,8 @@ async def get_elevenlabs_voices(
 
 
 def _elevenlabs_cache_key(api_key: str) -> str:
-    # A digest of the account, never the credential.
-    return f"{REDIS_KEY_ELEVENLABS_VOICES_PREFIX}{hashlib.sha256(api_key.encode()).hexdigest()}"
+    # A keyed digest of the account, never the credential.
+    return f"{REDIS_KEY_ELEVENLABS_VOICES_PREFIX}{_keyed_digest(api_key.encode())}"
 
 
 async def get_cached_elevenlabs_voices(api_key: str, base_url: str) -> list[VoiceOption]:
@@ -370,9 +392,9 @@ class OllamaVoicesError(RuntimeError):
 
 
 def _ollama_cache_key(root: str, model: str) -> str:
-    # A digest of the server AND the model: another model names other voices.
+    # A keyed digest of the server AND the model: another model names other voices.
     identity = f"{root}\x1f{model}".encode()
-    return f"{REDIS_KEY_OLLAMA_VOICES_PREFIX}{hashlib.sha256(identity).hexdigest()}"
+    return f"{REDIS_KEY_OLLAMA_VOICES_PREFIX}{_keyed_digest(identity)}"
 
 
 async def get_ollama_voices(root: str, model: str, *, timeout_seconds: float) -> list[VoiceOption]:

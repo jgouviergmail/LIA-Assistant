@@ -34,6 +34,10 @@ final class ShellChromeClient extends BridgeWebChromeClient {
             return false;
         }
         WebView window = new WebView(page.getContext());
+        // The window renders nothing: it only hands over the address it was opened for, so it
+        // reads neither content:// nor file:// links (both allowed by default on a new WebView).
+        window.getSettings().setAllowContentAccess(false);
+        window.getSettings().setAllowFileAccess(false);
         window.setWebViewClient(new FirstAddress(page));
         ((WebView.WebViewTransport) resultMsg.obj).setWebView(window);
         resultMsg.sendToTarget();

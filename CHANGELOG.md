@@ -237,6 +237,12 @@ death, and a fresh installation starts from the model configuration production r
   tar 8.1.3 (GHSA-9pfw-68pj-348w) and flatted 3.6.1 — each found in the projects' own advisories while
   `pnpm audit` and pip-audit read none. The acceptance of GHSA-276f-qhr9-5cp8 follows the new pin,
   measured again: 7.5.24 lays a chained link that resolves outside its directory, 8.1.3 lays none.
+- 🔐 **What CodeQL's first reading of the Android shell found**: the app no longer allows Android
+  backups (the WebView's data holds the session cookie a restored copy would carry elsewhere; the
+  server address is typed again after a reinstall), and the transient window a link opens reads no
+  `content://` or `file://` address. The voice lists' cache names are now keyed by the instance
+  secret: an Ollama address may carry a password, and an unkeyed fast hash of it in a Redis key name
+  was a surface to test guesses against.
 
 ### Tests and operations
 

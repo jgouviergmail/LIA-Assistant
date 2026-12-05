@@ -178,6 +178,12 @@ Two Capacitor plugins **must stay disabled**, and their defaults already are
 
 A test asserts both stay off.
 
+The shell also **allows no Android backup** (`android:allowBackup="false"`, v6.2.0): the WebView's
+data holds the session cookie, and a restored copy would carry it to another device. After a
+reinstall, the person types the server address again and signs in. On Android 12 and later this
+stops cloud backups, not the device-to-device transfer of a new phone's setup, which would need
+`dataExtractionRules` proven on a device first.
+
 ---
 
 ## 5. Configuration
