@@ -206,6 +206,8 @@ death, and a fresh installation starts from the model configuration production r
   a cancellation landing before a call left (`NewsCallCancelledBeforeStart`) now releases its hold and
   waits for another attempt instead of settling the job failed; budget refusals of automatic work and a
   refusal inside a freshness check log as information; the picture door allows 250 requests a minute.
+  A setting changed just after another leaves under the version the first save answered, instead of
+  the one a render had not refreshed yet — refused once and sent again.
 - ⏹️ **A stop that lands during the last write is no longer lost** in the weather alerts and the writing
   assists, which now read `write_through_cancellation`'s answer.
 - 🔔 **Alertmanager's inhibitions silenced nothing**: they named the legacy catalogue and a label one
@@ -262,8 +264,16 @@ death, and a fresh installation starts from the model configuration production r
   studio's conditions on a phone, the Live camera's policy, preview and release, the skill keys panel
   with the keyboard after each press, and Execution diagnostics.
 - 🧰 The E2E package keeps up with the contracts it stands in for: a capture fixture gains the writing
-  job's `kind` (its type check had stopped compiling), and the transport test waits for the server's
-  own close instead of reading it before the platform delivers it.
+  job's `kind` (its type check had stopped compiling), the transport test waits for the server's
+  own close instead of reading it before the platform delivers it, and two journeys read what the
+  screens now say: the JEV view's cut counted in the reader's language, and the News settings'
+  reworded daily bound.
+- 🧪 Three suites the new defaults had left behind follow them: the response node's characterization
+  no longer expects the four debug keys ADR-209's rewrite removed, the News tariff fixture prices
+  every News slot rather than the translation's alone, and the training journeys name the provider of
+  their own fake wire instead of inheriting the slot's. The e-mail authorship guard judges its reading
+  as a growth on the thread's CPU, the suite's one measurement, instead of an absolute bound on the
+  process's CPU that a loaded worker broke.
 - 🧱 Migrations replayed from an empty database, the head's parent cycled down and up, no structural
   drift between the models and the schema.
 - 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its

@@ -38,6 +38,9 @@ export function useNewsPreferencesWriter(preferences: PreferencesRead, failedKey
   const queued = useRef<NewsPreferencesPatch | null>(null);
   // The server's choices as the last render knew them: a save reads their version when it leaves.
   const latest = useLatest(preferences);
+  // What the last save answered, and the choices shown when it did: until a render brings the
+  // server's new choices, a save leaving reads its version here rather than from that render.
+  const answered = useRef<{ over: NewsPreferences | undefined; version: number } | null>(null);
 
   // Read through a function: a change queued during a save's `await` must be seen.
   const takeQueued = (): NewsPreferencesPatch | null => {
@@ -48,11 +51,16 @@ export function useNewsPreferencesWriter(preferences: PreferencesRead, failedKey
 
   const flush = async () => {
     sending.current = true;
-    let version = latest.current.data?.version ?? 0;
+    const shown = latest.current.data;
+    let version =
+      answered.current !== null && answered.current.over === shown
+        ? answered.current.version
+        : (shown?.version ?? 0);
     for (let next = takeQueued(); next !== null; next = takeQueued()) {
       const saved = await run('/news/preferences', { expected_version: version, patch: next });
       if (saved?.value) {
         version = saved.value.version;
+        answered.current = { over: latest.current.data, version };
         latest.current.acceptData(saved.value);
         continue;
       }

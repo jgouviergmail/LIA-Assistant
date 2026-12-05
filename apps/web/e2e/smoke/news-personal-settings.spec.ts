@@ -128,7 +128,7 @@ for (const width of [320, 1280]) {
     await expect(curation).toBeFocused();
     await expect.poll(() => writes.at(-1)).toMatchObject({ patch: { curation_enabled: true } });
     // The figure is written in the reader's language: its own thousands separator.
-    await expect(section.getByText(/Jusqu’à 1.000 articles jugés par jour\./)).toBeVisible();
+    await expect(section.getByText(/au plus 1.000 articles par jour\./)).toBeVisible();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '24px';
     });

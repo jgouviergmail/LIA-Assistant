@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
+from src.core.constants import NEWS_ARTICLE_SLOT, NEWS_CURATOR_SLOT, NEWS_TRANSLATION_SLOT
 from src.core.exceptions import BaseAPIException
 from src.core.llm_agent_config import LLMAgentConfig
 from src.domains.llm_config.constants import LLM_DEFAULTS
@@ -59,11 +60,16 @@ def translation_tariff(monkeypatch: pytest.MonkeyPatch) -> None:
             return NOW.astimezone(tz) if tz is not None else NOW.replace(tzinfo=None)
 
     monkeypatch.setattr(translation_service, "datetime", AdmissionClock)
-    config = LLM_DEFAULTS["news_translation"]
+    # Every News slot is priced: their defaults are separate rows of LLM_DEFAULTS and need
+    # not name one model (pricing the translation's alone broke the assists the day the
+    # curator's default moved to another model).
+    tariff = CachedModelPrice(1.0, 1.0, 1.0)
+    models = {
+        LLM_DEFAULTS[slot].model: tariff
+        for slot in (NEWS_TRANSLATION_SLOT, NEWS_CURATOR_SLOT, NEWS_ARTICLE_SLOT)
+    }
     monkeypatch.setattr(
-        pricing_cache,
-        "_local_cache",
-        PricingCacheData({config.model: CachedModelPrice(1.0, 1.0, 1.0)}, 1.0, NOW.timestamp()),
+        pricing_cache, "_local_cache", PricingCacheData(models, 1.0, NOW.timestamp())
     )
     monkeypatch.setattr(settings, "news_enabled", True)
 

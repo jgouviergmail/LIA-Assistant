@@ -7,7 +7,6 @@ e-mail must SAY, handed to LIA's writer. The cases below are the measured table 
 
 from __future__ import annotations
 
-import time
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -24,6 +23,7 @@ from src.domains.agents.emails.authorship import (
     person_words_of,
     settle_words,
 )
+from tests.support.cpu_growth import CEILING_SECONDS, measure_growth
 
 pytestmark = pytest.mark.unit
 
@@ -142,16 +142,21 @@ def test_only_the_words_the_person_marked_are_theirs(
 def test_reading_the_marks_stays_linear_on_hostile_input(unit: str) -> None:
     """The person's message can be long: the rule reads it once, never once per mark.
 
-    Measured as the process's CPU time: the property is the work done, and parallel
-    workers slowing the wall clock must not read as a regression (0.01 s measured
-    linear, 3.8 s when a span could run past the next opening mark, 2026-11-16).
+    Judged as a growth on the thread's CPU, the suite's one measurement
+    (``tests.support.cpu_growth``, ADR-326): 0.01 s measured linear, 3.8 s when a span
+    could run past the next opening mark (2026-11-16). An absolute bound on the PROCESS's
+    CPU counted every other thread of a loaded worker and failed the commit hook at 1.3 s
+    for a linear reading (2026-12-05).
     """
-    message = unit * (40_000 // len(unit))
+    body = "a " * 2_000
+    growth = measure_growth(
+        lambda message: is_dictated(body, message),
+        unit * (10_000 // len(unit)),
+        unit * (40_000 // len(unit)),
+    )
 
-    started = time.process_time()
-    is_dictated("a " * 2_000, message)
-
-    assert time.process_time() - started < 0.5
+    assert growth.elapsed < CEILING_SECONDS, f"{growth.elapsed:.2f}s"
+    assert growth.linear, f"{growth.describe()}: super-linear"
 
 
 def _capacity_tokens() -> int:

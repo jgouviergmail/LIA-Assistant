@@ -124,7 +124,14 @@ for (const lng of ['en', 'fr'] as const) {
     await page.keyboard.press('PageDown');
     await expect.poll(() => context.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => 'jevInjected' in window)).toBe(false);
-    await expect(article.getByText(/13000/)).toBeVisible();
+    // The cut is counted in the reader's language, with its own thousands separator.
+    await expect(
+      article.getByText(
+        lng === 'fr'
+          ? /13.000 caractères du diagnostic non affichés sur 19.000\./
+          : /13,000 of 19,000 diagnostic characters not displayed\./
+      )
+    ).toBeVisible();
     // Exercise the real resizable panel at its narrowest width.
     const splitter = page.getByRole('separator');
     await splitter.focus();

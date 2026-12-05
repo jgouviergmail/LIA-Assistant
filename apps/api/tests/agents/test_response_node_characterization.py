@@ -60,15 +60,14 @@ def _close_scheduled_coroutine(coro: Coroutine[Any, Any, Any], **_kwargs: Any) -
 
 # Exact key set written by the nominal LLM-synthesis return path (no ReAct
 # passthrough, no skill registry). Extraction MUST preserve this set verbatim.
+# The four debug keys the former panel read from the state (knowledge, memory,
+# RAG and journal injections) are gone: ADR-209's rewrite removed the legacy
+# diagnostic collectors and their checkpoint copies once their readers were checked.
 NOMINAL_STATE_UPDATE_KEYS = {
     STATE_KEY_MESSAGES,
     "content_final_replacement",
     STATE_KEY_DRAFT_ACTION_RESULT,
     "current_turn_registry",
-    "knowledge_enrichment_result",
-    "memory_injection_debug",
-    "rag_injection_debug",
-    "journal_injection_debug",
     "injected_journal_ids",
     "injected_journal_revisions",
 }

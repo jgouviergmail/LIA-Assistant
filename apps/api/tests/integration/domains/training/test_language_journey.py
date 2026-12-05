@@ -172,7 +172,9 @@ async def _serve(producer: Producer, purpose: str, window: int = 128_000) -> Non
     snapshot = get_llm_config_for_agent(
         settings, training_policy(producer.feature).slot_for(purpose)
     ).model_copy(deep=True)
-    snapshot.model, snapshot.context_window = "gpt-4.1-mini", window
+    # The wire is an OpenAI-compatible fake: the snapshot names its provider and model,
+    # whatever the slot's default (production's configuration since v6.2.0).
+    snapshot.provider, snapshot.model, snapshot.context_window = "openai", "gpt-4.1-mini", window
     messages: asyncio.Queue[Message] = asyncio.Queue()
     request = Request({"type": "http", "method": "POST", "path": "/training"}, messages.get)
     await runner.serve(producer, purpose, "en", snapshot, request)

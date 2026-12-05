@@ -1,10 +1,16 @@
 /** Settings journeys cross the real hooks, cookie transport and owned resource bus. */
 import { act } from '@testing-library/react';
+import { useMemo } from 'react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import { NewsSettings } from '../settings/NewsSettings';
+import {
+  useNewsPreferencesWriter,
+  type NewsPreferencesWriter,
+} from '../settings/use-news-preferences-writer';
 import { publishApplicationResources } from '@/lib/application-resources';
+import type { NewsPreferences } from '@/types/news';
 
 const state = vi.hoisted(() => ({ owner: 'account-a', enabled: true, ai: false }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: state.owner } }) }));
@@ -89,6 +95,17 @@ let labelling = false;
 let sources = [source];
 let requests: { path: string; method: string; body: unknown }[];
 let intercept: (path: string, method: string, body: unknown) => Promise<Response | undefined>;
+
+/** The writer over choices no render has refreshed yet: version 3, whatever the saves answer. */
+function UnrefreshedWriter({ onRender }: { onRender: (writer: NewsPreferencesWriter) => void }) {
+  const read = useMemo(() => {
+    const data: NewsPreferences = { ...initialPreferences, favourite_categories: [] };
+    return { data, acceptData: () => true, refetchVerified: async () => true };
+  }, []);
+  const writer = useNewsPreferencesWriter(read, 'news.settings.save_failed');
+  onRender(writer);
+  return null;
+}
 
 const isPreferencesWrite = (path: string, method: string) =>
   path.endsWith('/news/preferences') && method === 'PATCH';
@@ -307,6 +324,23 @@ describe('News settings', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('news.settings.tombstone_days')).toHaveValue('180')
     );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('sends a choice made before the next render under the version the last save answered', async () => {
+    intercept = accepting;
+    let writer: NewsPreferencesWriter | null = null;
+    renderWithProviders(<UnrefreshedWriter onRender={latest => (writer = latest)} />);
+    act(() => writer?.change({ retention_days: 90 }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // The first save has answered once nothing is pending; the choices read still say 3.
+    await waitFor(() => expect(writer?.saving).toBe(false));
+    act(() => writer?.change({ topics_max: 20 }));
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    expect(writes()).toEqual([
+      { expected_version: 3, patch: { retention_days: 90 } },
+      { expected_version: 4, patch: { topics_max: 20 } },
+    ]);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
