@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from src.domains.llm_config.constants import LLM_TYPES_REGISTRY
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
-from src.infrastructure.llm.model_profiles import ModelProfile
+from src.infrastructure.llm.model_profiles import ModelProfile, serves_kind
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -93,7 +93,8 @@ def _verdict(slot_capabilities: list[str], required_kind: str, caps: ModelProfil
         capability for capability in slot_capabilities if _declares(caps, capability) is False
     )
     kind = getattr(caps, "kind", None)
-    wrong_kind = isinstance(kind, str) and kind != required_kind
+    # A chat model its server says takes audio in fills a transcription slot.
+    wrong_kind = isinstance(kind, str) and not serves_kind(caps, required_kind)
     return GateVerdict(
         satisfied=not missing and not wrong_kind, missing=missing, wrong_kind=wrong_kind
     )

@@ -12,7 +12,7 @@ from uuid import UUID
 import structlog
 
 from src.core.conversation_execution import ExecutionRevoked, RunAdmission, RunEnd
-from src.core.conversation_source import conversation_source_scope
+from src.core.conversation_source import InvocationSource, conversation_source_scope
 
 logger = structlog.get_logger(__name__)
 
@@ -83,7 +83,13 @@ def run_authority_scope(authority: RunAuthority | None) -> Iterator[None]:
     token = _authority.set(authority)
     try:
         with (
-            conversation_source_scope(authority.admission.target)
+            conversation_source_scope(
+                InvocationSource(
+                    authority.admission.target,
+                    authority.admission.run_id,
+                    authority.admission.stream_id,
+                )
+            )
             if authority is not None
             else nullcontext()
         ):

@@ -21,6 +21,7 @@ from src.core.conversation_execution import (
 from src.core.repository import BaseRepository
 from src.core.security.utils import decrypt_data, encrypt_data
 from src.core.training_live import training_live
+from src.core.worker_identity import WORKER_BOOT_ID
 from src.domains.conversations.live_authority import (
     detached,
     hold_destination,
@@ -33,6 +34,7 @@ from src.domains.conversations.live_authority import (
 from src.domains.conversations.live_models import ConversationReservationRecap, LiveReservation
 from src.domains.conversations.reservation_models import ConversationReservationWork
 from src.infrastructure.database.owner_lock import INSTANCE_OWNER, hold_owner_lock
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock
 
 
 class ConversationReservationRepository(BaseRepository[ConversationReservationWork]):
@@ -153,6 +155,10 @@ class ConversationReservationRepository(BaseRepository[ConversationReservationWo
             user_id=authority.owner_id,
             worker_id=worker_id,
             purpose=purpose,
+            # The server attests, in this very transaction, that the contributing boot
+            # holds its liveness lock: only then is the contribution closed without an
+            # operator once that boot is gone (ADR-378 amendment 2026-12-04).
+            liveness_attested=await boot_holds_its_lock(self.db, worker_id),
         )
         self.db.add(row)
         await self.db.flush()
@@ -464,6 +470,84 @@ class ConversationReservationRepository(BaseRepository[ConversationReservationWo
                 )
             )
         )
+
+    async def attested_contributors(
+        self, admission: RunAdmission | LiveAdmission
+    ) -> frozenset[UUID]:
+        """The other boots whose attested contributions to this reservation are unfinished."""
+        work = ConversationReservationWork
+        return frozenset(
+            await self.db.scalars(
+                select(work.worker_id)
+                .where(
+                    work.activity_id == admission.activity_id,
+                    work.phase != ReservationWorkPhase.CLOSED,
+                    work.liveness_attested.is_(True),
+                    work.worker_id != WORKER_BOOT_ID,
+                )
+                .distinct()
+            )
+        )
+
+    async def release_dead_contributions(
+        self, admission: RunAdmission | LiveAdmission, dead: frozenset[UUID]
+    ) -> tuple[int, bool]:
+        """Close the unfinished contributions of boots the server attests gone; settle the rest.
+
+        The transition an operator's :meth:`close_stopped` runs, for the dead boots alone:
+        a contribution never joined stays unresolved, never replayed. With nothing else
+        unfinished, the reservation closes when it was closing, quarantined, or never
+        finished opening — whoever opened it never received its session. A running
+        session otherwise keeps its browser, and gives back only a slot whose release
+        was already requested, as :meth:`finish` would have.
+
+        Args:
+            admission: The reservation, locked here before its contributions.
+            dead: Boots the server attests gone (``worker_liveness.dead_boots``).
+
+        Returns:
+            How many contributions were closed, and whether the reservation now is.
+        """
+        parent = await self._parent(admission, require_source=False)
+        if parent.phase == ExecutionPhase.CLOSED:
+            return 0, False
+        work = ConversationReservationWork
+        abandoned = list(
+            await self.db.scalars(
+                select(work)
+                .where(
+                    work.activity_id == parent.id,
+                    work.phase != ReservationWorkPhase.CLOSED,
+                    work.liveness_attested.is_(True),
+                    work.worker_id.in_(dead),
+                )
+                .order_by(work.id)
+                .with_for_update()
+            )
+        )
+        if not abandoned:
+            return 0, False
+        now = datetime.now(UTC)
+        for row in abandoned:
+            row.phase, row.closed_at = ReservationWorkPhase.CLOSED, now
+        await self.db.flush()
+        unfinished = await self.db.scalar(
+            select(
+                exists().where(
+                    work.activity_id == parent.id, work.phase != ReservationWorkPhase.CLOSED
+                )
+            )
+        )
+        closed = False
+        if not unfinished:
+            never_opened = any(row.purpose == "opening" for row in abandoned)
+            if never_opened or parent.phase in (ExecutionPhase.DRAINING, ExecutionPhase.RECOVERING):
+                await self._close(parent, now)
+                closed = True
+            elif parent.capacity_release_pending:
+                parent.capacity_held = parent.capacity_release_pending = False
+        await self.db.flush()
+        return len(abandoned), closed
 
     async def recovery_record(
         self, activity_id: UUID, worker_id: UUID

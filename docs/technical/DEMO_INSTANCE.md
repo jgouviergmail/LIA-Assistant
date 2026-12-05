@@ -201,6 +201,13 @@ Two things follow, and both are enforced rather than documented:
 
 - `task demo:provision` **refuses** an instance whose `DEMO_INSTANCE_LLM_MODEL`
   has no active price, instead of arming a blind ceiling;
+- the effort is the operator's too (2026-12-05): provisioning points every chat
+  slot at `DEMO_INSTANCE_LLM_PROVIDER` / `DEMO_INSTANCE_LLM_MODEL` and writes
+  `DEMO_INSTANCE_LLM_REASONING_LEVEL` (`low` in both demo templates) beside them.
+  The code defaults carry production's efforts, sized for the models production
+  runs; inherited by the single model they would be rounded to its nearest
+  level — `medium` up to `high` on DeepSeek Flash — and the public instance
+  would think at length on nearly every slot. Empty keeps each slot's effort;
 - `task demo:verify` asks a RUNNING instance the same question, and says so:
 
 ```

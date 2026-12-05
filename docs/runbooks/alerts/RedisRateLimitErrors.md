@@ -1,5 +1,10 @@
 # Runbook: RedisRateLimitErrors
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. The alert that watches this failure today:
+> [GlobalRateLimitDegraded](GlobalRateLimitDegraded.md).
+
 **Alert Name**: `RedisRateLimitErrorsHigh`
 **Severity**: Critical
 **Component**: Redis Rate Limiting
@@ -480,7 +485,7 @@ sum(rate(redis_rate_limit_errors_total[5m])) == 0
 - **Metrics**: `apps/api/src/infrastructure/observability/metrics_redis.py`
 - **Redis Config**: `infrastructure/redis/redis.conf`
 - **Dashboard**: Grafana → 10 - Redis Rate Limiting
-- **Alerts**: `infrastructure/observability/prometheus/alerts.yml` (line 361)
+- **Alerts**: none — the rule file that defined it was removed on 2026-12-04
 
 ---
 

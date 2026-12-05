@@ -4,8 +4,8 @@ One reader for every surface where someone chooses a voice — the radio's roles
 and the chat's two voices:
 
 - the engine's catalogue: a list shipped with the client (Edge, OpenAI, Gemini),
-  or the vendor ACCOUNT's live one (ElevenLabs; Fish Audio, with the instance's
-  pinned voices);
+  the vendor ACCOUNT's live one (ElevenLabs; Fish Audio, with the instance's
+  pinned voices), or the instance's own Ollama SERVER's, for the slot's model;
 - whether its voices speak every language (its family says so);
 - the rule that orders or narrows them for a person's language;
 - the key a person's choice is kept under — the slot's PROVIDER, whose catalogue
@@ -33,10 +33,12 @@ from uuid import UUID
 
 import structlog
 
+from src.core.config import settings
 from src.core.constants import (
     DEFAULT_ELEVENLABS_BASE_URL,
     ELEVENLABS_PROVIDER_NAME,
     FISHAUDIO_PROVIDER_NAME,
+    OLLAMA_PROVIDER_NAME,
 )
 from src.core.i18n_types import canonical_language
 from src.domains.llm_config.cache import LLMConfigOverrideCache
@@ -48,12 +50,19 @@ from src.domains.voice.fishaudio.pins import read_pins
 from src.domains.voice.fishaudio.voices import FishVoicesError, get_fish_voices, peek_fish_voices
 from src.domains.voice.voices_catalog import (
     ElevenLabsVoicesError,
+    OllamaVoicesError,
     VoiceOption,
     get_cached_elevenlabs_voices,
+    get_cached_ollama_voices,
     get_edge_voices,
     get_gemini_voices,
     get_openai_voices,
     peek_elevenlabs_voices,
+    peek_ollama_voices,
+)
+from src.infrastructure.llm.providers.ollama_urls import (
+    environment_ollama_url,
+    ollama_native_root,
 )
 
 logger = structlog.get_logger(__name__)
@@ -66,6 +75,26 @@ STATIC_CATALOGUES: Final[dict[str, Callable[[], list[VoiceOption]]]] = {
 }
 
 
+def live_credential(provider: str) -> str:
+    """What a live catalogue is read with — and what its result is bound to.
+
+    The provider's key as the worker cache holds it; for Ollama, the address of
+    the instance's server, which the environment names when no administrator
+    set one. The value is the one :func:`credential_is_current` compares, as
+    stored, never a trimmed or normalised form of it.
+
+    Args:
+        provider: The voice slot's provider.
+
+    Returns:
+        The credential, or ``""`` when none is configured.
+    """
+    key = LLMConfigOverrideCache.get_api_key(provider) or ""
+    if provider == OLLAMA_PROVIDER_NAME and not key.strip():
+        return environment_ollama_url() or ""
+    return key
+
+
 async def _elevenlabs_voices(config: TTSConfig, api_key: str) -> list[VoiceOption]:
     return await get_cached_elevenlabs_voices(api_key, DEFAULT_ELEVENLABS_BASE_URL)
 
@@ -75,10 +104,24 @@ async def _fishaudio_voices(config: TTSConfig, api_key: str) -> list[VoiceOption
     return await get_fish_voices(api_key, await read_pins())
 
 
-#: The engines whose voice list belongs to the vendor ACCOUNT, read live.
+async def _ollama_voices(config: TTSConfig, api_key: str) -> list[VoiceOption]:
+    # What the provider keys hold for Ollama is its server's ADDRESS; a voice
+    # list is the slot's MODEL's.
+    if not api_key:
+        raise OllamaVoicesError("No Ollama server address", details={"reason": "address_missing"})
+    return await get_cached_ollama_voices(
+        ollama_native_root(api_key),
+        config.model,
+        timeout_seconds=settings.ollama_discovery_timeout_seconds,
+    )
+
+
+#: The engines whose voice list belongs to the vendor ACCOUNT — or, for Ollama, to
+#: the instance's own server — read live.
 LIVE_CATALOGUES: Final[dict[str, Callable[[TTSConfig, str], Awaitable[list[VoiceOption]]]]] = {
     ELEVENLABS_PROVIDER_NAME: _elevenlabs_voices,
     FISHAUDIO_PROVIDER_NAME: _fishaudio_voices,
+    OLLAMA_PROVIDER_NAME: _ollama_voices,
 }
 
 
@@ -92,12 +135,20 @@ async def _fishaudio_known(config: TTSConfig) -> list[VoiceOption] | None:
     return await peek_fish_voices(api_key, await read_pins())
 
 
+async def _ollama_known(config: TTSConfig) -> list[VoiceOption] | None:
+    address = live_credential(OLLAMA_PROVIDER_NAME)
+    if not address:
+        return None
+    return await peek_ollama_voices(ollama_native_root(address), config.model)
+
+
 #: The same live catalogues as their caches hold them: ``None`` while none is cached.
 KNOWN_LIVE_CATALOGUES: Final[
     dict[str, Callable[[TTSConfig], Awaitable[list[VoiceOption] | None]]]
 ] = {
     ELEVENLABS_PROVIDER_NAME: _elevenlabs_known,
     FISHAUDIO_PROVIDER_NAME: _fishaudio_known,
+    OLLAMA_PROVIDER_NAME: _ollama_known,
 }
 
 # Every live catalogue can be known without its vendor (ADR-085: checked at import).
@@ -219,10 +270,10 @@ async def engine_voices(config: TTSConfig, *, api_key: str | None = None) -> lis
     if live is None:
         return []
     if api_key is None:
-        api_key = LLMConfigOverrideCache.get_api_key(config.provider) or ""
+        api_key = live_credential(config.provider)
     try:
         return await live(config, api_key)
-    except (ElevenLabsVoicesError, FishVoicesError) as error:
+    except (ElevenLabsVoicesError, FishVoicesError, OllamaVoicesError) as error:
         # Its type says enough: the facts are the client's to log.
         logger.warning("voice_catalogue_unavailable", error_type=type(error).__name__)
         return []
@@ -239,7 +290,7 @@ async def offered_engine(config: TTSConfig) -> EngineVoices:
     """The engine ``config`` names, with its voices and whether they speak every language."""
     # Capture ONCE, ahead of every await. A cache reload while the catalogue
     # answers must not tag account A's result with account B's credential.
-    api_key = LLMConfigOverrideCache.get_api_key(config.provider) or ""
+    api_key = live_credential(config.provider)
     fingerprint = credential_fingerprint(api_key) if config.provider in LIVE_CATALOGUES else None
     revision = await catalogue_revision() if config.provider == FISHAUDIO_PROVIDER_NAME else None
     engine = _engine(config, await engine_voices(config, api_key=api_key))
@@ -315,6 +366,7 @@ __all__ = [
     "engine_voices",
     "holds_choice_of",
     "known_engine",
+    "live_credential",
     "offered_engine",
     "stored_choice",
     "usable_voices",

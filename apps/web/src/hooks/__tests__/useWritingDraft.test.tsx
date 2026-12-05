@@ -46,7 +46,10 @@ describe('document editing checkpoints', () => {
       return { native, draft: useWritingDraft('owner', word, true, native) };
     });
     let body = 'refused export';
-    act(() => { result.current.native.bind(async () => new Blob([body])); result.current.native.changed(); });
+    act(() => {
+      result.current.native.bind(async () => new Blob([body]));
+      result.current.native.changed();
+    });
     await act(() => result.current.draft.save());
     expect(result.current.draft.status).toBe('invalid');
     const refused: unknown = write.mock.calls[0][1];
@@ -140,6 +143,53 @@ describe('document editing checkpoints', () => {
     await act(() => vi.advanceTimersByTimeAsync(30000));
     expect(write).toHaveBeenCalledTimes(1);
   });
+  it('waits for five quiet seconds after the last native change, though no change renders', async () => {
+    const word: WritingSnapshot = { ...initial, document: { ...initial.document, format: 'docx' } };
+    write.mockResolvedValue({ ...word, document: { ...word.document, revision: 2 } });
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders++;
+      const native = useWritingNativeDraft(true);
+      return { native, draft: useWritingDraft('owner', word, true, native) };
+    });
+    act(() => {
+      result.current.native.bind(async () => new Blob(['typed']));
+    });
+    const bound = renders;
+    for (let index = 0; index < 3; index++) {
+      act(() => result.current.native.changed());
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+    }
+    // Typing renders once, as the draft becomes unsaved, and never again per keystroke.
+    expect(renders).toBe(bound + 1);
+    // The last change came at 3 s: nothing is saved before 8 s.
+    await act(() => vi.advanceTimersByTimeAsync(3400));
+    expect(write).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(result.current.draft.dirty).toBe(false);
+  });
+
+  it('checkpoints continuous native typing within thirty seconds', async () => {
+    const word: WritingSnapshot = { ...initial, document: { ...initial.document, format: 'docx' } };
+    write.mockResolvedValue({ ...word, document: { ...word.document, revision: 2 } });
+    const { result } = renderHook(() => {
+      const native = useWritingNativeDraft(true);
+      return { native, draft: useWritingDraft('owner', word, true, native) };
+    });
+    act(() => {
+      result.current.native.bind(async () => new Blob(['typed']));
+    });
+    for (let index = 0; index < 29; index++) {
+      act(() => result.current.native.changed());
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+    }
+    expect(write).not.toHaveBeenCalled();
+    act(() => result.current.native.changed());
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it('groups typing with short pauses into one durable revision after five idle seconds', async () => {
     const { result } = renderHook(() => useWritingDraft('owner', initial, true));
     for (const text of ['Start a', 'Start a sen', 'Start a sentence.']) {

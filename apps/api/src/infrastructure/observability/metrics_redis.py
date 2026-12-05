@@ -44,15 +44,6 @@ redis_rate_limit_check_duration_seconds = Histogram(
     # Most checks should be <10ms; anything >100ms indicates Redis performance issue
 )
 
-redis_sliding_window_requests_current = Gauge(
-    "redis_sliding_window_requests_current",
-    "Current number of requests in sliding window",
-    ["key_prefix"],
-    # Sampled during rate limit checks
-    # Useful for understanding current usage vs limits
-    multiprocess_mode="mostrecent",
-)
-
 redis_connection_pool_size_current = Gauge(
     "redis_connection_pool_size_current",
     "Current Redis connection pool size",

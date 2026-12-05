@@ -186,7 +186,7 @@ E - Elevation of Privilege (Élévation de privilèges)
 | SQL Injection | Faible | Élevé | 🟡 Moyen | SQLAlchemy ORM (parameterized queries) | ✅ |
 | API Abuse | Haute | Moyen | 🟡 Moyen | Rate limiting multi-niveaux (par-IP réel via la chaîne proxy de confiance — ADR-093) | ✅ |
 | IP Spoofing (rate-limit bypass) | Moyenne | Moyen | 🟡 Moyen | uvicorn `--proxy-headers` + ports loopback (XFF brut jamais lu par l'application) | ✅ |
-| Prompt Injection (contenu tiers) | Moyenne | Élevé | 🟡 Moyen | Provenance portée par la donnée : 24 types classés, défaut fermé, marquage sur les 3 surfaces atteignant le LLM + détection de 7 familles de motifs (ADR-167) | ✅ |
+| Prompt Injection (contenu tiers) | Moyenne | Élevé | 🟡 Moyen | Provenance portée par la donnée : chaque type de donnée classé (table de `trust.py`), défaut fermé, marquage sur les 3 surfaces atteignant le LLM + détection de 7 familles de motifs (ADR-167) | ✅ |
 | Data Breach | Faible | Critique | 🟡 Moyen | Chiffrement des secrets, filtrage des journaux et procédure d'incident à organiser par l'opérateur | Contrôles techniques |
 
 #### Chaîne proxy de confiance & frontière XSS (ADR-093, 2026-07)
@@ -2503,14 +2503,14 @@ search on 2026-07-27 invalidated that as a strategy:
 
 ### Mitigation: provenance is a property of the data (ADR-167)
 
-`domains/agents/data_registry/trust.py` classifies all **24** `RegistryItemType`
-values as `INTERNAL` or `EXTERNAL`, once, in a single table.
+`domains/agents/data_registry/trust.py` classifies every `RegistryItemType`
+value as `INTERNAL` or `EXTERNAL`, once, in a single table.
 
 | Property | Behaviour |
 |----------|-----------|
 | **Fail-closed default** | An unknown or `None` item type resolves to `EXTERNAL` |
 | **Boot-time completeness** | `assert_trust_registry_completeness()` refuses to boot on an unclassified type (ADR-085 doctrine) |
-| **Coverage** | 15 of 24 types are third-party authored — email, event, contact, calendar, task, file, place, Wikipedia, search results, web/browser pages, MCP and skill apps |
+| **Coverage** | Every type whose payload can hold text written by someone other than the user or LIA is `EXTERNAL` — email, SMS, event, contact, calendar, task, file, place, Wikipedia, search results, web and browser pages, MCP results and apps, skill and page apps, tickets, weather, broadcasts, news articles, films and series; the table in `trust.py` is the count |
 
 Marked surfaces:
 
@@ -2916,8 +2916,8 @@ Transitive dependency vulnerabilities are managed through a layered approach:
 2. **Dependabot** — Weekly PRs for npm, Docker images (Dockerfiles and compose files) and GitHub Actions, each release waiting its cooldown (patch 5 days, minor 14, major 60; never a security update). For pip, alerts only: Python moves through `task deps:refresh` under the same cooldown, never backwards (ADR-331).
 3. **pnpm overrides** — Force safe versions of transitive dependencies when direct parents haven't updated yet. Overrides are defined in the root `package.json`. See `docs/technical/CI_CD.md` for the full override table and process. Two rules learned the hard way: an **exact** pin becomes a liability once upstream patches again (our own `brace-expansion: 2.0.2` was pinning a version vulnerable to a later advisory fixed in 2.0.3), and an override key must be **scoped to the affected major** when other majors are in use (`minimatch@9` leaves ESLint's `3.1.5` alone).
 4. **pip-audit + pnpm audit** — Automated scans in the `security.yml` CI workflow; `pip-audit` reads the Python lockfile, so transitive pins are audited too. **Both steps are blocking.** `pnpm audit` ran with `continue-on-error: true` for a long time, which is how a CRITICAL advisory (`websocket-driver`, GHSA-xv26-6w52-cph6) survived on `main` under a green pipeline — the step reported it and the job passed anyway. Targeted fixes land via `task deps:upgrade -- <pkg>` plus a manifest line: a pin bump for a direct dependency, a **floor naming its advisory** for a transitive one — a fix in a lockfile alone is undone by the next resolution that does not read it (ADR-331).
-5. **CodeQL** — Static analysis for Python and JavaScript (`security-and-quality` + `security-extended`).
-6. **The dependency watch** (`task deps:watch`, ADR-331) — what the five above cannot see: the advisories each dependency's own repository publishes (twenty were invisible to GitHub's global database on 2026-09-30), end-of-life lines, registry facts, the browser engine, and what the repository itself mutes (an ignored advisory, an allowed peer range, a held update, a dismissed alert, an advisory accepted from the global catalogue alone). Weekly, as ONE issue, and at every release; every finding fixed or accepted in writing with a review date, and an exception that mutes nothing removed.
+5. **CodeQL** — Static analysis for Python, JavaScript/TypeScript, the workflows (`actions`) and the Android shell's Java (`java-kotlin`, without a build), with `security-and-quality` + `security-extended`.
+6. **The dependency watch** (`task deps:watch`, ADR-331) — what the five above cannot see: the advisories each dependency's own repository publishes (twenty were invisible to GitHub's global database on 2026-09-30), end-of-life lines, registry facts, the browser engine, and what the repository itself mutes (an ignored advisory, an allowed peer range, a held update, a dismissed alert, an advisory accepted from the global catalogue alone). Weekly, as ONE issue, and at every release; every finding fixed or accepted in writing with a review date, and an exception that mutes nothing removed. It also reads the code-scanning alerts left open on `main` (amendment 2026-12-03): an alert is raised after a push, where no gate stands, and twenty-two had waited in a tab. Those are never accepted in the register: fixed, or dismissed on GitHub with a written reason.
 
 ### When no compatible patched version exists (`auditConfig.ignoreGhsas`)
 
@@ -2981,11 +2981,15 @@ CodeQL alerts are triaged in GitHub Security > Code scanning. Common patterns:
 | `py/empty-except` | Replace `pass` with `logger.debug("event_name", error=str(e))` using structlog |
 | `py/incomplete-url-substring-sanitization` | Replace `"domain" in url` with `urlparse()` domain validation |
 | `py/path-injection` | Validate resolved path stays within base directory: `Path.resolve()` + `is_relative_to(base_dir)` |
-| `py/uninitialized-local-variable` | Declare the variable **at the level it is read from**, not inside the branch that computes it. Beware the handler that reads a variable assigned by its own `try` — `except (ValueError, RuntimeError)` does **not** catch `NameError`, so the rescue path crashes the request it was meant to save |
+| `py/uninitialized-local-variable` | Declare the variable **at the level it is read from**, not inside the branch that computes it. Beware the handler that reads a variable assigned by its own `try` — `except (ValueError, RuntimeError)` does **not** catch `NameError`, so the rescue path crashes the request it was meant to save. A PEP 695 type parameter (`def f[T](...)`) read by a nested function's annotation is the one false positive of this rule: the parameter is bound in the scope that wraps the function, before the function exists (CPython's `symtable` says so) — dismiss it with that reason |
+| `py/polynomial-redos` | Measure the named witness at n and at 4n with `tests.support.cpu_growth` before judging. Super-linear: rewrite the reading so that no character is tried twice, and pin both the growth and — on every short string over the characters the rule reads — the verdicts of the pattern that left (`validate_email`, `test_validators.py`) |
+| `py/exit-from-finally` | A real `return`, `break` or `continue` in a `finally` is already refused by Ruff (B012). What CodeQL names is a lambda or a nested function built there, whose own return it reads as the block's: hand `functools.partial(...)` instead (`write_through_cancellation`'s docstring) |
 | `js/bad-tag-filter`, `js/incomplete-multi-character-sanitization` | Judge by destination. Output rendered as escaped React children is not an XSS — but a regex requiring a closing tag still **leaks the element body as prose** on any surface that truncates. Fix the truncation case; do not dismiss on "not exploitable" alone |
 | `js/superfluous-trailing-arguments` on a browser API | CodeQL resolved the global to a **test stub** with no constructor. The production call is correct; the stub is the defect — give it real constructor parameters rather than dismissing |
 
-**Do not treat the alert list as the perimeter.** Auditing the `py/uninitialized-local-variable` class with **pyright** (`reportPossiblyUnboundVariable`) surfaced a second, unreported instance in the HITL fallback path. MyPy and pylint are both blind to it — verified by removing the fix and confirming each tool stayed silent. Before trusting any scanner's silence, check it detects the defect you already know about.
+**Do not treat the alert list as the perimeter.** Auditing the `py/uninitialized-local-variable` class with **pyright** (`reportPossiblyUnboundVariable`) surfaced a second, unreported instance in the HITL fallback path. MyPy and pylint are both blind to it — verified by removing the fix and confirming each tool stayed silent. Before trusting any scanner's silence, check it detects the defect you already know about. The triage of 2026-12-03 found the same again: two more handlers reading what their own `try` assigns, and a cancellation filed as a refusal beside an alert that was itself sound (ADR-326, amendment of that day) — none of them named by an alert.
+
+**A dismissal lasts as long as the text of its line.** GitHub recognises an alert by the line it names: reword it and the dismissed alert comes back as a new one (#904 as #1032, #161 as #970, then #1036). When a change that alters no behaviour removes the finding, make it rather than dismiss; a dismissal carries a reason somebody verified, in its comment.
 
 ### URL Validation
 

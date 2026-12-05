@@ -40,6 +40,7 @@ from src.infrastructure.startup import (
     agents,
     caches,
     integrations,
+    liveness,
     observability,
     process_heap,
     registries,
@@ -83,6 +84,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     #    anything touches LLM or tools: die at boot, not at first request.
     #    The durable storage roots are judged there too, before any file is
     #    written into a place the next replacement would erase (ADR-395).
+    #    The boot's liveness lock starts right after, before anything can
+    #    admit a turn; nothing waits for it (ADR-378 amendment 2026-12-04).
     # 3. Redis before the pricing caches, leader election and the cache
     #    invalidation subscriber and disabled-arcade withdrawal (they need the connection).
     # 4. LLM config + model capabilities caches before any get_llm() call
@@ -95,8 +98,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     #    agents — before schedulers.init_scheduler(): scheduler.start()
     #    happens inside the leader elector, which also logs the job summary.
     # SHUTDOWN: drain chat producers FIRST (they need checkpointer/DB/Redis
-    # still alive — ADR-117); Redis closes LAST (the drain and the
-    # invalidation subscriber both depend on it).
+    # still alive — ADR-117); the liveness lock goes just before the DB;
+    # Redis closes LAST (the drain and the invalidation subscriber both
+    # depend on it).
     # ------------------------------------------------------------------
 
     # Startup
@@ -138,6 +142,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     observability.start_metrics_server()
     registries.run_failfast_validations()
     storage.verify_storage_persistence()
+    worker_liveness = liveness.start_worker_liveness()
 
     # Log rate limiting configuration
     log_rate_limiting_status()
@@ -200,6 +205,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             worker_memory_task=worker_memory_task,
             jev_statistics_flusher=jev_statistics_flusher,
             semantic_selector_recovery=semantic_selector_recovery,
+            worker_liveness=worker_liveness,
         )
     )
 

@@ -14,19 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import NEWS_ARTICLE_SLOT, NEWS_CURATOR_SLOT, NEWS_TRANSLATION_SLOT
 from src.domains.chat.models import TokenUsageLog
-from src.domains.llm_config.jev_registry import JEV_USAGES
 from src.domains.news.consultations import news_run_id
 from src.domains.news.job_models import NewsJob
 from src.domains.news.job_state import NewsJobState, NewsOperation, NewsWorkClass
-from src.domains.news.labels.verdict import USAGE
+from src.domains.news.labels.verdict import JUDGED_AS
 from src.domains.news.models import NewsPreferences
 from src.domains.news.usage_today import read_news_usage_today
 from tests.integration.domains.news.test_storage import NOW, person
 
 pytestmark = pytest.mark.integration
-
-#: What the decision door writes in ``token_usage_logs.llm_type`` for a category judgement.
-JUDGED_AS = JEV_USAGES[USAGE].llm_type
 
 
 async def _job(

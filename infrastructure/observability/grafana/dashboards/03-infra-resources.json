@@ -1,74 +1,72 @@
 {
-  "title": "03 - Infrastructure & Resources",
-  "uid": "03-infra-resources",
-  "tags": [
-    "lia",
-    "infra",
-    "docker",
-    "raspberry-pi"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The machine and what runs on it: the host (CPU, memory, disk, network), each container, PostgreSQL as the API uses it, and Redis. Read it when something is slow for no reason the application explains.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      },
-      {
-        "name": "container",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "$datasource"
-        },
-        "query": "label_values(container_cpu_usage_seconds_total{name=~\".+\"}, name)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Host System (Raspberry Pi)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -76,15 +74,28 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Host",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "timeseries",
-      "title": "CPU Usage %",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Share of each core's time that is not idle (node-exporter). A single core pinned at 100 % with the others idle is one busy process, not a busy machine.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 30,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "percent"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -92,42 +103,46 @@
         "x": 0,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "100 - (avg by (cpu) (rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])) * 100)",
+          "instant": false,
           "legendFormat": "CPU {{cpu}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "custom": {
-            "stacking": {
-              "mode": "normal"
-            },
-            "fillOpacity": 30
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Host CPU in use, by core",
+      "type": "timeseries"
     },
     {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Memory Usage",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Memory not available to a new process (MemTotal − MemAvailable) against the total. The page cache counts as available: Linux gives it back on demand.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -135,41 +150,57 @@
         "x": 12,
         "y": 1
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "instant": false,
           "legendFormat": "Used",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_memory_MemTotal_bytes",
+          "instant": false,
           "legendFormat": "Total",
+          "range": true,
           "refId": "B"
         }
       ],
+      "title": "Host memory in use",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Swap in use. A value that grows while memory is not full is the kernel parking idle pages; a value that grows with memory full is the machine running out.",
       "fieldConfig": {
         "defaults": {
           "unit": "bytes"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 4,
-      "type": "timeseries",
-      "title": "Swap Usage",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
@@ -177,55 +208,59 @@
         "x": 0,
         "y": 9
       },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes",
+          "instant": false,
           "legendFormat": "Swap Used",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Host swap in use",
+      "type": "timeseries"
     },
     {
-      "id": 5,
-      "type": "gauge",
-      "title": "Disk Usage /",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 9
-      },
-      "targets": [
-        {
-          "expr": "100 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"} * 100)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Share of the root filesystem that is used (node-exporter, `mountpoint=\"/\"`). DiskSpaceCritical fires on any writable filesystem above its threshold. Empty on a host whose root is not exported (a development machine under Docker Desktop).",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
           "max": 100,
+          "min": 0,
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -246,25 +281,56 @@
                 "value": 90
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 9
+      },
+      "id": 5,
       "options": {
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "100 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"} * 100)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Root filesystem in use",
+      "type": "gauge"
     },
     {
-      "id": 6,
-      "type": "timeseries",
-      "title": "Disk I/O Read/Write",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Bytes read from and written to the host's disks per second, every device together per direction.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -272,41 +338,57 @@
         "x": 16,
         "y": 9
       },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(node_disk_read_bytes_total[$__rate_interval])",
+          "instant": false,
           "legendFormat": "Read",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(node_disk_written_bytes_total[$__rate_interval])",
+          "instant": false,
           "legendFormat": "Write",
+          "range": true,
           "refId": "B"
         }
       ],
+      "title": "Disk throughput, read and write",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Bytes received and sent per second on each network interface of the host, loopback excluded.",
       "fieldConfig": {
         "defaults": {
           "unit": "Bps"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 7,
-      "type": "timeseries",
-      "title": "Network I/O",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
@@ -314,41 +396,57 @@
         "x": 0,
         "y": 17
       },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(node_network_receive_bytes_total{device!=\"lo\"}[$__rate_interval])",
+          "instant": false,
           "legendFormat": "RX {{device}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(node_network_transmit_bytes_total{device!=\"lo\"}[$__rate_interval])",
+          "instant": false,
           "legendFormat": "TX {{device}}",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Bps"
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Network throughput, by interface",
+      "type": "timeseries"
     },
     {
-      "id": 8,
-      "type": "timeseries",
-      "title": "System Load 1/5/15",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Processes running or waiting to run, averaged over one, five and fifteen minutes. Compare it with the number of cores: above it, work is queueing.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -356,43 +454,58 @@
         "x": 12,
         "y": 17
       },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_load1",
+          "instant": false,
           "legendFormat": "Load 1m",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_load5",
+          "instant": false,
           "legendFormat": "Load 5m",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "node_load15",
+          "instant": false,
           "legendFormat": "Load 15m",
+          "range": true,
           "refId": "C"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Load average (1, 5 and 15 minutes)",
+      "type": "timeseries"
     },
     {
-      "id": 9,
-      "type": "row",
-      "title": "Container Resources",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -400,14 +513,25 @@
         "x": 0,
         "y": 25
       },
+      "id": 9,
       "panels": [
         {
-          "id": 10,
-          "type": "timeseries",
-          "title": "CPU par Container",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "CPU each container uses, as a share of ONE core (200 % = two cores busy), from cAdvisor.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 30,
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "unit": "percent"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -415,42 +539,52 @@
             "x": 0,
             "y": 26
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (name) (rate(container_cpu_usage_seconds_total{name=~\"$container\"}[$__rate_interval])) * 100",
+              "instant": false,
               "legendFormat": "{{name}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "custom": {
-                "stacking": {
-                  "mode": "normal"
-                },
-                "fillOpacity": 30
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
+          "title": "CPU by container",
+          "type": "timeseries"
         },
         {
-          "id": 11,
-          "type": "timeseries",
-          "title": "Memory par Container",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Two series per container. **usage** = resident memory plus page cache: the real footprint, the one to size a limit on. **working set** = usage minus the inactive page cache: what the kernel cannot reclaim, the one that gets a container killed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 30,
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -458,85 +592,104 @@
             "x": 12,
             "y": 26
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "container_memory_usage_bytes{name=~\"$container\"}",
+              "instant": false,
               "legendFormat": "{{name}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "container_memory_working_set_bytes{name=~\"$container\"}",
+              "instant": false,
               "legendFormat": "{{name}} (working set)",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Memory by container",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Bytes each container receives per second (cAdvisor).",
           "fieldConfig": {
             "defaults": {
-              "unit": "bytes",
-              "custom": {
-                "stacking": {
-                  "mode": "normal"
-                },
-                "fillOpacity": 30
-              }
+              "unit": "Bps"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 34
           },
-          "description": "Deux séries par conteneur. **usage** = RSS + page cache : l'empreinte réelle, utile pour le dimensionnement de l'hôte. **working set** = usage − inactive_file : la grandeur que le noyau utilise pour décider de l'OOM, et sur laquelle porte l'alerte ContainerMemoryNearLimit. Un écart important entre les deux est normal sur un conteneur qui fait beaucoup d'E/S fichier (Prometheus mappe son TSDB en mémoire)."
-        },
-        {
           "id": 12,
-          "type": "timeseries",
-          "title": "Network RX par Container",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 34
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (name) (rate(container_network_receive_bytes_total{name=~\"$container\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{name}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Network received, by container",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Bytes each container sends per second (cAdvisor).",
           "fieldConfig": {
             "defaults": {
               "unit": "Bps"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Network TX par Container",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -544,118 +697,141 @@
             "x": 12,
             "y": 34
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (name) (rate(container_network_transmit_bytes_total{name=~\"$container\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{name}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "Bps"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
+          "title": "Network sent, by container",
+          "type": "timeseries"
         },
         {
-          "id": 29,
-          "type": "timeseries",
-          "title": "Mémoire résidente par worker API (anon)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 42
-          },
-          "targets": [
-            {
-              "expr": "lia_worker_memory_bytes{kind=\"anon\"}",
-              "legendFormat": "worker {{pid}}",
-              "refId": "A"
-            }
-          ],
+          "description": "One line per API worker process, read by each worker in its own /proc/self/status (RssAnon: the heap, what a leak grows). cAdvisor only sees the container; this says WHICH worker holds what. ApiWorkerMemoryHigh watches it. On a single-process development API the line is named « worker » alone.",
           "fieldConfig": {
             "defaults": {
-              "unit": "bytes",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Une ligne par processus worker de l'API, lue par chaque worker dans son propre /proc/self/status (RssAnon : le tas — objets Python, poids de modèles, arènes ONNX ; les composantes file et shmem sont exportées sous le même nom avec kind=\"file\" / \"shmem\"). C'est la grandeur que la vue par conteneur ne peut pas donner : le conteneur est passé de 2,5 à 5,3 Go en deux jours (8-10/09/2026) sans qu'on puisse dire QUEL processus tenait quoi. Un worker seul au-dessus des autres a chargé quelque chose que les autres n'ont pas — voir le panneau STT à droite — ou fuit. Un processus qui n'a pas de ligne n'expose rien : le superviseur, par construction (src.serve)."
-        },
-        {
-          "id": 30,
-          "type": "timeseries",
-          "title": "Modèles STT résidents par worker",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 42
-          },
-          "targets": [
-            {
-              "expr": "voice_stt_recognizers_loaded",
-              "legendFormat": "worker {{pid}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10
               },
-              "noValue": "0"
+              "unit": "bytes"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 42
+          },
+          "id": 29,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Nombre de recognizers whisper (une session ONNX par langue) que chaque worker garde en mémoire. Mesuré sur la prod arm64 le 12/09/2026 : ~0,8 Go par recognizer après son premier décodage, et un worker en gardait un par langue jamais demandée — deux workers ont fait passer le conteneur de 4,2 à 7,0 Go pour un plafond de 8 Gio. Plafonné par VOICE_STT_MAX_RECOGNIZERS (1 par défaut : la langue la moins récemment utilisée est libérée). Chaque worker vivant expose sa ligne dès le démarrage : 0 = aucun modèle résident dans ce processus."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "lia_worker_memory_bytes{kind=\"anon\"}",
+              "instant": false,
+              "legendFormat": "worker {{pid}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "API worker resident memory (heap)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Whisper recognizers (one ONNX session per language) each worker keeps loaded, about 0.8 GB apiece. They load on a worker's first dictation and leave least-recently-used first, up to VOICE_STT_MAX_RECOGNIZERS.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 42
+          },
+          "id": 30,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "voice_stt_recognizers_loaded",
+              "instant": false,
+              "legendFormat": "worker {{pid}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Speech recognizers resident, by worker",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Container Resources",
+      "type": "row"
     },
     {
-      "id": 14,
-      "type": "row",
-      "title": "PostgreSQL",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -663,14 +839,80 @@
         "x": 0,
         "y": 50
       },
+      "id": 14,
       "panels": [
         {
-          "id": 15,
-          "type": "timeseries",
-          "title": "Active Connections",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Backends connected to each database of the server (postgres-exporter): the API's pools, the backup, an operator's session. « every database » is the total the cluster counts, and the dashed line its limit, `max_connections`: past it PostgreSQL refuses every new connection. `PostgresConnectionsNearLimit` fires when the total stays near the limit for 10 minutes.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "max_connections"
+                },
+                "properties": [
+                  {
+                    "id": "custom.lineStyle",
+                    "value": {
+                      "dash": [
+                        8,
+                        8
+                      ],
+                      "fill": "dash"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "red",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "custom.showPoints",
+                    "value": "never"
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "every database"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "fixedColor": "text",
+                      "mode": "fixed"
+                    }
+                  },
+                  {
+                    "id": "custom.fillOpacity",
+                    "value": 0
+                  },
+                  {
+                    "id": "custom.lineWidth",
+                    "value": 2
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
@@ -678,36 +920,68 @@
             "x": 0,
             "y": 51
           },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "pg_stat_database_numbackends{datname=\"lia\"}",
-              "legendFormat": "Active",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (datname) (pg_stat_database_numbackends{datname!~\"template.*|postgres\"})",
+              "instant": false,
+              "legendFormat": "{{datname}}",
+              "range": true,
               "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(pg_stat_database_numbackends)",
+              "instant": false,
+              "legendFormat": "every database",
+              "range": true,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(pg_settings_max_connections)",
+              "instant": false,
+              "legendFormat": "max_connections",
+              "range": true,
+              "refId": "C"
             }
           ],
+          "title": "PostgreSQL connections open",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "The SQLAlchemy pools of the API, every worker together: their capacity (one pool per worker), the connections checked out, the overflow ones beyond the pool, and the requests waiting for one. Checked out at capacity with requests waiting is pool exhaustion.",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 16,
-          "type": "timeseries",
-          "title": "Connection Pool",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -715,52 +989,79 @@
             "x": 8,
             "y": 51
           },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "db_connection_pool_size",
-              "legendFormat": "Pool Size",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(db_connection_pool_size) * count(lia_worker_memory_bytes{kind=\"anon\"})",
+              "instant": false,
+              "legendFormat": "Capacity",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "db_connection_pool_checkedout",
-              "legendFormat": "Checked Out",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_connection_pool_checkedout)",
+              "instant": false,
+              "legendFormat": "Checked out",
+              "range": true,
               "refId": "B"
             },
             {
-              "expr": "db_connection_pool_overflow",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_connection_pool_overflow)",
+              "instant": false,
               "legendFormat": "Overflow",
+              "range": true,
               "refId": "C"
             },
             {
-              "expr": "db_connection_pool_waiting_total",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_connection_pool_waiting_total)",
+              "instant": false,
               "legendFormat": "Waiting",
+              "range": true,
               "refId": "D"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total size of database connection pool."
+          "title": "API connection pool, all workers",
+          "type": "timeseries"
         },
         {
-          "id": 17,
-          "type": "timeseries",
-          "title": "Pool Exhaustion Events",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Times a worker found every connection of its pool in use, per second. 0 is the healthy state.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -768,37 +1069,46 @@
             "x": 16,
             "y": 51
           },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(db_connection_pool_exhausted_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Exhaustion Rate",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total times connection pool was exhausted (all connections in use)."
+          "title": "Connection pool exhaustions",
+          "type": "timeseries"
         },
         {
-          "id": 18,
-          "type": "timeseries",
-          "title": "Tx Duration P95 / P99.9",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Database transaction duration (session start to commit). Shown: p95 and p99.9. The buckets reach 600 s since AC-028, so the tail the idle-in-transaction bound acts on has a length (it stopped at 10 s before).",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -806,42 +1116,57 @@
             "x": 0,
             "y": 59
           },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(db_transaction_duration_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "Tx P95",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.999, sum by (le) (rate(db_transaction_duration_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "Tx P99.9",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Database transaction duration (session start to commit). Shown: p95 and p99.9. The buckets reach 600 s since AC-028, so the tail the idle-in-transaction bound acts on has a length (it stopped at 10 s before)."
+          "title": "Transaction duration P95 and P99.9",
+          "type": "timeseries"
         },
         {
-          "id": 19,
-          "type": "timeseries",
-          "title": "Tx Rollbacks",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total database transaction rollbacks.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -849,37 +1174,46 @@
             "x": 8,
             "y": 59
           },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (reason) (rate(db_transaction_rollback_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total database transaction rollbacks."
+          "title": "Transaction rollbacks, by reason",
+          "type": "timeseries"
         },
         {
-          "id": 20,
-          "type": "timeseries",
-          "title": "Query Duration P95 par Repository",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "DATABASE SLOs Database query P95 latency by repository SLO target = p95 < 100ms for fast queries.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -887,37 +1221,46 @@
             "x": 16,
             "y": 59
           },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "db:latency:p95_5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(db:latency:p95_5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{repository}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "DATABASE SLOs Database query P95 latency by repository SLO target = p95 < 100ms for fast queries."
+          "title": "Repository query P95, by repository",
+          "type": "timeseries"
         },
         {
-          "id": 21,
-          "type": "timeseries",
-          "title": "Query Errors",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Database query errors by type. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -925,37 +1268,46 @@
             "x": 0,
             "y": 67
           },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (repository, error_type) (rate(db_query_errors_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{repository}} - {{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Database query errors by type. Empty panel = zero events in the window (healthy)."
+          "title": "Repository query errors, by repository and type",
+          "type": "timeseries"
         },
         {
-          "id": 22,
-          "type": "timeseries",
-          "title": "Checkpoints Table Size",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Size of checkpoints table in bytes.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -963,37 +1315,67 @@
             "x": 12,
             "y": 67
           },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "checkpoints_table_size_bytes",
+              "instant": false,
               "legendFormat": "Table Size",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Size of checkpoints table in bytes."
+          "title": "Checkpoint tables size",
+          "type": "timeseries"
         },
         {
-          "id": 31,
-          "type": "timeseries",
-          "title": "Bounds reached (by bound)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Statements or sessions the application engine's PostgreSQL bounds ended (AC-028). lock_timeout = a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS; idle_in_transaction_timeout = a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304); statement_timeout = a statement outlived a timeout its own caller set. Expected 0: each one names a caller to fix (database_bound_reached in the API log).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
@@ -1001,245 +1383,365 @@
             "x": 0,
             "y": 75
           },
+          "id": 31,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (bound) (increase(db_bound_reached_total[$__rate_interval])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (bound) (increase(db_bound_reached_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{bound}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "noValue": "0",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Statements or sessions the application engine's PostgreSQL bounds ended (AC-028). lock_timeout = a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS; idle_in_transaction_timeout = a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304); statement_timeout = a statement outlived a timeout its own caller set. Expected 0: each one names a caller to fix (database_bound_reached in the API log)."
+          "title": "Database bounds reached, by bound",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "PostgreSQL",
+      "type": "row"
     },
     {
-      "id": 23,
-      "type": "row",
-      "title": "Redis",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 75
+        "y": 83
       },
+      "id": 23,
       "panels": [
         {
-          "id": 24,
-          "type": "timeseries",
-          "title": "Memory Usage",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 76
-          },
-          "targets": [
-            {
-              "expr": "redis_memory_used_bytes",
-              "legendFormat": "Used",
-              "refId": "A"
-            }
-          ],
+          "description": "Memory Redis reports as used by its data (redis-exporter).",
           "fieldConfig": {
             "defaults": {
               "unit": "bytes"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 25,
-          "type": "timeseries",
-          "title": "Connected Clients",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 8,
-            "y": 76
+            "x": 0,
+            "y": 84
+          },
+          "id": 24,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "redis_connected_clients",
-              "legendFormat": "Clients",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "redis_memory_used_bytes",
+              "instant": false,
+              "legendFormat": "Used",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Redis memory in use",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Client connections Redis holds open: the API's pools, the exporter, a shell.",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 26,
-          "type": "timeseries",
-          "title": "Commands/sec",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 16,
-            "y": 76
+            "x": 8,
+            "y": 84
+          },
+          "id": 25,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "rate(redis_commands_processed_total[$__rate_interval])",
-              "legendFormat": "Commands/s",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "redis_connected_clients",
+              "instant": false,
+              "legendFormat": "Clients",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Redis clients connected",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Commands Redis processed per second, every client together.",
           "fieldConfig": {
             "defaults": {
               "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 84
+          },
+          "id": 26,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rate(redis_commands_processed_total[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Commands/s",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Redis commands per second",
+          "type": "timeseries"
         },
         {
-          "id": 27,
-          "type": "timeseries",
-          "title": "App Pool (size vs available)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Current Redis connection pool size.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 84
+            "y": 92
+          },
+          "id": 27,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "redis_connection_pool_size_current",
+              "instant": false,
               "legendFormat": "Pool Size",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "redis_connection_pool_available_current",
+              "instant": false,
               "legendFormat": "Available",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "API Redis pool: size and available",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Keys held in each Redis database (db0 sessions and state, db1 cache, as the API configures them).",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Current Redis connection pool size."
-        },
-        {
-          "id": 28,
-          "type": "stat",
-          "title": "Keyspace Keys",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 84
+            "y": 92
           },
-          "targets": [
-            {
-              "expr": "redis_db_keys{db=\"db0\"}",
-              "legendFormat": "db0",
-              "refId": "A"
-            },
-            {
-              "expr": "redis_db_keys{db=\"db1\"}",
-              "legendFormat": "db1",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 28,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (db) (redis_db_keys)",
+              "instant": true,
+              "legendFormat": "{{db}}",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Redis keys, by database",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Redis",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "infra",
+    "docker",
+    "raspberry-pi"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(container_cpu_usage_seconds_total{name=~\".+\"}, name)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Container",
+        "multi": true,
+        "name": "container",
+        "options": [],
+        "query": "label_values(container_cpu_usage_seconds_total{name=~\".+\"}, name)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "03 - Infrastructure & Resources",
+  "uid": "03-infra-resources",
+  "version": 1,
+  "weekStart": ""
 }

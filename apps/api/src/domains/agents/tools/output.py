@@ -74,6 +74,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.data_registry.models import RegistryItem, RegistryItemType
 from src.domains.agents.media.work_identity import WORK_VOCABULARY
 
@@ -282,7 +283,7 @@ class StandardToolOutput(BaseModel):
         Returns:
             New StandardToolOutput with merged data
         """
-        merged_registry = {**self.registry_updates, **other.registry_updates}
+        merged_registry = merge_registry_items(self.registry_updates, other.registry_updates)
         merged_summary = f"{self.summary_for_llm}\n{other.summary_for_llm}"
         merged_metadata = {**self.tool_metadata, **other.tool_metadata}
 

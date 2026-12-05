@@ -22,7 +22,6 @@ from .base import (
     create_cache_entry,
     make_resource_key,
     make_search_key,
-    make_user_key,
     parse_cache_entry,
     record_cache_miss,
 )
@@ -64,9 +63,15 @@ class ContactsCache:
         """Keep the registered family and account prefix for purge/invalidation."""
         return f"{key}:source:{self._source_binding}" if self._source_binding is not None else key
 
-    def _make_list_key(self, user_id: UUID) -> str:
-        """Generate cache key for list_contacts."""
-        return self._source_key(make_user_key("contacts_list", user_id))
+    def _make_list_key(self, user_id: UUID, request: str) -> str:
+        """Generate cache key for list_contacts: the account AND the request read.
+
+        A page read with a few fields, or a few people, must never answer a
+        request for more: the request's identity (its fields, its page size)
+        is hashed into the key, under the family prefix every invalidation
+        pattern (``contacts_list:{user_id}:*``) already reaches.
+        """
+        return self._source_key(make_search_key("contacts_list", user_id, request))
 
     def _make_search_key(self, user_id: UUID, query: str) -> str:
         """
@@ -199,13 +204,14 @@ class ContactsCache:
             )
 
     async def get_list(
-        self, user_id: UUID
+        self, user_id: UUID, *, request: str
     ) -> tuple[dict[str, Any] | None, bool, str | None, int | None]:
         """
         Get cached list of contacts with metadata.
 
         Args:
             user_id: User UUID.
+            request: The listing request's identity (fields read, page size).
 
         Returns:
             Tuple of (data, from_cache, cached_at, cache_age_seconds):
@@ -215,13 +221,13 @@ class ContactsCache:
             - cache_age_seconds: Age of cache in seconds, or None
 
         Example:
-            >>> data, from_cache, cached_at, age = await cache.get_list(user_id)
+            >>> data, from_cache, cached_at, age = await cache.get_list(user_id, request=key)
             >>> if from_cache:
             >>>     print(f"Cache hit (age: {age}s)")
         """
         if self._source_binding == "":
             return None, False, None, None
-        key = self._make_list_key(user_id)
+        key = self._make_list_key(user_id, request)
         try:
             cached = await self.redis.get(key)
             if cached:
@@ -249,7 +255,12 @@ class ContactsCache:
             return None, False, None, None
 
     async def set_list(
-        self, user_id: UUID, data: dict[str, Any], ttl_seconds: int | None = None
+        self,
+        user_id: UUID,
+        data: dict[str, Any],
+        *,
+        request: str,
+        ttl_seconds: int | None = None,
     ) -> None:
         """
         Cache list of contacts with metadata wrapper (V2 format).
@@ -257,6 +268,7 @@ class ContactsCache:
         Args:
             user_id: User UUID.
             data: Contacts data to cache.
+            request: The listing request's identity (fields read, page size).
             ttl_seconds: Time-to-live in seconds (default 5 min).
         """
         if ttl_seconds is None:
@@ -264,7 +276,7 @@ class ContactsCache:
 
         if self._source_binding == "":
             return
-        key = self._make_list_key(user_id)
+        key = self._make_list_key(user_id, request)
         try:
             cache_entry = create_cache_entry(data, ttl_seconds)
             await self.redis.set(key, json.dumps(cache_entry), ex=ttl_seconds)

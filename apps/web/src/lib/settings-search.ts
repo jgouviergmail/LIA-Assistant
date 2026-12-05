@@ -725,6 +725,13 @@ export const SETTINGS_SEARCH_META: Readonly<Record<SettingsSectionToken, Setting
     group: 'system',
     gate: { kind: 'superuser' },
   },
+  'admin-scheduler': {
+    titleKey: 'settings.admin.scheduler.title',
+    descriptionKey: 'settings.admin.scheduler.description',
+    keywordsKey: `${KEYWORDS_PREFIX}.admin-scheduler`,
+    group: 'system',
+    gate: { kind: 'superuser' },
+  },
   'debug-settings': {
     titleKey: 'settings.admin.debug.title',
     descriptionKey: 'settings.admin.debug.subtitle',

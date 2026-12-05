@@ -256,12 +256,16 @@ SESSION_COOKIE_DOMAIN=.yourdomain.com  # Enable cross-subdomain cookies
 # ============================================================================
 
 # Production: use managed service (RDS, Cloud SQL, etc.)
+# DATABASE_URL must reach PostgreSQL DIRECTLY, or through a pooler in SESSION mode:
+# every worker holds a session lock for its whole life, which a transaction-pooling
+# PgBouncer cannot carry (ADR-378 amendment 2026-12-04).
 DATABASE_URL=postgresql+asyncpg://user:password@db-host:5432/lia
 
 # Connection pool settings, PER uvicorn worker (ADR-283). The pool is what a
 # worker keeps OPEN when idle — one Postgres backend and ~7 MB each, times the
 # worker count — and the overflow is opened on demand. Bounded by the F004
-# burst budget (max_connections) and by the Postgres memory floor guard.
+# burst budget (max_connections) and by the Postgres memory floor guard, both of
+# which also count each worker's liveness session (one, two while reconnecting).
 DATABASE_POOL_SIZE=5
 DATABASE_MAX_OVERFLOW=15
 
@@ -355,8 +359,6 @@ HEARTBEAT_INACTIVE_SKIP_DAYS=...             # Ignore les utilisateurs inactifs
 
 # Push Notifications (Firebase)
 FCM_ENABLED=false                    # Active les push Firebase (PAS "FCM_NOTIFICATIONS_ENABLED")
-FCM_DEFAULT_TTL=...                  # TTL des messages
-FCM_TOKEN_CLEANUP_DAYS=...           # Purge des tokens inactifs
 ```
 
 ### Configuration Frontend (.env.local)

@@ -3,14 +3,16 @@
 The voice WebSocket handler asks for an :class:`SttServiceProtocol`
 implementation; this module decides between the local Sherpa-onnx Whisper
 service (free, on-server) and the remote engine of the administrator's
-``voice_transcription`` slot (paid, billed per audio duration) — ElevenLabs,
-OpenAI or Fish Audio (ADR-345) — based on the per-user ``voice_stt_mode``
-preference embedded in the WebSocket ticket.
+``voice_transcription`` slot — ElevenLabs, OpenAI or Fish Audio (ADR-345),
+billed per audio duration, or the instance's own Ollama server, which bills
+nothing (ADR-267 amendment 2026-12-04) — based on the per-user
+``voice_stt_mode`` preference embedded in the WebSocket ticket.
 
 The remote engine is the SLOT's provider, read through
 :func:`~src.core.remote_stt.remote_stt_slot` with its model, timeout
-and provider config, and its encrypted key from the provider-key cache — the
-same reading the meetings and the voice preferences use.
+and provider config, and its credential through
+:func:`~src.core.remote_stt.remote_stt_credential` — the same reading the
+meetings and the voice preferences use.
 """
 
 from __future__ import annotations
@@ -24,13 +26,19 @@ from src.core.constants import (
     DEFAULT_ELEVENLABS_BASE_URL,
     ELEVENLABS_PROVIDER_NAME,
     FISHAUDIO_PROVIDER_NAME,
+    OLLAMA_PROVIDER_NAME,
     OPENAI_PROVIDER_NAME,
 )
-from src.core.llm_config_helper import get_provider_api_key
-from src.core.remote_stt import REMOTE_STT_PROVIDERS, RemoteSttSlot, remote_stt_slot
+from src.core.remote_stt import (
+    REMOTE_STT_PROVIDERS,
+    RemoteSttSlot,
+    remote_stt_credential,
+    remote_stt_slot,
+)
 from src.domains.voice.stt.elevenlabs_stt import ElevenLabsSttService
 from src.domains.voice.stt.exceptions import STTProviderError
 from src.domains.voice.stt.fishaudio_stt import FishAudioSttService
+from src.domains.voice.stt.ollama_stt import OllamaSttService
 from src.domains.voice.stt.openai_stt import OpenAISttService
 from src.domains.voice.stt.protocol import SttFileTranscriberProtocol, SttServiceProtocol
 from src.domains.voice.stt.sherpa_stt import SherpaSttService, get_stt_service
@@ -60,7 +68,21 @@ def _resolve_remote_base_url(provider_config_raw: object) -> str:
     return DEFAULT_ELEVENLABS_BASE_URL
 
 
-RemoteSttService = ElevenLabsSttService | OpenAISttService | FishAudioSttService
+def _credential_missing(provider: str) -> STTProviderError:
+    """The refusal of an engine whose credential nobody configured, named for what it lacks."""
+    where = "Settings → Administration → LLM Configuration → Provider API Keys"
+    if provider == OLLAMA_PROVIDER_NAME:
+        return STTProviderError(
+            code="ollama_address_missing",
+            message=f"The Ollama server address is not configured. Add it under {where}.",
+        )
+    return STTProviderError(
+        code=f"{provider}_api_key_missing",
+        message=f"The {provider} API key is not configured. Add it under {where}.",
+    )
+
+
+RemoteSttService = ElevenLabsSttService | OpenAISttService | FishAudioSttService | OllamaSttService
 
 
 def build_remote_stt(
@@ -74,8 +96,9 @@ def build_remote_stt(
     """One remote engine — it transcribes the voice mode's clip and a meeting's file.
 
     Args:
-        provider: ``"elevenlabs"``, ``"openai"`` or ``"fishaudio"``.
-        api_key: The provider key (from the encrypted key store).
+        provider: ``"elevenlabs"``, ``"openai"``, ``"fishaudio"`` or ``"ollama"``.
+        api_key: The provider's credential: its key — for Ollama, the address
+            of the instance's server (``remote_stt_credential``).
         model: Provider model name.
         timeout_seconds: Whole-call HTTP timeout.
         provider_config: The ``voice_transcription`` slot's provider JSON, when
@@ -96,6 +119,8 @@ def build_remote_stt(
         return OpenAISttService(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
     if provider == FISHAUDIO_PROVIDER_NAME:
         return FishAudioSttService(api_key=api_key, model=model, timeout_seconds=timeout_seconds)
+    if provider == OLLAMA_PROVIDER_NAME:
+        return OllamaSttService(address=api_key, model=model, timeout_seconds=timeout_seconds)
     raise STTProviderError(
         code="provider_unknown", message=f"No remote STT engine for provider {provider!r}"
     )
@@ -143,9 +168,10 @@ def get_stt_service_for_mode(
 
     Raises:
         STTProviderError: when ``mode='remote'`` but the slot names no remote
-            engine LIA serves (``provider_unknown``) or its provider's key is
-            not configured (``<provider>_api_key_missing``: an administrator
-            adds it under the Provider Keys before anyone can opt into remote).
+            engine LIA serves (``provider_unknown``) or its provider's credential
+            is not configured (``<provider>_api_key_missing``, or
+            ``ollama_address_missing``: an administrator adds it under the
+            Provider Keys before anyone can opt into remote).
     """
     if mode == "remote":
         slot = slot or remote_stt_slot()
@@ -154,16 +180,9 @@ def get_stt_service_for_mode(
                 code="provider_unknown",
                 message=f"No remote STT engine for provider {slot.provider!r}",
             )
-        api_key = get_provider_api_key(slot.provider)
+        api_key = remote_stt_credential(slot.provider)
         if not api_key:
-            raise STTProviderError(
-                code=f"{slot.provider}_api_key_missing",
-                message=(
-                    f"The {slot.provider} API key is not configured. "
-                    "Add it under Settings → Administration → LLM Configuration → "
-                    "Provider API Keys."
-                ),
-            )
+            raise _credential_missing(slot.provider)
         logger.debug(
             "stt_factory_remote_resolved",
             provider=slot.provider,

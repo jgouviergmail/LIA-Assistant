@@ -32,6 +32,9 @@ def _pref(existing: object) -> SkillPreferenceService:
     pref = SkillPreferenceService.__new__(SkillPreferenceService)
     pref.db = MagicMock()
     pref.db.flush = AsyncMock()
+    # Bytes that change hands forget the keys typed for the skill: one statement,
+    # proven on PostgreSQL (tests/integration/domains/skills/test_skill_keys_db.py).
+    pref.db.execute = AsyncMock(return_value=MagicMock())
     pref.skill_repo = MagicMock()
     pref.skill_repo.get_system = AsyncMock(return_value=None)
     pref.skill_repo.get_owned = AsyncMock(return_value=existing)

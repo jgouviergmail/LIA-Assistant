@@ -33,7 +33,8 @@ import structlog
 from langchain_core.messages import HumanMessage
 
 from src.core.config import settings
-from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.constants import DEBUG_OBSERVATION_PROJECTION_NODES, DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.debug_observation import observe
 from src.domains.agents.analysis.query_intelligence_helpers import get_qi_attr, turn_references
 from src.domains.agents.analysis.resolved_references import person_name_values
 from src.domains.agents.context.runtime_context import (
@@ -61,12 +62,9 @@ class ResponseContextBundle:
     """
 
     psychological_profile: str | None = None
-    memory_injection_debug: dict[str, Any] | None = None
     rag_context: str | None = None
-    rag_injection_debug: dict[str, Any] | None = None
     app_knowledge_context: str = ""
     journal_context: str = ""
-    journal_injection_debug: dict[str, Any] | None = None
     journal_injected_ids: list[str] = field(default_factory=list)
     journal_injected_revisions: dict[str, int] = field(default_factory=dict)
     user_model_block: str = ""
@@ -209,27 +207,26 @@ async def fetch_user_rag_context(
             run_id=run_id,
         )
         if rag_result and rag_result.chunks:
-            injection_debug = {
-                "spaces_searched": rag_result.spaces_searched,
-                "chunks_found": rag_result.total_results,
-                "chunks_injected": len(rag_result.chunks),
-                # Publish the bounds that produced this result: a threshold
-                # the retrieval enforced is meaningless to a reader who
-                # cannot see it (same doctrine as the memory-injection
-                # payload, and as ADR-184 for the planner catalogue).
-                "settings": {
-                    "min_score": settings.rag_spaces_retrieval_min_score,
-                    "max_results": settings.rag_spaces_retrieval_limit,
+            observe(
+                "snapshot",
+                "rag_context",
+                lambda: {
+                    "spaces_searched": rag_result.spaces_searched,
+                    "chunks_found": rag_result.total_results,
+                    "chunks_injected": len(rag_result.chunks),
+                    # The retrieval itself publishes its at-use bounds. Reading
+                    # settings after its await could describe a different search.
+                    "chunks": [
+                        {
+                            "space": c.space_name,
+                            "file": c.original_filename,
+                            "score": c.score,
+                        }
+                        for c in rag_result.chunks[:DEBUG_OBSERVATION_PROJECTION_NODES]
+                    ],
                 },
-                "chunks": [
-                    {
-                        "space": c.space_name,
-                        "file": c.original_filename,
-                        "score": c.score,
-                    }
-                    for c in rag_result.chunks
-                ],
-            }
+                run_id=run_id,
+            )
             logger.info(
                 "rag_injection_completed",
                 run_id=run_id,
@@ -237,7 +234,7 @@ async def fetch_user_rag_context(
                 chunks_injected=len(rag_result.chunks),
                 spaces_searched=rag_result.spaces_searched,
             )
-            return rag_result.to_prompt_context(), injection_debug
+            return rag_result.to_prompt_context(), None
         return None, None
     except Exception as e:
         logger.warning(
@@ -363,15 +360,6 @@ async def fetch_response_context(
                 conversation_id=runtime_source_conversation_id(_ctx),
                 include_debug=True,
             )
-            injection_debug = {
-                "memory_count": len(memory_debug_details) if memory_debug_details else 0,
-                "emotional_state": emotional_state.value,
-                "settings": {
-                    "max_results": settings.memory_max_results,
-                    "min_score": settings.memory_min_search_score,
-                },
-                "memories": memory_debug_details or [],
-            }
             logger.info(
                 "memory_injection_completed",
                 run_id=run_id,
@@ -380,7 +368,7 @@ async def fetch_response_context(
                 emotional_state=emotional_state.value if profile_result else None,
                 used_embedding=user_message_embedding is not None,
             )
-            return profile_result, injection_debug
+            return profile_result, None
         except (ValueError, KeyError, RuntimeError, AttributeError, OSError) as e:
             logger.warning(
                 "memory_injection_failed",
@@ -601,10 +589,10 @@ async def fetch_response_context(
         return portrait or rhythm
 
     (
-        (psychological_profile, memory_injection_debug),
-        (rag_context, rag_injection_debug),
+        (psychological_profile, _),
+        (rag_context, _),
         app_knowledge_context,
-        (journal_context, journal_injection_debug, current_journal_injected_ids),
+        (journal_context, journal_revisions_metadata, current_journal_injected_ids),
         user_model_block,
         (psyche_context, peer_context),
     ) = await asyncio.gather(
@@ -618,7 +606,7 @@ async def fetch_response_context(
 
     journal_injected_revisions = {
         entry_id: revision
-        for entry_id, revision in (journal_injection_debug or {})
+        for entry_id, revision in (journal_revisions_metadata or {})
         .get("injected_revisions", {})
         .items()
         if isinstance(entry_id, str)
@@ -627,12 +615,9 @@ async def fetch_response_context(
     }
     return ResponseContextBundle(
         psychological_profile=psychological_profile,
-        memory_injection_debug=memory_injection_debug,
         rag_context=rag_context,
-        rag_injection_debug=rag_injection_debug,
         app_knowledge_context=app_knowledge_context,
         journal_context=journal_context,
-        journal_injection_debug=journal_injection_debug,
         journal_injected_ids=current_journal_injected_ids,
         journal_injected_revisions=journal_injected_revisions,
         user_model_block=user_model_block,

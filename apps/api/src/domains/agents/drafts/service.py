@@ -1,21 +1,22 @@
 """
 Draft Service.
 
-Provides the API for creating and managing deferred commands (drafts).
-Enables the Draft → Critique → Execute flow with HITL integration.
+Creates deferred commands (drafts): the first step of the
+Draft → Critique → Execute flow.
 
 Architecture:
-- DraftService: Main service class for draft operations
-- create_draft(): Create a draft RegistryItem for user confirmation
-- execute_draft(): Execute a confirmed draft
-- update_draft(): Update draft content after user edit
-- cancel_draft(): Cancel a draft
+- DraftService: creates a draft RegistryItem for the person to confirm
+- What a confirmed draft does is the draft executor's
+  (``services/draft_executor.py``, one executor per draft type), reached from
+  the HITL dispatch once the person has answered. This service executes,
+  edits and cancels nothing.
 
 Integration Points:
 - RegistryItem (type=DRAFT): Drafts stored as registry items
 - UnifiedToolOutput: Drafts returned via unified tool output
 - HITL draft_critique: User confirmation via streaming HITL
-- Prometheus metrics: Track draft lifecycle
+- Prometheus: ``registry_drafts_created_total`` here, the outcome of an
+  execution (``registry_drafts_executed_total``) in the draft executor
 
 Usage:
     from src.domains.agents.drafts import DraftService, EmailDraftInput
@@ -36,15 +37,11 @@ Usage:
             related_registry_ids=["contact_abc123"],
         )
 
-    # Later, after user confirms:
-    result = await service.process_draft_action(request, draft, user_id, execute_fn)
-
 Created: 2025-11-27
 """
 
 from contextlib import suppress
 from typing import Any
-from uuid import UUID
 
 import structlog
 
@@ -57,17 +54,11 @@ from src.domains.agents.data_registry.models import (
     RegistryItemType,
 )
 from src.domains.agents.draft_source import SourceDestination, SourceTarget
-from src.domains.agents.drafts.action_models import (
-    DraftActionRequest,
-    DraftActionResult,
-)
 from src.domains.agents.drafts.models import (
     ContactDeleteDraftInput,
     ContactDraftInput,
     ContactUpdateDraftInput,
     Draft,
-    DraftAction,
-    DraftStatus,
     DraftType,
     EmailDeleteDraftInput,
     EmailDraftInput,
@@ -101,9 +92,7 @@ class DraftService:
         Safe for concurrent use.
 
     Prometheus Metrics:
-        drafts_created_total: Counter by draft_type
-        drafts_executed_total: Counter by draft_type, outcome
-        draft_lifecycle_seconds: Histogram from create to execute
+        registry_drafts_created_total: Counter by draft_type
 
     Example:
         >>> service = DraftService()
@@ -647,248 +636,6 @@ class DraftService:
         )
 
     # =========================================================================
-    # Draft Action Methods
-    # =========================================================================
-
-    async def process_draft_action(
-        self,
-        request: DraftActionRequest,
-        draft: Draft,
-        user_id: UUID,
-        execute_fn: Any | None = None,
-    ) -> DraftActionResult:
-        """
-        Process a user action on a draft.
-
-        Called by HITL resumption when user confirms/edits/cancels.
-
-        Args:
-            request: Action request from frontend
-            draft: Current draft object
-            user_id: User performing the action
-            execute_fn: Async function to execute the draft (for CONFIRM)
-                        Should have signature: async (draft, user_id) -> dict
-
-        Returns:
-            DraftActionResult with outcome
-
-        Raises:
-            ValueError: If draft status doesn't allow the action
-        """
-        logger.info(
-            "draft_action_processing",
-            draft_id=request.draft_id,
-            action=request.action.value,
-            current_status=draft.status.value,
-        )
-
-        # Dashboard 14 Registry Drafts row - action counter
-        with suppress(Exception):
-            from src.infrastructure.observability.metrics_agents import (
-                registry_draft_actions_total,
-                registry_draft_edit_iterations_total,
-                registry_draft_lifecycle_duration_seconds,
-            )
-
-            registry_draft_actions_total.labels(
-                draft_type=draft.type.value, action=request.action.value
-            ).inc()
-            if request.action == DraftAction.EDIT:
-                registry_draft_edit_iterations_total.labels(draft_type=draft.type.value).inc()
-            # Lifecycle duration for terminal actions (CONFIRM / CANCEL)
-            if request.action in (DraftAction.CONFIRM, DraftAction.CANCEL):
-                with suppress(Exception):
-                    created_at = getattr(draft, "created_at", None)
-                    if created_at is not None:
-                        from datetime import UTC, datetime
-
-                        duration = (datetime.now(UTC) - created_at).total_seconds()
-                        registry_draft_lifecycle_duration_seconds.labels(
-                            draft_type=draft.type.value,
-                            final_action=request.action.value,
-                        ).observe(duration)
-
-        if request.action == DraftAction.CONFIRM:
-            return await self._execute_draft(draft, user_id, execute_fn)
-
-        elif request.action == DraftAction.EDIT:
-            return self._update_draft(draft, request.updated_content or {})
-
-        elif request.action == DraftAction.CANCEL:
-            return self._cancel_draft(draft)
-
-        else:
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=request.action,
-                success=False,
-                new_status=draft.status,
-                error_message=f"Unknown action: {request.action}",
-            )
-
-    async def _execute_draft(
-        self,
-        draft: Draft,
-        user_id: UUID,
-        execute_fn: Any | None,
-    ) -> DraftActionResult:
-        """
-        Execute a confirmed draft.
-
-        Args:
-            draft: Draft to execute
-            user_id: User performing execution
-            execute_fn: Async function to execute
-
-        Returns:
-            DraftActionResult with execution outcome
-        """
-        if draft.status not in (DraftStatus.PENDING, DraftStatus.MODIFIED):
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.CONFIRM,
-                success=False,
-                new_status=draft.status,
-                error_message=f"Cannot execute draft in status: {draft.status.value}",
-            )
-
-        if execute_fn is None:
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.CONFIRM,
-                success=False,
-                new_status=draft.status,
-                error_message="No execution function provided",
-            )
-
-        try:
-            # Execute the draft
-            result = await execute_fn(draft, user_id)
-
-            # Mark as executed
-            executed_draft = draft.mark_executed(result)
-
-            self._track_draft_executed(draft.type, "success")
-
-            logger.info(
-                "draft_executed",
-                draft_id=draft.id,
-                draft_type=draft.type.value,
-            )
-
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.CONFIRM,
-                success=True,
-                new_status=DraftStatus.EXECUTED,
-                execution_result=result,
-                updated_draft=executed_draft,
-            )
-
-        except Exception as e:
-            # Mark as failed
-            failed_draft = draft.mark_failed(str(e))
-
-            self._track_draft_executed(draft.type, "failed")
-
-            logger.error(
-                "draft_execution_failed",
-                draft_id=draft.id,
-                draft_type=draft.type.value,
-                error=str(e),
-                exc_info=True,
-            )
-
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.CONFIRM,
-                success=False,
-                new_status=DraftStatus.FAILED,
-                error_message=str(e),
-                updated_draft=failed_draft,
-            )
-
-    def _update_draft(
-        self,
-        draft: Draft,
-        new_content: dict[str, Any],
-    ) -> DraftActionResult:
-        """
-        Update draft content after user edit.
-
-        Args:
-            draft: Draft to update
-            new_content: New content from user
-
-        Returns:
-            DraftActionResult with updated draft
-        """
-        if draft.status not in (DraftStatus.PENDING, DraftStatus.MODIFIED):
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.EDIT,
-                success=False,
-                new_status=draft.status,
-                error_message=f"Cannot edit draft in status: {draft.status.value}",
-            )
-
-        # Merge new content with existing
-        merged_content = {**draft.content, **new_content}
-        updated_draft = draft.mark_modified(merged_content)
-
-        logger.info(
-            "draft_updated",
-            draft_id=draft.id,
-            draft_type=draft.type.value,
-            fields_updated=list(new_content.keys()),
-        )
-
-        return DraftActionResult(
-            draft_id=draft.id,
-            action=DraftAction.EDIT,
-            success=True,
-            new_status=DraftStatus.MODIFIED,
-            updated_draft=updated_draft,
-        )
-
-    def _cancel_draft(self, draft: Draft) -> DraftActionResult:
-        """
-        Cancel a draft.
-
-        Args:
-            draft: Draft to cancel
-
-        Returns:
-            DraftActionResult confirming cancellation
-        """
-        if draft.status in (DraftStatus.EXECUTED, DraftStatus.CANCELLED):
-            return DraftActionResult(
-                draft_id=draft.id,
-                action=DraftAction.CANCEL,
-                success=False,
-                new_status=draft.status,
-                error_message=f"Cannot cancel draft in status: {draft.status.value}",
-            )
-
-        cancelled_draft = draft.mark_cancelled()
-
-        self._track_draft_executed(draft.type, "cancelled")
-
-        logger.info(
-            "draft_cancelled",
-            draft_id=draft.id,
-            draft_type=draft.type.value,
-        )
-
-        return DraftActionResult(
-            draft_id=draft.id,
-            action=DraftAction.CANCEL,
-            success=True,
-            new_status=DraftStatus.CANCELLED,
-            updated_draft=cancelled_draft,
-        )
-
-    # =========================================================================
     # Helper Methods
     # =========================================================================
 
@@ -997,19 +744,6 @@ class DraftService:
             )
 
             registry_drafts_created_total.labels(draft_type=draft_type.value).inc()
-
-    def _track_draft_executed(self, draft_type: DraftType, outcome: str) -> None:
-        """Track draft execution metric."""
-        # Metrics are non-critical
-        with suppress(Exception):
-            from src.infrastructure.observability.metrics_agents import (
-                registry_drafts_executed_total,
-            )
-
-            registry_drafts_executed_total.labels(
-                draft_type=draft_type.value,
-                outcome=outcome,
-            ).inc()
 
 
 # ============================================================================

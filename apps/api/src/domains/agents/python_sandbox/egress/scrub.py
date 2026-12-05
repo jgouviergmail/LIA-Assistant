@@ -16,8 +16,10 @@ from collections.abc import Iterable
 from urllib.parse import quote, quote_plus
 
 #: Shorter than this, a value is not a key: replacing it would eat every word
-#: that contains it.
-_MIN_SECRET_CHARS = 8
+#: that contains it. It is therefore also the shortest key a person may keep for
+#: a skill (``skills/keys.valid_value``): a shorter one would travel and never be
+#: removed from what a command prints.
+MIN_SECRET_CHARS = 8
 SCRUBBED = "[REDACTED]"
 
 
@@ -32,7 +34,7 @@ def _written_forms(secrets: Iterable[str]) -> list[str]:
     """
     forms: set[str] = set()
     for secret in secrets:
-        if len(secret) >= _MIN_SECRET_CHARS:
+        if len(secret) >= MIN_SECRET_CHARS:
             forms.update({secret, quote(secret, safe=""), quote_plus(secret)})
     return sorted(forms, key=len, reverse=True)
 

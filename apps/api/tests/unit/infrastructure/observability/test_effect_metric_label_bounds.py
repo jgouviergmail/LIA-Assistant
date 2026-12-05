@@ -48,6 +48,9 @@ ALLOWED_LABELS: dict[str, str] = {
     "kind": "chain.genesis | effect.claimed | effect.settled | "
     "treatment.recorded — the CHAIN_SUBJECTS stages plus the genesis, and a "
     "kind is written into every entry's hash, so the set cannot grow quietly",
+    "surface": "the route an out-of-turn row is filed under — a task type, an LLM slot "
+    "or a route constant the CODE names (37 measured on production, 2026-12-04), "
+    "`unrouted` when a filer names none; never a person's or a model's words",
 }
 
 #: Names that must never appear, whatever a future edit intends.

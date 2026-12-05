@@ -76,6 +76,7 @@ ADMIN_SETTINGS_SECTION_TOKENS = frozenset(
         "admin-personalities",
         "admin-public-demo-link",
         "admin-registers",
+        "admin-scheduler",
         "admin-skills",
         "admin-usage-limits",
         "admin-users",

@@ -43,6 +43,7 @@ from src.domains.agents.constants import (
     STATE_KEY_PLANNER_ERROR,
     STATE_KEY_ROUTING_HISTORY,
 )
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.data_registry.state import registry_as_dicts
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.execution_state import state_after_execution
@@ -502,7 +503,7 @@ async def _handle_execution_plan(
                 )
                 # A lookup narrowed by « which one? » keeps its narrowed result.
                 pre_executed_steps = {**for_each_steps, **pre_executed_steps}
-                pre_exec_registry = {**for_each_registry, **pre_exec_registry}
+                pre_exec_registry = merge_registry_items(for_each_registry, pre_exec_registry)
 
                 # Note: pre_exec_registry is passed to execute_plan_parallel separately
                 # (not merged into initial_registry) so items are added to

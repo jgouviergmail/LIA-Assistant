@@ -39,9 +39,6 @@ RETIRED_STATUS_LITERALS = frozenset({"failed", "pending", "connector_disabled", 
 #: Files whose ``status`` belongs to ANOTHER vocabulary, each with its reason.
 #: A path is exempt only when its ``status`` provably names a different thing.
 STATUS_COMPARE_ALLOWLIST: dict[str, str] = {
-    "services/streaming/debug_metrics_stages.py": (
-        "counts EffectStatus rows of agent_effects, not an AgentResult status"
-    ),
     "emails/digest.py": (
         "DIGEST_STATUS_FIELD holds its own vocabulary (computed/cached/failed) "
         "stamped on an e-mail dict by EmailDigestService, never an AgentResult"

@@ -32,7 +32,6 @@ from scripts.data.verify_installation import (
     verify_installation,
 )
 from src.domains.llm_config.constants import LLM_DEFAULTS
-from src.domains.llm_config.install_contract import CURRENT_CORE_PROVIDER_IDS
 
 pytestmark = pytest.mark.unit
 
@@ -42,19 +41,10 @@ KEY_CANARY = "sk-DECRYPTED-CANARY-77aa"
 #: One value per row of ``_REFERENCE_COUNTS``, at or above each threshold.
 #: The thresholds mirror ``verify_reference_seeds.sql`` and are pinned to it
 #: by ``test_reference_counts_mirror_guard`` — this fixture follows them.
-GREEN_COUNTS = (14, 84, 18, 27, 139, 39, 124)
-# What a really-seeded database contains for the core (B10-bis): the seed names
-# the provider of every core slot; image_generation is seeded with none.
-GREEN_OVERRIDES = [
-    ("planner", "anthropic"),
-    ("query_analyzer", "anthropic"),
-    ("query_agent", "anthropic"),
-    ("semantic_validator", "anthropic"),
-    ("hitl_classifier", "anthropic"),
-    ("response", "deepseek"),
-    ("react_agent", "deepseek"),
-    ("image_generation", None),
-]
+GREEN_COUNTS = (14, 84, 18, 27, 139, 124)
+# What a freshly installed database holds for the core (B10-bis, amended 2026-12-05):
+# no slot row — the reference seed writes none, so every core slot runs its default.
+GREEN_OVERRIDES: list[tuple[str, str | None]] = []
 
 
 class _ScriptedDb:
@@ -222,16 +212,16 @@ async def test_marker_must_equal_the_exact_expected_digest(
 
 
 async def test_reference_data_failure_names_only_the_deficient_tables() -> None:
-    # personalities short of its EXACT 14, overrides short of their floor of 39;
+    # personalities short of its EXACT 14, models short of their floor of 124;
     # everything else at or above threshold and therefore unnamed.
-    deficient = (13, 84, 18, 27, 139, 38, 124)
+    deficient = (13, 84, 18, 27, 139, 123)
     result = _by_name(await _run(_db(counts=deficient)), CheckName.REFERENCE_DATA)
     assert not result.passed
     assert result.code == "reference_counts"
     assert "personalities" in result.detail
-    assert "llm_config_overrides" in result.detail
+    assert "llm_models" in result.detail
     assert "personality_translations" not in result.detail
-    assert "llm_models" not in result.detail
+    assert "llm_model_pricing" not in result.detail
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +280,7 @@ async def test_empty_decrypted_key_counts_as_undecryptable() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Provider coverage (post-seed effective view from the REAL rows)
+# Provider coverage (the defaults under the REAL rows)
 # ---------------------------------------------------------------------------
 
 
@@ -302,32 +292,42 @@ async def test_out_of_set_core_slot_fails_coverage() -> None:
     assert result.detail == "planner=openai"
 
 
-async def test_qwen_code_default_without_its_seed_override_fails_coverage() -> None:
-    # An unseeded database exposes the qwen CODE defaults — the check must
-    # evaluate the REAL rows, never assume the seed file was applied.
+async def test_a_database_with_no_slot_row_runs_the_defaults_inside_the_set() -> None:
+    """A fresh install holds no slot row: the defaults decide, and they are in the set."""
+    result = _by_name(await _run(_db(override_rows=[])), CheckName.PROVIDER_COVERAGE)
+    assert result.passed
+
+
+async def test_a_default_outside_the_set_fails_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The check evaluates the REAL rows over the code defaults, never assumes them.
+    moved = LLM_DEFAULTS["planner"].model_copy(update={"provider": "qwen"})
+    monkeypatch.setitem(LLM_DEFAULTS, "planner", moved)
     result = _by_name(await _run(_db(override_rows=[])), CheckName.PROVIDER_COVERAGE)
     assert not result.passed
-    assert "=qwen" in result.detail
+    assert result.detail == "planner=qwen"
 
 
-async def test_a_core_slot_seeded_without_a_provider_answers_on_its_code_default() -> None:
+async def test_a_core_slot_row_without_a_provider_answers_on_its_code_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A NULL provider is not « any provider »: the slot resolves on the code
     default, and that default is judged like a named one."""
-    default = LLM_DEFAULTS["hitl_classifier"].provider
-    assert default not in CURRENT_CORE_PROVIDER_IDS, "pick a core slot whose default is out of set"
-    rows = [
-        (slot, None if slot == "hitl_classifier" else provider)
-        for slot, provider in GREEN_OVERRIDES
-    ]
-    result = _by_name(await _run(_db(override_rows=rows)), CheckName.PROVIDER_COVERAGE)
+    moved = LLM_DEFAULTS["hitl_classifier"].model_copy(update={"provider": "qwen"})
+    monkeypatch.setitem(LLM_DEFAULTS, "hitl_classifier", moved)
+    result = _by_name(
+        await _run(_db(override_rows=[("hitl_classifier", None)])), CheckName.PROVIDER_COVERAGE
+    )
     assert not result.passed
-    assert result.detail == f"hitl_classifier={default}"
+    assert result.detail == "hitl_classifier=qwen"
 
 
 async def test_a_row_outside_the_core_decides_no_required_key() -> None:
-    # image_generation is seeded with no provider and answers on its code
-    # default: it is not a core slot, so the coverage check ignores it.
-    result = _by_name(await _run(_db()), CheckName.PROVIDER_COVERAGE)
+    # image_generation answers on a provider outside the core: it is not a core
+    # slot, so the coverage check ignores it.
+    result = _by_name(
+        await _run(_db(override_rows=[("image_generation", "openai")])),
+        CheckName.PROVIDER_COVERAGE,
+    )
     assert result.passed
 
 

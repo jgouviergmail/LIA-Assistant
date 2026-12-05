@@ -1,6 +1,6 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { renderWithProviders, screen, userEvent, within } from '@/__tests__/test-utils';
+import { renderWithProviders, screen, userEvent, waitFor, within } from '@/__tests__/test-utils';
 import type { RequestConfig } from '@/lib/api-client';
 import type { WritingSnapshot } from '@/types/writing';
 
@@ -17,18 +17,13 @@ vi.mock('@/lib/api-client', async importOriginal => {
   return { ...actual, default: { ...actual.default, get } };
 });
 /** The Word engine's page, reduced to what the history decides about it. */
-function WordVersion(props: {
-  number: number;
-  saved: string;
-  before: string | null;
-  fallback: ReactNode;
-}) {
+function WordVersion(props: { number: number; saved: string; before: string | null | undefined }) {
   return (
     <div
       data-testid="word-version"
       data-number={props.number}
       data-saved={props.saved}
-      data-before={props.before ?? 'none'}
+      data-before={props.before === undefined ? 'unreadable' : (props.before ?? 'none')}
     />
   );
 }
@@ -258,13 +253,86 @@ it('opens the first Word version on its page alone', async () => {
   expect(reads()).toEqual([{ revision: 1, representation: 'native' }]);
 });
 
-it('tells a Word version in words when a package is missing', async () => {
+it('shows a Word version as it is when the version before it cannot be read, never in words', async () => {
   versions = [page(1, 'First words', null), page(2, 'Second words')];
   renderWithProviders(<WritingHistory {...props} head={versions[1]} />);
 
-  const row = await open(2);
-  const changes = await within(row).findByRole('region', { name: 'Changes in this version' });
+  await open(2);
 
-  expect(changes.querySelector('mark')).toHaveTextContent('Second');
+  expect(await screen.findByTestId('word-version')).toHaveAttribute('data-before', 'unreadable');
+  expect(screen.queryByRole('region', { name: 'Changes in this version' })).not.toBeInTheDocument();
+});
+
+it('says a Word version cannot be shown formatted when its own package is missing', async () => {
+  versions = [page(1, 'First words'), page(2, 'Second words', null)];
+  renderWithProviders(<WritingHistory {...props} head={versions[1]} />);
+
+  const row = await open(2);
+
+  expect(await within(row).findByRole('alert')).toHaveTextContent(
+    'This version cannot be shown formatted'
+  );
+  // Its words are never told in place of its page.
+  expect(screen.queryByRole('region', { name: 'Changes in this version' })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('word-version')).not.toBeInTheDocument();
+  // The version is still offered for download.
+  expect(within(row).getByRole('link', { name: /^Download/ })).toBeVisible();
+});
+
+it('keeps the last versions opened laid out, and shows one again at once', async () => {
+  versions = [page(1, 'First'), page(2, 'Second'), page(3, 'Third')];
+  renderWithProviders(<WritingHistory {...props} head={versions[2]} />);
+
+  await open(3);
+  const third = await screen.findByTestId('word-version');
+  await open(2);
+  await waitFor(() => expect(screen.getAllByTestId('word-version')).toHaveLength(2));
+  const readsBefore = reads().length;
+
+  // Back on version 3: the same page, still laid out, and nothing read again.
+  const row = await open(3);
+  expect(within(row).getByTestId('word-version')).toBe(third);
+  expect(third.closest('[hidden]')).toBeNull();
+  expect(reads()).toHaveLength(readsBefore);
+  // Version 2 stays laid out, hidden, while version 3 is read.
+  const kept = screen
+    .getAllByTestId('word-version')
+    .find(element => element.getAttribute('data-number') === '2');
+  expect(kept?.closest('[hidden]')).not.toBeNull();
+});
+
+it('lets the versions kept laid out go with their page: back on it, none opens unseen', async () => {
+  versions = [page(1, 'First'), page(2, 'Second'), page(3, 'Third')];
+  get.mockImplementation(async (url: string, config?: RequestConfig) => {
+    if (url.endsWith('/history')) {
+      const offset = Number(config?.params?.offset ?? 0);
+      return {
+        revisions: versions
+          .toReversed()
+          .slice(offset, offset + 2)
+          .map(item => ({
+            number: item.document.revision,
+            kind: 'edit',
+            restored_from: null,
+            created_at: item.document.updated_at,
+          })),
+        total: versions.length,
+        page_size: 2,
+      };
+    }
+    return versions.find(item => item.document.revision === config?.params?.revision);
+  });
+  renderWithProviders(<WritingHistory {...props} head={versions[2]} />);
+
+  await open(3);
+  await screen.findByTestId('word-version');
+  // The pagination reads its labels through its own translation: matched by their end.
+  await userEvent.click(screen.getByRole('button', { name: /next$/i }));
+  await screen.findByRole('button', { name: /Version 1/ });
+  expect(screen.queryByTestId('word-version')).not.toBeInTheDocument();
+
+  // Back on the first page: nothing selected, so no Word page is laid out again in the dark.
+  await userEvent.click(screen.getByRole('button', { name: /previous$/i }));
+  await screen.findByRole('button', { name: /Version 3/ });
   expect(screen.queryByTestId('word-version')).not.toBeInTheDocument();
 });

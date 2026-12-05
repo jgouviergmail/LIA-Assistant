@@ -367,7 +367,10 @@ async def write_through_cancellation(
     a seam holding one cannot decide whether to run it.
 
     Args:
-        make_write: Builds the write. Called exactly once.
+        make_write: Builds the write. Called exactly once. From a ``finally`` block,
+            hand a ``functools.partial`` rather than a lambda: a lambda's implicit
+            return reads, to a static analyser, as an exit from the block
+            (py/exit-from-finally, six false alarms by 2026-12).
         attempts: How many re-deliveries to survive before letting the task
             finish on its own. Bounded so a shutdown is never held open.
         label: Event name for the abandonment log.

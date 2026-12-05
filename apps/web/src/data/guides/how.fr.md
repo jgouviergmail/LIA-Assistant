@@ -4,7 +4,7 @@
 
 **Version** : 6.0
 **Date** : 2026-11-14
-**Application** : LIA v6.1.0
+**Application** : LIA v6.2.0
 **Licence** : AGPL-3.0 (Open Source)
 
 ---
@@ -59,7 +59,7 @@ La pile est volontairement classique :
 | Modèles | OpenAI, Anthropic, Google Gemini, DeepSeek, Perplexity, Qwen, et tout modèle local via Ollama |
 | Journaux | JSON structuré, données personnelles filtrées |
 
-Un modèle local tourne sans coût d'API, entièrement chez toi. L'API tourne en plusieurs workers ; une élection de leader dans Redis réserve les tâches planifiées à un seul d'entre eux. Chaque sous-système optionnel s'active par un drapeau, et la configuration suit une seule cascade : ce que l'administrateur règle dans l'application l'emporte sur l'environnement, qui l'emporte sur les constantes du code. J'ai voulu une seule cascade parce qu'une constante qui diverge en silence de la configuration réelle produit les bugs les plus difficiles à voir.
+Un modèle local tourne sans coût d'API, entièrement chez toi. L'API tourne en plusieurs workers : un leader élu dans Redis exécute les tâches planifiées, et PostgreSQL atteste un worker mort pour libérer son travail. Chaque sous-système optionnel s'active par un drapeau, et la configuration suit une seule cascade : ce que l'administrateur règle dans l'application l'emporte sur l'environnement, qui l'emporte sur les constantes du code. J'ai voulu une seule cascade parce qu'une constante qui diverge en silence de la configuration réelle produit les bugs les plus difficiles à voir.
 
 Un installateur guidé pose quelques questions, crée le compte administrateur sans écrire de secret en clair, vérifie que l'installation fonctionne vraiment et sait la reconfigurer plus tard sans redemander les clés ([installer LIA](/faq#faq-self_hosting)).
 
@@ -223,9 +223,9 @@ Deux limites sont à connaître. Ces mesures ne démontrent pas à elles seules 
 
 ## 11. Observer et mesurer
 
-La supervision est embarquée dans le déploiement : Prometheus et Grafana pour les métriques, Loki pour les journaux, Tempo pour les traces, Langfuse pour les appels aux modèles, Alertmanager pour les alertes. Le code définit des centaines de métriques, une trentaine de tableaux de bord sont livrés prêts à l'emploi, et l'émission des métriques est défensive : une métrique qui échoue ne fait pas tomber une requête.
+La supervision est embarquée dans le déploiement : Prometheus et Grafana pour les métriques, Loki pour les journaux, Tempo pour les traces, Langfuse pour les appels aux modèles, Alertmanager pour les alertes. Le code définit des centaines de métriques, trente-cinq tableaux de bord sont livrés prêts à l'emploi, et l'émission des métriques est défensive : une métrique qui échoue ne fait pas tomber une requête.
 
-J'ai aussi mis le débogage dans l'interface, parce qu'un agent est difficile à déboguer : le panneau de debug montre pour chaque échange l'intention, le plan, chaque outil et chaque appel au modèle, et on voit pourquoi une requête a coûté cher ou pourquoi tel domaine a été choisi sans ouvrir Grafana.
+J'ai aussi mis le débogage dans l'interface, parce qu'un agent est difficile à déboguer : ouvert, le panneau de debug suit chaque échange en direct, intention, plan, outils et appels au modèle, et fermé il ne coûte rien ; on y voit pourquoi une requête a coûté cher.
 
 Côté coûts, chaque euro que la plateforme paie pour une personne est tracé, affiché, attribué et compté pour elle, quelle que soit la façon dont il a été dépensé. Un plafond de dépense de l'instance existe à côté des quotas par compte, parce que plusieurs comptes multipliés par leur quota restent une dépense sans borne. Un exploitant coupe une capacité sans redéployer : ce que le déploiement autorise et ce que l'opérateur choisit se composent, et la plus petite des deux bornes l'emporte.
 

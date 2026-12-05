@@ -20,13 +20,22 @@ import os
 
 from src.core.constants import OLLAMA_BASE_URL_ENV, OLLAMA_OPENAI_COMPAT_PATH
 
-__all__ = ["ollama_native_root", "resolve_ollama_url"]
+__all__ = ["environment_ollama_url", "ollama_native_root", "resolve_ollama_url"]
 
 _URL_SCHEMES = ("http://", "https://")
 
 
 def _is_url(value: str) -> bool:
     return value.lower().startswith(_URL_SCHEMES)
+
+
+def environment_ollama_url() -> str | None:
+    """The address the environment names — the fallback of an instance with no admin value.
+
+    Returns:
+        The variable's value, trimmed; ``None`` when unset or blank.
+    """
+    return os.environ.get(OLLAMA_BASE_URL_ENV, "").strip() or None
 
 
 def resolve_ollama_url() -> str | None:
@@ -42,9 +51,7 @@ def resolve_ollama_url() -> str | None:
     from src.domains.llm_config.cache import LLMConfigOverrideCache
 
     raw = (LLMConfigOverrideCache.get_api_key("ollama") or "").strip()
-    if not raw:
-        raw = os.environ.get(OLLAMA_BASE_URL_ENV, "").strip()
-    return raw or None
+    return raw or environment_ollama_url()
 
 
 def ollama_native_root(raw: str) -> str:

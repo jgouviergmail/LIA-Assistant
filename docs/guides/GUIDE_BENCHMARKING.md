@@ -726,7 +726,7 @@ python apps/api/scripts/benchmark/load_test_hitl_streaming.py \
 ### References
 
 - [HITL Streaming Architecture](../technical/MESSAGE_WINDOWING_STRATEGY.md)
-- [Prometheus Metrics](../../infrastructure/observability/prometheus/alerts/hitl_cache_alerts.yml)
+- [Prometheus recording rules](../../infrastructure/observability/prometheus/recording_rules.yml)
 - Grafana Dashboard
 - ADR 012: Message Windowing
 

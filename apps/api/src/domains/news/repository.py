@@ -1,7 +1,7 @@
 """Transactional collection and owner-scoped reading of immutable News revisions."""
 
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import batched
 from uuid import UUID, uuid4
 
@@ -22,11 +22,18 @@ from src.domains.news.contracts import (
 from src.domains.news.errors import NewsError, refuse
 from src.domains.news.events import arm_source_changed
 from src.domains.news.models import NewsArticle, NewsArticleRevision, NewsSource, NewsSubscription
-from src.domains.news.retention import live_article_for
+from src.domains.news.retention import live_article_for, source_retention_days
 from src.domains.news.schemas import NewsStoredContent
 from src.domains.news.sources.models import ParsedFeed, ParsedItem
 from src.domains.news.sources.normalization import article_destination
 from src.domains.users.active_reader import require_active_owner_read
+
+
+def _archived(entries: list[tuple[str, ParsedItem]], cutoff: datetime) -> frozenset[str]:
+    """The identities whose source dates them before ``cutoff``: an undated item is never one."""
+    return frozenset(
+        key for key, item in entries if item.published_at is not None and item.published_at < cutoff
+    )
 
 
 class NewsRepository(BaseRepository[NewsArticle]):
@@ -63,20 +70,24 @@ class NewsRepository(BaseRepository[NewsArticle]):
             raise ValueError("An accepted source and aware observation instant are required")
         # Account deletion locks its user before deleting sources: keep that order here too.
         await self._fence_owner(claim.source_id)
-        source = await self.db.scalar(
-            select(NewsSource)
-            .where(
-                NewsSource.id == claim.source_id,
-                NewsSource.generation == claim.generation,
-                NewsSource.claim_token == claim.token,
-                NewsSource.claim_fence == claim.fence,
+        # The subscribers' longest horizon is read with the fenced row: no read of its own.
+        fenced = (
+            await self.db.execute(
+                select(NewsSource, source_retention_days(source_id=claim.source_id))
+                .where(
+                    NewsSource.id == claim.source_id,
+                    NewsSource.generation == claim.generation,
+                    NewsSource.claim_token == claim.token,
+                    NewsSource.claim_fence == claim.fence,
+                )
+                .with_for_update(of=NewsSource)
+                .execution_options(populate_existing=True)
             )
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        if source is None:
+        ).one_or_none()
+        if fenced is None:
             return IngestionReceipt(False)
-        receipt = await self._ingest_batch(source.id, batch.items, fetched_at)
+        source, horizon = fenced
+        receipt = await self._ingest_batch(source.id, batch.items, fetched_at, horizon=horizon)
         source.etag = etag
         source.last_modified = last_modified
         source.last_success_at = fetched_at
@@ -101,9 +112,17 @@ class NewsRepository(BaseRepository[NewsArticle]):
             await require_active_owner_read(self.db, owner)
 
     async def _articles_for_batch(
-        self, source_id: UUID, identities: set[str], fetched_at: datetime
+        self,
+        source_id: UUID,
+        identities: set[str],
+        fetched_at: datetime,
+        *,
+        never_create: frozenset[str] = frozenset(),
     ) -> tuple[dict[str, NewsArticle], set[UUID]]:
-        """Lock existing identities in bounded groups and materialize missing ones in one flush."""
+        """Lock existing identities in bounded groups and materialize missing ones in one flush.
+
+        An identity in ``never_create`` that is not known yet stays unknown.
+        """
         rows: list[NewsArticle] = []
         for group in batched(identities, NEWS_DB_BATCH_ROWS, strict=False):
             rows.extend(
@@ -121,7 +140,7 @@ class NewsRepository(BaseRepository[NewsArticle]):
             )
         articles = {row.identity_hash: row for row in rows}
         created: set[UUID] = set()
-        for identity in identities - articles.keys():
+        for identity in identities - articles.keys() - never_create:
             article = NewsArticle(
                 id=uuid4(),
                 source_id=source_id,
@@ -140,17 +159,40 @@ class NewsRepository(BaseRepository[NewsArticle]):
         return articles, created
 
     async def _ingest_batch(
-        self, source_id: UUID, items: tuple[ParsedItem, ...], fetched_at: datetime
+        self,
+        source_id: UUID,
+        items: tuple[ParsedItem, ...],
+        fetched_at: datetime,
+        *,
+        horizon: int,
     ) -> IngestionReceipt:
-        """Advance observation for every identity and publish only nonexpired revisions."""
+        """Advance observation for every identity and publish only nonexpired revisions.
+
+        An item the source still lists, published before the longest horizon of its
+        subscribers, is no news for any of them: it is not created, so a feed's archive is
+        never shown, translated nor judged (ADR-402 amendment (n); production, 2026-12-03:
+        one feed brought 1,442 items back to 2015). One already known keeps being observed,
+        and an item whose source gives no date is created as before.
+
+        Args:
+            source_id: The fenced source.
+            items: What its read brought.
+            fetched_at: The read's instant.
+            horizon: The longest retention of the source's subscribers, in days.
+        """
         if not items:
             return IngestionReceipt(True)
         entries = [(hashlib.sha256(item.identity.encode()).hexdigest(), item) for item in items]
         articles, created = await self._articles_for_batch(
-            source_id, {key for key, _ in entries}, fetched_at
+            source_id,
+            {key for key, _ in entries},
+            fetched_at,
+            never_create=_archived(entries, fetched_at - timedelta(days=horizon)),
         )
         eligible = [
-            (articles[key], item) for key, item in entries if articles[key].expired_at is None
+            (articles[key], item)
+            for key, item in entries
+            if key in articles and articles[key].expired_at is None
         ]
         before = {article.id: article.current_revision_id for article, _ in eligible}
         references = await self._write_revisions(eligible, fetched_at)

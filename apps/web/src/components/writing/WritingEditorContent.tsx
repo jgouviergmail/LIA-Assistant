@@ -1,6 +1,15 @@
 'use client';
 
-import { useEffect, useEffectEvent, useId, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FilePenLine, FileText } from '@/lib/icons';
@@ -105,9 +114,11 @@ export function WritingEditorContent({
   const markdown = format === 'md';
   const captureTextSelection = (field: HTMLTextAreaElement) =>
     onSelect(describeWritingSelection(field, markdown));
-  const changeText = (text: string) => {
-    onSelect(null);
-    draft.setText(text);
+  // The words and the caret that moved with them, told together: one render per keystroke,
+  // never a second one when the field then reports its selection.
+  const changeText = (field: HTMLTextAreaElement) => {
+    draft.setText(field.value);
+    captureTextSelection(field);
   };
 
   const formatText = (command: TextFormat) => {
@@ -122,11 +133,17 @@ export function WritingEditorContent({
     );
     if (edit.value === field.value) return;
     field.setRangeText(edit.value, 0, field.value.length, 'end');
-    changeText(field.value);
     field.focus();
     field.setSelectionRange(edit.start, edit.end);
-    captureTextSelection(field);
+    changeText(field);
   };
+  // The bar holds no words: given a stable act it does not render on every keystroke, and a
+  // press runs the formatting of the latest render.
+  const latestFormat = useRef(formatText);
+  useLayoutEffect(() => {
+    latestFormat.current = formatText;
+  });
+  const onFormat = useCallback((command: TextFormat) => latestFormat.current(command), []);
 
   return (
     <>
@@ -164,17 +181,13 @@ export function WritingEditorContent({
           <div className="grid min-w-0 [&>*]:col-start-1 [&>*]:row-start-1">
             {proposalReader}
             <div hidden={reading} className="min-w-0 space-y-4">
-              <WritingFormatBar
-                lng={lng}
-                disabled={readOnly}
-                controls={{ format, onFormat: formatText }}
-              />
+              <WritingFormatBar lng={lng} disabled={readOnly} format={format} onFormat={onFormat} />
               {contentHeader}
               <WritingContentField
                 editor={editor}
                 id={contentId}
                 value={draft.text}
-                onChange={event => changeText(event.currentTarget.value)}
+                onChange={event => changeText(event.currentTarget)}
                 onSelect={event => captureTextSelection(event.currentTarget)}
                 onFocus={event => captureTextSelection(event.currentTarget)}
                 readOnly={readOnly}

@@ -19,7 +19,11 @@ import pytest
 from src.core.context import request_tool_manifests_ctx
 from src.core.validators import validate_email
 from src.domains.agents.orchestration.parallel_executor import _resolve_step_references
-from src.domains.agents.orchestration.plan_schemas import ExecutionStep, StepType
+from src.domains.agents.orchestration.plan_schemas import (
+    ExecutionPlan,
+    ExecutionStep,
+    StepType,
+)
 from src.domains.agents.orchestration.validator import PlanValidator, ValidationContext
 from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue import ToolManifest
@@ -100,8 +104,21 @@ def _arguments(
     assert failure is None and resolved is not None
     registry = AgentRegistry()
     registry.register_tool_manifest(manifest)
-    verdict = PlanValidator(registry).validate_plan(
-        {"steps": [{"tool": consumer, "args": resolved}]},
+    verdict = PlanValidator(registry).validate_execution_plan(
+        ExecutionPlan(
+            plan_id="simulation",
+            user_id=str(_USER),
+            session_id="simulation",
+            steps=[
+                ExecutionStep(
+                    step_id="consumer",
+                    step_type=StepType.TOOL,
+                    tool_name=consumer,
+                    agent_name=manifest.agent,
+                    parameters=dict(resolved),
+                )
+            ],
+        ),
         ValidationContext(
             user_id=str(_USER),
             session_id="simulation",

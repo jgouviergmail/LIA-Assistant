@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 
 from src.domains.chat.service import TokenUsageRecord, TrackingContext
+from tests.helpers.billing_records import pending_calls
 
 
 class TestTokenUsageRecordCallType:
@@ -248,57 +249,10 @@ class TestTrackingContextCallType:
                 call_type="embedding",
             )
 
-        breakdown = ctx.get_llm_calls_breakdown()
+        breakdown = pending_calls(ctx)
         assert len(breakdown) == 2
 
         assert breakdown[0]["call_type"] == "chat"
         assert breakdown[0]["sequence"] == 1
         assert breakdown[1]["call_type"] == "embedding"
         assert breakdown[1]["sequence"] == 2
-
-    async def test_committed_records_preserve_call_type(self) -> None:
-        """_committed_records_copy preserves call_type and sequence after commit."""
-        ctx = TrackingContext(
-            run_id="test-run",
-            user_id=uuid4(),
-            session_id="test-session",
-            conversation_id=uuid4(),
-            auto_commit=False,
-        )
-        ctx._context_token = None
-
-        with (
-            patch(
-                "src.infrastructure.cache.pricing_cache.get_cached_cost_usd_eur",
-                return_value=(0.01, 0.009),
-            ),
-            patch(
-                "src.infrastructure.cache.pricing_cache.get_cached_usd_eur_rate",
-                return_value=0.92,
-            ),
-        ):
-            await ctx.record_node_tokens(
-                node_name="embedding_embed_query",
-                model_name="e",
-                prompt_tokens=20,
-                completion_tokens=0,
-                cached_tokens=0,
-                call_type="embedding",
-            )
-
-        # Simulate commit: publish to run-level collector + copy records then clear
-        from src.domains.chat.service import _run_records
-
-        _run_records.setdefault(ctx.run_id, []).extend(ctx._node_records)
-        ctx._committed_records_copy.extend(ctx._node_records)
-        ctx._node_records.clear()
-
-        # get_llm_calls_breakdown should use run-level collector after commit
-        try:
-            breakdown = ctx.get_llm_calls_breakdown()
-            assert len(breakdown) == 1
-            assert breakdown[0]["call_type"] == "embedding"
-            assert breakdown[0]["sequence"] == 1
-        finally:
-            # Cleanup run-level collector to avoid leaking into other tests
-            _run_records.pop(ctx.run_id, None)

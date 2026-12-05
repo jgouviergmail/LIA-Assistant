@@ -4,7 +4,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
-import structlog
 from httpx import HTTPError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,12 +34,6 @@ from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.rag_spaces.source_link_observation import SourceLinkObservation
 from src.domains.rag_spaces.ui_queries import owned_space
 from src.domains.users.preference_cas import PreferenceWriteReceipt
-from src.infrastructure.observability.metrics_rag_spaces import (
-    rag_drive_sources_total_count,
-    rag_mail_sources_total_count,
-)
-
-logger = structlog.get_logger(__name__)
 
 
 async def _access(db: AsyncSession, actor_id: UUID, request: SourceLinkInput) -> None:
@@ -181,14 +174,6 @@ async def execute_source_link(
     receipt.values = {
         "source_to_link": {**selected.public_scope(after=True), "source_id": str(identity)}
     }
-    try:
-        (
-            rag_drive_sources_total_count
-            if request.kind == "drive"
-            else rag_mail_sources_total_count
-        ).inc()
-    except Exception as error:
-        logger.warning("source_link_telemetry_failed", error_type=type(error).__name__)
 
 
 async def _verify_link(

@@ -33,6 +33,7 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.data_registry.models import RegistryItem
 
 # Epoch used as sort fallback when timestamp is missing or unreadable
@@ -134,8 +135,11 @@ def merge_registry(
     """
     LangGraph reducer for merging registry updates with LRU eviction.
 
-    Implements last-write-wins semantics: new items with existing IDs
-    overwrite previous items. This is intentional for update scenarios.
+    The newest reading of an item becomes the item (what the model reads and
+    what its proof describes); through the one merge door
+    (``data_registry/merge.py``, ADR-022 amendment 2026-12-04) its card keeps
+    drawing a richer reading of the same turn and effect epoch when the newer
+    one fetched strictly fewer provider fields.
 
     LRU Eviction (Sprint 17.3):
     When registry exceeds REGISTRY_MAX_ITEMS, oldest items (by meta.timestamp)
@@ -162,7 +166,7 @@ def merge_registry(
 
         # In node
         return {"registry": {"contact_abc": new_item}}
-        # Result: existing items + new_item (overwrites if same ID)
+        # Result: existing items + new_item (the newest reading of an ID wins)
         # If over limit, oldest items by timestamp are evicted
     """
     from src.core.config import get_settings
@@ -175,8 +179,8 @@ def merge_registry(
     # Get registry max items from settings (configurable via REGISTRY_MAX_ITEMS env var)
     registry_max_items = get_settings().registry_max_items
 
-    # Merge updates into current (updates overwrite existing keys)
-    merged = {**current, **updates}
+    # The one merge door: the newest reading wins, its card keeps the richer one.
+    merged = merge_registry_items(current, updates)
 
     # LRU eviction: if over limit, keep only most recent items
     if len(merged) > registry_max_items:

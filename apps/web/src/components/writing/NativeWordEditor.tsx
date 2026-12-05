@@ -7,22 +7,28 @@ import './native-word.css';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { RetryButton } from '@/components/ui/retry-button';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { useAppConfig } from '@/hooks/useAppConfig';
+import { useAuth } from '@/hooks/useAuth';
 import { WRITING_API, WRITING_PRIVATE } from '@/hooks/useWriting';
+import { useWritingFigure } from '@/hooks/useWritingFigure';
 import { useNativeWordTouchSelection } from '@/hooks/useNativeWordTouchSelection';
 import { useNativeWordZoom } from '@/hooks/useNativeWordZoom';
 import type { NativeWritingDraft } from '@/hooks/useWritingNativeDraft';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { capabilityAvailable } from '@/lib/capability-availability';
 import { formatFileSize } from '@/lib/format';
 import { documentMayTakeFocus, type WritingLanding } from '@/lib/writing/first-change';
 import {
   EMPTY_NATIVE_STATE,
   mountNativeWord,
+  type NativeImagePlace,
   type NativeWordSession,
 } from '@/lib/writing/native-editor';
 import { nativeFile, nameNativeSurfaces } from '@/lib/writing/native-open';
 import type { WritingSelection, WritingSnapshot } from '@/types/writing';
 import { NativeWordTools } from './NativeWordTools';
+import { useFigureNotice } from './WordFigurePanel';
 
 function nativeSource(data: WritingSnapshot | undefined, expected: WritingSnapshot): string | null {
   if (
@@ -212,6 +218,68 @@ export default function NativeWordEditor({
     }
     void run(port => port.image(file));
   };
+  const locked = readOnly || native.pending;
+  // A figure LIA produced goes where it was asked for, else at the caret; it says whether the
+  // picture stands in the document, so that one the editor refused is kept on hand.
+  const placeFigure = async (file: File, alt: string, place: NativeImagePlace | null) => {
+    const port = live.current;
+    if (!port || locked) return false;
+    if (imageLimit && file.size > imageLimit) {
+      setFailure('imageSize');
+      return false;
+    }
+    setFailure(null);
+    try {
+      await native.perform(() => port.image(file, { alt, ...(place && { at: place }) }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const { user } = useAuth();
+  const { config } = useAppConfig();
+  const figure = useWritingFigure({
+    owner: user?.id,
+    documentId: snapshot.document.id,
+    place: placeFigure,
+  });
+  useFigureNotice(lng, figure.state);
+  const askImage = (description: string) => {
+    const port = live.current;
+    if (!port || locked) return;
+    try {
+      void figure.ask({ kind: 'image', description }, port.caretPlace());
+    } catch {
+      // No caret stands in the text any more: the form says so, nothing is asked.
+      setFailure('action');
+    }
+  };
+  const askChart = async (request: string) => {
+    const port = live.current;
+    if (!port || locked) return;
+    try {
+      const source = await port.figureSource();
+      if (live.current !== port) return;
+      // A selection the chart cannot read (a header's words, cells no row holds) is said.
+      if (!source) figure.refuseEmpty();
+      else
+        await figure.ask(
+          { kind: 'chart', description: request, selection: source.selection },
+          source.place
+        );
+    } catch {
+      if (live.current === port) setFailure('action');
+    }
+  };
+  const insertKept = () => {
+    const port = live.current;
+    if (!port) return;
+    try {
+      void figure.insertKept(port.caretPlace());
+    } catch {
+      setFailure('action');
+    }
+  };
   return (
     <div className="min-w-0 space-y-3" data-selection-assist="off">
       <NativeWordTools
@@ -219,9 +287,19 @@ export default function NativeWordEditor({
         state={state}
         session={session}
         run={run}
-        readOnly={readOnly || native.pending}
+        readOnly={locked}
         insertImage={insertImage}
         cellLimit={snapshot.word_table_cell_limit ?? 0}
+        figures={{
+          imageOffered: capabilityAvailable(config, 'image_generation'),
+          locked,
+          state: figure.state,
+          hasData: state.hasData,
+          onImage: askImage,
+          onChart: request => void askChart(request),
+          onInsertKept: insertKept,
+          onDismiss: figure.dismiss,
+        }}
       />
       <NativeWordStatus
         lng={lng}

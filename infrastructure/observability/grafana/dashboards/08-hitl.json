@@ -1,78 +1,72 @@
 {
-  "title": "08 - HITL Human-in-the-Loop",
-  "uid": "08-hitl",
-  "tags": [
-    "lia",
-    "hitl",
-    "approval"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Every question the assistant asks before acting: how many, how they are classified, how people answer, how long the question takes to reach them.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "agent_type",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(agent_success_rate_total, agent_type)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "decision",
-        "type": "custom",
-        "query": "APPROVE,REJECT,EDIT",
-        "multi": true,
-        "includeAll": true,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "HITL Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -80,249 +74,336 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "HITL Overview",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Total Interrupts (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Times a turn stopped to ask the person something, in the last 24 hours (`registry_hitl_interrupts_total`). It replaced a counter nothing wrote.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 0,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(hitl_interrupts_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 1,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total HITL interruptions triggered."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(registry_hitl_interrupts_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Total Interrupts (24h)",
+      "type": "stat"
     },
     {
-      "id": 2,
-      "title": "Approval Rate",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "HITL approval rate (approve vs reject) Measure user trust in tool suggestions.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "green",
+                "value": 80
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "hitl_approval_rate:1h * 100",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "red"
-              },
-              {
-                "value": 60,
-                "color": "yellow"
-              },
-              {
-                "value": 80,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 2,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
-      },
-      "description": "HITL approval rate (approve vs reject) Measure user trust in tool suggestions."
-    },
-    {
-      "id": 4,
-      "title": "Resolution Breakdown",
-      "type": "piechart",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 12,
-        "y": 1
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum by (action) (increase(hitl_resolutions_total[24h]))",
-          "legendFormat": "{{action}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "hitl_approval_rate:1h * 100",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Approval Rate",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How people answered the questions of the last 24 hours, as the classifier read them: approve, reject, edit, ambiguous. Empty = no answer classified in 24 hours.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "id": 4,
       "options": {
-        "pieType": "donut",
-        "tooltip": {
-          "mode": "single"
-        },
         "legend": {
           "displayMode": "list",
-          "placement": "right"
+          "placement": "right",
+          "showLegend": true
+        },
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
         }
       },
-      "description": "Total HITL resolutions by action."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (decision) (increase(hitl_classification_method_total[24h]))",
+          "instant": true,
+          "legendFormat": "{{decision}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Answers by decision (24h)",
+      "type": "piechart"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Time to first token for HITL question generation (user-perceived latency). Shown: p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
       "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_question_ttft_seconds_bucket[1h])))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
       "title": "Question TTFT P95",
-      "type": "stat",
-      "datasource": "$datasource",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total duration of HITL question generation. Shown: p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 16,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_question_ttft_seconds_bucket[1h])))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "description": "Time to first token for HITL question generation (user-perceived latency). Shown: p95 percentile."
-    },
-    {
       "id": 6,
-      "title": "Question Generation Duration P95",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 20,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_question_generation_duration_seconds_bucket[1h])))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total duration of HITL question generation. Shown: p95 percentile."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_question_generation_duration_seconds_bucket[1h])))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Question Generation Duration P95",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Classification Quality",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -330,83 +411,95 @@
         "x": 0,
         "y": 9
       },
+      "id": 101,
       "panels": [
         {
-          "id": 7,
-          "title": "Classification Latency P50/P95/P99",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL Classification Latency (p50, p95, p99) by Method.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 10
           },
+          "id": 7,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "method:hitl_classification_duration:p50_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(method:hitl_classification_duration:p50_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{method}} P50",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "method:hitl_classification_duration:p95_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(method:hitl_classification_duration:p95_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{method}} P95",
+              "range": true,
               "refId": "B"
             },
             {
-              "expr": "method:hitl_classification_duration:p99_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(method:hitl_classification_duration:p99_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{method}} P99",
+              "range": true,
               "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HITL Classification Latency (p50, p95, p99) by Method."
+          "title": "Classification Latency P50/P95/P99",
+          "type": "timeseries"
         },
         {
-          "id": 8,
-          "title": "Clarification Fallback Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 10
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "hitl:clarification_fallback_rate:1h * 100",
-              "legendFormat": "Fallback Rate",
-              "refId": "A"
-            }
-          ],
+          "description": "Clarification fallback rate (1h rolling window) Classifier quality indicator (target < 10%, alert > 20%) High values indicate classifier needs improvement or ambiguous user responses.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1,
                 "thresholdsStyle": {
                   "mode": "line"
@@ -416,169 +509,227 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   },
                   {
-                    "value": 20,
-                    "color": "orange"
+                    "color": "orange",
+                    "value": 20
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 10
+          },
+          "id": 8,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Clarification fallback rate (1h rolling window) Classifier quality indicator (target < 10%, alert > 20%) High values indicate classifier needs improvement or ambiguous user responses."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "hitl:clarification_fallback_rate:1h * 100",
+              "instant": false,
+              "legendFormat": "Fallback Rate",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Clarification Fallback Rate",
+          "type": "timeseries"
         },
         {
-          "id": 9,
-          "title": "Classification by Method",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL response classification by method (fast-path pattern vs LLM fallback).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 30,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1,
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 10
           },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (method) (rate(hitl_classification_method_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{method}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Classification by Method",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL LLM classification fallback ratio (1h) Measure fast-path effectiveness (lower = better).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 30,
-                "lineWidth": 1,
-                "stacking": {
-                  "mode": "normal"
-                }
-              }
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HITL response classification by method (fast-path pattern vs LLM fallback)."
-        },
-        {
-          "id": 10,
-          "title": "LLM Fallback Ratio",
-          "type": "stat",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 18
           },
-          "targets": [
-            {
-              "expr": "hitl_llm_fallback_ratio:1h * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              },
-              "noValue": "n/a"
-            },
-            "overrides": []
-          },
+          "id": 10,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "HITL LLM classification fallback ratio (1h) Measure fast-path effectiveness (lower = better)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "hitl_llm_fallback_ratio:1h * 100",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "LLM Fallback Ratio",
+          "type": "stat"
         },
         {
-          "id": 11,
-          "title": "Clarification Requests",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total clarification requests sent to users (ambiguous or low confidence responses). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 18
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (reason) (rate(hitl_clarification_requests_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total clarification requests sent to users (ambiguous or low confidence responses). Empty panel = zero events in the window (healthy)."
+          "title": "Clarification Requests",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Classification Quality",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "User Behavior",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -586,172 +737,649 @@
         "x": 0,
         "y": 26
       },
-      "panels": []
-    },
-    {
-      "type": "row",
-      "id": 103,
-      "title": "Edit & Rejection",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 43
-      },
-      "panels": []
-    },
-    {
-      "type": "row",
-      "id": 104,
-      "title": "Resumption",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 60
-      },
+      "id": 105,
       "panels": [
         {
-          "id": 22,
-          "title": "Resumption Duration P50/P95/P99",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Time to generate plan approval question with LLM. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 6,
+            "x": 0,
+            "y": 27
+          },
+          "id": 110,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_plan_approval_question_duration_seconds_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P95 gen",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Approval Question Generation Duration",
+          "type": "timeseries"
+        }
+      ],
+      "title": "HITL — Plan Approval",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "id": 112,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Time from for_each approval request to user decision. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 36
+          },
+          "id": 113,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_approval_latency_seconds_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P95 latency",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "For-Each Approval Latency P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "For-each approval decisions by outcome.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 6,
+            "y": 36
+          },
+          "id": 114,
+          "options": {
+            "displayLabels": [
+              "percent"
+            ],
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (decision) (increase(hitl_for_each_decisions_total[1h]))",
+              "instant": true,
+              "legendFormat": "{{decision}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "For-Each Decisions (1h)",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Duration of provider step pre-execution for HITL count. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 36
+          },
+          "id": 115,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_pre_execution_duration_seconds_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P95 pre-exec",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Pre-Execution Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Pre-execution attempts by outcome.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 18,
+            "y": 36
+          },
+          "id": 116,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (rate(hitl_for_each_pre_execution_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Pre-Execution Outcomes",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Number of items counted during pre-execution. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 44
+          },
+          "id": 117,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_items_counted_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P95 items",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Items Counted Distribution (P95)",
+          "type": "timeseries"
+        }
+      ],
+      "title": "HITL — For-Each Approvals",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 52
+      },
+      "id": 118,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Confidence score distribution for HITL LLM classifications. Shown: p50/p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 53
+          },
+          "id": 119,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (decision, le) (rate(hitl_classification_confidence_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P50 {{decision}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (decision, le) (rate(hitl_classification_confidence_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "P95 {{decision}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Classification Confidence Distribution (P50/P95)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL classifications demoted due to low confidence or validation issues. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 53
+          },
+          "id": 120,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (from_decision, to_decision, reason) (rate(hitl_classification_demoted_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{from_decision}}->{{to_decision}} ({{reason}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Classification Demotions (by reason)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HITL classifications that fell back to CLARIFY decision. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
             "x": 0,
             "y": 61
           },
-          "targets": [
-            {
-              "expr": "strategy:hitl_resumption_duration:p50_rate5m",
-              "legendFormat": "{{strategy}} P50",
-              "refId": "A"
-            },
-            {
-              "expr": "strategy:hitl_resumption_duration:p95_rate5m",
-              "legendFormat": "{{strategy}} P95",
-              "refId": "B"
-            },
-            {
-              "expr": "strategy:hitl_resumption_duration:p99_rate5m",
-              "legendFormat": "{{strategy}} P99",
-              "refId": "C"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
+          "id": 121,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
-          },
-          "description": "HITL Resumption Duration (p50, p95, p99) by Strategy."
-        },
-        {
-          "id": 23,
-          "title": "HITL Wait Duration P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 61
           },
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum by (reason, le) (rate(hitl_wait_duration_seconds_bucket[1h])))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(hitl_clarification_fallback_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Clarification Fallback (by reason)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HITL streaming fallbacks due to errors. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time spent waiting for HITL approval. Shown: p95 percentile."
-        },
-        {
-          "id": 24,
-          "title": "Resumption Total by Strategy",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
-            "w": 8,
-            "x": 16,
+            "w": 12,
+            "x": 12,
             "y": 61
+          },
+          "id": 122,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (strategy) (rate(hitl_resumption_total[$__rate_interval]))",
-              "legendFormat": "{{interrupt_type}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (type, error_type) (rate(hitl_streaming_fallback_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{type}} ({{error_type}})",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HITL graph resumption attempts after user approval."
+          "title": "Streaming Fallback (by type)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "HITL — Classification Advanced",
+      "type": "row"
     },
     {
-      "id": 105,
-      "type": "row",
-      "title": "HITL — Plan Approval",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -759,31 +1387,16 @@
         "x": 0,
         "y": 69
       },
+      "id": 123,
       "panels": [
         {
-          "id": 110,
-          "type": "timeseries",
-          "title": "Approval Question Generation Duration",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 78
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_plan_approval_question_duration_seconds_bucket[1h])))",
-              "legendFormat": "P95 gen",
-              "refId": "A"
-            }
-          ],
+          "description": "Token generation rate for HITL questions. Shown: p50/p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -796,550 +1409,65 @@
                     "value": null
                   }
                 ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time to generate plan approval question with LLM. Shown: p95 percentile."
-        }
-      ]
-    },
-    {
-      "id": 112,
-      "type": "row",
-      "title": "HITL — For-Each Approvals",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 86
-      },
-      "panels": [
-        {
-          "id": 113,
-          "type": "timeseries",
-          "title": "For-Each Approval Latency P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 87
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_approval_latency_seconds_bucket[1h])))",
-              "legendFormat": "P95 latency",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
               },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time from for_each approval request to user decision. Shown: p95 percentile."
-        },
-        {
-          "id": 114,
-          "type": "piechart",
-          "title": "For-Each Decisions (1h)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 6,
-            "y": 87
-          },
-          "targets": [
-            {
-              "expr": "sum by (decision) (increase(hitl_for_each_decisions_total[1h]))",
-              "legendFormat": "{{decision}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
               "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "pieType": "donut",
-            "displayLabels": [
-              "percent"
-            ],
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "For-each approval decisions by outcome."
-        },
-        {
-          "id": 115,
-          "type": "timeseries",
-          "title": "Pre-Execution Duration P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 87
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_pre_execution_duration_seconds_bucket[1h])))",
-              "legendFormat": "P95 pre-exec",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Duration of provider step pre-execution for HITL count. Shown: p95 percentile."
-        },
-        {
-          "id": 116,
-          "type": "timeseries",
-          "title": "Pre-Execution Outcomes",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 87
-          },
-          "targets": [
-            {
-              "expr": "sum by (outcome) (rate(hitl_for_each_pre_execution_total[$__rate_interval]))",
-              "legendFormat": "{{outcome}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Pre-execution attempts by outcome."
-        },
-        {
-          "id": 117,
-          "type": "timeseries",
-          "title": "Items Counted Distribution (P95)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 95
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_for_each_items_counted_bucket[1h])))",
-              "legendFormat": "P95 items",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Number of items counted during pre-execution. Shown: p95 percentile."
-        }
-      ]
-    },
-    {
-      "id": 118,
-      "type": "row",
-      "title": "HITL — Classification Advanced",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 103
-      },
-      "panels": [
-        {
-          "id": 119,
-          "type": "timeseries",
-          "title": "Classification Confidence Distribution (P50/P95)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 104
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.5, sum by (decision, le) (rate(hitl_classification_confidence_bucket[1h])))",
-              "legendFormat": "P50 {{decision}}",
-              "refId": "A"
-            },
-            {
-              "expr": "histogram_quantile(0.95, sum by (decision, le) (rate(hitl_classification_confidence_bucket[1h])))",
-              "legendFormat": "P95 {{decision}}",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Confidence score distribution for HITL LLM classifications. Shown: p50/p95 percentile."
-        },
-        {
-          "id": 120,
-          "type": "timeseries",
-          "title": "Classification Demotions (by reason)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 104
-          },
-          "targets": [
-            {
-              "expr": "sum by (from_decision, to_decision, reason) (rate(hitl_classification_demoted_total[$__rate_interval]))",
-              "legendFormat": "{{from_decision}}->{{to_decision}} ({{reason}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HITL classifications demoted due to low confidence or validation issues. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 121,
-          "type": "timeseries",
-          "title": "Clarification Fallback (by reason)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 112
-          },
-          "targets": [
-            {
-              "expr": "sum by (reason) (rate(hitl_clarification_fallback_total[$__rate_interval]))",
-              "legendFormat": "{{reason}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HITL classifications that fell back to CLARIFY decision. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 122,
-          "type": "timeseries",
-          "title": "Streaming Fallback (by type)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 112
-          },
-          "targets": [
-            {
-              "expr": "sum by (type, error_type) (rate(hitl_streaming_fallback_total[$__rate_interval]))",
-              "legendFormat": "{{type}} ({{error_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HITL streaming fallbacks due to errors. Empty panel = zero events in the window (healthy)."
-        }
-      ]
-    },
-    {
-      "id": 123,
-      "type": "row",
-      "title": "HITL — Question / Edit / Rejection Detail",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 120
-      },
-      "panels": [
-        {
-          "id": 124,
-          "type": "timeseries",
-          "title": "Question Generation Tokens/sec (P50/P95)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 121
+            "y": 70
+          },
+          "id": 124,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.5, sum by (type, le) (rate(hitl_question_tokens_per_second_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P50 {{type}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (type, le) (rate(hitl_question_tokens_per_second_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P95 {{type}}",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Question Generation Tokens/sec (P50/P95)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Time to first token for HITL question generation (user-perceived latency). Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1352,110 +1480,68 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Token generation rate for HITL questions. Shown: p50/p95 percentile."
-        },
-        {
-          "id": 125,
-          "type": "timeseries",
-          "title": "Question TTFT P95 by Type",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 121
+            "y": 70
+          },
+          "id": 125,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (type, le) (rate(hitl_question_ttft_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P95 {{type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time to first token for HITL question generation (user-perceived latency). Shown: p95 percentile."
+          "title": "Question TTFT P95 by Type",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "HITL — Question / Edit / Rejection Detail",
+      "type": "row"
     },
     {
-      "id": 129,
-      "type": "row",
-      "title": "HITL — Registry Interrupts",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 137
+        "y": 78
       },
+      "id": 129,
       "panels": [
         {
-          "id": 130,
-          "type": "timeseries",
-          "title": "Registry HITL Interrupts (with/without registry items)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 138
-          },
-          "targets": [
-            {
-              "expr": "sum by (type, has_registry_items) (rate(registry_hitl_interrupts_total[$__rate_interval]))",
-              "legendFormat": "{{type}} ({{has_registry_items}})",
-              "refId": "A"
-            }
-          ],
+          "description": "Total HITL interrupts with data registry context. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1468,49 +1554,134 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 79
+          },
+          "id": 130,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total HITL interrupts with data registry context. Empty panel = zero events in the window (healthy)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (type, has_registry_items) (rate(registry_hitl_interrupts_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{type}} ({{has_registry_items}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Registry HITL Interrupts (with/without registry items)",
+          "type": "timeseries"
         },
         {
-          "id": 131,
-          "type": "timeseries",
-          "title": "Registry Items per Interrupt P95",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Number of data registry items included in HITL metadata. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 138
+            "y": 79
+          },
+          "id": 131,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (type, le) (rate(registry_hitl_registry_items_per_interrupt_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P95 {{type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Registry Items per Interrupt P95",
+          "type": "timeseries"
+        }
+      ],
+      "title": "HITL — Registry Interrupts",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 87
+      },
+      "id": 134,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Two counts that should follow each other: the questions asked before acting, and the effects claimed under a `confirm` or `draft` policy. A question with no claimed effect is a confirmed action that did not run, or a refusal.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
+                "fillOpacity": 8,
+                "showPoints": "never"
               },
+              "decimals": 2,
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1519,68 +1690,71 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Number of data registry items included in HITL metadata. Shown: p95 percentile."
-        }
-      ]
-    },
-    {
-      "id": 134,
-      "type": "row",
-      "title": "HITL x Registre des effets (ADR-263)",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 138
-      },
-      "panels": [
-        {
-          "id": 135,
-          "title": "Approbations demandées contre effets réclamés",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Deux comptes qui devraient se suivre. Une approbation sans effet réclamé = une action confirmée qui n'a pas eu lieu ; un effet réclamé sans approbation = soit une action qui n'en demandait pas (le cas ordinaire : « reversible »), soit le portail qui a laissé passer quelque chose. Lus séparément, chacun peut sembler sain pendant que la paire est fausse (ADR-263).",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 139
+            "y": 88
+          },
+          "id": 135,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum(rate(hitl_interrupts_total[10m])) or vector(0)",
-              "legendFormat": "approbations demandées",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(registry_hitl_interrupts_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "Questions asked",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "sum(rate(lia_effect_claims_total{policy=~\"confirm|draft\"}[10m])) or vector(0)",
-              "legendFormat": "effets réclamés (confirmés)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(lia_effect_claims_total{policy=~\"confirm|draft\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "Effects claimed (confirm, draft)",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Questions asked against effects claimed",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Effects the execution gate refused, per second, by reason. Empty = nothing refused: the healthy state.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
-              "decimals": 2,
-              "noValue": "0",
               "custom": {
                 "fillOpacity": 8,
                 "showPoints": "never"
               },
+              "decimals": 2,
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1589,65 +1763,101 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 136,
-          "title": "Effets refusés par le portail",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Ce que le portail a REFUSÉ, par motif. « confirmation_missing » est le cas sain (l'action demande une confirmation et la carte est posée) ; « ledger_unavailable » est un incident : une action confirmée n'a pas pu être enregistrée, donc elle n'a pas été faite.",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 139
+            "y": 88
+          },
+          "id": 136,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (reason) (rate(lia_effect_refusals_total[10m])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(lia_effect_refusals_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 2,
-              "noValue": "0",
-              "custom": {
-                "fillOpacity": 8,
-                "showPoints": "never"
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
+          "title": "Effects the gate refused, by reason",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Questions and the effect register (ADR-263)",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "hitl",
+    "approval"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "08 - HITL Human-in-the-Loop",
+  "uid": "08-hitl",
+  "version": 1,
+  "weekStart": ""
 }

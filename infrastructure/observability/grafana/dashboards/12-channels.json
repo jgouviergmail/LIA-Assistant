@@ -1,67 +1,72 @@
 {
-  "title": "12 - Channels / Telegram",
-  "uid": "12-channels",
-  "description": "Monitoring des channels de messagerie externe (Telegram). Requiert CHANNELS_ENABLED=true.",
-  "tags": [
-    "lia",
-    "channels",
-    "telegram"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The external messaging channels (Telegram): messages in and out, account bindings and their security, channel features. Empty while CHANNELS_ENABLED is off.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "channel_type",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(channel_messages_received_total, channel_type)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Message Flow",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -69,217 +74,277 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Message Flow",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Messages Received",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total inbound messages received via channels.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 1
       },
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (message_type) (rate(channel_messages_received_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{message_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Messages Received",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total outbound messages sent via channels.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "lineWidth": 1
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total inbound messages received via channels."
-    },
-    {
-      "id": 2,
-      "title": "Messages Sent",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (message_type) (rate(channel_messages_sent_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{message_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Messages Sent",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rate of inbound messages and button presses rejected, one series per reason (the counter's help text lists them). Empty panel = zero events in the window (healthy).",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "lineWidth": 1
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total outbound messages sent via channels."
-    },
-    {
-      "id": 3,
-      "title": "Messages Rejected",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 1
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (reason) (rate(channel_messages_rejected_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Messages Rejected",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Duration of inbound message processing (binding lookup to response sent). Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "lineWidth": 1
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Rate of inbound messages and button presses rejected, one series per reason (the counter's help text lists them). Empty panel = zero events in the window (healthy)."
-    },
-    {
-      "id": 4,
-      "title": "Processing Duration P95",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 9
       },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(channel_message_processing_duration_seconds_bucket{channel_type=~\"$channel_type\"}[1h])))",
+          "instant": false,
           "legendFormat": "Processing P95",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Processing Duration P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total outbound message send errors. Empty panel = zero events in the window (healthy).",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "lineWidth": 1
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Duration of inbound message processing (binding lookup to response sent). Shown: p95 percentile."
-    },
-    {
-      "id": 5,
-      "title": "Send Errors",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 9
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (error_type) (rate(channel_send_errors_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{error_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "lineWidth": 1
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total outbound message send errors. Empty panel = zero events in the window (healthy)."
+      "title": "Send Errors",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Bindings & Security",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -287,143 +352,177 @@
         "x": 0,
         "y": 17
       },
+      "id": 101,
       "panels": [
         {
-          "id": 6,
-          "title": "Active Bindings",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Number of active channel bindings.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 18
           },
-          "targets": [
-            {
-              "expr": "channel_active_bindings{channel_type=~\"$channel_type\"}",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 6,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "none",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "Number of active channel bindings."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "channel_active_bindings{channel_type=~\"$channel_type\"}",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Active Bindings",
+          "type": "stat"
         },
         {
-          "id": 7,
-          "title": "OTP Generated",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total OTP codes generated. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
             "y": 18
           },
+          "id": 7,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(channel_otp_generated_total{channel_type=~\"$channel_type\"}[$__rate_interval])",
+              "instant": false,
               "legendFormat": "OTP Rate",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "OTP Generated",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total OTP verification attempts. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total OTP codes generated. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 8,
-          "title": "OTP Verified",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 18
           },
+          "id": 8,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(channel_otp_verified_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total OTP verification attempts. Empty panel = zero events in the window (healthy)."
+          "title": "OTP Verified",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Bindings & Security",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "Channel Features",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -431,218 +530,278 @@
         "x": 0,
         "y": 26
       },
+      "id": 102,
       "panels": [
         {
-          "id": 9,
-          "title": "HITL Questions via Channel",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL questions sent via channels, by interaction type (the decision label carries the type the interaction wrote).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 27
           },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (decision) (rate(channel_hitl_decisions_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{decision}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "HITL Questions via Channel",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total voice transcription attempts via channels.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HITL questions sent via channels, by interaction type (the decision label carries the type the interaction wrote)."
-        },
-        {
-          "id": 10,
-          "title": "Voice Transcriptions",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
             "y": 27
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(channel_voice_transcriptions_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Voice Transcriptions",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Duration of received voice messages. Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total voice transcription attempts via channels."
-        },
-        {
-          "id": 11,
-          "title": "Voice Message Duration",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 27
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(channel_voice_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "Duration P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Voice Message Duration",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total proactive notifications sent via channels.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Duration of received voice messages. Shown: p95 percentile."
-        },
-        {
-          "id": 12,
-          "title": "Notifications Sent",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 35
           },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (task_type) (rate(channel_notifications_sent_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{task_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Notifications Sent",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total proactive notification send errors. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total proactive notifications sent via channels."
-        },
-        {
-          "id": 13,
-          "title": "Notification Errors",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 35
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (error_type) (rate(channel_notification_errors_total{channel_type=~\"$channel_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total proactive notification send errors. Empty panel = zero events in the window (healthy)."
+          "title": "Notification Errors",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Channel Features",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 103,
-      "title": "ntfy",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -650,50 +809,146 @@
         "x": 0,
         "y": 43
       },
+      "id": 103,
       "panels": [
         {
-          "id": 14,
-          "title": "ntfy Publications",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Publications to ntfy servers (ADR-391), by whose server (instance | custom) and outcome (sent, auth_refused, rate_limited, unreachable, no_answer…). A rise of refusals on custom servers is people's own servers refusing; on the instance server, the operator's.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "noValue": "0",
+              "unit": "ops"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
             "y": 44
           },
+          "id": 14,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (server_kind, outcome) (rate(ntfy_publications_total[$__rate_interval])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (server_kind, outcome) (rate(ntfy_publications_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{server_kind}} — {{outcome}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "noValue": "0",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Publications to ntfy servers (ADR-391), by whose server (instance | custom) and outcome (sent, auth_refused, rate_limited, unreachable, no_answer…). A rise of refusals on custom servers is people's own servers refusing; on the instance server, the operator's."
+          "title": "ntfy Publications",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "ntfy",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "channels",
+    "telegram"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(channel_messages_received_total, channel_type)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Channel type",
+        "multi": true,
+        "name": "channel_type",
+        "options": [],
+        "query": "label_values(channel_messages_received_total, channel_type)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "12 - Channels / Telegram",
+  "uid": "12-channels",
+  "version": 1,
+  "weekStart": ""
 }

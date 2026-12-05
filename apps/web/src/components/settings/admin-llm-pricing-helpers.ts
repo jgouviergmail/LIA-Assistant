@@ -46,6 +46,9 @@ export interface ModelPricingFormData {
   // '' = not declared. Both or neither, and only on a token-billed unit.
   audio_input_unit_price: string;
   audio_output_unit_price: string;
+  // What a live model that sees bills a camera's images at (ADR-299 amendment
+  // 2026-12-04): an input string, '' = not declared; token-billed units only.
+  video_input_unit_price: string;
   // Time-slot tariff (ADR-223): the toggle drives the editor's visibility;
   // rows are kept in state even while the toggle is off so an accidental
   // toggle does not destroy the admin's typed windows.
@@ -206,6 +209,27 @@ export function buildAudioPricesPayload(
     };
   }
   return mode === 'create' ? {} : { clear_audio_prices: true };
+}
+
+/** The image rate block of the create/update payload (ADR-299 amendment 2026-12-04). */
+export interface VideoPricePayload {
+  video_input_unit_price?: string;
+  clear_video_price?: boolean;
+}
+
+/** Build the image rate block from the form state.
+ *
+ *  A rate on a token-billed unit travels as is. Otherwise the block is empty at
+ *  create time (no image rate) and the explicit clearing at update time — an
+ *  omitted rate INHERITS the current row's, the cached price's own trap. */
+export function buildVideoPricePayload(
+  formData: ModelPricingFormData,
+  mode: 'create' | 'update'
+): VideoPricePayload {
+  const declared =
+    formData.pricing_unit === 'per_1m_tokens' && formData.video_input_unit_price.trim() !== '';
+  if (declared) return { video_input_unit_price: formData.video_input_unit_price };
+  return mode === 'create' ? {} : { clear_video_price: true };
 }
 
 /** The cached-price block of an UPDATE: a value, or its explicit clearing.

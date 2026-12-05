@@ -508,6 +508,12 @@ export const SETTINGS_SECTIONS = {
     accordionValue: 'admin-diagnostics',
     declaredIn: 'components/settings/AdminDiagnosticsSection.tsx',
   },
+  // The jobs' agenda the scheduler's leader publishes (ADR-046 amendment 2026-12-04).
+  'admin-scheduler': {
+    tab: 'administration',
+    accordionValue: 'admin-scheduler',
+    declaredIn: 'components/settings/AdminSchedulerAgendaSection.tsx',
+  },
   // Same historic naming note as `rag-spaces-admin`.
   'debug-settings': {
     tab: 'administration',

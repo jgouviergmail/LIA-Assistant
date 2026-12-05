@@ -65,6 +65,26 @@ def iso_639_1_code(language: Language) -> str:
     return language.split("-")[0]
 
 
+def iso_639_1_hint(code: str | None) -> str | None:
+    """The ISO 639-1 code a raw language names for a provider, or None for none.
+
+    What a transcription engine takes as its language hint: a caller hands the
+    person's language as stored (``zh-CN``, ``fr-FR``, ``EN``), and a provider
+    reads two letters. Each engine used to compare the raw value to its own copy
+    of the six base codes, so a Chinese account was never hinted (``zh-cn`` is
+    none of them) — the engine detected the language instead.
+
+    Args:
+        code: A raw language or locale code, or None.
+
+    Returns:
+        The two-letter code of a supported language; None for an empty or
+        unsupported one — the provider then detects the language itself.
+    """
+    canonical = canonical_language(code)
+    return iso_639_1_code(canonical) if canonical is not None else None
+
+
 def frontend_language_code(language: Language) -> str:
     """Project a canonical language to the frontend URL and locale vocabulary."""
     return iso_639_1_code(language)
@@ -119,4 +139,5 @@ __all__ = [
     "canonical_language",
     "frontend_language_code",
     "iso_639_1_code",
+    "iso_639_1_hint",
 ]

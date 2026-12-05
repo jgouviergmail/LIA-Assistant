@@ -528,13 +528,13 @@ def initialize_catalogue(registry: AgentRegistry) -> None:
         source="external_manifest_files",
     )
 
-    # Phase 3: Build domain index for dynamic filtering (Multi-Domain Architecture)
-    # This enables export_for_prompt_filtered() to efficiently load only relevant domains
+    # Phase 3: Build the domain index (Multi-Domain Architecture). It warns about an
+    # agent whose domain the taxonomy does not know.
     registry._build_domain_index()
 
     logger.info(
         "catalogue_domain_index_ready",
-        message="Domain index built successfully. Dynamic filtering enabled.",
+        message="Domain index built successfully.",
     )
 
     # Phase 4 Semantic Architecture: Register tool instances for direct invocation

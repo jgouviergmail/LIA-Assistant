@@ -1,85 +1,72 @@
 {
-  "title": "04 - HTTP & API Performance",
-  "uid": "04-http-api",
-  "tags": [
-    "lia",
-    "http",
-    "api",
-    "latency"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The API seen from its HTTP edge: traffic, latency, errors, and the guards in front of it (rate limiting, scan bans). Filter by endpoint and method at the top.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      },
-      {
-        "name": "endpoint",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "$datasource"
-        },
-        "query": "label_values(http_requests_total, endpoint)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      },
-      {
-        "name": "method",
-        "type": "custom",
-        "query": "GET,POST,PUT,DELETE,PATCH",
-        "multi": true,
-        "includeAll": true,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Traffic Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -87,15 +74,27 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Traffic Overview",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "timeseries",
-      "title": "Requests/sec",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total HTTP requests.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -103,42 +102,54 @@
         "x": 0,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(rate(http_requests_total{endpoint=~\"$endpoint\", method=~\"$method\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "Total req/s",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total HTTP requests."
+      "title": "Requests/sec",
+      "type": "timeseries"
     },
     {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Status Code Distribution",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total HTTP requests.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 30,
+            "lineInterpolation": "smooth",
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "reqps"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -146,45 +157,46 @@
         "x": 6,
         "y": 1
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (status) (rate(http_requests_total{endpoint=~\"$endpoint\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{status}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 30,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total HTTP requests."
+      "title": "Status Code Distribution",
+      "type": "timeseries"
     },
     {
-      "id": 4,
-      "type": "barchart",
-      "title": "Top 10 Endpoints (1h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total HTTP requests.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -192,34 +204,46 @@
         "x": 12,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "topk(10, sum by (endpoint) (increase(http_requests_total[1h])))",
-          "legendFormat": "{{endpoint}}",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "orientation": "horizontal",
-        "xTickLabelRotation": 0,
         "legend": {
           "displayMode": "hidden"
-        }
+        },
+        "orientation": "horizontal",
+        "xTickLabelRotation": 0
       },
-      "description": "Total HTTP requests."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(10, sum by (endpoint) (increase(http_requests_total[1h])))",
+          "instant": true,
+          "legendFormat": "{{endpoint}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Top 10 Endpoints (1h)",
+      "type": "barchart"
     },
     {
-      "id": 5,
-      "type": "timeseries",
-      "title": "In-Progress Requests",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Number of HTTP requests in progress.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -227,39 +251,36 @@
         "x": 18,
         "y": 1
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (endpoint) (http_requests_in_progress{endpoint=~\"$endpoint\"})",
+          "instant": false,
           "legendFormat": "{{endpoint}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Number of HTTP requests in progress."
+      "title": "In-Progress Requests",
+      "type": "timeseries"
     },
     {
-      "id": 6,
-      "type": "row",
-      "title": "Latency",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -267,14 +288,24 @@
         "x": 0,
         "y": 9
       },
+      "id": 6,
       "panels": [
         {
-          "id": 7,
-          "type": "timeseries",
-          "title": "P50/P95/P99 Latency",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "HTTP request duration in seconds. Shown: p50/p95/p99 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -282,52 +313,68 @@
             "x": 0,
             "y": 10
           },
+          "id": 7,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{endpoint=~\"$endpoint\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P50",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{endpoint=~\"$endpoint\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "B"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{endpoint=~\"$endpoint\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P99",
+              "range": true,
               "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HTTP request duration in seconds. Shown: p50/p95/p99 percentile."
+          "title": "P50/P95/P99 Latency",
+          "type": "timeseries"
         },
         {
-          "id": 8,
-          "type": "heatmap",
-          "title": "Latency Heatmap",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "HTTP request duration in seconds.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -335,38 +382,44 @@
             "x": 12,
             "y": 10
           },
+          "id": 8,
+          "options": {
+            "calculate": false,
+            "cellGap": 2,
+            "color": {
+              "scheme": "Spectral"
+            },
+            "yAxis": {
+              "unit": "s"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (le) (increase(http_request_duration_seconds_bucket{endpoint=~\"$endpoint\"}[$__rate_interval]))",
-              "refId": "A",
-              "format": "heatmap"
+              "format": "heatmap",
+              "instant": false,
+              "range": true,
+              "refId": "A"
             }
           ],
+          "title": "Latency Heatmap",
+          "type": "heatmap"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Per endpoint, the highest five-minute 95th percentile of its request duration over the dashboard's range; the fifteen highest are listed. A streaming endpoint is expected first.",
           "fieldConfig": {
             "defaults": {
               "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "calculate": false,
-            "color": {
-              "scheme": "Spectral"
-            },
-            "cellGap": 2,
-            "yAxis": {
-              "unit": "s"
-            }
-          },
-          "description": "HTTP request duration in seconds."
-        },
-        {
-          "id": 9,
-          "type": "table",
-          "title": "Slowest Endpoints (P95)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -374,48 +427,48 @@
             "x": 0,
             "y": 18
           },
+          "id": 9,
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {
+                "desc": true,
+                "displayName": "P95 Latency"
+              }
+            ]
+          },
           "targets": [
             {
-              "expr": "topk(15, http_request_duration:p95_5m)",
-              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "topk(15, max_over_time(http_request_duration:p95_5m[$__range]))",
               "format": "table",
-              "instant": true
+              "instant": true,
+              "range": false,
+              "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            },
-            "overrides": []
-          },
+          "title": "Slowest endpoints: worst five-minute P95 over the range",
           "transformations": [
             {
               "id": "organize",
               "options": {
                 "renameByName": {
-                  "endpoint": "Endpoint",
-                  "Value": "P95 Latency"
+                  "Value": "P95 Latency",
+                  "endpoint": "Endpoint"
                 }
               }
             }
           ],
-          "options": {
-            "showHeader": true,
-            "sortBy": [
-              {
-                "displayName": "P95 Latency",
-                "desc": true
-              }
-            ]
-          },
-          "description": "HTTP P95 latency (by endpoint) Performance monitoring."
+          "type": "table"
         }
-      ]
+      ],
+      "title": "Latency",
+      "type": "row"
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "Errors",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -423,35 +476,20 @@
         "x": 0,
         "y": 26
       },
+      "id": 10,
       "panels": [
         {
-          "id": 11,
-          "type": "timeseries",
-          "title": "Error Rate %",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "http_error_rate:5m * 100",
-              "legendFormat": "Error Rate",
-              "refId": "A"
-            }
-          ],
+          "description": "HTTP error rate (5xx errors) SLI for availability numerator selector matches no series and the ratio would be empty.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "thresholdsStyle": {
                   "mode": "line"
                 }
@@ -468,28 +506,62 @@
                     "value": 1.0
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 27
+          },
+          "id": 11,
           "options": {
-            "tooltip": {
-              "mode": "single"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "HTTP error rate (5xx errors) SLI for availability numerator selector matches no series and the ratio would be empty."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(http_error_rate:5m[$__rate_interval]) * 100",
+              "instant": false,
+              "legendFormat": "Error Rate",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Error Rate %",
+          "type": "timeseries"
         },
         {
-          "id": 12,
-          "type": "timeseries",
-          "title": "Client Errors (4xx) par type",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP requests.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -497,42 +569,51 @@
             "x": 8,
             "y": 27
           },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(http_requests_total{endpoint=~\"$endpoint\", status=~\"4..\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP requests."
+          "title": "Client errors (4xx), by status",
+          "type": "timeseries"
         },
         {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Server Errors (5xx) par type",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP requests.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -540,42 +621,44 @@
             "x": 16,
             "y": 27
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(http_requests_total{endpoint=~\"$endpoint\", status=~\"5..\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP requests."
+          "title": "Server errors (5xx), by status",
+          "type": "timeseries"
         },
         {
-          "id": 14,
-          "type": "table",
-          "title": "Error Requests Breakdown (1h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP requests.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -583,35 +666,37 @@
             "x": 0,
             "y": 35
           },
-          "targets": [
-            {
-              "expr": "topk(15, sum by (status, endpoint) (increase(http_requests_total{status=~\"[45]..\"}[1h])))",
-              "refId": "A",
-              "format": "table",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
+          "id": 14,
           "options": {
             "showHeader": true,
             "sortBy": [
               {
-                "displayName": "Value",
-                "desc": true
+                "desc": true,
+                "displayName": "Value"
               }
             ]
           },
-          "description": "Total HTTP requests."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "topk(15, sum by (status, endpoint) (increase(http_requests_total{status=~\"[45]..\"}[1h])))",
+              "format": "table",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Error Requests Breakdown (1h)",
+          "type": "table"
         }
-      ]
+      ],
+      "title": "Errors",
+      "type": "row"
     },
     {
-      "id": 15,
-      "type": "row",
-      "title": "Rate Limiting & Scan Protection",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -619,105 +704,139 @@
         "x": 0,
         "y": 43
       },
+      "id": 15,
       "panels": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP requests blocked by rate limiting (429 responses). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 44
+          },
           "id": 16,
-          "type": "timeseries",
-          "title": "HTTP Rate Limit Hits",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 44
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (endpoint_type) (rate(http_rate_limit_hits_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{endpoint_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "HTTP Rate Limit Hits",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total rate limit allows (accepted requests). Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 44
           },
-          "description": "Total HTTP requests blocked by rate limiting (429 responses). Empty panel = zero events in the window (healthy)."
-        },
-        {
           "id": 17,
-          "type": "timeseries",
-          "title": "Redis Allows vs Hits",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 44
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(redis_rate_limit_allows_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Allows",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(redis_rate_limit_hits_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Hits",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total rate limit allows (accepted requests). Empty panel = zero events in the window (healthy)."
+          "title": "Redis Allows vs Hits",
+          "type": "timeseries"
         },
         {
-          "id": 18,
-          "type": "timeseries",
-          "title": "Check Latency P95",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of the time the Redis rate-limit check takes, by key family; each point is the highest five-minute value of its interval. This check runs before every limited request: its latency is added to all of them.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ms"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -725,41 +844,51 @@
             "x": 16,
             "y": 44
           },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "key_prefix:redis_rate_limit_check_duration_ms:p95_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(key_prefix:redis_rate_limit_check_duration_ms:p95_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{key_prefix}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ms",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
+          "title": "Rate-limit check P95, by key family",
+          "type": "timeseries"
         },
         {
-          "id": 19,
-          "type": "timeseries",
-          "title": "Sliding Window Current",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Lua script executions for atomic rate limiting.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -767,42 +896,51 @@
             "x": 0,
             "y": 52
           },
-          "targets": [
-            {
-              "expr": "redis_sliding_window_requests_current",
-              "legendFormat": "Current Window",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Current number of requests in sliding window."
-        },
-        {
           "id": 20,
-          "type": "timeseries",
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (script_name, status) (rate(redis_lua_script_executions_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{script_name}} ({{status}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
           "title": "Lua Script Executions",
+          "type": "timeseries"
+        },
+        {
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Errors during rate limit checks. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -810,42 +948,51 @@
             "x": 8,
             "y": 52
           },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (script_name, status) (rate(redis_lua_script_executions_total[$__rate_interval]))",
-              "legendFormat": "{{script_name}} ({{status}})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (error_type) (rate(redis_rate_limit_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Lua script executions for atomic rate limiting."
+          "title": "Rate Limit Errors",
+          "type": "timeseries"
         },
         {
-          "id": 21,
-          "type": "timeseries",
-          "title": "Rate Limit Errors",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "New temporary IP bans per second, separated by distinct missing routes or rejected credentials. Counts newly created bans, not active bans or blocked requests. No IP/path labels; an empty series means no events in the window.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -853,42 +1000,51 @@
             "x": 16,
             "y": 52
           },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (error_type) (rate(redis_rate_limit_errors_total[$__rate_interval]))",
-              "legendFormat": "{{error_type}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(http_scan_bans_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Errors during rate limit checks. Empty panel = zero events in the window (healthy)."
+          "title": "New HTTP Scan Bans",
+          "type": "timeseries"
         },
         {
-          "id": 22,
-          "type": "timeseries",
-          "title": "New HTTP Scan Bans",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Requests per second rejected because a temporary scan ban was active. These are HTTP 429 responses before routing or body processing; accepted streams continue normally. An empty series means no blocked requests in the window.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -896,42 +1052,51 @@
             "x": 0,
             "y": 60
           },
+          "id": 23,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (reason) (rate(http_scan_bans_total[$__rate_interval]))",
-              "legendFormat": "{{reason}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(http_scan_blocked_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "Blocked requests",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "New temporary IP bans per second, separated by distinct missing routes or rejected credentials. Counts newly created bans, not active bans or blocked requests. No IP/path labels; an empty series means no events in the window."
+          "title": "HTTP Scan Requests Blocked",
+          "type": "timeseries"
         },
         {
-          "id": 23,
-          "type": "timeseries",
-          "title": "HTTP Scan Requests Blocked",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Failed Redis guard operations per second. Scan check = existing ban could not be read; scan record = the result of recording a qualifying failure or creating a ban could not be confirmed. Global rate limit = admission skipped its ceiling. One request can fail several operations. Sustained failures feed GlobalRateLimitDegraded; these signals are separate from successful bans and blocks.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -939,84 +1104,135 @@
             "x": 8,
             "y": 60
           },
-          "targets": [
-            {
-              "expr": "sum(rate(http_scan_blocked_total[$__rate_interval]))",
-              "legendFormat": "Blocked requests",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Requests per second rejected because a temporary scan ban was active. These are HTTP 429 responses before routing or body processing; accepted streams continue normally. An empty series means no blocked requests in the window."
-        },
-        {
           "id": 24,
-          "type": "timeseries",
-          "title": "HTTP Guards Failing Open",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 60
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (operation) (rate(http_scan_degraded_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Scan {{operation}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(http_rate_limit_degraded_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Global rate limit",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Failed Redis guard operations per second. Scan check = existing ban could not be read; scan record = the result of recording a qualifying failure or creating a ban could not be confirmed. Global rate limit = admission skipped its ceiling. One request can fail several operations. Sustained failures feed GlobalRateLimitDegraded; these signals are separate from successful bans and blocks."
+          "title": "HTTP Guards Failing Open",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Rate Limiting & Scan Protection",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "http",
+    "api",
+    "latency"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(http_requests_total, endpoint)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Endpoint",
+        "multi": true,
+        "name": "endpoint",
+        "options": [],
+        "query": "label_values(http_requests_total, endpoint)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Method",
+        "multi": true,
+        "name": "method",
+        "options": [],
+        "query": "GET,POST,PUT,DELETE,PATCH",
+        "skipUrlSync": false,
+        "type": "custom"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "04 - HTTP & API Performance",
+  "uid": "04-http-api",
+  "version": 1,
+  "weekStart": ""
 }

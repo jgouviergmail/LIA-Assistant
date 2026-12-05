@@ -1,5 +1,10 @@
 # HighDatabaseConnections - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. The alert that watches this failure today:
+> [PostgresConnectionsNearLimit](PostgresConnectionsNearLimit.md).
+
 **Severity**: Warning
 **Component**: Database
 **Impact**: Early warning before pool exhaustion, no immediate user impact

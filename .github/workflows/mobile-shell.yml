@@ -21,14 +21,22 @@ on:
       - "apps/mobile/**"
       - ".github/workflows/mobile-shell.yml"
       - "Taskfile.yml"
+      # The shells are built on the workspace's lockfile: an override that moves
+      # the Capacitor command line's own dependencies (tar, 2026-12-03) changes
+      # these builds without touching apps/mobile.
+      - "pnpm-lock.yaml"
+      - "package.json"
   push:
     branches: [main]
     paths:
       - "apps/mobile/**"
       - ".github/workflows/mobile-shell.yml"
-  # By hand: the builds run `pnpm install` over the whole workspace, so a
-  # lockfile repaired OUTSIDE apps/mobile leaves the last run red with no push
-  # able to re-run it (measured 2026-09-30, the merge of #264 then #266).
+      - "pnpm-lock.yaml"
+      - "package.json"
+  # By hand too, for a red run no push in these paths would re-run (a runner
+  # that gave up). Until the lockfile joined the paths above, one repaired
+  # OUTSIDE apps/mobile left the last run red that way (measured 2026-09-30,
+  # the merge of #264 then #266).
   workflow_dispatch:
 
 permissions:

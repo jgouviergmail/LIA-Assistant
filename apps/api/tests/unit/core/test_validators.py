@@ -4,14 +4,29 @@ Unit tests for core/validators.py.
 Tests email validation, timezone validation, and common timezone listing.
 """
 
+import re
+from itertools import product
+
 import pytest
 
 from src.core.validators import (
-    EMAIL_REGEX,
     get_common_timezones,
     validate_email,
     validate_timezone,
 )
+from tests.support.cpu_growth import CEILING_SECONDS, measure_growth
+
+#: The pattern ``validate_email`` matched until 2026-12: the oracle of what it decides,
+#: and the witness of why it left (it rescans the domain once per dot).
+_FORMER_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+#: Characters at the small size of the growth measurement; the large one is four times it.
+_SMALL = 4_000
+#: Addresses that never match and made the former pattern try every dot again: a second
+#: ``@`` after the dots (py/polynomial-redos #1028's own witness), and a blank inside.
+_HOSTILE = {
+    "a second @ after the dots": lambda size: "!@" + "!." * (size // 2) + "@",
+    "a blank after the dots": lambda size: "!@" + "!." * (size // 2) + " x",
+}
 
 
 @pytest.mark.unit
@@ -99,10 +114,38 @@ class TestEmailValidation:
         """Test that leading/trailing whitespace is trimmed."""
         assert validate_email("  user@example.com  ") is True
 
-    def test_email_regex_pattern_exists(self):
-        """Test that EMAIL_REGEX is properly compiled."""
-        assert EMAIL_REGEX is not None
-        assert EMAIL_REGEX.pattern
+    @pytest.mark.parametrize("witness", list(_HOSTILE), ids=list(_HOSTILE))
+    def test_a_hostile_address_is_read_in_linear_time(self, witness: str) -> None:
+        """A value a third party wrote is judged on the event loop: never once per dot."""
+        make = _HOSTILE[witness]
+        growth = measure_growth(validate_email, make(_SMALL), make(4 * _SMALL))
+        assert growth.elapsed < CEILING_SECONDS, f"{witness}: {growth.elapsed:.2f}s"
+        assert growth.linear, f"{witness}: {growth.describe()}: super-linear"
+
+    def test_the_criterion_catches_the_former_pattern(self) -> None:
+        """The measurement above is no formality: the pattern that left fails it."""
+        make = _HOSTILE["a second @ after the dots"]
+        growth = measure_growth(
+            lambda text: _FORMER_PATTERN.match(text), make(_SMALL), make(4 * _SMALL)
+        )
+        assert growth.judged, "the former pattern is too fast here to judge its growth"
+        assert not growth.linear, growth.describe()
+
+    def test_it_decides_what_the_former_pattern_decided(self) -> None:
+        """Every short string over the characters the rule reads: same verdict, both ways.
+
+        The alphabet holds an ordinary character, the dot, the at sign and four blanks of
+        different kinds (a space, a newline, a control separator, an ideographic space):
+        everything the former pattern told apart.
+        """
+        compared = 0
+        for length in range(7):
+            for letters in product("a.@ \n\x1c\N{IDEOGRAPHIC SPACE}", repeat=length):
+                text = "".join(letters)
+                expected = bool(_FORMER_PATTERN.match(text.strip()))
+                assert validate_email(text) is expected, repr(text)
+                compared += 1
+        assert compared == sum(7**length for length in range(7))
 
 
 @pytest.mark.unit

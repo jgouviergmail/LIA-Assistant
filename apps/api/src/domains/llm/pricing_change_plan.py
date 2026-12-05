@@ -50,6 +50,7 @@ PRICING_FIELDS: frozenset[str] = frozenset(
         "output_unit_price",
         "audio_input_unit_price",
         "audio_output_unit_price",
+        "video_input_unit_price",
         TIME_SLOTS_FIELD,
     }
 )

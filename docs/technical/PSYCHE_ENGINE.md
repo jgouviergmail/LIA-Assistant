@@ -635,7 +635,6 @@ Psyche Engine v2 introduces 8 enhancements that deepen emotional realism:
 | `PSYCHE_RELATIONSHIP_WARMTH_DECAY_RATE` | `0.02` | Warmth decay per hour of absence |
 | `PSYCHE_EFFICACY_COLLECTION_ENABLED` | `true` | Collect private efficacy evidence from canonical final answers (ADR-348) |
 | `PSYCHE_EFFICACY_INFLUENCE_ENABLED` | `true` | Allow the bounded verify / clarify / state-limit adjustment (ADR-348) |
-| `PSYCHE_SELF_EFFICACY_PRIOR_WEIGHT` | `5.0` | **Inert** since ADR-348 — still parsed for old deployments, read by nothing |
 | `PSYCHE_HISTORY_SNAPSHOT_ENABLED` | `true` | Record snapshots after each message |
 | `PSYCHE_HISTORY_RETENTION_DAYS` | `90` | Rolling retention window; snapshots older are purged on write per user (`0` = keep forever) |
 

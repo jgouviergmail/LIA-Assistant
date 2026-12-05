@@ -43,7 +43,6 @@ from src.core.constants import (
     DIAGNOSTICS_EGRESS_PROBE_ATTEMPTS_DEFAULT,
     DIAGNOSTICS_EGRESS_PROBE_SLOW_SECONDS_DEFAULT,
     DIAGNOSTICS_EGRESS_PROBE_TIMEOUT_SECONDS_DEFAULT,
-    DIAGNOSTICS_FAILURE_CONTEXT_MAX_ENTRIES_DEFAULT,
     DIAGNOSTICS_HTTP_TIMEOUT_SECONDS_DEFAULT,
     DIAGNOSTICS_INCIDENT_SILENCE_CLOSE_SECONDS_DEFAULT,
     DIAGNOSTICS_LOKI_DEFAULT_LINES_DEFAULT,
@@ -220,12 +219,6 @@ class DiagnosticsSettings(BaseSettings):
     # ------------------------------------------------------------------
     # Request-path resilience
     # ------------------------------------------------------------------
-    diagnostics_failure_context_max_entries: int = Field(
-        default=DIAGNOSTICS_FAILURE_CONTEXT_MAX_ENTRIES_DEFAULT,
-        ge=1,
-        le=50,
-        description="Bound on the runtime_failures state key (checkpoint size guard).",
-    )
     diagnostics_advisor_cache_ttl_seconds: int = Field(
         default=DIAGNOSTICS_ADVISOR_CACHE_TTL_SECONDS_DEFAULT,
         ge=5,

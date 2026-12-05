@@ -126,6 +126,7 @@ const writingUsage: WritingAssistUsagePage = {
   items: [
     {
       id: '00000000-0000-4000-8000-0000000000d3',
+      kind: 'assist',
       state: 'ready',
       proposal_id: WRITING_PROPOSAL_ID,
       error_code: null,

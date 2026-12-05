@@ -13,7 +13,7 @@
 
 **Prometheus Expression**:
 ```promql
-[Expression PromQL complète depuis alerts.yml.template]
+[Expression PromQL complète depuis alerts-core.yml.template]
 ```
 
 **Threshold**:
@@ -433,7 +433,7 @@ Dashboard: http://localhost:3000/d/[id]
 
 Avant de considérer ce runbook complet:
 
-- [ ] Alert definition vérifiée contre alerts.yml.template
+- [ ] Alert definition vérifiée contre alerts-core.yml.template
 - [ ] Toutes les commandes testées et fonctionnelles
 - [ ] Liens dashboards/queries validés
 - [ ] Escalation path confirmé avec équipe

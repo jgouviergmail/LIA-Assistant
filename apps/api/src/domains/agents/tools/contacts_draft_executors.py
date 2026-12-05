@@ -79,9 +79,9 @@ async def execute_contact_draft(
     """
     Execute a contact draft: actually create the contact.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
 
-    This is the execute_fn passed to DraftService.process_draft_action().
+    This is the executor the draft executor's registry holds for this draft type.
     It resolves the active provider, verifies the preview destination and creates the contact.
 
     Args:
@@ -151,7 +151,7 @@ async def execute_contact_update_draft(
     """
     Execute a contact update draft: actually update the contact.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     """
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 
@@ -214,7 +214,7 @@ async def execute_contact_delete_draft(
     """
     Execute a contact delete draft: actually delete the contact.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     """
     from src.domains.connectors.provider_resolver import resolve_client_for_category
 

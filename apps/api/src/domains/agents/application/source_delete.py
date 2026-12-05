@@ -26,13 +26,6 @@ from src.domains.rag_spaces.mail_source_service import RAGMailSyncService
 from src.domains.rag_spaces.models import RAGChunk, RAGDocument, RAGDriveSource, RAGMailSource
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
-from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_rag_spaces import (
-    rag_drive_sources_total_count,
-    rag_mail_sources_total_count,
-)
-
-logger = get_logger(__name__)
 
 
 async def prepare_source_deletion(
@@ -104,7 +97,7 @@ async def execute_source_deletion(
     receipt.committed = True
     public = {**selected.public_scope(after=True), "file_cleanup_pending": True}
     receipt.values = {"source_to_delete": public}
-    public["file_cleanup_pending"] = not await _publish_cleanup(selected, retirements)
+    public["file_cleanup_pending"] = not await _cleanup_batches(retirements)
 
 
 async def _verify_source_deletion(db: AsyncSession, selected: SourceDeleteSelection) -> None:
@@ -129,18 +122,8 @@ async def _verify_source_deletion(db: AsyncSession, selected: SourceDeleteSelect
             raise CommandRejected("STALE_STATE")
 
 
-async def _publish_cleanup(
-    selected: SourceDeleteSelection, retirements: list[tuple[UUID, ...]]
-) -> bool:
+async def _cleanup_batches(retirements: list[tuple[UUID, ...]]) -> bool:
     complete = True
-    for batch, identities in zip(selected.batches, retirements, strict=True):
-        complete = await _cleanup(batch, identities) and complete
-    try:
-        (
-            rag_drive_sources_total_count
-            if selected.source.request.kind == "drive"
-            else rag_mail_sources_total_count
-        ).dec()
-    except Exception as error:
-        logger.warning("source_deletion_telemetry_failed", error_type=type(error).__name__)
+    for identities in retirements:
+        complete = await _cleanup(identities) and complete
     return complete

@@ -13,6 +13,8 @@ class STTProviderError(Exception):
     meetings' permanent codes):
     - ``elevenlabs_api_key_missing`` / ``openai_api_key_missing`` /
       ``fishaudio_api_key_missing``: the provider's key is not configured.
+    - ``ollama_address_missing``: the address of the instance's Ollama server
+      is not configured.
     - ``provider_unknown``: no remote engine serves the configured provider.
     - ``invalid_api_key``: the provider refused the configured key.
     - ``provider_payment_required``: the provider's account has no credit

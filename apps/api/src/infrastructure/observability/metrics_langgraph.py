@@ -201,15 +201,6 @@ langgraph_streaming_chunks_total = Counter(
     # Complement sse_streaming_duration_seconds (total duration)
 )
 
-langgraph_streaming_events_total = Counter(
-    "langgraph_streaming_events_total",
-    "LangGraph streaming events (astream_events)",
-    ["event_name"],
-    # event_name: on_chain_start/on_chain_end/on_llm_start/on_llm_stream/on_llm_end/on_tool_start/on_tool_end
-    # Track LangChain event distribution
-    # Useful for debugging streaming pipeline
-)
-
 llm_reasoning_stream_double_call_total = Counter(
     "llm_reasoning_stream_double_call_total",
     "Buffered structured-output reasoning streams that yielded no terminal "

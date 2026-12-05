@@ -1,67 +1,72 @@
 {
-  "title": "09 - Conversations & Users",
-  "uid": "09-conversations-users",
-  "tags": [
-    "lia",
-    "conversations",
-    "users",
-    "engagement"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Who uses the assistant and how a conversation goes: accounts, conversations, where people stop, attachments, registrations, account security.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "agent_type",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(agent_success_rate_total, agent_type)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "User Activity",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -69,179 +74,199 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "User Activity",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "DAU",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of daily active users (DAU) - users with activity in last 24h.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 0,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "user_active_daily_gauge",
-          "legendFormat": "DAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 1,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Number of daily active users (DAU) - users with activity in last 24h."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_daily_gauge",
+          "instant": false,
+          "legendFormat": "DAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "DAU",
+      "type": "stat"
     },
     {
-      "id": 2,
-      "title": "WAU",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of weekly active users (WAU) - users with activity in last 7 days.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "user_active_weekly_gauge",
-          "legendFormat": "WAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 2,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Number of weekly active users (WAU) - users with activity in last 7 days."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_weekly_gauge",
+          "instant": false,
+          "legendFormat": "WAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "WAU",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "title": "New Registrations (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "User registrations in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 8,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "users_registered_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
-      },
-      "description": "User registrations in last 24 hours from database."
-    },
-    {
-      "id": 4,
-      "title": "Login Rate",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 1
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "user_logins:rate1h",
-          "legendFormat": "Logins/h",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "users_registered_last_24h",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "New Registrations (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Successful sign-ins per hour, password and Google together, averaged over the last hour (the recorded rule is per second: it is multiplied by 3600 here).",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "showPoints": "auto",
             "spanNulls": false
           },
@@ -249,50 +274,125 @@
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "green"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "id": 4,
       "options": {
-        "tooltip": {
-          "mode": "single"
-        },
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "User login rate (logins/hour) — includes password + OAuth Engagement tracking."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_logins:rate1h * 3600",
+          "instant": false,
+          "legendFormat": "Logins per hour",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Logins per hour (1h average)",
+      "type": "timeseries"
     },
     {
-      "id": 5,
-      "title": "Logins by Provider",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total user login attempts and successes.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 18,
         "y": 1
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (provider) (rate(user_logins_total{status=\"success\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{provider}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Logins by Provider",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Users returning to app after first conversation.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "showPoints": "auto",
             "spanNulls": false
           },
@@ -300,50 +400,62 @@
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "green"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total user login attempts and successes."
-    },
-    {
-      "id": 6,
-      "title": "Return Rate by Window",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 9
       },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (time_window) (rate(user_return_rate_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{time_window}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Return Rate by Window",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of conversations per user per day. Shown: p50 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "showPoints": "auto",
             "spanNulls": false
           },
@@ -351,80 +463,51 @@
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "green"
+                "color": "green",
+                "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Users returning to app after first conversation."
-    },
-    {
-      "id": 7,
-      "title": "Daily Conversations/User",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 9
       },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.5, sum by (le) (increase(user_daily_conversations_total_bucket[1d])))",
+          "instant": false,
           "legendFormat": "P50",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "single"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Number of conversations per user per day. Shown: p50 percentile."
+      "title": "Daily Conversations/User",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Conversation Lifecycle",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -432,32 +515,83 @@
         "x": 0,
         "y": 17
       },
+      "id": 101,
       "panels": [
         {
-          "id": 8,
-          "title": "Conversations Created",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Conversation creation rate Feature adoption.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 18
           },
+          "id": 8,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "conversations_created:rate1h",
+              "instant": false,
               "legendFormat": "Created",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Conversations Created",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total soft-deleted conversations reactivated.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "spanNulls": false
               },
@@ -465,50 +599,62 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Conversation creation rate Feature adoption."
-        },
-        {
-          "id": 9,
-          "title": "Conversations Reactivated",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
             "y": 18
           },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(conversation_reactivated_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Reactivated",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Conversations Reactivated",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total conversation resets by users. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "spanNulls": false
               },
@@ -516,158 +662,137 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total soft-deleted conversations reactivated."
-        },
-        {
-          "id": 10,
-          "title": "Conversation Resets",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 18
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(conversation_resets_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Resets",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total conversation resets by users. Empty panel = zero events in the window (healthy)."
+          "title": "Conversation Resets",
+          "type": "timeseries"
         },
         {
-          "id": 11,
-          "title": "Messages by Role",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 26
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (role) (rate(conversation_message_archived_total[$__rate_interval]))",
-              "legendFormat": "{{role}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Total messages archived to conversation_messages table.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "spanNulls": false,
                 "stacking": {
-                  "mode": "normal",
-                  "group": "A"
+                  "group": "A",
+                  "mode": "normal"
                 }
               },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 26
+          },
+          "id": 11,
           "options": {
-            "tooltip": {
-              "mode": "single"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total messages archived to conversation_messages table."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (role) (rate(conversation_message_archived_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{role}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Messages by Role",
+          "type": "timeseries"
         },
         {
-          "id": 12,
-          "title": "Conversation Length Distribution",
-          "type": "heatmap",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Number of messages in completed conversations (distribution).",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
             "y": 26
           },
-          "targets": [
-            {
-              "expr": "sum by (le) (increase(conversation_length_messages_bucket[$__rate_interval]))",
-              "format": "heatmap",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
+          "id": 12,
           "options": {
             "calculate": false,
-            "yAxis": {
-              "axisPlacement": "left"
-            },
+            "cellGap": 1,
             "color": {
               "mode": "scheme",
               "scheme": "Oranges"
@@ -675,35 +800,101 @@
             "tooltip": {
               "show": true
             },
-            "cellGap": 1
+            "yAxis": {
+              "axisPlacement": "left"
+            }
           },
-          "description": "Number of messages in completed conversations (distribution)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (le) (increase(conversation_length_messages_bucket[$__rate_interval]))",
+              "format": "heatmap",
+              "instant": false,
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Conversation Length Distribution",
+          "type": "heatmap"
         },
         {
-          "id": 13,
-          "title": "Conversation Turns by Agent",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Number of user-agent turns per conversation.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 26
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (agent_type) (rate(conversation_turns_total_sum[$__rate_interval])) / sum by (agent_type) (rate(conversation_turns_total_count[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{agent_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Conversation Turns by Agent",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Query count by implementation version (legacy vs optimized).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "spanNulls": false
               },
@@ -711,50 +902,62 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Number of user-agent turns per conversation."
-        },
-        {
-          "id": 14,
-          "title": "Conversation Repository Queries",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 34
           },
+          "id": 14,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (version) (rate(conversation_repository_queries_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "v{{version}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Conversation Repository Queries",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Query duration for message retrieval with token summaries. Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "spanNulls": false
               },
@@ -762,1140 +965,136 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Query count by implementation version (legacy vs optimized)."
-        },
-        {
-          "id": 15,
-          "title": "Message Query Duration",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 34
           },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(conversation_messages_query_duration_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Query duration for message retrieval with token summaries. Shown: p95 percentile."
+          "title": "Message Query Duration",
+          "type": "timeseries"
         },
         {
-          "id": 114,
-          "title": "Conversation sync signals (ADR-320)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Signals telling a person's open tabs that their conversation changed, sent once the transaction that wrote the message commits (by kind and outcome, 1h). failed / no_redis / no_loop mean the tabs catch up only at their next foreground return or reconnection.",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 42
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (kind, outcome) (increase(conversation_sync_signals_total[1h])) or vector(0)",
-              "legendFormat": "{{kind}} — {{outcome}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Signals telling a person's open tabs that their conversation changed, sent once the transaction that wrote the message commits (by kind and outcome, 1h). failed / no_redis / no_loop mean the tabs catch up only at their next foreground return or reconnection.",
           "fieldConfig": {
             "defaults": {
               "decimals": 0,
               "noValue": "0",
               "unit": "short"
             },
-            "overrides": []
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 42
+          },
+          "id": 114,
           "options": {
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
             },
             "tooltip": {
-              "mode": "multi"
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (kind, outcome) (increase(conversation_sync_signals_total[1h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{kind}} — {{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Conversation sync signals (ADR-320)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Conversation Lifecycle",
+      "type": "row"
     },
     {
-      "type": "row",
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
       "id": 102,
-      "title": "Abandonment Analysis",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 42
-      },
       "panels": [
         {
-          "id": 16,
-          "title": "Abandonment Rate by Agent",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 43
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "business:abandonment_rate:5m_by_agent",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              },
-              "noValue": "n/a"
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true,
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "PHASE 3.2 - BUSINESS METRICS (Part 2 - P1 High Priority) These recording rules pre-aggregate business metrics instrumented in Part 2 (Steps 2.1-2.4) for efficient dashboard queries and alerting."
-        },
-        {
-          "id": 17,
-          "title": "Abandonment by Reason",
-          "type": "piechart",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 43
-          },
-          "targets": [
-            {
-              "expr": "sum by (abandonment_reason) (increase(conversation_abandonment_total[24h]))",
-              "legendFormat": "{{abandonment_reason}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "Total conversations abandoned (user stopped responding)."
-        },
-        {
-          "id": 18,
-          "title": "Avg Messages at Abandonment",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 43
-          },
-          "targets": [
-            {
-              "expr": "business:abandonment_message_count:avg_5m",
-              "legendFormat": "Avg Messages",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Average message count at abandonment by reason (5m window) Understand when users abandon (early vs late in conversation) Early abandonment (<3 messages) indicates onboarding issues."
-        },
-        {
-          "id": 19,
-          "title": "P95 Messages at Abandonment",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 51
-          },
-          "targets": [
-            {
-              "expr": "business:abandonment_message_count:p95_5m",
-              "legendFormat": "P95",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "P95 message count at abandonment (5m window) Detect outlier abandonment patterns."
-        },
-        {
-          "id": 20,
-          "title": "Conversation Cost by Agent",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 51
-          },
-          "targets": [
-            {
-              "expr": "business:conversation_tokens:avg_1h_by_agent",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Average tokens consumed per conversation by agent (1h window) Cost attribution per agent type High token usage may indicate inefficient prompts."
-        }
-      ]
-    },
-    {
-      "type": "row",
-      "id": 103,
-      "title": "Agent Success & Quality",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 59
-      },
-      "panels": [
-        {
-          "id": 21,
-          "title": "Agent Success Rate",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 60
-          },
-          "targets": [
-            {
-              "expr": "agent:slo:success_rate:1h * 100",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "red"
-                  },
-                  {
-                    "value": 90,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 95,
-                    "color": "orange"
-                  },
-                  {
-                    "value": 99,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true,
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Agent success rate (rolling 1h) SLO target = 95% success rate."
-        },
-        {
-          "id": 22,
-          "title": "Graph Exceptions Rate (by node/type)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 60
-          },
-          "targets": [
-            {
-              "expr": "sum by (node_name, exception_type) (rate(graph_exceptions_total[$__rate_interval]))",
-              "legendFormat": "{{node_name}} - {{exception_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 23,
-          "title": "Router High-Confidence Rate (proxy for accuracy)",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 60
-          },
-          "targets": [
-            {
-              "expr": "sum by (intention) (rate(router_decisions_total{confidence_bucket=~\"high|very_high\"}[$__rate_interval])) / sum by (intention) (rate(router_decisions_total[$__rate_interval])) * 100",
-              "legendFormat": "{{intention}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true,
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Total router decisions."
-        },
-        {
-          "id": 24,
-          "title": "Connector Activation Rate",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 68
-          },
-          "targets": [
-            {
-              "expr": "connector_activation_rate * 100",
-              "legendFormat": "{{connector_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true,
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Percentage of users with at least one active connector (0-1)."
-        },
-        {
-          "id": 25,
-          "title": "Agent Latency P95 (per intention)",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 68
-          },
-          "targets": [
-            {
-              "expr": "agent:latency:p95_5m",
-              "legendFormat": "{{intention}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "showUnfilled": true,
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "AGENT LATENCY SLOs Agent execution P95 latency (by agent type) SLO target = p95 < 3000ms for agents."
-        },
-        {
-          "id": 26,
-          "title": "Cost per Successful Turn",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 68
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.5, sum by (le) (rate(cost_per_successful_conversation_usd_bucket[$__rate_interval])))",
-              "legendFormat": "P50 Cost",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyUSD",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Model cost of each successful turn, from its run's own ledger (USD). Shown: p50 percentile."
-        }
-      ]
-    },
-    {
-      "type": "row",
-      "id": 104,
-      "title": "Attachments",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 76
-      },
-      "panels": [
-        {
-          "id": 27,
-          "title": "Attachments Uploaded (24h)",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 77
-          },
-          "targets": [
-            {
-              "expr": "sum(increase(attachments_uploaded_total{status=\"success\"}[24h]))",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "graphMode": "area",
-            "colorMode": "value",
-            "textMode": "auto",
-            "justifyMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Total file attachments uploaded."
-        },
-        {
-          "id": 28,
-          "title": "Attachment Types",
-          "type": "piechart",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 77
-          },
-          "targets": [
-            {
-              "expr": "sum by (content_type) (increase(attachments_uploaded_total{status=\"success\"}[24h]))",
-              "legendFormat": "{{content_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "Total file attachments uploaded."
-        },
-        {
-          "id": 29,
-          "title": "Upload Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 77
-          },
-          "targets": [
-            {
-              "expr": "attachments_upload_rate:5m",
-              "legendFormat": "Upload Rate",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Attachment upload success rate (5m rolling window) Track upload reliability."
-        },
-        {
-          "id": 30,
-          "title": "Upload Size Distribution",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 85
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.5, sum by (le, content_type) (rate(attachments_upload_size_bytes_bucket[5m])))",
-              "legendFormat": "P50 {{content_type}}",
-              "refId": "A"
-            },
-            {
-              "expr": "histogram_quantile(0.95, sum by (le, content_type) (rate(attachments_upload_size_bytes_bucket[5m])))",
-              "legendFormat": "P95 {{content_type}}",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Size of uploaded attachments in bytes. Shown: p50/p95 percentile."
-        },
-        {
-          "id": 31,
-          "title": "Active Attachments",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 85
-          },
-          "targets": [
-            {
-              "expr": "attachments_active_count",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "graphMode": "area",
-            "colorMode": "value",
-            "textMode": "auto",
-            "justifyMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Current number of active (non-expired) attachments."
-        },
-        {
-          "id": 32,
-          "title": "Upload Errors",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 85
-          },
-          "targets": [
-            {
-              "expr": "attachments_upload_error_rate:5m",
-              "legendFormat": "Error Rate",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto",
-                "spanNulls": false
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Attachment upload error rate (5m rolling window) Detect upload issues."
-        }
-      ]
-    },
-    {
-      "type": "row",
-      "id": 105,
-      "title": "Attachments Deep / Registrations",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 93
-      },
-      "panels": [
-        {
-          "id": 106,
-          "title": "Upload duration p95 (by content_type)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Attachment upload pipeline duration (1h window — uploads are sparse).",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 94
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (content_type, le) (rate(attachments_upload_duration_seconds_bucket[1h])))",
-              "legendFormat": "{{content_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 107,
-          "title": "Attachment cleanup deletions (by reason)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Attachments deleted by the cleanup job, by reason (TTL, orphan...). Empty panel = zero events in the window (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 94
-          },
-          "targets": [
-            {
-              "expr": "sum by (reason) (rate(attachments_cleanup_deleted_total[$__rate_interval]))",
-              "legendFormat": "{{reason}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 108,
-          "title": "Registrations (by provider / status)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Password-based user registrations by provider and status (OAuth signups are tracked separately by oauth_user_creation_total). Empty panel = zero events in the window (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 94
-          },
-          "targets": [
-            {
-              "expr": "sum by (provider, status) (rate(user_registrations_total[$__rate_interval]))",
-              "legendFormat": "{{provider}} · {{status}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 113,
-          "title": "Kept generated files (ADR-319)",
-          "type": "stat",
-          "datasource": "$datasource",
-          "description": "Generated files people kept past their deadline from the gallery, instance-wide: the cleanup never reclaims their disk. Bounded per account by GENERATED_ASSETS_KEEP_MAX_FILES / _MB. Set by each cleanup sweep.",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 102
-          },
-          "targets": [
-            {
-              "expr": "attachments_kept_count or vector(0)",
-              "legendFormat": "files",
-              "refId": "A"
-            },
-            {
-              "expr": "attachments_kept_bytes or vector(0)",
-              "legendFormat": "bytes",
-              "refId": "B"
-            }
-          ],
+          "description": "Conversations abandoned over the dashboard's range, by the agent that was answering. Empty = none abandoned in the range.",
           "fieldConfig": {
             "defaults": {
               "decimals": 0,
@@ -1904,17 +1103,1280 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 51
+          },
+          "id": 16,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (agent_type) (increase(conversation_abandonment_total[$__range]))",
+              "instant": true,
+              "legendFormat": "{{agent_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Conversations abandoned, by agent (over the range)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total conversations abandoned (user stopped responding).",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 51
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (abandonment_reason) (increase(conversation_abandonment_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{abandonment_reason}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Abandonment by Reason",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Average message count at abandonment by reason (5m window) Understand when users abandon (early vs late in conversation) Early abandonment (<3 messages) indicates onboarding issues.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 51
+          },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(business:abandonment_message_count:avg_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Avg Messages",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Avg Messages at Abandonment",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "P95 message count at abandonment (5m window) Detect outlier abandonment patterns.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 59
+          },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(business:abandonment_message_count:p95_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "P95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "P95 Messages at Abandonment",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Average tokens consumed per conversation by agent (1h window) Cost attribution per agent type High token usage may indicate inefficient prompts.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 59
+          },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "business:conversation_tokens:avg_1h_by_agent",
+              "instant": false,
+              "legendFormat": "{{agent_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Conversation Cost by Agent",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Abandonment Analysis",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 67
+      },
+      "id": 103,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Agent success rate (rolling 1h) SLO target = 95% success rate.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 90
+                  },
+                  {
+                    "color": "orange",
+                    "value": 95
+                  },
+                  {
+                    "color": "green",
+                    "value": 99
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 68
+          },
+          "id": 21,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "agent:slo:success_rate:1h * 100",
+              "instant": true,
+              "legendFormat": "{{agent_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Agent Success Rate",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 68
+          },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (node_name, exception_type) (rate(graph_exceptions_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{node_name}} - {{exception_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Graph Exceptions Rate (by node/type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total router decisions.",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 68
+          },
+          "id": 23,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (intention) (increase(router_decisions_total{confidence_bucket=~\"high|very_high\"}[$__range])) / sum by (intention) (increase(router_decisions_total[$__range])) * 100",
+              "instant": true,
+              "legendFormat": "{{intention}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Router high-confidence share, by intention (over the range)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Percentage of users with at least one active connector (0-1).",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 76
+          },
+          "id": 24,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "connector_activation_rate * 100",
+              "instant": true,
+              "legendFormat": "{{connector_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Connector Activation Rate",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "AGENT LATENCY SLOs Agent execution P95 latency (by agent type) SLO target = p95 < 3000ms for agents.",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 76
+          },
+          "id": 25,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (intention, le) (rate(sse_streaming_duration_seconds_bucket[$__range])))",
+              "instant": true,
+              "legendFormat": "{{intention}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Turn duration P95 by intention (over the range)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Model cost of each successful turn, from its run's own ledger (USD). Shown: p50 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 76
+          },
+          "id": 26,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le) (rate(cost_per_successful_conversation_usd_bucket[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "P50 Cost",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Cost per Successful Turn",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Agent Success & Quality",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 84
+      },
+      "id": 104,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total file attachments uploaded.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 85
+          },
+          "id": 27,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(attachments_uploaded_total{status=\"success\"}[24h]))",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Attachments Uploaded (24h)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total file attachments uploaded.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 85
+          },
+          "id": 28,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (content_type) (increase(attachments_uploaded_total{status=\"success\"}[24h]))",
+              "instant": true,
+              "legendFormat": "{{content_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Attachment Types",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Attachment upload success rate (5m rolling window) Track upload reliability.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 85
+          },
+          "id": 29,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(attachments_upload_rate:5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Upload Rate",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Upload Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Size of uploaded attachments in bytes. Shown: p50/p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 93
+          },
+          "id": 30,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le, content_type) (rate(attachments_upload_size_bytes_bucket[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "P50 {{content_type}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, content_type) (rate(attachments_upload_size_bytes_bucket[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "P95 {{content_type}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Upload Size Distribution",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Current number of active (non-expired) attachments.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 93
+          },
+          "id": 31,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "attachments_active_count",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Active Attachments",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Attachment upload error rate (5m rolling window) Detect upload issues.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto",
+                "spanNulls": false
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 93
+          },
+          "id": 32,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(attachments_upload_error_rate:5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Error Rate",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Upload Errors",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Attachments",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 101
+      },
+      "id": 105,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Attachment upload pipeline duration (1h window — uploads are sparse).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 102
+          },
+          "id": 106,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (content_type, le) (rate(attachments_upload_duration_seconds_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "{{content_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Upload duration p95 (by content_type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Attachments deleted by the cleanup job, by reason (TTL, orphan...). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 102
+          },
+          "id": 107,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(attachments_cleanup_deleted_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{reason}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Attachment cleanup deletions (by reason)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Password-based user registrations by provider and status (OAuth signups are tracked separately by oauth_user_creation_total). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 102
+          },
+          "id": 108,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider, status) (rate(user_registrations_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}} · {{status}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Registrations (by provider / status)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Generated files people kept past their deadline from the gallery, instance-wide: the cleanup never reclaims their disk. Bounded per account by GENERATED_ASSETS_KEEP_MAX_FILES / _MB. Set by each cleanup sweep.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
             },
             "overrides": [
               {
                 "matcher": {
-                  "id": "byName",
-                  "options": "bytes"
+                  "id": "byFrameRefID",
+                  "options": "B"
                 },
                 "properties": [
                   {
@@ -1925,546 +2387,731 @@
               }
             ]
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 110
+          },
+          "id": 113,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "value_and_name",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
+            },
+            "textMode": "value_and_name"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "attachments_kept_count or on() vector(0)",
+              "instant": false,
+              "legendFormat": "files",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "attachments_kept_bytes or on() vector(0)",
+              "instant": false,
+              "legendFormat": "bytes",
+              "range": true,
+              "refId": "B"
             }
-          }
+          ],
+          "title": "Kept generated files (ADR-319)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Attachments Deep / Registrations",
+      "type": "row"
     },
     {
-      "id": 106,
-      "type": "row",
-      "title": "Conversation Reset (ADR-260)",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 94
+        "y": 118
       },
-      "collapsed": false,
-      "panels": []
+      "id": 127,
+      "panels": [],
+      "title": "Conversation Reset (ADR-260)",
+      "type": "row"
     },
     {
-      "id": 107,
-      "title": "Reset: keys deleted by family (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Exact retired-runtime keys explicitly deleted. Shared account caches and learning are never scanned or invalidated by a targeted reset.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 95
+        "y": 119
+      },
+      "id": 128,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (family) (increase(conversation_reset_keys_deleted_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (family) (increase(conversation_reset_keys_deleted_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{family}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Reset: keys deleted by family (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Malformed or foreign inventory members refuse cleanup and retain its durable operation. This counts attempts, not keys; resolve the state before explicitly retrying.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
-          }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Exact retired-runtime keys explicitly deleted. Shared account caches and learning are never scanned or invalidated by a targeted reset."
-    },
-    {
-      "id": 108,
-      "title": "Cleanup: refused runtime inventories (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 95
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(conversation_cleanup_inventory_refusals_total[24h])) or vector(0)",
-          "legendFormat": "refused attempts",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Malformed or foreign inventory members refuse cleanup and retain its durable operation. This counts attempts, not keys; resolve the state before explicitly retrying."
-    },
-    {
-      "id": 109,
-      "title": "Peers — connections, relayed messages, shared images",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 103
-      },
-      "panels": []
-    },
-    {
-      "id": 110,
-      "title": "Relayed messages (1h, by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 0,
-        "y": 104
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(peers_messages_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Delivery outcomes of messages relayed between connections: `delivered`, `retried` (a real failure that will be attempted again), `failed` (the attempts ran out — the sender was told), `cancelled` (the world changed since the send: a block, a removal)."
-    },
-    {
-      "id": 111,
-      "title": "Connection lifecycle events (1h, by kind)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 8,
-        "y": 104
-      },
-      "targets": [
-        {
-          "expr": "sum by (kind) (increase(peers_events_total[1h])) or vector(0)",
-          "legendFormat": "{{kind}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Connection requests created, accepted and declined, and connections removed — each one a notification to the people concerned."
-    },
-    {
-      "id": 112,
-      "title": "Shared images (1h, by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 16,
-        "y": 104
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(peers_image_shares_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Generated images shared with a connection (ADR-316): `shared` put a copy in the recipient's gallery; `not_connected`, `not_shareable` and `quota` refused before any copy; `failed` is a copy or a write that did not complete, and nothing was kept."
-    },
-    {
-      "id": 113,
-      "title": "Account security — password resets and registrations (ADR-363)",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 111
-      },
-      "panels": []
-    },
-    {
-      "id": 114,
-      "title": "Password-reset requests (1h, by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 0,
-        "y": 112
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(password_reset_requests_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "What each reset request did: `link_sent`, `notice_sent` (an account that signs in with a provider is told so, no link), `send_failed`, `throttled` (the account's budget was spent — a burst aimed at ONE account), `unknown_account`, `refused_deleted`, `refused_superuser` (an administrator is never sent a link). The labels never name an account. Alerted by PasswordResetAbuse."
-    },
-    {
-      "id": 115,
-      "title": "Password-reset link uses (1h, by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 8,
-        "y": 112
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(password_reset_confirmations_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "What each use of a reset link gave: `completed`, `rejected_token` (forged, expired or replayed — a replay also logs password_reset_token_reused), `stale_token` (the password changed since the link, or the account was re-created), `ineligible` (the account may no longer be reset by e-mail), `unknown_account`."
-    },
-    {
-      "id": 116,
-      "title": "Account registrations (1h, password vs Google)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 16,
-        "y": 112
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(user_registrations_total{status=\"success\"}[1h])) or vector(0)",
-          "legendFormat": "password",
-          "refId": "A"
-        },
-        {
-          "expr": "sum(increase(oauth_user_creation_total[1h])) or vector(0)",
-          "legendFormat": "google",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "New accounts per hour, by how they signed up. Their sum is what RegistrationBurst alerts on: on 2026-10-23 a script created about twenty accounts in an afternoon."
-    },
-    {
-      "id": 117,
-      "title": "Bot check — Turnstile (1h, by door and outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 24,
-        "x": 0,
         "y": 119
       },
-      "targets": [
-        {
-          "expr": "sum by (action, outcome) (increase(turnstile_verifications_total[1h])) or vector(0)",
-          "legendFormat": "{{action}} · {{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
+      "id": 129,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "What each Turnstile bot check concluded at the password doors (ADR-364): `passed`, `missing` (no token while Cloudflare answers the server — a script that never ran the widget, or a browser that blocks it), `rejected` (Cloudflare refused the token, or it was made for another door or site), `unavailable` (Cloudflare did not answer: the sign-in proceeds, a sign-up or a reset request is refused). Flat at zero when the check is off. Alerted by TurnstileUnavailable."
-    },
-    {
-      "id": 118,
-      "title": "Discussion cleanup and recovery",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 0,
-        "y": 126
-      },
-      "targets": [
-        {
-          "expr": "max by (state) (conversation_cleanup_operations)",
-          "legendFormat": "{{state}}",
-          "refId": "A"
-        },
-        {
-          "expr": "max(conversation_executions_recovering)",
-          "legendFormat": "Recovering execution slots",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "Unavailable",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "description": "Durable outstanding cleanup states and occupied graph or Live slots awaiting recovery. Zero is published by a successful snapshot."
-    },
-    {
-      "id": 119,
-      "title": "Oldest outstanding cleanup by state",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 8,
-        "y": 126
-      },
-      "targets": [
-        {
-          "expr": "max by (state) ((time() - conversation_cleanup_oldest_timestamp_seconds) * (conversation_cleanup_operations > bool 0))",
-          "legendFormat": "{{state}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "Unavailable",
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "description": "Age of the oldest unfinished receipt in each state. Finished receipts are excluded."
-    },
-    {
-      "id": 120,
-      "title": "Discussion cleanup snapshot age",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 8,
-        "x": 16,
-        "y": 126
-      },
-      "targets": [
-        {
-          "expr": "time() - max(conversation_cleanup_snapshot_timestamp_seconds > 0)",
-          "legendFormat": "Snapshot age",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "Unavailable",
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "description": "Time since the scheduler last read both cleanup and recovery successfully. A gap can signal missing measurements."
-    },
-    {
-      "id": 121,
-      "title": "Returns to the discussion of origin (24h, by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 7,
-        "w": 24,
-        "x": 0,
-        "y": 133
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(conversation_origin_returns_total[24h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Returns of an act begun in a discussion, Main included (a call's synthesis, a meeting's minutes, a routine started from the chat, a peer delivery notice). origin: archived in the generation it was begun in. retired: that generation was reset or deleted meanwhile, so the return went to the current Main (ADR-378 amendment 2026-11-14). Acts begun outside any turn (scheduled ticks, proactive messages) are not counted."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(conversation_cleanup_inventory_refusals_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "refused attempts",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Cleanup: refused runtime inventories (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 122,
-      "title": "Focus execution ownership",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 140
+        "y": 127
       },
-      "panels": []
+      "id": 109,
+      "panels": [],
+      "title": "Peers — connections, relayed messages, shared images",
+      "type": "row"
     },
     {
-      "id": 123,
-      "title": "Unclosed Focus producers",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Delivery outcomes of messages relayed between connections: `delivered`, `retried` (a real failure that will be attempted again), `failed` (the attempts ran out — the sender was told), `cancelled` (the world changed since the send: a block, a removal).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 128
+      },
+      "id": 110,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(peers_messages_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Relayed messages (1h, by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Connection requests created, accepted and declined, and connections removed — each one a notification to the people concerned.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 128
+      },
+      "id": 111,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind) (increase(peers_events_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{kind}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Connection lifecycle events (1h, by kind)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Generated images shared with a connection (ADR-316): `shared` put a copy in the recipient's gallery; `not_connected`, `not_shareable` and `quota` refused before any copy; `failed` is a copy or a write that did not complete, and nothing was kept.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 128
+      },
+      "id": 112,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(peers_image_shares_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Shared images (1h, by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 135
+      },
+      "id": 130,
+      "panels": [],
+      "title": "Discussion lifecycle",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Durable outstanding cleanup states and occupied graph or Live slots awaiting recovery. Zero is published by a successful snapshot.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 136
+      },
+      "id": 118,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (state) (conversation_cleanup_operations)",
+          "instant": false,
+          "legendFormat": "{{state}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(conversation_executions_recovering)",
+          "instant": false,
+          "legendFormat": "Recovering execution slots",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Discussion cleanup and recovery",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Age of the oldest unfinished receipt in each state. Finished receipts are excluded.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 136
+      },
+      "id": 119,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (state) ((time() - conversation_cleanup_oldest_timestamp_seconds) * (conversation_cleanup_operations > bool 0))",
+          "instant": false,
+          "legendFormat": "{{state}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest outstanding cleanup by state",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Time since the scheduler last read both cleanup and recovery successfully. A gap can signal missing measurements.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 136
+      },
+      "id": 120,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "time() - max(conversation_cleanup_snapshot_timestamp_seconds > 0)",
+          "instant": false,
+          "legendFormat": "Snapshot age",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Discussion cleanup snapshot age",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Work freed in the last hour because PostgreSQL attested that the worker holding it had lost its session (ADR-378 amendment 2026-12-04), by kind: a conversation turn, a Live session, a coaching or training slot, an account file writer. Each one is a worker that died outright in the middle of work — killed after the stop grace period, by the out-of-memory killer or a segfault: the resource is usable again, the work was interrupted. Runbook: ConversationLifecycle.md, « Orphan work recovered ».",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "axisSoftMax": 1
+          },
+          "decimals": 0,
+          "noValue": "Unavailable",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 143
+      },
+      "id": 131,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (work) (increase(lia_orphan_work_recovered_total[1h]))",
+          "instant": false,
+          "legendFormat": "{{work}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Work freed because its worker died (1h, by kind)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Returns of an act begun in a discussion, Main included (a call's synthesis, a meeting's minutes, a routine started from the chat, a peer delivery notice). origin: archived in the generation it was begun in. retired: that generation was reset or deleted meanwhile, so the return went to the current Main (ADR-378 amendment 2026-11-14). Acts begun outside any turn (scheduled ticks, proactive messages) are not counted.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 150
+      },
+      "id": 121,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(conversation_origin_returns_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Returns to the discussion of origin (24h, by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 157
+      },
+      "id": 122,
+      "panels": [],
+      "title": "Focus execution ownership",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 0,
-        "y": 141
+        "y": 158
       },
-      "targets": [
-        {
-          "expr": "max(focus_unclosed_producers) or vector(0)",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 123,
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -2472,37 +3119,49 @@
           "fields": "",
           "values": false
         },
-        "graphMode": "none"
+        "textMode": "auto"
       },
-      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(focus_unclosed_producers) or on() vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Unclosed Focus producers",
+      "type": "stat"
     },
     {
-      "id": 124,
-      "title": "Oldest unclosed producer",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 6,
-        "y": 141
+        "y": 158
       },
-      "targets": [
-        {
-          "expr": "max(focus_oldest_producer_seconds) or vector(0)",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 124,
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -2510,37 +3169,49 @@
           "fields": "",
           "values": false
         },
-        "graphMode": "none"
+        "textMode": "auto"
       },
-      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(focus_oldest_producer_seconds) or on() vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Oldest unclosed producer",
+      "type": "stat"
     },
     {
-      "id": 125,
-      "title": "Native usage batches pending",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 12,
-        "y": 141
+        "y": 158
       },
-      "targets": [
-        {
-          "expr": "max(usage_batches_pending) or vector(0)",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 125,
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -2548,37 +3219,49 @@
           "fields": "",
           "values": false
         },
-        "graphMode": "none"
+        "textMode": "auto"
       },
-      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(usage_batches_pending) or on() vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Native usage batches pending",
+      "type": "stat"
     },
     {
-      "id": 126,
-      "title": "Time since successful Focus retention",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Seconds since the Focus retention sweep last ran to its end. « No successful sweep » between a start of the API and its first completed sweep. Age is never permission to take over an executor: see docs/runbooks/FOCUS_RECOVERY.md.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "No successful sweep",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 6,
         "x": 18,
-        "y": 141
+        "y": 158
       },
-      "targets": [
-        {
-          "expr": "time() - max(focus_retention_last_success_timestamp_seconds)",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "No successful sweep"
-        },
-        "overrides": []
-      },
+      "id": 126,
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -2586,9 +3269,58 @@
           "fields": "",
           "values": false
         },
-        "graphMode": "none"
+        "textMode": "auto"
       },
-      "description": "Content-free SQL measurements. Age is never permission to take over an executor. See docs/runbooks/FOCUS_RECOVERY.md."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "time() - max(focus_retention_last_success_timestamp_seconds > 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Time since successful Focus retention",
+      "type": "stat"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "conversations",
+    "users",
+    "engagement"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "09 - Conversations & Users",
+  "uid": "09-conversations-users",
+  "version": 1,
+  "weekStart": ""
 }

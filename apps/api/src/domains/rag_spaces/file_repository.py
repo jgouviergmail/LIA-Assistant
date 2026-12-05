@@ -4,7 +4,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, delete, exists, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -16,6 +16,7 @@ from src.core.worker_identity import WORKER_BOOT_ID
 from src.domains.rag_spaces.file_models import RAGFileIntent, RAGFileKind, RAGFileStatus
 from src.domains.rag_spaces.models import RAGDocument, RAGSpace
 from src.infrastructure.database.owner_lock import hold_owner_lock
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock
 
 
 class RAGFileOwnershipLost(RuntimeError):
@@ -115,6 +116,9 @@ class RAGFileRepository(BaseRepository[RAGFileIntent]):
                 worker_id=ticket.worker_id,
                 owner_token=ticket.owner_token,
                 allow_unobserved=True,
+                # The server attests, in this very transaction, that this boot holds its
+                # liveness lock: only then is the path retired once the boot is gone.
+                liveness_attested=await boot_holds_its_lock(self.db, WORKER_BOOT_ID),
             )
         )
         await self.db.flush()
@@ -270,6 +274,7 @@ class RAGFileRepository(BaseRepository[RAGFileIntent]):
         if row is None:
             return None
         row.status, row.worker_id, row.owner_token = RAGFileStatus.REMOVING, WORKER_BOOT_ID, uuid4()
+        row.liveness_attested = await boot_holds_its_lock(self.db, WORKER_BOOT_ID)
         return RAGFileTicket(
             row.id,
             row.user_id,
@@ -316,14 +321,83 @@ class RAGFileRepository(BaseRepository[RAGFileIntent]):
 
     async def retire_stopped_worker(self, worker_id: UUID) -> int:
         """Operator-only recovery after this exact process and every child are proven stopped."""
-        # A canonical file stays kept even if an earlier caller lost its commit answer.
-        await self.db.execute(
-            delete(RAGFileIntent).where(RAGFileIntent.worker_id == worker_id, _published())
+        return await self._retire_owned(RAGFileIntent.worker_id == worker_id)
+
+    async def attested_effect_boots(
+        self, *, owner: UUID | None = None, only_ids: Collection[UUID] | None = None
+    ) -> set[UUID]:
+        """The other boots whose attested writes or removals are unfinished, in scope.
+
+        In scope: the account's paths for its erasure; for a cleanup of exact intents,
+        every path of their spaces — a tree is removed only once each child is idle; for
+        the maintenance sweep, every path.
+        """
+        return set(
+            await self.db.scalars(
+                select(RAGFileIntent.worker_id)
+                .where(
+                    RAGFileIntent.status.in_((RAGFileStatus.WRITING, RAGFileStatus.REMOVING)),
+                    RAGFileIntent.liveness_attested.is_(True),
+                    RAGFileIntent.worker_id.is_not(None),
+                    RAGFileIntent.worker_id != WORKER_BOOT_ID,
+                    *await self._scope(owner, only_ids),
+                )
+                .distinct()
+            )
         )
+
+    async def retire_dead_effects(
+        self,
+        dead: Collection[UUID],
+        *,
+        owner: UUID | None = None,
+        only_ids: Collection[UUID] | None = None,
+    ) -> int:
+        """Retire, in scope, the attested writes and removals of boots the server attests gone.
+
+        The operator's transition (:meth:`retire_stopped_worker`), attested by the server
+        instead (``worker_liveness.dead_boots``, ADR-378 amendment 2026-12-04): a
+        published path is kept, an unpublished one is retired for the cleanup to remove.
+        A boot that outlived its session finds its path's ownership lost.
+        """
+        return await self._retire_owned(
+            RAGFileIntent.worker_id.in_(dead),
+            RAGFileIntent.liveness_attested.is_(True),
+            *await self._scope(owner, only_ids),
+        )
+
+    async def _scope(
+        self, owner: UUID | None, only_ids: Collection[UUID] | None
+    ) -> tuple[ColumnElement[bool], ...]:
+        """The paths a recovery may touch: an account's, the spaces of exact intents, or all.
+
+        The spaces are read once, before any statement may remove an intent naming them.
+        """
+        if owner is not None:
+            return (RAGFileIntent.user_id == owner,)
+        if only_ids is None:
+            return ()
+        spaces = (
+            await self.db.execute(
+                select(RAGFileIntent.user_id, RAGFileIntent.space_id)
+                .where(RAGFileIntent.id.in_(only_ids))
+                .distinct()
+            )
+        ).all()
+        return (
+            tuple_(RAGFileIntent.user_id, RAGFileIntent.space_id).in_(
+                [(row.user_id, row.space_id) for row in spaces]
+            ),
+        )
+
+    async def _retire_owned(self, *where: ColumnElement[bool]) -> int:
+        """Drop a published path's intent, retire an unpublished one: neither has an owner."""
+        # A canonical file stays kept even if an earlier caller lost its commit answer.
+        await self.db.execute(delete(RAGFileIntent).where(*where, _published()))
         identities = list(
             await self.db.scalars(
                 update(RAGFileIntent)
-                .where(RAGFileIntent.worker_id == worker_id, ~_published())
+                .where(*where, ~_published())
                 .values(status=RAGFileStatus.RETIRED, worker_id=None, owner_token=None)
                 .returning(RAGFileIntent.id)
             )

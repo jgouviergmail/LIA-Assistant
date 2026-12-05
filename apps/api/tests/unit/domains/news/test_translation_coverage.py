@@ -24,6 +24,10 @@ from src.infrastructure.web_content.html import NewsBlock
 
 pytestmark = pytest.mark.unit
 
+# The translation slot as this tree resolves it; each plan leaves the same input room beside
+# the slot's own output budget, whatever that budget is.
+_SLOT = get_llm_config_for_agent(settings, "news_translation")
+
 
 @pytest.mark.parametrize(
     "damage", ["missing", "repeat", "changed", "offset", "kind", "language", "extra"]
@@ -44,8 +48,8 @@ def test_admission_rejects_a_plan_that_does_not_cover_its_evidence(damage: str) 
     plan = plan_translation(
         source_blocks(source, TranslationPart.BODY),
         language="fr",
-        config=get_llm_config_for_agent(settings, "news_translation"),
-        context_tokens=20000,
+        config=_SLOT,
+        context_tokens=_SLOT.max_tokens + 16_000,
     )
     publication = TranslationPublication(
         ref=NewsContentRef(saved_id=uuid4()),
@@ -120,8 +124,8 @@ async def test_all_application_languages_accept_complete_structurally_faithful_a
             ),
         ),
         language=language,
-        config=get_llm_config_for_agent(settings, "news_translation"),
-        context_tokens=20000,
+        config=_SLOT,
+        context_tokens=_SLOT.max_tokens + 16_000,
     )
     spec = plan.units[0].translation
     assert spec is not None

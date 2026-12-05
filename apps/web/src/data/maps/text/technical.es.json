@@ -308,9 +308,9 @@
     },
     "t.scheduler": {
       "name": "Programador de líder único",
-      "role": "Un solo proceso lanza las tareas; cada tarea periódica lleva un jitter para no arrancar en el mismo segundo; las recurrencias pasan por un único motor.",
+      "role": "Un solo proceso lanza las tareas; cada tarea periódica lleva un jitter para no arrancar en el mismo segundo; las recurrencias pasan por un único motor. El líder publica la agenda de tareas: cada cadencia y su próxima ejecución.",
       "stack": ["APScheduler", "Elección de líder", "Jitter", "Motor de recurrencia"],
-      "src": "f72fdfd86abf"
+      "src": "ef00fb2f110e"
     },
     "t.proactive": {
       "name": "Motor proactivo",
@@ -320,9 +320,9 @@
     },
     "t.jobs": {
       "name": "Tareas duraderas",
-      "role": "Reuniones, transmisiones de voz, proyecciones: cada trabajo largo es una fila reclamada, que se reanuda tras una parada y se liquida a partir de un resultado explícito.",
+      "role": "Reuniones, transmisiones de voz, proyecciones: cada trabajo largo es una fila reclamada, que se reanuda tras una parada y se liquida a partir de un resultado explícito. Cuando PostgreSQL atestigua la muerte del proceso que la tenía, la fila la libera el siguiente que la necesita, sin operador.",
       "stack": ["Filas reclamadas", "FOR UPDATE SKIP LOCKED", "Reanudación tras una parada"],
-      "src": "27460ffcbe48"
+      "src": "8982ca0aab8e"
     },
     "t.selfdiag": {
       "name": "Autodiagnóstico",
@@ -386,9 +386,9 @@
     },
     "t.alerts": {
       "name": "Alertas",
-      "role": "Alertas que despiertan por un motivo, cada una con su runbook, validadas como una matriz de configuraciones.",
+      "role": "Alertas que despiertan por un motivo, cada una con su runbook, validadas como una matriz de configuraciones. Cada alerta entra con casos en los que debe saltar y callar, y cada pila carga los umbrales de su propio entorno.",
       "stack": ["Alertmanager", "Umbrales por entorno", "Runbooks"],
-      "src": "cb76c097ebae"
+      "src": "f5301d271e8d"
     },
     "t.logs": {
       "name": "Logs",
@@ -398,9 +398,9 @@
     },
     "t.tracing": {
       "name": "Trazas",
-      "role": "Seguir una petición a través de las capas, y cada llamada a un modelo con sus tokens; una traza lleva la plantilla de la ruta, nunca la dirección concreta.",
+      "role": "Seguir una petición a través de las capas, y cada llamada a un modelo con sus tokens; una traza lleva la plantilla de la ruta, nunca la dirección concreta. El panel de ejecución observa solo mientras está visible, mediante un flujo independiente; indica las lagunas y lee los hechos registrados a petición.",
       "stack": ["Tempo", "OpenTelemetry", "Langfuse (opcional)"],
-      "src": "ece7456bef46"
+      "src": "c99ad7f552fb"
     },
     "t.docker": {
       "name": "Imágenes y composición",

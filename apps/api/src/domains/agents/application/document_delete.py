@@ -28,7 +28,6 @@ from src.domains.rag_spaces.models import RAGChunk, RAGDocument
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_rag_spaces import rag_documents_total_count
 
 logger = get_logger(__name__)
 
@@ -69,18 +68,12 @@ async def _verify_deleted_documents(db: AsyncSession, selected: DocumentDeleteSe
         raise ResourceConflictError("document_delete", detail={"error_code": "STALE_STATE"})
 
 
-async def _cleanup(expected: DocumentDeleteSelection, retirements: tuple[UUID, ...]) -> bool:
+async def _cleanup(retirements: tuple[UUID, ...]) -> bool:
     try:
-        complete = await cleanup_retired_files(only_ids=retirements)
+        return await cleanup_retired_files(only_ids=retirements)
     except (Exception, asyncio.CancelledError) as error:
         logger.warning("document_file_cleanup_pending", error_type=type(error).__name__)
-        complete = False
-    for item in expected.items:
-        try:
-            rag_documents_total_count.labels(status=item.status).dec()
-        except Exception as error:
-            logger.warning("document_deletion_telemetry_failed", error_type=type(error).__name__)
-    return complete
+        return False
 
 
 async def execute_document_deletion(
@@ -122,4 +115,4 @@ async def execute_document_deletion(
     receipt.committed = True
     public = {**selected.public_scope(after=True), "removed": True, "file_cleanup_pending": True}
     receipt.values = {"documents_to_delete": public}
-    public["file_cleanup_pending"] = not await _cleanup(selected, retirements)
+    public["file_cleanup_pending"] = not await _cleanup(retirements)

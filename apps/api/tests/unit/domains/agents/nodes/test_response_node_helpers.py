@@ -43,6 +43,7 @@ from src.domains.agents.nodes.response_node import (
     _render_response_html,
 )
 from src.domains.agents.services.business_metrics import ConversationMetrics
+from tests.helpers.debug_observation import observing
 from tests.helpers.runtime_context import installed_runtime_context
 
 _RESP = "src.domains.agents.nodes.response_node"
@@ -98,7 +99,7 @@ def test_launch_knowledge_enrichment_skips_without_query_intelligence():
     with installed_runtime_context():
         task, result = _launch_knowledge_enrichment({"query_intelligence": None}, "r", "fr")
     assert task is None
-    assert isinstance(result, dict) and "skip_reason" in result
+    assert result in {"feature_disabled", "no_query_intelligence"}
 
 
 # --- _await_knowledge_enrichment ---------------------------------------------
@@ -106,10 +107,11 @@ def test_launch_knowledge_enrichment_skips_without_query_intelligence():
 
 @pytest.mark.asyncio
 async def test_await_knowledge_enrichment_no_task_preserves_input():
-    incoming = {"skip_reason": "no_keywords"}
-    ctx, result = await _await_knowledge_enrichment(None, incoming, "r")
+    incoming = "no_keywords"
+    with observing("r") as probe:
+        ctx = await _await_knowledge_enrichment(None, incoming, "r")
     assert ctx == ""
-    assert result is incoming
+    assert probe.events[0].data == {"reason": incoming}
 
 
 # --- _extract_qi_response_hints ----------------------------------------------
@@ -222,19 +224,19 @@ def _launch(state, **context_overrides):
 def test_launch_ke_feature_disabled():
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", False):
         task, res = _launch({"query_intelligence": {}})
-    assert task is None and res == {"skip_reason": "feature_disabled"}
+    assert task is None and res == "feature_disabled"
 
 
 def test_launch_ke_no_query_intelligence():
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch({"query_intelligence": None}, deps=object())
-    assert task is None and res == {"skip_reason": "no_query_intelligence"}
+    assert task is None and res == "no_query_intelligence"
 
 
 def test_launch_ke_no_tool_deps():
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch({"query_intelligence": {"a": 1}})
-    assert task is None and res == {"skip_reason": "no_tool_deps"}
+    assert task is None and res == "no_tool_deps"
 
 
 def test_launch_ke_outside_a_run_skips_on_dependencies():
@@ -246,28 +248,28 @@ def test_launch_ke_outside_a_run_skips_on_dependencies():
     """
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch_knowledge_enrichment({"query_intelligence": {"a": 1}}, "r", "fr")
-    assert task is None and res == {"skip_reason": "no_tool_deps"}
+    assert task is None and res == "no_tool_deps"
 
 
 def test_launch_ke_skip_domain_web_search():
     qi = {"encyclopedia_keywords": ["x"], "primary_domain": "web_search"}
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch({"query_intelligence": qi}, deps=object())
-    assert task is None and res == {"skip_reason": "web_search_domain"}
+    assert task is None and res == "web_search_domain"
 
 
 def test_launch_ke_mcp_domain():
     qi = {"encyclopedia_keywords": ["x"], "primary_domain": "mcp_gmail"}
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch({"query_intelligence": qi}, deps=object())
-    assert task is None and res == {"skip_reason": "mcp_domain"}
+    assert task is None and res == "mcp_domain"
 
 
 def test_launch_ke_no_keywords():
     qi = {"encyclopedia_keywords": [], "primary_domain": None}
     with patch(f"{_RESP}.settings.knowledge_enrichment_enabled", True):
         task, res = _launch({"query_intelligence": qi}, deps=object())
-    assert task is None and res == {"skip_reason": "no_keywords"}
+    assert task is None and res == "no_keywords"
 
 
 @pytest.mark.asyncio
@@ -304,7 +306,9 @@ async def test_await_ke_success_builds_debug_payload():
     async def _ok():
         return ctx
 
-    context, res = await _await_knowledge_enrichment(_ok(), None, "r")
+    with observing("r") as probe:
+        context = await _await_knowledge_enrichment(_ok(), None, "r")
+    res = probe.events[0].data
     assert context == "CTX"
     assert res["endpoint"] == "web"
     assert res["keyword_used"] == "paris"
@@ -318,9 +322,11 @@ async def test_await_ke_none_result_marks_no_result():
     async def _none():
         return None
 
-    context, res = await _await_knowledge_enrichment(_none(), {"skip_reason": "x"}, "r")
+    with observing("r") as probe:
+        context = await _await_knowledge_enrichment(_none(), "x", "r")
+    res = probe.events[0].data
     assert context == ""
-    assert res == {"skip_reason": "no_result"}
+    assert res == {"reason": "no_result"}
 
 
 @pytest.mark.asyncio
@@ -328,9 +334,11 @@ async def test_await_ke_timeout_records_error():
     async def _timeout():
         raise TimeoutError()
 
-    context, res = await _await_knowledge_enrichment(_timeout(), None, "r")
+    with observing("r") as probe:
+        context = await _await_knowledge_enrichment(_timeout(), None, "r")
+    res = probe.events[0].data
     assert context == ""
-    assert res["error"] == "timeout"
+    assert res["reason"] == "timeout"
 
 
 @pytest.mark.asyncio
@@ -338,9 +346,11 @@ async def test_await_ke_generic_error_records_message():
     async def _boom():
         raise ValueError("boom")
 
-    context, res = await _await_knowledge_enrichment(_boom(), None, "r")
+    with observing("r") as probe:
+        context = await _await_knowledge_enrichment(_boom(), None, "r")
+    res = probe.events[0].data
     assert context == ""
-    assert res == {"error": "boom"}
+    assert res == {"reason": "ValueError"}
 
 
 # --- _parse_psyche_appraisal -------------------------------------------------

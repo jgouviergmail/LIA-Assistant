@@ -1,6 +1,7 @@
 """Own one out-of-turn generation, its accounting and its close."""
 
 import asyncio
+from functools import partial
 from time import perf_counter
 from typing import Literal
 
@@ -157,23 +158,24 @@ async def run_writing_assist(call: WritingDispatch, model: WritingModel, languag
     except TimeoutError:
         await _close(call, "unknown", "writing_assist_unknown")
     except BaseAPIException as error:
-        await _close(call, "failed", _failure_code(error))
+        await _close(call, "failed", failure_code(error))
     except Exception as error:
         logger.warning(
             "writing_assist_failed",
             job_id=str(call.job),
             error_type=type(error).__name__,
-            validation_codes=_validation_codes(error),
+            validation_codes=validation_codes(error),
         )
         await _close(call, "failed", "writing_assist_failed")
     finally:
-        if outcome is not None:
-            await write_through_cancellation(
-                lambda: _file(call, run_id, outcome), attempts=3, label=WRITING_ASSIST_SLOT
-            )
+        # A stop that lands while the act is filed stays a stop, once the act is filed.
+        if outcome is not None and await write_through_cancellation(
+            partial(_file, call, run_id, outcome), attempts=3, label=WRITING_ASSIST_SLOT
+        ):
+            raise asyncio.CancelledError
 
 
-def _failure_code(error: BaseAPIException) -> str:
+def failure_code(error: BaseAPIException) -> str:
     """Keep only an authored machine verdict, never the provider's prose."""
     detail = error.detail
     code = detail.get("error_code") if isinstance(detail, dict) else None
@@ -186,7 +188,7 @@ def _failure_code(error: BaseAPIException) -> str:
     return code if isinstance(code, str) and len(code) <= 48 else "writing_assist_failed"
 
 
-def _validation_codes(error: Exception) -> tuple[str, ...]:
+def validation_codes(error: Exception) -> tuple[str, ...]:
     """Record validator codes without recording model text or untrusted field paths."""
     original = error.original_error if isinstance(error, StructuredOutputError) else error
     if not isinstance(original, ValidationError):

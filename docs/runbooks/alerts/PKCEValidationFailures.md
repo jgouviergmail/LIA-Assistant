@@ -1,5 +1,10 @@
 # PKCEValidationFailures - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. What it watched is now watched by [OAuthCallbacksRefused](OAuthCallbacksRefused.md):
+> OAuth callbacks refused on their state or their PKCE verifier.
+
 **Severity**: Warning
 **Component**: Authentication
 **Impact**: User authentication failures, potential security breach attempts

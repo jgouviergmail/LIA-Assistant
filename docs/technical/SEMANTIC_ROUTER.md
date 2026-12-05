@@ -142,8 +142,6 @@ result = await selector.select_tools(
 |----------|---------|-------------|
 | `SEMANTIC_TOOL_SELECTOR_MAX_TOOLS` | 8 | Max tools retournes |
 | `V3_TOOL_CALIBRATED_PRIMARY_MIN` | — | Coupe sur le score **calibré** (softmax), seul seuil réellement appliqué |
-| `SEMANTIC_DOMAIN_HARD_THRESHOLD` | 0.75 | High confidence domain match |
-| `SEMANTIC_DOMAIN_SOFT_THRESHOLD` | 0.65 | Uncertainty zone domain |
 | `SEMANTIC_DOMAIN_MAX_DOMAINS` | 5 | Max domains retournes |
 | `SEMANTIC_INTENT_HIGH_THRESHOLD` | 0.75 | High confidence intent detection |
 | `SEMANTIC_INTENT_FALLBACK_THRESHOLD` | 0.50 | Sous ce seuil → intent "full" |
@@ -155,24 +153,27 @@ Par défaut, l'analyseur de requête reçoit la requête d'origine et écrit lui
 
 Allumé, il est le poste `semantic_pivot` : ses valeurs par defaut sont dans `LLM_DEFAULTS` (`apps/api/src/domains/llm_config/constants.py`) et un administrateur les remplace dans Settings > Administration > LLM Configuration. Aucune variable d'environnement ne configure son modèle.
 
-### Thresholds (Code)
+### Selection is relative, not absolute (Code)
 
-```python
-# apps/api/src/domains/agents/services/tool_selector.py
+The selector applies no absolute similarity threshold (ADR-242): the raw cosine scores are
+min-max stretched, softmaxed at a temperature, and a tool is primary when its calibrated
+probability reaches a minimum. The two former absolute thresholds, and the module constants
+that kept them, were read by no code path and are gone (ADR-107 amendment 2026-12-04 (b)).
 
-DEFAULT_HARD_THRESHOLD = 0.70  # High confidence
-DEFAULT_SOFT_THRESHOLD = 0.60  # Uncertainty zone
-DEFAULT_MAX_TOOLS = 8          # Maximum tools returned
-```
+| What | Setting | Module default (`tool_selector.py`) |
+|------|---------|-------------------------------------|
+| Softmax temperature | `V3_TOOL_SOFTMAX_TEMPERATURE` | `DEFAULT_SOFTMAX_TEMPERATURE` |
+| Minimum calibrated probability of a primary tool | `V3_TOOL_CALIBRATED_PRIMARY_MIN` | `DEFAULT_CALIBRATED_PRIMARY_MIN` |
+| Tools returned at most | `SEMANTIC_TOOL_SELECTOR_MAX_TOOLS` | `DEFAULT_MAX_TOOLS` |
 
-### Custom Thresholds at Init
+### Overrides at Init
 
 ```python
 await selector.initialize(
     tool_manifests=manifests,
-    hard_threshold=0.75,  # More strict
-    soft_threshold=0.65,
     max_tools=5,
+    softmax_temperature=settings.v3_tool_softmax_temperature,
+    calibrated_primary_min=settings.v3_tool_calibrated_primary_min,
 )
 ```
 

@@ -1,89 +1,94 @@
 {
-  "title": "19 - Sub-agents & Skills",
-  "uid": "19-subagents-skills",
-  "tags": [
-    "lia",
-    "subagents",
-    "skills"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Delegated work: the ReAct sub-agents (spawns, duration, tokens, how each run ended) and the skills, their runner and their sandboxed commands.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
-      }
+      },
+      "id": 1,
+      "panels": [],
+      "title": "Overview",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "Sub-Agents Spawned (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(subagent_spawned_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Total sub-agent executions by agent name and mode.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -92,29 +97,68 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Total sub-agent executions by agent name and mode."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(subagent_spawned_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Sub-Agents Spawned (24h)",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "type": "stat",
-      "title": "Active Sub-Agents",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Number of sub-agents currently executing.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
@@ -122,64 +166,47 @@
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "subagent_active_count",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "Number of sub-agents currently executing."
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Sub-Agent Errors (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(subagent_errors_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "subagent_active_count",
+          "instant": false,
           "legendFormat": " ",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Active Sub-Agents",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total sub-agent execution errors by type.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -197,94 +224,57 @@
               }
             ]
           },
-          "noValue": "0"
+          "unit": "short"
         },
         "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "textMode": "auto",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total sub-agent execution errors by type."
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Tokens In (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 20,
+        "x": 8,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(subagent_tokens_in_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total prompt tokens consumed by sub-agent executions."
-    },
-    {
-      "id": 47,
-      "type": "stat",
-      "title": "Closed on budget (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(subagent_outcomes_total{outcome=\"closed_on_budget\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(subagent_errors_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Sub-Agent Errors (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Sub-loops whose budget ended the research: the closing pass wrote the answer without tools, from what the loop had gathered (ADR-083 amendment 2026-10-13). Before it, LangGraph replaced such an answer with its own sentence, or raised on an odd limit. A rising count says the budget is too tight for the tasks delegated, or that tools keep failing.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -298,29 +288,131 @@
               }
             ]
           },
-          "noValue": "0"
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "id": 47,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Sub-loops whose budget ended the research: the closing pass wrote the answer without tools, from what the loop had gathered (ADR-083 amendment 2026-10-13). Before it, LangGraph replaced such an answer with its own sentence, or raised on an odd limit. A rising count says the budget is too tight for the tasks delegated, or that tools keep failing."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(subagent_outcomes_total{outcome=\"closed_on_budget\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Closed on budget (24h)",
+      "type": "stat"
     },
     {
-      "id": 48,
-      "type": "timeseries",
-      "title": "Outcomes (by agent/outcome)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total prompt tokens consumed by sub-agent executions.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 7,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(subagent_tokens_in_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens In (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How every sub-loop run ended: answered, closed_on_budget (the closing pass wrote the answer), truncated (cut at the output budget), empty, error. Empty panel = zero runs in the window.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
@@ -328,62 +420,72 @@
         "x": 0,
         "y": 5
       },
+      "id": 48,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (agent_name, outcome) (rate(subagent_outcomes_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{agent_name}} ({{outcome}})",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "How every sub-loop run ended: answered, closed_on_budget (the closing pass wrote the answer), truncated (cut at the output budget), empty, error. Empty panel = zero runs in the window."
+      "title": "Outcomes (by agent/outcome)",
+      "type": "timeseries"
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "Invocation Rates",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 9
-      }
+      },
+      "id": 10,
+      "panels": [],
+      "title": "Invocation Rates",
+      "type": "row"
     },
     {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Spawn Rate (by agent/mode)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total sub-agent executions by agent name and mode.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -391,16 +493,43 @@
         "x": 0,
         "y": 10
       },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (agent_name, mode) (rate(subagent_spawned_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{agent_name}} ({{mode}})",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Spawn Rate (by agent/mode)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total sub-agent execution errors by type. Empty panel = zero events in the window (healthy).",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -413,28 +542,10 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total sub-agent executions by agent name and mode."
-    },
-    {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Errors Rate (by agent/type)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
@@ -442,89 +553,56 @@
         "x": 12,
         "y": 10
       },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (agent_name, error_type) (rate(subagent_errors_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{agent_name}} ({{error_type}})",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total sub-agent execution errors by type. Empty panel = zero events in the window (healthy)."
+      "title": "Errors Rate (by agent/type)",
+      "type": "timeseries"
     },
     {
-      "id": 20,
-      "type": "row",
-      "title": "Performance & Duration",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 18
-      }
+      },
+      "id": 20,
+      "panels": [],
+      "title": "Performance & Duration",
+      "type": "row"
     },
     {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Sub-Agent Duration P50/P95/P99 (by agent)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 19
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.5, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
-          "legendFormat": "P50 {{agent_name}}",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
-          "legendFormat": "P95 {{agent_name}}",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.99, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
-          "legendFormat": "P99 {{agent_name}}",
-          "refId": "C"
-        }
-      ],
+      "description": "Duration of sub-agent execution in seconds. Shown: p50/p95/p99 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -537,46 +615,90 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Duration of sub-agent execution in seconds. Shown: p50/p95/p99 percentile."
-    },
-    {
-      "id": 22,
-      "type": "bargauge",
-      "title": "Duration P95 (by agent)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
+        "x": 0,
         "y": 19
+      },
+      "id": 21,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "P50 {{agent_name}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
-          "legendFormat": "{{agent_name}}",
-          "refId": "A",
-          "instant": true
+          "instant": false,
+          "legendFormat": "P95 {{agent_name}}",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "P99 {{agent_name}}",
+          "range": true,
+          "refId": "C"
         }
       ],
+      "title": "Sub-Agent Duration P50/P95/P99 (by agent)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Duration of sub-agent execution in seconds. Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -585,40 +707,83 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 19
+      },
+      "id": 22,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
       },
-      "description": "Duration of sub-agent execution in seconds. Shown: p95 percentile."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (agent_name, le) (rate(subagent_duration_seconds_bucket[1h])))",
+          "instant": true,
+          "legendFormat": "{{agent_name}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Duration P95 (by agent)",
+      "type": "bargauge"
     },
     {
-      "id": 30,
-      "type": "row",
-      "title": "Token Consumption",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 27
-      }
+      },
+      "id": 30,
+      "panels": [],
+      "title": "Token Consumption",
+      "type": "row"
     },
     {
-      "id": 31,
-      "type": "timeseries",
-      "title": "Tokens In Rate (by agent)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total prompt tokens consumed by sub-agent executions.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -626,16 +791,43 @@
         "x": 0,
         "y": 28
       },
+      "id": 31,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (agent_name) (rate(subagent_tokens_in_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{agent_name}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Tokens In Rate (by agent)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total completion tokens consumed by sub-agent executions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -648,28 +840,10 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total prompt tokens consumed by sub-agent executions."
-    },
-    {
-      "id": 32,
-      "type": "timeseries",
-      "title": "Tokens Out Rate (by agent)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
@@ -677,47 +851,36 @@
         "x": 8,
         "y": 28
       },
+      "id": 32,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (agent_name) (rate(subagent_tokens_out_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{agent_name}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total completion tokens consumed by sub-agent executions."
+      "title": "Tokens Out Rate (by agent)",
+      "type": "timeseries"
     },
     {
-      "id": 33,
-      "title": "Skills — detection and the script runner",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -725,135 +888,145 @@
         "x": 0,
         "y": 36
       },
-      "panels": []
+      "id": 33,
+      "panels": [],
+      "title": "Skills — detection and the script runner",
+      "type": "row"
     },
     {
-      "id": 34,
-      "title": "Skill runner: no tool called (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Script-skill runs in the response node whose sub-agent called NO tool and answered in prose about a widget that does not exist (production 2026-09-20: misled by an earlier text game in the history, the result dropped in silence). Expected 0: the runner is handed the activated skill and the history only for a dialogue skill. The instructions fall back to the passive injection; the log `skill_runner_no_tool_call` names the skill.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 0,
         "y": 37
       },
-      "targets": [
-        {
-          "expr": "sum(increase(skill_runner_outcomes_total{outcome=\"no_tool_call\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 34,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Script-skill runs in the response node whose sub-agent called NO tool and answered in prose about a widget that does not exist (production 2026-09-20: misled by an earlier text game in the history, the result dropped in silence). Expected 0: the runner is handed the activated skill and the history only for a dialogue skill. The instructions fall back to the passive injection; the log `skill_runner_no_tool_call` names the skill."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(skill_runner_outcomes_total{outcome=\"no_tool_call\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Skill runner: no tool called (24h)",
+      "type": "stat"
     },
     {
-      "id": 35,
-      "title": "Skill runner errors (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The runner raised (`skill_react_agent_error`); the instructions fell back to the passive injection.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 6,
         "y": 37
       },
-      "targets": [
-        {
-          "expr": "sum(increase(skill_runner_outcomes_total{outcome=\"error\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 35,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
-      },
-      "description": "The runner raised (`skill_react_agent_error`); the instructions fell back to the passive injection."
-    },
-    {
-      "id": 36,
-      "title": "Skill detection: retained vs suppressed (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 12,
-        "y": 37
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(skill_detection_retained_total[1h]))",
-          "legendFormat": "retained",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(skill_runner_outcomes_total{outcome=\"error\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
           "refId": "A"
-        },
-        {
-          "expr": "sum by (reason) (increase(skill_detection_suppressed_total[1h]))",
-          "legendFormat": "suppressed · {{reason}}",
-          "refId": "B"
         }
       ],
+      "title": "Skill runner errors (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Skill names the analyzer filled and the router kept, against those a filter discarded (`mcp_domain`: filled against an MCP primary domain — measured 2026-09-20 on 3 of 4 tic-tac-toe turns, because the prompt forced a domain on a skill that touches none; the prompt now leaves it null. `unknown_skill`, `sentinel_name`: a name that is not a skill). A steady suppressed rate on one reason names a prompt to read.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
@@ -861,18 +1034,53 @@
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 37
+      },
+      "id": 36,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Skill names the analyzer filled and the router kept, against those a filter discarded (`mcp_domain`: filled against an MCP primary domain — measured 2026-09-20 on 3 of 4 tic-tac-toe turns, because the prompt forced a domain on a skill that touches none; the prompt now leaves it null. `unknown_skill`, `sentinel_name`: a name that is not a skill). A steady suppressed rate on one reason names a prompt to read."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(skill_detection_retained_total[1h]))",
+          "instant": false,
+          "legendFormat": "retained",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (increase(skill_detection_suppressed_total[1h]))",
+          "instant": false,
+          "legendFormat": "suppressed · {{reason}}",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Skill detection: retained vs suppressed (1h)",
+      "type": "timeseries"
     },
     {
-      "id": 40,
-      "type": "row",
-      "title": "Skill library and imports from an address (ADR-327)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -880,26 +1088,65 @@
         "x": 0,
         "y": 43
       },
-      "panels": []
+      "id": 40,
+      "panels": [],
+      "title": "Skill library and imports from an address (ADR-327)",
+      "type": "row"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Searches, previews, installs and updates through the skill library, by the outcome the person was answered: `ok`, or the stable refusal code. A run of `skill_library_rate_limited` means GitHub's anonymous allowance (60 requests per hour for the whole instance) is spent: set SKILL_LIBRARY_GITHUB_TOKEN. A run of `skill_library_audit_blocked` is the audit level doing its job.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 44
+      },
       "id": 41,
-      "title": "Skill library: operations by outcome (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 44
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (operation, outcome) (increase(skill_library_operations_total[1h]))",
+          "instant": false,
           "legendFormat": "{{operation}} — {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Skill library: operations by outcome (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Skills imported from an https URL, by outcome: `blocked` (an SSRF refusal or a redirect), `too_large`, `fetch_failed`, `invalid_content`, `pipeline_rejected` (fetched, then refused by the import checks), `ok`.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
@@ -907,32 +1154,47 @@
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Searches, previews, installs and updates through the skill library, by the outcome the person was answered: `ok`, or the stable refusal code. A run of `skill_library_rate_limited` means GitHub's anonymous allowance (60 requests per hour for the whole instance) is spent: set SKILL_LIBRARY_GITHUB_TOKEN. A run of `skill_library_audit_blocked` is the audit level doing its job."
-    },
-    {
-      "id": 42,
-      "title": "Skill imports from an https address (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 44
       },
+      "id": 42,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (outcome) (increase(skill_url_imports_total[1h]))",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Skill imports from an https address (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Shell commands a skill ran in the throwaway container (ADR-327 lot 2): `succeeded`, `failed` (a non-zero exit, the model reads stderr), `timed_out` (SKILL_COMMAND_TIMEOUT_SECONDS), `refused` (the skill and the attached files exceed SKILL_COMMAND_MAX_INPUT_MB) or `unavailable`.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
@@ -940,117 +1202,159 @@
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Skills imported from an https URL, by outcome: `blocked` (an SSRF refusal or a redirect), `too_large`, `fetch_failed`, `invalid_content`, `pipeline_rejected` (fetched, then refused by the import checks), `ok`."
-    },
-    {
-      "id": 43,
-      "title": "Skill commands by outcome (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 52
       },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(skill_commands_total[1h]))",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
+      "id": 43,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
-      },
-      "description": "Shell commands a skill ran in the throwaway container (ADR-327 lot 2): `succeeded`, `failed` (a non-zero exit, the model reads stderr), `timed_out` (SKILL_COMMAND_TIMEOUT_SECONDS), `refused` (the skill and the attached files exceed SKILL_COMMAND_MAX_INPUT_MB) or `unavailable`."
-    },
-    {
-      "id": 44,
-      "title": "Skill command sandbox unavailable (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 52
       },
       "targets": [
         {
-          "expr": "sum(increase(skill_commands_total{outcome=\"unavailable\"}[24h])) or vector(0)",
-          "legendFormat": " ",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(skill_commands_total[1h]))",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Skill commands by outcome (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Commands the sandbox could not run at all — the daemon refused the container, the image is missing (SKILLS_SCRIPT_SANDBOX_IMAGE, `task sandbox:image:build`) or the bundle could not be unpacked. Expected 0; the log `skill_command_sandbox_unavailable` carries the exit status.",
       "fieldConfig": {
         "defaults": {
+          "decimals": 0,
           "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "value": null,
-                "color": "green"
+                "color": "green",
+                "value": null
               },
               {
-                "value": 1,
-                "color": "red"
+                "color": "red",
+                "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 52
+      },
+      "id": 44,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Commands the sandbox could not run at all — the daemon refused the container, the image is missing (SKILLS_SCRIPT_SANDBOX_IMAGE, `task sandbox:image:build`) or the bundle could not be unpacked. Expected 0; the log `skill_command_sandbox_unavailable` carries the exit status."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(skill_commands_total{outcome=\"unavailable\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Skill command sandbox unavailable (24h)",
+      "type": "stat"
     },
     {
-      "id": 45,
-      "title": "Skill proposals from the chat by operation and outcome (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-327: a skill written in the chat is PROPOSED (the tool) and installed from its card (the person's click). operation: propose, read, install; outcome: ok, refused (a package the import checks refused), unavailable, or the refusal code the card was answered with.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
         "y": 60
       },
+      "id": 45,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (operation, outcome) (increase(skill_proposals_total[1h]))",
+          "instant": false,
           "legendFormat": "{{operation}} · {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Skill proposals from the chat by operation and outcome (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ADR-327 lot 3: a skill's command that declared hosts. allowed: it ran through the egress proxy; asked: the person was asked about an unknown host (ReAct only); refused: a host nobody permitted where nobody could be asked, an invalid host, or the network switched off; proxy_unavailable: the proxy could not serve the run and nothing ran.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
@@ -1058,46 +1362,75 @@
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "ADR-327: a skill written in the chat is PROPOSED (the tool) and installed from its card (the person's click). operation: propose, read, install; outcome: ok, refused (a package the import checks refused), unavailable, or the refusal code the card was answered with."
-    },
-    {
-      "id": 46,
-      "title": "Skill commands on the network by outcome (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
         "y": 68
       },
+      "id": 46,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (outcome) (increase(skill_command_egress_total[1h]))",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "ADR-327 lot 3: a skill's command that declared hosts. allowed: it ran through the egress proxy; asked: the person was asked about an unknown host (ReAct only); refused: a host nobody permitted where nobody could be asked, an invalid host, or the network switched off; proxy_unavailable: the proxy could not serve the run and nothing ran."
+      "title": "Skill commands on the network by outcome (1h)",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "subagents",
+    "skills"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "19 - Sub-agents & Skills",
+  "uid": "19-subagents-skills",
+  "version": 1,
+  "weekStart": ""
 }

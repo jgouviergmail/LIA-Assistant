@@ -24,6 +24,7 @@ from src.domains.news.job_state import (
 from src.domains.news.jobs_repository import NewsJobsRepository
 from src.domains.news.retries import NewsCallNotSent, NewsProviderBackpressure
 from src.domains.news.runner import NewsCallResult, run_news_unit
+from src.infrastructure.scheduler import news_model
 from src.infrastructure.scheduler.news_accounting import reconcile_news_call
 from tests.helpers.committed_users import commit_owner
 from tests.integration.domains.news.test_budget import plan, priced_news, request
@@ -163,6 +164,62 @@ async def test_a_cancelled_call_whose_ledger_write_failed_is_still_a_cancellatio
         call = await db.get(NewsJobCall, receipt.call_ids[0])
         assert call is not None and call.state == NewsCallState.RECEIVED
     assert await reconcile_news_call(receipt.call_ids[0])
+
+
+@pytest.mark.parametrize("attempts_left", [1, 0])
+async def test_a_run_stopped_before_its_call_started_gives_the_work_back_and_stays_cancelled(
+    priced_news: None,
+    async_engine: AsyncEngine,
+    committed_user_ids: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+    attempts_left: int,
+) -> None:
+    """Nothing left and nothing refused it: the hold is released and, while an attempt is left,
+    the job waits for it; the executor that was stopped ends cancelled either way, never as an
+    ordinary unfinished unit."""
+    monkeypatch.setattr(settings, "llm_transient_retry_max", attempts_left)
+    owner = await commit_owner(async_engine, committed_user_ids)
+    async with AsyncSession(async_engine) as db:
+        receipt = await NewsAdmission(db).admit_plan(owner, request(), plan(), now=NOW)
+        claim = await NewsJobsRepository(db).claim_job(receipt.job_id, now=NOW)
+        assert claim is not None
+        await db.commit()
+    stopped = True
+
+    async def invoke(
+        permit: NewsCallPermit, unit: NewsUnit, config: LLMAgentConfig
+    ) -> NewsCallResult:
+        if stopped:
+            # The adapter's own verdict on a cancellation that lands before the provider call.
+            news_model._without_invoice(asyncio.CancelledError(), started=False)
+        return NewsCallResult(await usage(owner, receipt.job_id), "validated")
+
+    with pytest.raises(asyncio.CancelledError):
+        await run_news_unit(claim, invoke=invoke, reconcile=reconcile_news_call, now=NOW)
+    async with AsyncSession(async_engine) as db:
+        calls = (
+            await db.scalars(
+                select(NewsJobCall)
+                .where(NewsJobCall.job_id == receipt.job_id)
+                .order_by(NewsJobCall.attempt)
+            )
+        ).all()
+        job = await db.get(NewsJob, receipt.job_id)
+        assert job is not None
+        if not attempts_left:
+            assert [call.state for call in calls] == [NewsCallState.RELEASED]
+            assert job.state == NewsJobState.FAILED
+            return
+        assert [call.state for call in calls] == [NewsCallState.RELEASED, NewsCallState.RESERVED]
+        assert job.state == NewsJobState.QUEUED
+        later = job.due_at
+        next_claim = await NewsJobsRepository(db).claim_job(receipt.job_id, now=later)
+        assert next_claim is not None
+        await db.commit()
+    stopped = False
+    assert await run_news_unit(next_claim, invoke=invoke, reconcile=reconcile_news_call, now=later)
+    async with AsyncSession(async_engine) as db:
+        assert (await db.get(NewsJob, receipt.job_id)).state == NewsJobState.SUCCEEDED
 
 
 @pytest.mark.parametrize("refusal", ["connection", "rate_limit"])

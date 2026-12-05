@@ -276,7 +276,6 @@ class ChatStreamChunk(BaseModel):
         - content_replacement: Full content replacement after post-processing (Phase 5.5)
         - router_decision: Router metadata (intention, confidence, etc.)
         - execution_step: Execution step tracking (node/tool with emoji and i18n)
-        - debug_metrics: Scoring metrics with thresholds (only when DEBUG=true)
         - hitl_interrupt: HITL interrupt (used in resumption strategies)
         - hitl_interrupt_metadata: HITL streaming metadata (step 1: immediate)
         - hitl_question_token: HITL streaming question token (step 2: progressive)
@@ -309,8 +308,6 @@ class ChatStreamChunk(BaseModel):
         "registry_update",  # Data Registry: Registry items for frontend rendering (emitted BEFORE tokens)
         "application_state_changed",  # Addressed hints; clients reread current authorized values.
         # Debug Panel: Scoring metrics for threshold tuning (only emitted when DEBUG=true)
-        "debug_metrics",  # Debug: All scoring metrics with thresholds for debug panel
-        "debug_metrics_update",  # Debug: Supplementary metrics (post-background tasks, merged by frontend)
         "hitl_interrupt",  # HITL interrupt (used in resumption strategies)
         "hitl_interrupt_metadata",  # HITL Streaming: Step 1 - Metadata chunk (immediate)
         "hitl_question_token",  # HITL Streaming: Step 2 - Progressive question tokens

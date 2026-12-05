@@ -109,6 +109,27 @@ def validate_audio_pair(
         )
 
 
+def validate_video_rate(video_input: Decimal | None, pricing_unit: str) -> None:
+    """Refuse an image and video rate on a unit that counts no token.
+
+    ONE rule for the creation payload and the service's merged update state
+    (ADR-299 amendment 2026-12-04): a camera's frames are counted in tokens by
+    the provider, so a tariff per minute of audio could not price them.
+
+    Args:
+        video_input: The image and video input rate, or None.
+        pricing_unit: The tariff's unit.
+
+    Raises:
+        ValueError: On a rate beside a unit other than ``per_1m_tokens``.
+    """
+    if video_input is not None and pricing_unit != "per_1m_tokens":
+        raise ValueError(
+            "video_input_unit_price is only accepted with pricing_unit='per_1m_tokens' "
+            f"(a {pricing_unit!r} tariff counts no token to price an image by)"
+        )
+
+
 class ModelPriceResponse(BaseModel):
     """Response model for an LLM model + its active pricing.
 
@@ -131,6 +152,13 @@ class ModelPriceResponse(BaseModel):
     audio_output_unit_price: Decimal | None = Field(
         default=None,
         description="Audio output rate in USD (ADR-300); None = no audio rate declared",
+    )
+    video_input_unit_price: Decimal | None = Field(
+        default=None,
+        description=(
+            "Image and video input rate in USD (ADR-299 amendment 2026-12-04); "
+            "None = no image rate declared"
+        ),
     )
     pricing_unit: PricingUnitLiteral
     effective_from: datetime
@@ -291,6 +319,15 @@ class ModelPriceCreate(BaseModel):
     audio_output_unit_price: Decimal | None = Field(
         default=None, ge=0, description="Audio output rate in USD per the unit (ADR-300)."
     )
+    video_input_unit_price: Decimal | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Image and video input rate in USD per the unit (ADR-299 amendment "
+            "2026-12-04): what a live model that sees bills a camera's frames at. "
+            "Only with pricing_unit='per_1m_tokens'."
+        ),
+    )
     time_slots: list[TimeSlotPrice] | None = Field(
         default=None,
         description=(
@@ -309,6 +346,12 @@ class ModelPriceCreate(BaseModel):
         validate_audio_pair(
             self.audio_input_unit_price, self.audio_output_unit_price, self.pricing_unit
         )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_video_price(self) -> ModelPriceCreate:
+        """An image and video rate is token-billed."""
+        validate_video_rate(self.video_input_unit_price, self.pricing_unit)
         return self
 
     @model_validator(mode="after")
@@ -386,6 +429,15 @@ class ModelPriceUpdate(BaseModel):
     audio_output_unit_price: Decimal | None = Field(
         default=None, ge=0, description="Audio output rate (ADR-300); same rules."
     )
+    video_input_unit_price: Decimal | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Image and video input rate (ADR-299 amendment 2026-12-04). Omitted = "
+            "inherit the current row's; the MERGED rate must be token-billed, which "
+            "the service judges."
+        ),
+    )
     time_slots: list[TimeSlotPrice] | None = Field(
         default=None,
         description=(
@@ -416,6 +468,15 @@ class ModelPriceUpdate(BaseModel):
             "Explicitly set BOTH audio rates back to NULL — the pair is one "
             "declaration. A plain None cannot express it: the service builds "
             "its change-set with exclude_none (the cached price's own trap)."
+        ),
+    )
+
+    clear_video_price: bool = Field(
+        default=False,
+        description=(
+            "Explicitly set video_input_unit_price back to NULL. A plain None "
+            "cannot express it: the service builds its change-set with "
+            "exclude_none (the cached price's own trap)."
         ),
     )
 
@@ -462,6 +523,22 @@ class ModelPriceUpdate(BaseModel):
                 "audio rates are only accepted with pricing_unit='per_1m_tokens' "
                 f"(a {self.pricing_unit!r} tariff already bills the audio by its unit)"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_video_price(self) -> ModelPriceUpdate:
+        """Refuse clearing and setting together, and a rate beside a unit that counts no token.
+
+        The unit check here covers a payload carrying BOTH fields; the merged
+        state (an inherited rate under a switched unit) is the service's.
+        """
+        if self.clear_video_price and self.video_input_unit_price is not None:
+            raise ValueError(
+                "clear_video_price and video_input_unit_price are mutually exclusive: "
+                "choose clearing or a value, not both"
+            )
+        if self.pricing_unit is not None:
+            validate_video_rate(self.video_input_unit_price, self.pricing_unit)
         return self
 
     @model_validator(mode="after")

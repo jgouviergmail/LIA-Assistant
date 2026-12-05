@@ -239,16 +239,21 @@ class TestUpdateConfigThinkingBudgetFloor:
             reasoning_budget_range=None,
         )
 
-    async def test_heavy_thinking_inheriting_small_default_rejected(self) -> None:
+    async def test_heavy_thinking_inheriting_small_default_rejected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The exact incident shape: effort=high, max_tokens empty → inherited tiny cap."""
         from src.core.config import settings
         from src.domains.llm_config.constants import LLM_DEFAULTS
 
         floor = settings.llm_thinking_max_tokens_floor
-        # Precondition, not an oracle: the scenario needs a type whose code
-        # default is below the floor (briefing = a short-output, non-thinking
-        # calibration). If this ever fails, pick another such type.
-        assert LLM_DEFAULTS["briefing"].max_tokens < floor
+        # The scenario needs a type whose code default is below the floor: the shipped
+        # defaults (production's configuration) have none, so the test gives briefing one.
+        monkeypatch.setitem(
+            LLM_DEFAULTS,
+            "briefing",
+            LLM_DEFAULTS["briefing"].model_copy(update={"max_tokens": floor // 2}),
+        )
 
         service, db = _make_service()
         update = LLMTypeConfigUpdate(
@@ -306,18 +311,20 @@ class TestUpdateConfigThinkingBudgetFloor:
 
         db.commit.assert_awaited()
 
-    async def test_small_explicit_max_tokens_with_inherited_heavy_default_rejected(self) -> None:
+    async def test_small_explicit_max_tokens_with_inherited_heavy_default_rejected(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The mirror shape: shrink max_tokens on a type whose DEFAULT thinks."""
         from src.domains.llm_config.constants import LLM_DEFAULTS
 
-        # Precondition: compaction's code default asks for thinking.
-        default_reasoning = LLM_DEFAULTS["compaction"].reasoning_effort
-        assert default_reasoning is not None
-        assert default_reasoning.budget_tokens is not None or default_reasoning.level not in (
-            "provider_default",
-            "none",
-            "minimal",
-            "low",
+        # The scenario needs a type whose code default asks for heavy thinking: the test
+        # gives compaction one rather than depend on the shipped level.
+        monkeypatch.setitem(
+            LLM_DEFAULTS,
+            "compaction",
+            LLM_DEFAULTS["compaction"].model_copy(
+                update={"reasoning_effort": ReasoningIntent(level="high")}
+            ),
         )
 
         service, db = _make_service()

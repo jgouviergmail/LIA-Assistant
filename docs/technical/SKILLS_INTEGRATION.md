@@ -264,6 +264,9 @@ see — the runner's `UserLocation` context existed for exactly that request.
 | `domains/skills/command_sandbox.py` | The `docker run` line, the constant bootstrap, the bounded reader |
 | `domains/skills/command_outputs.py` | What a command wrote under `out/` becomes the person's generated files |
 | `domains/skills/sandbox_toolbox.py` | What the sandbox image holds — commands, libraries, absences — declared once |
+| `domains/skills/sandbox_env.py` | The environment LIA itself sets in a sandbox run: the names no key may take |
+| `domains/skills/keys.py`, `keys_service.py`, `keys_repository.py`, `keys_schemas.py` | The keys a person keeps for a skill or a plugin: what makes one acceptable, the screen's reads and writes, what a run carries ([ADR-327](../architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md) amendment 2026-12-04) |
+| `domains/skills/keys_router.py`, `domains/plugins/keys_router.py` | The keys' routes, for a skill and for a plugin |
 | `domains/skills/catalogue_manifests.py` | Tool manifests |
 | `domains/skills/router.py` | API endpoints (list, import, delete, toggle, reload) |
 | `domains/skills/usage.py` | A skill's use: one atomic count per run, the dormancy verdict, the ONE door the answer to the switch-off proposal goes through (lot 14) |
@@ -287,6 +290,7 @@ see — the runner's `UserLocation` context existed for exactly that request.
 | `components/settings/SkillGuideModal.tsx` | User guide modal (SKILL.md format, plan_template reference) |
 | `components/settings/skill-library/` | « Find skills »: search, GitHub address, preview, install, installed skills and their updates |
 | `hooks/useSkillLibrary.ts`, `lib/skill-library/` | The library's API calls, its dialog state machine and its refusal sentences |
+| `components/settings/skill-keys/SkillKeysPanel.tsx`, `hooks/useSkillKeys.ts`, `lib/skill-keys.ts` | The keys of a skill (its detail sheet) and of a plugin (a row action): the list, the form, the server's refusals |
 
 ## API Endpoints
 
@@ -319,6 +323,18 @@ account, holding no request session while they wait on the network.
 | POST | `/skill-library/installed/{skill_id}/update` | Install that version |
 
 Removing a library skill is `DELETE /skills/{name}`; its provenance row cascades.
+
+### Skill keys endpoints ([ADR-327](../architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md) amendment 2026-12-04)
+
+The same three routes for a skill (`/skills/{skill_id}/keys`) and for a plugin
+(`/plugins/{plugin_id}/keys`), both mounted with the skills. The skills' capability switch
+stands on the `PUT` alone: a key already stored is always read and deleted.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/skills/{skill_id}/keys` | The keys — never their values — with the bounds a writer is held to and whether a command reaches the network now |
+| PUT | `/skills/{skill_id}/keys/{name}` | Keep a key under that variable name (`{value, host, header_name}`): a new one within the cap, or a replacement. A refusal is a structured 422, `skill_key_<field>_<reason>` |
+| DELETE | `/skills/{skill_id}/keys/{name}` | Forget it; 404 when the scope keeps none |
 
 ### Admin Endpoints (Superuser only)
 
@@ -455,6 +471,10 @@ SKILL_COMMAND_MAX_OUTPUT_FILES=10
 SKILL_COMMAND_NETWORK_ENABLED=true   # lot 3: `hosts` through the egress proxy (needs PYTHON_SANDBOX_EGRESS_ENABLED)
 SKILL_COMMAND_RATE_LIMIT_CALLS=12    # commands one account may run per window (read at every call)
 SKILL_COMMAND_RATE_LIMIT_WINDOW_SECONDS=60
+
+# Skill keys (ADR-327 amendment 2026-12-04)
+SKILL_KEYS_MAX_PER_SCOPE=10          # keys one skill or one plugin may keep per account; 0 keeps none
+SKILL_KEY_VALUE_MAX_CHARS=4096       # the longest key
 ```
 
 ## Import Pipeline (ADR-118)
@@ -747,6 +767,19 @@ hand. The image carries npm/npx, git, curl and pip, each pointed at the
 proxy's CA; offline, npm is told so and fails at once. The act is recorded as
 `skill_command_network`; `skill_command_egress_total{outcome}` on dashboard 19;
 `task sandbox:egress:probe` measures the clients through the real proxy.
+
+**With a key the person typed (amendment 2026-12-04).** In the skill's detail
+sheet — or, once for all its skills, behind a plugin's row — a person names the
+environment variable a command reads, the host the key may travel to and the
+header it travels in, and types the key (`skills/keys.py`, table `skill_keys`).
+The key is encrypted, returned by no route, and never enters the sandbox: the
+command reads a per-run token from that variable, and the proxy swaps it on that
+host alone, in the header named or in the address's query. That host is then
+permitted for this skill's commands without a question and without the turn's
+data. A third-party skill carries the keys typed FOR it — never a connector's.
+A name LIA sets in the sandbox, or one a process reads as configuration, is
+refused; so is a key shorter than what the output scrub removes. When an import
+changes a skill's provenance, the keys typed for it are forgotten.
 
 ### Legacy mode — in-process subprocess
 

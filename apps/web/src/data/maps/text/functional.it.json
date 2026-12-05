@@ -217,9 +217,9 @@
     },
     "f.skills": {
       "name": "Competenze e plugin",
-      "role": "Agent Skills e Agent Plugins portabili, creati in LIA, importati o scelti in una biblioteca. Le normali skill di terzi lavorano separatamente; una copia ricevuta arriva disattivata e, dopo l’attivazione, segue la politica delle skill create dal destinatario.",
+      "role": "Agent Skills e Agent Plugins portabili, creati in LIA, importati o scelti in una biblioteca. Le normali skill di terzi lavorano separatamente; una copia ricevuta arriva disattivata e, dopo l’attivazione, segue la politica delle skill create dal destinatario. Una competenza può conservare le proprie chiavi API, ciascuna inviata a un solo host.",
       "goal": "Dare a LIA abilità portabili.",
-      "src": "541ca8de6b3e"
+      "src": "12e981ac2a94"
     },
     "f.rag": {
       "name": "Spazi di conoscenza",
@@ -235,9 +235,9 @@
     },
     "f.writing": {
       "name": "Spazio di scrittura",
-      "role": "Scrivere documenti con l’aiuto facoltativo di LIA e rivedere ogni proposta.",
+      "role": "Scrivere documenti con l’aiuto facoltativo di LIA e rivedere ogni proposta. In un documento Word, LIA colloca anche un’immagine o un grafico delle cifre selezionate.",
       "goal": "Mantenere il controllo sul testo salvato e scegliere dove collocarne una copia.",
-      "src": "d98c2bbb56fc"
+      "src": "85f6e31f681d"
     },
     "f.images": {
       "name": "Immagini generate",
@@ -283,9 +283,9 @@
     },
     "f.routines": {
       "name": "Routine",
-      "role": "Azioni pianificate ricorrenti o condizionali — tra cui il monitoraggio di un'e-mail attesa —, con la cronologia della settimana.",
+      "role": "Azioni pianificate ricorrenti o condizionali — tra cui il monitoraggio di un'e-mail attesa —, con la cronologia della settimana. Una condizione può anche attendere ciò che LIA conserva da sé (News, SMS, salute, ticket) o il compleanno di un contatto.",
       "goal": "Delegare ciò che si ripete, senza pensarci.",
-      "src": "1049f8e8af13"
+      "src": "c8cc1f851da9"
     },
     "f.reminders": {
       "name": "Promemoria",
@@ -319,9 +319,9 @@
     },
     "f.live": {
       "name": "Modalità Live",
-      "role": "Voce in tempo reale sulla tua chiave: il modo diretto legge i dati senza agire; quello delegato affida ogni richiesta al motore del chat e alle sue conferme. La sospensione chiude la connessione al fornitore.",
+      "role": "Voce in tempo reale sulla tua chiave: il modo diretto legge i dati senza agire; quello delegato affida ogni richiesta al motore del chat e alle sue conferme. La sospensione chiude la connessione al fornitore. Un modello che vede può anche guardare attraverso la tua fotocamera quando la accendi.",
       "goal": "Parlare in modo naturale, senza perdere la validazione né la tracciabilità.",
-      "src": "30523d5b1ff6"
+      "src": "94c48c7ea456"
     },
     "f.telephony": {
       "name": "Telefono",
@@ -367,9 +367,9 @@
     },
     "f.admin": {
       "name": "Impostazioni e amministrazione",
-      "role": "Impostazioni personali e scorciatoie fissate; per l'amministratore, un interruttore per capacità, la mappa delle capacità e la ricerca nelle impostazioni.",
+      "role": "Impostazioni personali e scorciatoie fissate; per l'amministratore, un interruttore per capacità, la mappa delle capacità e la ricerca nelle impostazioni. L’agenda delle attività in background dice quando viene eseguita ciascuna.",
       "goal": "Regolare tutto da un unico posto.",
-      "src": "86812bccc672"
+      "src": "785a40715ee5"
     },
     "f.diagnostics": {
       "name": "Autodiagnosi",

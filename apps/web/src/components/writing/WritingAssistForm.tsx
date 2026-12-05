@@ -272,7 +272,7 @@ export function WritingAssistForm({
           onStop={() => void stop()}
         />
       </form>
-      <WritingAssistUsage lng={lng} endpoint={endpoint} job={job} />
+      <WritingAssistUsage lng={lng} endpoint={endpoint} job={job} documentId={head.document.id} />
     </div>
   );
 }

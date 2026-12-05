@@ -8,7 +8,9 @@ gender hint) used by the dropdown to help the admin pick.
 For Edge, OpenAI and Gemini the catalogue is hard-coded — these providers
 have fixed, well-known voice sets that almost never change. For ElevenLabs
 the live API is queried (``GET /v1/voices``) since custom voice IDs are
-account-scoped and impossible to predict; where a voice is offered to a person
+account-scoped and impossible to predict; for Ollama the server is asked what
+the slot's own model names (``POST /api/show``): a voice list is the MODEL's,
+and it changes when a model is pulled. Where a voice is offered to a person
 or checked before LIA speaks with it, that list is read from a cache
 (:func:`get_cached_elevenlabs_voices`), which a voice list of any live engine
 encodes the same way (:func:`encode_voice_options`).
@@ -27,9 +29,17 @@ from redis.exceptions import RedisError
 
 from src.core.constants import (
     ELEVENLABS_VOICES_CACHE_TTL_SECONDS,
+    OLLAMA_CAPABILITY_SPEECH,
+    OLLAMA_TTS_DEFAULT_VOICE,
+    OLLAMA_VOICES_CACHE_TTL_SECONDS,
     REDIS_KEY_ELEVENLABS_VOICES_PREFIX,
+    REDIS_KEY_OLLAMA_VOICES_PREFIX,
 )
-from src.domains.voice.vendor_refusal import ELEVENLABS_CODE_PATHS, refusal_from_body
+from src.domains.voice.vendor_refusal import (
+    ELEVENLABS_CODE_PATHS,
+    OLLAMA_CODE_PATHS,
+    refusal_from_body,
+)
 from src.infrastructure.cache.redis import get_redis_cache
 
 logger = structlog.get_logger(__name__)
@@ -339,3 +349,127 @@ class ElevenLabsVoicesError(RuntimeError):
     def __init__(self, message: str, *, details: Mapping[str, object] | None = None) -> None:
         super().__init__(message)
         self.details = dict(details or {})
+
+
+# ----------------------------------------------------------------------
+# Ollama — the voices of ONE speech model, as its server lists them.
+# ----------------------------------------------------------------------
+
+
+class OllamaVoicesError(RuntimeError):
+    """The voices of an Ollama speech model could not be read (its facts in ``details``).
+
+    Attributes:
+        details: The status and bounded cause of a refusal, the type of a
+            transport failure, or what the answer lacked — never the server's words.
+    """
+
+    def __init__(self, message: str, *, details: Mapping[str, object] | None = None) -> None:
+        super().__init__(message)
+        self.details = dict(details or {})
+
+
+def _ollama_cache_key(root: str, model: str) -> str:
+    # A digest of the server AND the model: another model names other voices.
+    identity = f"{root}\x1f{model}".encode()
+    return f"{REDIS_KEY_OLLAMA_VOICES_PREFIX}{hashlib.sha256(identity).hexdigest()}"
+
+
+async def get_ollama_voices(root: str, model: str, *, timeout_seconds: float) -> list[VoiceOption]:
+    """The voices ``model`` speaks with, read live from the instance's Ollama server.
+
+    The checkpoint's own voice (``default``) comes first — every speech model has
+    it — then the names the server lists, in its order. A voice names no gender
+    and no language: the server says neither.
+
+    Args:
+        root: The server's root address.
+        model: The speech model.
+        timeout_seconds: The bound of the request.
+
+    Returns:
+        The model's voices.
+
+    Raises:
+        OllamaVoicesError: When the server cannot be reached, refuses the model
+            (never pulled: 404), or describes a model that cannot speak.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+            response = await client.post(f"{root}/api/show", json={"model": model})
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        # ``InvalidURL`` is no ``HTTPError``: a mistyped address is a server that
+        # cannot be reached, never an unclassified failure of the page that asked.
+        raise OllamaVoicesError(
+            "The Ollama server could not be reached",
+            details={"exception_type": type(exc).__name__},
+        ) from exc
+    if response.status_code >= 400:
+        refusal = refusal_from_body(response, *OLLAMA_CODE_PATHS)
+        logger.warning(
+            "ollama_voices_http_error", status_code=refusal.status, vendor_code=refusal.vendor_code
+        )
+        raise OllamaVoicesError(f"Ollama returned HTTP {refusal.status}", details=refusal.details())
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise OllamaVoicesError("Ollama answered no JSON", details={"reason": "not_json"}) from exc
+    capabilities = payload.get("capabilities") if isinstance(payload, dict) else None
+    if not isinstance(capabilities, list) or OLLAMA_CAPABILITY_SPEECH not in capabilities:
+        # A chat model answers too, and has no voice: said, never an empty list
+        # that would read as « a speech model with one voice ».
+        raise OllamaVoicesError(
+            "The model is not a speech model", details={"reason": "not_a_speech_model"}
+        )
+    listed = payload.get("voices")
+    named = [
+        name.strip()
+        for name in (listed if isinstance(listed, list) else [])
+        if isinstance(name, str) and name.strip() and name.strip() != OLLAMA_TTS_DEFAULT_VOICE
+    ]
+    return [
+        VoiceOption(OLLAMA_TTS_DEFAULT_VOICE, OLLAMA_TTS_DEFAULT_VOICE),
+        *(VoiceOption(name, name) for name in dict.fromkeys(named)),
+    ]
+
+
+async def get_cached_ollama_voices(
+    root: str, model: str, *, timeout_seconds: float
+) -> list[VoiceOption]:
+    """The model's voices, from cache when it holds them.
+
+    Read where a voice is offered to a person or checked before LIA speaks with
+    it; the administrator's picker reads the server live. Best effort: an
+    unreachable cache reads the server.
+
+    Args:
+        root: The server's root address.
+        model: The speech model.
+        timeout_seconds: The bound of a live reading.
+
+    Returns:
+        The voices, as :func:`get_ollama_voices` lists them.
+
+    Raises:
+        OllamaVoicesError: When the server cannot be read and nothing is cached.
+    """
+    key = _ollama_cache_key(root, model)
+    voices = await cached_voice_list(key)
+    if voices is not None:
+        return voices
+    voices = await get_ollama_voices(root, model, timeout_seconds=timeout_seconds)
+    await keep_voice_list(key, voices, OLLAMA_VOICES_CACHE_TTL_SECONDS, catalogue="ollama")
+    return voices
+
+
+async def peek_ollama_voices(root: str, model: str) -> list[VoiceOption] | None:
+    """The model's voices as the cache holds them — the server is never asked.
+
+    Args:
+        root: The server's root address.
+        model: The speech model.
+
+    Returns:
+        The cached list, or ``None`` when none is cached.
+    """
+    return await cached_voice_list(_ollama_cache_key(root, model))

@@ -14,6 +14,8 @@ import path from 'node:path';
 import type { Route } from '@playwright/test';
 
 import { test, expect, type MockRoute } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
+import { expectNoZoomOnFocus, expectOnOneLine } from './phone-lines';
 
 const french = JSON.parse(
   readFileSync(path.join(__dirname, '../../locales/fr/translation.json'), 'utf8')
@@ -25,10 +27,20 @@ const french = JSON.parse(
       notify_only_when_new: string;
       notify_only_when_new_hint: string;
       notify_only_when_new_unavailable: string;
-      condition: { page_change: string };
+      condition: { page_change: string; health_threshold: string; birthday_upcoming: string };
       query_label: { page_change: string };
       page_url: string;
       url_required: string;
+      source_hint: { health_threshold: string; birthday_upcoming: string };
+      health_metric: string;
+      health_metric_option: { heart_rate: string };
+      health_direction: string;
+      health_direction_option: { above: string; below: string };
+      health_value: string;
+      health_unit: { heart_rate: string };
+      value_required: string;
+      birthday_days: string;
+      days_invalid: string;
     };
     templates: {
       label: string;
@@ -92,6 +104,22 @@ const CREATED = {
   last_check_error: null,
   created_at: '2026-09-25T10:00:00Z',
   updated_at: '2026-09-25T10:00:00Z',
+};
+
+/** A server that also checks the records LIA keeps (ADR-322 amendment 2026-12-04). */
+const RECORDS_LISTING = {
+  ...LISTING,
+  condition_check_minutes: {
+    ...LISTING.condition_check_minutes,
+    news_match: 10,
+    sms_received: 10,
+    health_threshold: 10,
+    ticket_needs_me: 10,
+    // The contact book is read a few times a day: said in hours.
+    birthday_upcoming: 360,
+  },
+  health_condition_metrics: { steps: ['above'], heart_rate: ['above', 'below'] },
+  birthday_condition_max_days: 30,
 };
 
 const ROUTES: MockRoute[] = [
@@ -411,5 +439,168 @@ test.describe('routine studio (N-07, ADR-322)', () => {
       contains: '€',
     });
     expect(posted[0]).not.toHaveProperty('recurrence');
+  });
+
+  test('a health level is set with the ways the server publishes for its measure', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const level = { type: 'health_threshold', metric: 'heart_rate', direction: 'below', value: 55 };
+    const posted: Record<string, unknown>[] = [];
+    await authenticate({ language: 'fr' });
+    await mockApi([
+      ...ROUTES,
+      { url: '**/api/v1/scheduled-actions', method: 'GET', json: RECORDS_LISTING },
+      {
+        url: '**/api/v1/scheduled-actions',
+        method: 'POST',
+        handler: async (route: Route) => {
+          posted.push(route.request().postDataJSON() as Record<string, unknown>);
+          await route.fulfill({
+            status: 201,
+            json: { ...CREATED, title: 'Cœur au repos', condition_config: level },
+          });
+        },
+      },
+    ]);
+    await page.goto('/fr/dashboard/settings?section=scheduled-actions');
+    await page.getByRole('button', { name: 'Ajouter' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+
+    await dialog.getByLabel('Titre', { exact: true }).fill('Cœur au repos');
+    await dialog.getByLabel("Instruction pour l'assistant").fill('Dis-le-moi');
+    await dialog.getByRole('combobox', { name: 'Déclencheur' }).click();
+    await page.getByRole('option', { name: 'Quand une condition est remplie' }).click();
+    await dialog.getByRole('combobox', { name: 'Condition' }).click();
+    // What this server checks is what is offered: its six sources and five records.
+    await expect(page.getByRole('option')).toHaveCount(11);
+    await page.getByRole('option', { name: studio.condition.health_threshold }).click();
+
+    // Said before saving: what is read, and what the form still lacks.
+    await expect(dialog.getByText(studio.source_hint.health_threshold)).toBeVisible();
+    await expect(dialog.getByRole('alert')).toHaveText(studio.value_required);
+    await expect(dialog.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+
+    // A day's total only grows: steps offer « at or above » and nothing else.
+    const direction = dialog.getByRole('combobox', { name: studio.health_direction });
+    await direction.click();
+    await expect(page.getByRole('option')).toHaveText([studio.health_direction_option.above]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    // An average may be watched from below, from the keyboard like any list.
+    await dialog.getByRole('combobox', { name: studio.health_metric }).click();
+    await page.getByRole('option', { name: studio.health_metric_option.heart_rate }).click();
+    await direction.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('option', { name: studio.health_direction_option.below }).click();
+    const value = dialog.getByLabel(studio.health_value);
+    await value.fill('55');
+    // The unit is read with the field, never left to the eye alone.
+    await expect(value).toHaveAccessibleDescription(studio.health_unit.heart_rate);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await keepShot(dialog, 'routine-health-desktop.png');
+    expect(
+      (
+        await new AxeBuilder({ page })
+          .include('[role="dialog"]')
+          .withTags(['wcag2a', 'wcag2aa'])
+          .analyze()
+      ).violations
+    ).toEqual([]);
+
+    await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].trigger_kind).toBe('condition');
+    expect(posted[0].condition_config).toEqual(level);
+    expect(posted[0]).not.toHaveProperty('recurrence');
+  });
+
+  test('on a phone, a birthday window fits the form and its clock is said in hours', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    const posted: Record<string, unknown>[] = [];
+    await page.setViewportSize({ width: 390, height: 844 });
+    await authenticate({ language: 'fr' });
+    await mockApi([
+      ...ROUTES,
+      { url: '**/api/v1/scheduled-actions', method: 'GET', json: RECORDS_LISTING },
+      {
+        url: '**/api/v1/scheduled-actions',
+        method: 'POST',
+        handler: async (route: Route) => {
+          posted.push(route.request().postDataJSON() as Record<string, unknown>);
+          await route.fulfill({
+            status: 201,
+            json: {
+              ...CREATED,
+              title: 'Anniversaires',
+              condition_config: { type: 'birthday_upcoming', within_days: 3 },
+              schedule_display: 'Vérifiée environ toutes les 6 h',
+              check_interval_minutes: 360,
+            },
+          });
+        },
+      },
+    ]);
+    await page.goto('/fr/dashboard/settings?section=scheduled-actions');
+    await page.getByRole('button', { name: 'Ajouter' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    const fits = () => dialog.evaluate(node => node.scrollWidth <= node.clientWidth);
+
+    await dialog.getByLabel('Titre', { exact: true }).fill('Anniversaires');
+    await dialog.getByLabel("Instruction pour l'assistant").fill('Propose-moi un message');
+    await dialog.getByRole('combobox', { name: 'Déclencheur' }).click();
+    await page.getByRole('option', { name: 'Quand une condition est remplie' }).click();
+
+    // The health level's three controls and its unit wrap inside the phone's width.
+    await dialog.getByRole('combobox', { name: 'Condition' }).click();
+    await page.getByRole('option', { name: studio.condition.health_threshold }).click();
+    await expect(dialog.getByLabel(studio.health_value)).toBeVisible();
+    expect(await fits()).toBe(true);
+    // The way is read whole — never cut to « supérieure ou égal… » — and the unit
+    // stays on its level's line.
+    const way = dialog.getByRole('combobox', { name: studio.health_direction });
+    await expect(way).toHaveText(studio.health_direction_option.above);
+    expect(
+      await way.evaluate(node =>
+        [...node.querySelectorAll('span')].every(span => span.scrollWidth <= span.clientWidth)
+      )
+    ).toBe(true);
+    await expectOnOneLine(
+      dialog.getByLabel(studio.health_value),
+      dialog.locator('#sa-condition-level-unit')
+    );
+    await keepShot(dialog, 'routine-health-phone.png');
+
+    await dialog.getByRole('combobox', { name: 'Condition' }).click();
+    await page.getByRole('option', { name: studio.condition.birthday_upcoming }).click();
+    await expect(dialog.getByText(studio.source_hint.birthday_upcoming)).toBeVisible();
+    // A book read every 360 minutes is said in hours.
+    await expect(dialog.getByText(/Vérifiée environ toutes les 6 h, jour et nuit/)).toBeVisible();
+    const days = dialog.getByLabel(studio.birthday_days);
+    await expect(days).toHaveValue('0');
+    await days.fill('31');
+    await expect(dialog.getByRole('alert')).toHaveText(
+      studio.days_invalid.replace('{{max}}', '30')
+    );
+    await expect(dialog.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+    await days.fill('3');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    expect(await fits()).toBe(true);
+    await expectNoZoomOnFocus(page);
+    await keepShot(dialog, 'routine-birthday-phone.png');
+
+    await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].condition_config).toEqual({ type: 'birthday_upcoming', within_days: 3 });
+    await expect(
+      page.locator('[data-routine-card]').filter({ hasText: 'Anniversaires' })
+    ).toContainText('Vérifiée environ toutes les 6 h');
   });
 });

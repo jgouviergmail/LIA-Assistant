@@ -113,7 +113,6 @@ class ReactTurnReset(TypedDict):
     semantic_source_valid_after: str | None
     semantic_source_revision: str | None
     semantic_registry_proofs: dict[str, dict[str, object]]
-    react_scripts: list[dict[str, Any]]
     react_activated_skills: list[str]
     react_recovery_passes: list[dict[str, Any]]
     react_output_truncated: bool
@@ -164,7 +163,6 @@ def react_turn_reset() -> ReactTurnReset:
         # Appended to per turn and read back from the checkpoint — the thread is
         # the conversation, so without this line one turn's panel showed the
         # scripts of every earlier turn (measured 2026-09-18).
-        react_scripts=[],
         # ADR-310: a turn starts with no recovery pass — the recovery predicate
         # counts them, so a stale list would forbid the next turn's pass.
         react_recovery_passes=[],

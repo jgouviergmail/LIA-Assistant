@@ -1,7 +1,6 @@
 """Parallel observation only: the original extractor always runs and owns all writes."""
 
 import asyncio
-import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from contextvars import ContextVar
@@ -13,6 +12,7 @@ from uuid import UUID, uuid4
 import structlog
 
 from src.core.context import current_tracker
+from src.core.debug_observation import observer_present
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.utils.json_parser import extract_json_from_llm_response
 from src.domains.llm_config.jev_registry import JevUsage
@@ -52,11 +52,11 @@ class ExtractionObservation:
 
     def set_output(self, output: str) -> None:
         self.output = output
-        try:
-            value = json.loads(output)
-            self.result = context_preview(value)
-        except ValueError, TypeError, RecursionError:
-            self.result = context_preview(output)
+        if self.owner is None or not observer_present(self.owner, "jev"):
+            return
+        # Preserve the actual output, including malformed JSON. Parsing it again
+        # would duplicate the extractor's parser and allocate an unbounded tree.
+        self.result = context_preview(output)
 
     def set_proposals(self, count: int) -> None:
         """Report how many proposals the extractor's own parse kept from its output."""
@@ -106,14 +106,15 @@ async def _record(
     owner: UUID, usage: JevUsage, attempt: DecisionAttempt, observed: ExtractionObservation
 ) -> None:
     try:
-        await record_action(
-            owner,
-            attempt.diagnostic,
-            action="observed",
-            outcome=attempt.outcome,
-            target="existing_extraction_unchanged",
-            observed_result=observed.result,
-        )
+        if observer_present(owner, "jev"):
+            await record_action(
+                owner,
+                attempt.diagnostic,
+                action="observed",
+                outcome=attempt.outcome,
+                target="existing_extraction_unchanged",
+                observed_result=("extraction_proposal", observed.result),
+            )
         count_jev_outcome(usage, "observed" if attempt.answer is not None else attempt.outcome)
         proposed = _proposed_anything(observed)
         score = choice_confidence(attempt.answer) if attempt.answer is not None else None

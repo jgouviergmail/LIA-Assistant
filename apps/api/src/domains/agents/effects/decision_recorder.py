@@ -27,15 +27,42 @@ from datetime import UTC, datetime
 
 import structlog
 
+from src.core.constants import EXECUTION_MODE_CHOICES
 from src.domains.agents.effects.decisions import (
+    OUT_OF_TURN_EXECUTION_MODE,
     TurnDecision,
     publish_turn,
     reset_turn,
 )
 from src.domains.agents.effects.models import DecisionOutcome
+from src.domains.agents.effects.source import resolve_source
 from src.infrastructure.async_utils import write_through_cancellation
+from src.infrastructure.observability.metrics_effects import (
+    decisions_total,
+    out_of_turn_runs_total,
+)
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
+
+
+def export_graph_turn_outcomes() -> None:
+    """Export how a graph turn can end, at zero, before any turn ends.
+
+    ChatTurnsFailing reads these series through increase(): existing from boot,
+    the first failure after a restart is counted (ADR-119). A graph turn runs in
+    a mode a person or a routine chose, under the authority ``turn_decision``
+    names: the person's, or a routine's.
+    """
+    export_at_zero(
+        decisions_total,
+        outcome=(outcome.value for outcome in DecisionOutcome),
+        execution_mode=sorted(EXECUTION_MODE_CHOICES),
+        source=(resolve_source(None, automated=automated) for automated in (False, True)),
+    )
+
+
+export_graph_turn_outcomes()
 
 #: How many times the write may be re-attempted while the task is being
 #: cancelled. Same bound and same reason as the consultation recorder: a
@@ -184,13 +211,37 @@ async def _write(decision: TurnDecision, *, once: bool = False) -> None:
             await repository.record(decision, ended_at=ended_at)
         await db.commit()
 
-    from src.infrastructure.observability.metrics_effects import decisions_total
-
     decisions_total.labels(
         outcome=decision.outcome.value,
         execution_mode=decision.execution_mode,
         source=decision.source,
     ).inc()
+    if decision.execution_mode == OUT_OF_TURN_EXECUTION_MODE:
+        _count_out_of_turn_run(decision)
+
+
+#: The surface of an out-of-turn row its filer left without a route.
+UNROUTED_SURFACE = "unrouted"
+
+
+def _count_out_of_turn_run(decision: TurnDecision) -> None:
+    """Count a run outside the graph under the surface its row is filed under.
+
+    The surface's series are exported at zero before the first count:
+    OutOfTurnRunsFailing reads ``increase()``, which never counts the event
+    that creates a series, so a surface that ran once since the boot has its
+    first failure counted (ADR-119).
+
+    Args:
+        decision: The run just written.
+    """
+    surface = decision.route or UNROUTED_SURFACE
+    export_at_zero(
+        out_of_turn_runs_total,
+        surface=(surface,),
+        outcome=(outcome.value for outcome in DecisionOutcome),
+    )
+    out_of_turn_runs_total.labels(surface=surface, outcome=decision.outcome.value).inc()
 
 
 __all__ = [

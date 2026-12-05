@@ -167,6 +167,83 @@ async def test_each_served_sentence_is_recorded_once_and_a_refused_one_never(pat
     assert {(call["provider"], call["model"]) for call in ledger.calls} == {("openai", "tts-model")}
 
 
+def _refusal() -> TTSProviderError:
+    return TTSProviderError("provider_http_error", details={"status_code": 500})
+
+
+async def _turn_voice(
+    service: VoiceCommentService, sentences: list[str], *, stop_when_engine_down: bool
+) -> list[VoiceAudioChunk]:
+    return [
+        chunk
+        async for chunk in service._synthesize_sentences(
+            sentences,
+            "fr",
+            _SynthesisMetrics(),
+            "direct_tts",
+            stop_when_engine_down=stop_when_engine_down,
+        )
+    ]
+
+
+@pytest.mark.parametrize("stop_when_engine_down", [False, True])
+async def test_one_failed_sentence_is_a_blip_and_the_next_ones_are_spoken(
+    stop_when_engine_down: bool,
+) -> None:
+    """Measured in dev on 2026-12-04: an engine loading its model failed one
+    sentence on its timeout, then spoke the three that followed."""
+    synthesize = AsyncMock(side_effect=[_refusal(), b"ok", b"ok", b"ok"])
+    service = _service(_client(synthesize))
+
+    chunks = await _turn_voice(
+        service, ["Un.", "Deux.", "Trois.", "Quatre."], stop_when_engine_down=stop_when_engine_down
+    )
+
+    assert [c.phrase_text for c in chunks] == ["Deux.", "Trois.", "Quatre."]
+    assert not service.engine_down
+
+
+@pytest.mark.parametrize("stop_when_engine_down", [False, True])
+async def test_a_turn_asks_nothing_more_of_an_engine_that_is_down(
+    stop_when_engine_down: bool,
+) -> None:
+    """A second failure in a row, sent once the first was known, is an engine down:
+    a turn's voice stops there; a text read aloud still skips sentence by sentence."""
+    synthesize = AsyncMock(side_effect=[_refusal(), _refusal(), b"ok"])
+    service = _service(_client(synthesize))
+
+    chunks = await _turn_voice(
+        service, ["Un.", "Deux.", "Trois."], stop_when_engine_down=stop_when_engine_down
+    )
+
+    assert _spoken(synthesize) == (
+        ["Un.", "Deux."] if stop_when_engine_down else ["Un.", "Deux.", "Trois."]
+    )
+    assert [c.phrase_text for c in chunks] == ([] if stop_when_engine_down else ["Trois."])
+    assert service.engine_down
+
+
+async def test_a_success_between_two_failures_keeps_the_engine_up() -> None:
+    synthesize = AsyncMock(side_effect=[_refusal(), b"ok", _refusal(), b"ok"])
+    service = _service(_client(synthesize))
+
+    chunks = await _turn_voice(
+        service, ["Un.", "Deux.", "Trois.", "Quatre."], stop_when_engine_down=True
+    )
+
+    assert [c.phrase_text for c in chunks] == ["Deux.", "Quatre."]
+    assert not service.engine_down
+
+
+async def test_a_service_whose_streams_all_served_never_reads_as_down() -> None:
+    service = _service(_client(AsyncMock(return_value=b"audio")))
+
+    await _progressive(service, "Bonjour. Au revoir. ")
+    await _direct(service, ["Encore."])
+
+    assert not service.engine_down
+
+
 async def test_the_free_engine_is_never_recorded() -> None:
     ledger = _Ledger()
 

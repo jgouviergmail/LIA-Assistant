@@ -5,8 +5,10 @@ Manages the full lifecycle of MCP server connections:
 - Connection establishment (Stdio and Streamable HTTP transports)
 - Tool discovery via list_tools()
 - Tool invocation with timeout and rate limiting
-- Health checks
 - Graceful shutdown
+
+A server's health is the gauge its connection and its shutdown set: the on-demand
+health probe nothing called left on 2026-12-04 (ADR-107 amendment 2026-12-04 (b)).
 
 Architecture:
     Singleton pattern via module-level functions. Each MCP server gets its own
@@ -26,7 +28,6 @@ import json
 import time
 from collections import deque
 from contextlib import AsyncExitStack
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +47,6 @@ from src.core.constants import (
 from src.infrastructure.mcp.schemas import (
     MCPDiscoveredTool,
     MCPServerConfig,
-    MCPServerStatus,
     MCPTransportType,
 )
 from src.infrastructure.mcp.security import validate_server_config
@@ -488,51 +488,6 @@ class MCPClientManager:
                 exc_info=True,
             )
             return None
-
-    async def health_check(
-        self,
-        server_name: str,
-    ) -> MCPServerStatus:
-        """
-        Check health of an MCP server connection.
-
-        Args:
-            server_name: Server to check
-
-        Returns:
-            MCPServerStatus with connection details
-        """
-        session = self._sessions.get(server_name)
-        if not session:
-            return MCPServerStatus(
-                server_name=server_name,
-                connected=False,
-                error="Not connected",
-            )
-
-        try:
-            timeout = getattr(settings, "mcp_tool_timeout_seconds", 30)
-            # cache_mode="refresh": the v2 Client caches list results when a
-            # modern server sends ttl_ms — a health probe must hit the server.
-            result = await asyncio.wait_for(
-                session.list_tools(cache_mode="refresh"),
-                timeout=timeout,
-            )
-            mcp_server_health.labels(server_name=server_name).set(1)
-            return MCPServerStatus(
-                server_name=server_name,
-                connected=True,
-                tool_count=len(result.tools),
-                last_health_check=datetime.now(UTC).isoformat(),
-            )
-        except Exception as e:
-            mcp_server_health.labels(server_name=server_name).set(0)
-            return MCPServerStatus(
-                server_name=server_name,
-                connected=False,
-                error=str(e),
-                last_health_check=datetime.now(UTC).isoformat(),
-            )
 
     async def shutdown(self) -> None:
         """Close all MCP server connections gracefully."""

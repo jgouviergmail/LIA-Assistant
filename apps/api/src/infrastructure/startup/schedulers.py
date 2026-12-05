@@ -71,6 +71,7 @@ from src.infrastructure.scheduler.token_refresh import refresh_expiring_tokens
 from src.infrastructure.scheduler.unverified_account_cleanup import (
     cleanup_unverified_accounts,
 )
+from src.infrastructure.startup.scheduler_agenda import register_agenda_publication
 from src.infrastructure.startup.scheduler_conversations import register_conversation_cleanup
 from src.infrastructure.startup.scheduler_discussions import register_discussion_jobs
 from src.infrastructure.startup.scheduler_focus import register_focus_cleanup
@@ -789,6 +790,9 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
 
         # The Media section's TV guide sweep (2026-11-26), in scheduler_media.py.
         register_media_jobs(scheduler)
+
+        # The jobs' agenda the administration reads, published by the leader alone.
+        register_agenda_publication(scheduler)
 
         # Acquire leadership and start scheduler (or start background re-election).
         # All jobs are registered above — scheduler.start() is called inside the elector.

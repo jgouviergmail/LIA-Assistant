@@ -27,6 +27,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+from src.core.constants import WORKER_LIVENESS_CONNECTIONS
 from src.infrastructure.database.connection_budget import compute_connection_budget
 from tests._repo_paths import repo_root_or_skip
 
@@ -131,7 +132,8 @@ def postgres_floor(
         f"shared_buffers {shared_bytes >> 20} MiB + {budget.persistent_total} persistent "
         f"backends ({values['WEB_CONCURRENCY']} workers x ({values['DATABASE_POOL_SIZE']} + "
         f"{values['LANGGRAPH_CHECKPOINT_POOL_MIN_SIZE']} + "
-        f"{values['LANGGRAPH_STORE_POOL_MIN_SIZE']})) x {IDLE_BACKEND_BYTES >> 20} MiB "
+        f"{values['LANGGRAPH_STORE_POOL_MIN_SIZE']} + {WORKER_LIVENESS_CONNECTIONS} liveness)) x "
+        f"{IDLE_BACKEND_BYTES >> 20} MiB "
         f"= {floor >> 20} MiB against a {limit_bytes >> 20} MiB limit"
     )
     return floor, limit_bytes, explanation
@@ -192,7 +194,8 @@ class TestTheArithmeticReadsWhatItClaims:
             encoding="utf-8",
         )
         floor, limit, _ = postgres_floor(compose, env)
-        assert floor == 512 * 1024**2 + 4 * 22 * IDLE_BACKEND_BYTES
+        persistent_per_worker = 20 + 1 + 1 + WORKER_LIVENESS_CONNECTIONS
+        assert floor == 512 * 1024**2 + 4 * persistent_per_worker * IDLE_BACKEND_BYTES
         assert floor > limit * FLOOR_SHARE
 
     def test_sizes_are_read_in_compose_and_postgres_spellings(self) -> None:

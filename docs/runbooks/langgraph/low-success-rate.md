@@ -425,7 +425,7 @@ Surveiller pendant **24 heures**:
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **11 - LangGraph Framework Observability**: `http://localhost:3000/d/langgraph-framework-observability`
+- **11 - LangGraph Framework Observability**: `http://localhost:3000/d/15-langgraph-deep`
   - Panel: "Graph Success Rate (%)"
   - Panel: "Graph Executions by Status"
   - Panel: "Graph Errors by Type"
@@ -539,7 +539,7 @@ Current Status: Degraded - Success rate still at [XX]%
 
 Need: [Senior engineer assistance / Rollback authorization / etc.]
 
-Dashboard: http://localhost:3000/d/langgraph-framework-observability
+Dashboard: http://localhost:3000/d/15-langgraph-deep
 Logs: /tmp/incident_logs.txt
 ```
 

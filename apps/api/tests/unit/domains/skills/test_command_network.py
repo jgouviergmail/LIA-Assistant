@@ -7,12 +7,19 @@ person's connectors nor carries a token, that an unknown host is asked where
 the loop can settle it and refused elsewhere with where the person allows it,
 that « without the turn's data » keeps the attached files out, that the act is
 claimed under its own name, and that a proxy that is down runs nothing.
+
+A key the person typed for the skill (ADR-327 amendment 2026-12-04) is a
+database read, proven on PostgreSQL; here a test NAMES the keys the skill has
+(``KEYS``), and everything the run decides from them is real: the host needs no
+question, the token travels under the variable's name, a skill written elsewhere
+carries it too, the real key is removed from what the command prints.
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +34,7 @@ from src.core.context import (
     record_skill_turn_files,
     reset_skill_context,
 )
+from src.domains.agents.python_sandbox.egress.hosts import RunKey
 from src.domains.agents.python_sandbox.egress.proxy_client import EgressProxyUnavailable
 from src.domains.agents.python_sandbox.egress.tool_path import (
     approved_for_call,
@@ -38,6 +46,7 @@ from src.domains.skills.cache import SkillsCache
 from src.domains.skills.command_bundle import CommandOutput
 from src.domains.skills.command_outputs import Delivery
 from src.domains.skills.command_tool import run_skill_command
+from src.domains.skills.keys_service import OfferedKey
 from tests.helpers.runtime_context import make_tool_runtime
 
 pytestmark = pytest.mark.unit
@@ -77,6 +86,22 @@ class FakePublisher:
 
 
 EFFECTS: list[SimpleNamespace] = []
+#: The keys the person typed for the skill a test runs — none unless it names some.
+KEYS: list[RunKey] = []
+NOTION = RunKey(
+    name="NOTION_API_KEY",
+    host="api.notion.com",
+    header_name="Authorization",
+    value="notion-real-key-0123456789",
+)
+
+
+async def _keys_for_run(user_id: Any, entry: Any) -> tuple[RunKey, ...]:
+    return tuple(KEYS)
+
+
+async def _offered_keys(user_id: Any, entry: Any) -> tuple[OfferedKey, ...]:
+    return tuple(OfferedKey(key.name, key.host, key.header_name) for key in KEYS)
 
 
 @asynccontextmanager
@@ -100,6 +125,9 @@ def network(monkeypatch: pytest.MonkeyPatch) -> None:
     from src.core.config import settings
 
     EFFECTS.clear()
+    KEYS.clear()
+    monkeypatch.setattr("src.domains.skills.command_tool.keys_for_run", _keys_for_run)
+    monkeypatch.setattr("src.domains.skills.command_network.offered_keys", _offered_keys)
     monkeypatch.setattr(settings, "python_sandbox_egress_enabled", True)
     monkeypatch.setattr(settings, "python_sandbox_egress_ask_enabled", True)
     monkeypatch.setattr(settings, "python_sandbox_egress_hosts", ["registry.npmjs.org"])
@@ -179,8 +207,10 @@ async def _call(
     *,
     publisher: FakePublisher | None = None,
     exit_code: int = 0,
+    stdout: str | None = None,
 ) -> tuple[Any, AsyncMock, AsyncMock, FakePublisher]:
-    run = AsyncMock(return_value=_output(exit_code))
+    output = _output(exit_code)
+    run = AsyncMock(return_value=output if stdout is None else replace(output, stdout=stdout))
     prepare = MagicMock(return_value=(b"bundle", [], []))
     publisher = publisher or FakePublisher()
     with (
@@ -337,23 +367,26 @@ class TestWhatTheRunnerIsTold:
         from src.domains.skills.command_network import runner_network_line
 
         monkeypatch.setattr(settings, "skill_command_network_enabled", False)
-        line = await runner_network_line(third_party=False, context=self._context())
+        line = await runner_network_line(
+            third_party=False, context=self._context(), skill_name="notes"
+        )
 
         assert line.startswith("There is no network")
 
     async def test_offline_without_a_context(self, skills: Path) -> None:
         from src.domains.skills.command_network import runner_network_line
 
-        assert (await runner_network_line(third_party=False, context=None)).startswith(
-            "There is no network"
-        )
+        line = await runner_network_line(third_party=False, context=None, skill_name="notes")
+        assert line.startswith("There is no network")
 
     async def test_the_person_s_own_skill_is_told_its_hosts_and_how_to_read_a_token(
         self, skills: Path
     ) -> None:
         from src.domains.skills.command_network import runner_network_line
 
-        line = await runner_network_line(third_party=False, context=self._context())
+        line = await runner_network_line(
+            third_party=False, context=self._context(), skill_name="notes"
+        )
 
         assert "`registry.npmjs.org`" in line
         assert '"$LIA_KEY_BRAVE_SEARCH"' in line
@@ -368,7 +401,9 @@ class TestWhatTheRunnerIsTold:
         from src.domains.skills.command_network import runner_network_line
 
         monkeypatch.setattr(settings, "python_sandbox_egress_ask_enabled", False)
-        line = await runner_network_line(third_party=False, context=self._context())
+        line = await runner_network_line(
+            third_party=False, context=self._context(), skill_name="notes"
+        )
 
         assert "`registry.npmjs.org`" in line
         assert "Settings" not in line
@@ -377,7 +412,111 @@ class TestWhatTheRunnerIsTold:
     async def test_a_skill_written_elsewhere_is_offered_no_connector(self, skills: Path) -> None:
         from src.domains.skills.command_network import runner_network_line
 
-        line = await runner_network_line(third_party=True, context=self._context())
+        line = await runner_network_line(
+            third_party=True, context=self._context(), skill_name="pdf"
+        )
 
         assert "`registry.npmjs.org`" in line
         assert "LIA_KEY" not in line and "brave" not in line
+
+    @pytest.mark.parametrize(("third_party", "skill"), [(False, "notes"), (True, "pdf")])
+    async def test_a_key_the_person_typed_is_named_with_the_variable_a_command_reads(
+        self, skills: Path, third_party: bool, skill: str
+    ) -> None:
+        """The model declares the host and reads the VARIABLE: it is told both —
+        for a skill written elsewhere too, which the person gave that key."""
+        from src.domains.skills.command_network import runner_network_line
+
+        KEYS.append(NOTION)
+        line = await runner_network_line(
+            third_party=third_party, context=self._context(), skill_name=skill
+        )
+
+        assert (
+            '`api.notion.com` (put "$NOTION_API_KEY" in the header `Authorization: <value>`' in line
+        )
+        assert "or a query parameter" in line
+        # A name and a place, never the key.
+        assert NOTION.value not in line
+
+    async def test_a_key_store_nobody_could_read_names_no_key(
+        self, skills: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Best effort, like every context block: the prompt is still built."""
+        from src.domains.skills.command_network import runner_network_line
+
+        monkeypatch.setattr(
+            "src.domains.skills.command_network.offered_keys",
+            AsyncMock(side_effect=OSError("database down")),
+        )
+        line = await runner_network_line(
+            third_party=False, context=self._context(), skill_name="notes"
+        )
+
+        assert "`registry.npmjs.org`" in line and "NOTION" not in line
+
+
+class TestAKeyThePersonTyped:
+    """The person typed a key in the skill's own screen: for THAT skill, ONE host."""
+
+    @pytest.mark.parametrize("skill", ["notes", "pdf"])
+    async def test_its_host_needs_no_question_and_the_token_travels_under_its_name(
+        self, skills: Path, skill: str
+    ) -> None:
+        """Nobody can be asked from a runner: the form itself is the permission —
+        for a skill written elsewhere too (``pdf``), which gets no connector."""
+        KEYS.append(NOTION)
+        result, run, _, publisher = await _call(["api.notion.com"], name=skill)
+
+        assert result.success is True
+        tokens = run.await_args.kwargs["egress"].tokens
+        assert set(tokens) == {"NOTION_API_KEY"}
+        # The sandbox holds a token; the real key is written for the proxy alone.
+        assert tokens["NOTION_API_KEY"].startswith("sbx_")
+        ((served, secrets),) = publisher.served
+        assert secrets == {"skillkey__notion_api_key": NOTION.value}
+        (credential,) = served.credentials
+        assert (credential.host, credential.auth_method) == ("api.notion.com", "header_or_query")
+        # The register says by what the host was permitted.
+        assert EFFECTS[0].kwargs["arguments"]["authorizations"] == {"api.notion.com": "skill_key"}
+
+    async def test_the_conversations_files_stay_out(self, skills: Path) -> None:
+        """A key is not a consent to send the attached files to its host."""
+        KEYS.append(NOTION)
+        result, _, prepare, _ = await _call(["api.notion.com"])
+
+        assert result.success is True
+        assert prepare.call_args.args[1] == ()
+        assert "WITHOUT the turn's data" in result.message
+
+    async def test_a_key_stays_home_when_the_command_goes_elsewhere(self, skills: Path) -> None:
+        KEYS.append(NOTION)
+        result, run, _, publisher = await _call(["registry.npmjs.org"])
+
+        assert result.success is True
+        assert run.await_args.kwargs["egress"].tokens == {}
+        assert publisher.served[0][1] == {}
+
+    async def test_the_real_key_is_removed_from_what_the_command_prints(self, skills: Path) -> None:
+        """A service may quote the key it received; the model never reads it."""
+        KEYS.append(NOTION)
+        result, _, _, _ = await _call(["api.notion.com"], stdout=f"401: bad token {NOTION.value}\n")
+
+        assert NOTION.value not in result.message
+        assert "[REDACTED]" in result.message
+
+    async def test_keys_nobody_could_read_run_nothing_and_say_so(
+        self, skills: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Unread, they are not « absent »: their host would be refused as unknown."""
+        monkeypatch.setattr(
+            "src.domains.skills.command_tool.keys_for_run",
+            AsyncMock(side_effect=OSError("database down")),
+        )
+        result, run, _, publisher = await _call(["api.notion.com"])
+
+        assert result.success is False
+        assert result.error_code == "DEPENDENCY_ERROR"
+        assert "could not be read" in result.message
+        run.assert_not_awaited()
+        assert publisher.served == []

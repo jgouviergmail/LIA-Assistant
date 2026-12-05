@@ -37,6 +37,7 @@ from pydantic import BaseModel, PrivateAttr
 
 from src.core.annotation_projection import model_annotations
 from src.core.field_names import FIELD_ITEMS_FOUND, FIELD_ITEMS_SHOWN
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.registry.catalogue import ToolManifest
 from src.domains.agents.registry.semantic_role_projection import native_role_schema
 from src.domains.agents.registry.value_contracts import SemanticContractError
@@ -609,7 +610,7 @@ class ReactToolWrapper(BaseTool):
         # UnifiedToolOutput (Pydantic model with .message, .registry_updates, .tool_metadata)
         if hasattr(result, "registry_updates") and hasattr(result, "message"):
             if result.registry_updates:
-                self._accumulated_registry.update(result.registry_updates)
+                merge_registry_items_into(self._accumulated_registry, result.registry_updates)
             # Include data so the ReAct LLM can reason on actual values (dates, names, etc.)
             return compose_tool_message_and_block(
                 result, tool_name=self.name, budget_tokens=budget_tokens
@@ -618,7 +619,7 @@ class ReactToolWrapper(BaseTool):
         # Dict result (ToolResponse.model_dump() format)
         if isinstance(result, dict):
             if result.get("registry_updates"):
-                self._accumulated_registry.update(result["registry_updates"])
+                merge_registry_items_into(self._accumulated_registry, result["registry_updates"])
             return result.get("message", str(result)), None
 
         # String passthrough

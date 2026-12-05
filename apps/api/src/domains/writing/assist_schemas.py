@@ -160,6 +160,9 @@ class AssistAmounts(BaseModel):
 class AssistUsageItem(AssistReceipt):
     """One generation and the meter the user's ledger has for it."""
 
+    kind: Literal["assist", "image", "chart"] = Field(
+        description="What the request produced: a proposal, or a figure of the document"
+    )
     created_at: datetime = Field(description="Request admission instant")
     usage: AssistAmounts | None = Field(description="Recorded amounts if reported and accounted")
     accounting_pending: bool = Field(description="Whether the provider attempt can still settle")

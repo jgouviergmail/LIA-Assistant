@@ -28,11 +28,9 @@ import {
   ChatStreamChunk,
   DoneMetadata,
   ToolApprovalMetadata,
-  DebugMetrics,
   VoiceAudioChunk,
   BrowserScreenshotData,
 } from '@/types/chat';
-import { DebugMetricsEntry } from '@/types/chat-state';
 import type { ExecutionTrace, ExecutionTraceStep } from '@/types/execution-trace';
 import { endMcpPreparationRun, handleMcpPreparationStep } from './mcp-preparation';
 import { SSEHandlerContext, ProgressMessageMetadata, type LiveStepTally } from './types';
@@ -324,78 +322,8 @@ export function handleRegistryUpdate(chunk: ChatStreamChunk, context: SSEHandler
   );
 }
 
-/**
- * Handle debug_metrics: Scoring metrics for debug panel (DEBUG=true only)
- *
- * Sets current metrics for real-time display and adds to cumulative history
- * for collapsible request-by-request comparison.
- */
-export function handleDebugMetrics(chunk: ChatStreamChunk, context: SSEHandlerContext): void {
-  const { dispatch, withContext } = context;
-  const debugMetricsData = chunk.metadata as DebugMetrics;
-
-  if (debugMetricsData) {
-    // Set current metrics for real-time display
-    dispatch({
-      type: 'DEBUG_METRICS_SET',
-      payload: { metrics: debugMetricsData },
-    });
-
-    // Add to cumulative history for collapsible display
-    // Extract query from query_info for the history entry header
-    const originalQuery = debugMetricsData.query_info?.original_query || 'Unknown query';
-
-    const historyEntry: DebugMetricsEntry = {
-      id: generateUUID(),
-      timestamp: new Date(),
-      query: originalQuery,
-      metrics: debugMetricsData,
-    };
-
-    dispatch({
-      type: 'DEBUG_METRICS_ADD_TO_HISTORY',
-      payload: { entry: historyEntry },
-    });
-
-    logger.debug(
-      'chat_debug_metrics',
-      withContext({
-        component: 'useChat',
-        route_to: debugMetricsData.routing_decision?.route_to,
-        domains: debugMetricsData.domain_selection?.selected_domains,
-        intent: debugMetricsData.intent_detection?.detected_intent,
-        history_entry_id: historyEntry.id,
-      })
-    );
-  }
-}
-
-/**
- * Handle debug_metrics_update: Supplementary debug metrics (post-background tasks)
- *
- * Merges additional metrics (e.g., journal extraction results) into the
- * current debug metrics and the most recent history entry.
- * Emitted after background tasks complete (after await_run_id_tasks).
- */
-export function handleDebugMetricsUpdate(chunk: ChatStreamChunk, context: SSEHandlerContext): void {
-  const { dispatch, withContext } = context;
-  const updateData = chunk.metadata as Partial<DebugMetrics>;
-
-  if (updateData) {
-    dispatch({
-      type: 'DEBUG_METRICS_UPDATE',
-      payload: { metrics: updateData },
-    });
-
-    logger.debug(
-      'chat_debug_metrics_update',
-      withContext({
-        component: 'useChat',
-        keys: Object.keys(updateData),
-      })
-    );
-  }
-}
+/** Old-server replay is acknowledged without reading or retaining its diagnostic payload. */
+export function handleRetiredDebug(): void {}
 
 // ============================================================================
 // Progress Feedback Handlers

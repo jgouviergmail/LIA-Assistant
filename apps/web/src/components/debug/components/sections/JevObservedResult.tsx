@@ -15,14 +15,30 @@ function isCompleteEmptyArray(context: JevCallTrace['context']): boolean {
   }
 }
 
-/** The generative proposal is a separate observation, never the native Choice. */
+function resultOrigin(call: JevCallTrace): JevCallTrace['observed_result_origin'] {
+  if (call.observed_result_origin) return call.observed_result_origin;
+  // Pre-origin traces used these targets/usages for their two result producers.
+  if (call.action === 'observed' && call.action_target === 'existing_extraction_unchanged')
+    return 'extraction_proposal';
+  if (call.usage === 'event_classification' || call.usage === 'email_classification')
+    return 'classification';
+  return null;
+}
+
 export function JevObservedResult({ call, lng }: { call: JevCallTrace; lng: Language }) {
   const { t } = useTranslation(lng);
   if (!call.observed_result) return null;
+  const origin = resultOrigin(call);
+  const label =
+    origin === 'classification'
+      ? 'classificationResult'
+      : origin === 'extraction_proposal'
+        ? 'observedResult'
+        : 'applicationResult';
   return (
     <div className="space-y-2 border-t pt-2">
-      <p className="text-muted-foreground">{t(prefix + 'observedResultHelp')}</p>
-      {call.usage === 'observe_memory' && (
+      {origin && <p className="text-muted-foreground">{t(prefix + label + 'Help')}</p>}
+      {origin === 'extraction_proposal' && call.usage === 'observe_memory' && (
         <>
           <p className="text-muted-foreground">{t(prefix + 'memoryObservationHelp')}</p>
           {isCompleteEmptyArray(call.observed_result) && (
@@ -30,7 +46,7 @@ export function JevObservedResult({ call, lng }: { call: JevCallTrace; lng: Lang
           )}
         </>
       )}
-      <JevContext context={call.observed_result} lng={lng} labelKey="observedResult" />
+      <JevContext context={call.observed_result} lng={lng} labelKey={label} />
     </div>
   );
 }

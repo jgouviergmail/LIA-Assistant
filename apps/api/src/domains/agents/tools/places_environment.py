@@ -41,8 +41,9 @@ logger = structlog.get_logger(__name__)
 async def apply_street_view_fallback(details: dict[str, Any]) -> None:
     """Give a photo-less place a Street View hero when imagery exists (lot SV).
 
-    A place WITH a Places photo never triggers the metadata call. Cheaper too:
-    Street View is $2/1000 vs $7/1000 for Place Photos.
+    A place WITH a Places photo never triggers the metadata call. What the
+    metadata probe and the image cost is the ``google_api_pricing`` table's
+    (vendor-audited, migration ``d5f8b2a6c9e3``), never this docstring's.
     """
     if details.get("photo_url"):
         return

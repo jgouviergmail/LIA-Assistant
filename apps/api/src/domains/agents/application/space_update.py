@@ -5,7 +5,6 @@ import json
 from datetime import UTC, datetime
 from uuid import UUID
 
-import structlog
 from pydantic import JsonValue, TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +31,6 @@ from src.domains.rag_spaces.models import RAGSpace
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 
-logger = structlog.get_logger(__name__)
 _SOURCE_ROW = TypeAdapter(dict[str, JsonValue])
 
 
@@ -171,8 +169,3 @@ async def execute_space_update(
         raise CommandRejected("COMPLETION_UNKNOWN") from exc
     receipt.committed = True
     receipt.values = {"space_update": public}
-    if expected.expected.is_active != expected.proposed.is_active:
-        try:
-            space_mutation.publish_activation(expected.proposed.is_active)
-        except Exception as exc:
-            logger.warning("space_activation_telemetry_failed", error_type=type(exc).__name__)

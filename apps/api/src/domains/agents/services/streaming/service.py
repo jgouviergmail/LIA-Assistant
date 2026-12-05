@@ -48,6 +48,7 @@ from src.domains.agents.services.streaming.latency_sli import (
     observe_stream_duration,
 )
 from src.domains.agents.services.streaming.machine_tags import MachineTagFilter
+from src.domains.agents.services.streaming.observation import observe_node_updates
 from src.domains.agents.services.streaming.tool_step_outcomes import (
     pipeline_steps,
     react_finished_steps,
@@ -111,7 +112,6 @@ _CHUNK_EVENT_TYPES: dict[str, str] = {
     "router_decision": "STREAM_METADATA",
     "execution_step": "STREAM_METADATA",
     "registry_update": "STREAM_REGISTRY",  # Data Registry: side-channel data
-    "debug_metrics": "STREAM_DEBUG",  # Debug Panel: scoring metrics (DEBUG=true only)
     "error": "STREAM_ERROR",
     "done": "STREAM_COMPLETE",
 }
@@ -228,7 +228,6 @@ class StreamingService:
         tracker: TrackingContext | None = None,
         user_message: str | None = None,
         user_id: str | None = None,
-        debug_panel_enabled: bool = False,
         is_hitl_resumption: bool = False,
     ):
         """
@@ -240,7 +239,6 @@ class StreamingService:
             tracker: For committing token tracking on HITL
             user_message: Original user message for archiving
             user_id: User ID for interest extraction debug metrics
-            debug_panel_enabled: Pre-computed flag for debug metrics emission
             is_hitl_resumption: True when this stream resumes a pending HITL
                 interrupt. Stage-duration metrics are then labelled
                 turn_kind="hitl_resume": a resumed run re-enters the graph at
@@ -258,9 +256,6 @@ class StreamingService:
         # Flag to track if HITL interrupt occurred during streaming
         # Used by service.py to determine appropriate archiving metadata
         self.hitl_interrupt_detected = False
-        # Debug panel: what the interrupt was about ({action_type, tool_name}),
-        # captured by _handle_hitl_interrupt for the `hitl` section.
-        self.hitl_interrupt_info: dict[str, Any] | None = None
         # Duplicate-display fix: track whether the response node streamed token deltas
         # (AIMessageChunk). LangGraph "messages" mode also emits the complete AIMessage the
         # node returns to the ``messages`` channel; emitting it after the deltas duplicates
@@ -278,18 +273,6 @@ class StreamingService:
         # Store the generated HITL question for archiving by service.py
         # This ensures the question appears in conversation history on reload
         self.hitl_generated_question: str | None = None
-        # Cache query_intelligence, filtered_catalogue, and tool_scores for debug_metrics
-        # Emitted once in the stream but needed for all debug_metrics chunks
-        self._cached_query_intelligence: Any | None = None
-        self._cached_filtered_catalogue: Any | None = None
-        self._cached_tool_scores: dict[str, Any] | None = None
-        # The draft the person acted on THIS run. The response node clears
-        # draft_action_result once it executed the draft, so the final state
-        # never carries it: captured on its way through (B8).
-        self._cached_draft_action_result: dict[str, Any] | None = None
-        # Debug panel enabled flag (pre-computed by api/service.py based on user role)
-        # Controls ALL debug processing: caching, building, and emitting debug_metrics
-        self._debug_panel_enabled: bool = debug_panel_enabled
         # What the spoken comment of a tool turn may speak of: the turn's records are
         # captured when task_orchestrator completes, then narrowed to what the answer
         # declares at character 0 — published on its first visible character.
@@ -525,6 +508,7 @@ class StreamingService:
                     for _stage_name in chunk:
                         if _stage_name not in ("__start__", "__end__"):
                             stage_durations.append((_stage_name, _stage_now - stage_boundary))
+                    observe_node_updates(chunk, run_id, (_stage_now - stage_boundary) * 1000)
                     stage_boundary = _stage_now
 
                     sse_chunks = self._process_updates_chunk(chunk, state)
@@ -599,10 +583,6 @@ class StreamingService:
             )
             for tail_chunk in tail:
                 yield tail_chunk
-
-            # Debug Panel: emit debug_metrics ONCE at the end (all data available).
-            async for _dbg_chunk in self._emit_debug_metrics(state, run_id):
-                yield _dbg_chunk
 
             # =================================================================
             # SAFETY NET: Fallback for chat when response_node didn't stream
@@ -802,130 +782,6 @@ class StreamingService:
             self._track_and_observe(sse_chunk)
         return tail, response_content, token_count
 
-    async def _emit_debug_metrics(
-        self, state: dict[Any, Any], run_id: str
-    ) -> AsyncGenerator[tuple[ChatStreamChunk, str]]:
-        """Yield the debug-panel ``debug_metrics`` chunk at end of stream (if enabled).
-
-        Extracted verbatim from ``stream_sse_chunks`` (behavior-preserving): gated on
-        ``_debug_panel_enabled`` + cached query intelligence, it builds the base
-        metrics, awaits background tasks, adds the builder sections plus the
-        interest/memory detections, then yields a single ``debug_metrics`` chunk.
-        """
-        if self._debug_panel_enabled:
-            try:
-                if self._cached_query_intelligence:
-                    logger.debug(
-                        "debug_metrics_building_start",
-                        run_id=run_id,
-                    )
-
-                    query_intelligence = self._cached_query_intelligence
-                    debug_metrics = query_intelligence.to_debug_metrics()
-
-                    logger.debug(
-                        "debug_metrics_base_built",
-                        run_id=run_id,
-                        has_domain_selection="domain_selection" in debug_metrics,
-                        has_routing_decision="routing_decision" in debug_metrics,
-                    )
-
-                    # Wait for background tasks (memory, interest, journal extraction)
-                    # so their token costs are persisted before we read the DB totals.
-                    # This ensures the debug panel shows the same cost as the bubble.
-                    if run_id:
-                        from src.infrastructure.async_utils import await_run_id_tasks
-
-                        awaited = await await_run_id_tasks(run_id, timeout=15.0)
-                        if awaited:
-                            logger.info(
-                                "debug_panel_awaited_background_tasks",
-                                run_id=run_id,
-                                tasks_awaited=awaited,
-                            )
-
-                    # Fetch DB-aggregated totals (now includes background task costs)
-                    db_aggregated = None
-                    if self.tracker and hasattr(self.tracker, "get_aggregated_summary_dto_from_db"):
-                        try:
-                            db_aggregated = await self.tracker.get_aggregated_summary_dto_from_db()
-                            logger.info(
-                                "debug_panel_db_aggregated_fetched",
-                                run_id=run_id,
-                                db_tokens_in=getattr(db_aggregated, "tokens_in", 0),
-                                db_tokens_out=getattr(db_aggregated, "tokens_out", 0),
-                                db_cost_eur=float(getattr(db_aggregated, "cost_eur", 0)),
-                            )
-                        except Exception as db_fetch_err:
-                            logger.warning(
-                                "debug_panel_db_aggregated_failed",
-                                run_id=run_id,
-                                error=f"{type(db_fetch_err).__name__}: {db_fetch_err}",
-                            )
-
-                    # Add all cached data
-                    self._add_debug_metrics_sections(
-                        debug_metrics=debug_metrics,
-                        state=state,
-                        run_id=run_id,
-                        db_aggregated=db_aggregated,
-                    )
-
-                    # Interest + memory detection sections (extracted to the
-                    # stages module — file-size ratchet; behavior unchanged).
-                    from src.domains.agents.services.streaming import (
-                        debug_metrics_stages as stages,
-                    )
-
-                    await stages.add_interest_detection(debug_metrics, self.user_id, state, run_id)
-                    await stages.add_performed_effects(debug_metrics, run_id)
-                    stages.add_memory_detection(debug_metrics, run_id)
-
-                    logger.debug(
-                        "debug_metrics_sections_added",
-                        run_id=run_id,
-                        has_tool_selection="tool_selection" in debug_metrics,
-                        has_planner_intelligence="planner_intelligence" in debug_metrics,
-                        has_token_budget="token_budget" in debug_metrics,
-                        has_llm_calls="llm_calls" in debug_metrics,
-                        has_interest_profile="interest_profile" in debug_metrics,
-                        has_memory_injection="memory_injection" in debug_metrics,
-                        has_memory_detection="memory_detection" in debug_metrics,
-                    )
-
-                    # Emit debug_metrics chunk
-                    debug_chunk = ChatStreamChunk(
-                        type="debug_metrics",
-                        content="",
-                        metadata=debug_metrics,
-                    )
-                    yield (debug_chunk, "")
-
-                    logger.debug(
-                        "debug_metrics_emitted_at_end",
-                        run_id=run_id,
-                        tool_selection_present="tool_selection" in debug_metrics,
-                        tool_scores_count=len(
-                            debug_metrics.get("tool_selection", {}).get("all_scores", {})
-                        ),
-                        selected_tools_count=len(
-                            debug_metrics.get("tool_selection", {}).get("selected_tools", [])
-                        ),
-                    )
-                else:
-                    logger.warning(
-                        "debug_metrics_skipped",
-                        run_id=run_id,
-                        has_cached_query_intelligence=False,
-                    )
-            except (ImportError, ValueError, KeyError, TypeError, AttributeError) as e:
-                logger.warning(
-                    "debug_metrics_final_emission_failed",
-                    run_id=run_id,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
     async def _emit_post_stream_registry(
         self, state: dict[Any, Any], sent_registry_ids: set[str], run_id: str
     ) -> AsyncGenerator[tuple[ChatStreamChunk, str]]:
@@ -1025,7 +881,6 @@ class StreamingService:
         - _track_agent_results_change: Detect task_orchestrator completion
         - _capture_voice_context_registry: Early registry capture for parallel voice
         - _extract_router_decision: Build router_decision SSE chunk
-        - _cache_debug_data: Cache debug panel data
 
         Args:
             chunk: State dict with routing_history, messages, registry, etc.
@@ -1067,7 +922,6 @@ class StreamingService:
             # any new planning_result is processed for the current turn. The same
             # replay can carry a draft decision a failed response never cleared.
             self.activated_skill_name = None
-            self._cached_draft_action_result = None
 
         # 3b. Capture the CURRENT turn's primary domain (product seam, habits
         # Lot 0). Gated on routing_history_changed: the first values chunk
@@ -1085,9 +939,6 @@ class StreamingService:
             qi_state = chunk.get("query_intelligence")
             if isinstance(qi_state, dict) and is_registered_domain(qi_state.get("primary_domain")):
                 self.primary_domain = str(qi_state["primary_domain"])
-
-        # 4. Cache debug panel data (query_intelligence, tool_scores, filtered_catalogue)
-        self._cache_debug_data(chunk)
 
         # 5. Capture activated skill name for the done-chunk metadata.
         # NOT debug-gated: the skill badge on the assistant message is a
@@ -1303,90 +1154,12 @@ class StreamingService:
             "",  # No content for router decisions
         )
 
-    def _cache_debug_data(self, chunk: dict) -> None:
-        """
-        Cache debug panel data for final emission at end of stream.
-
-        Caches query_intelligence, tool_selection_result, and filtered_catalogue.
-        Actual debug_metrics emission happens in stream_sse_chunks() when
-        ALL data is guaranteed available.
-
-        Controlled by admin setting (fetched once at stream start), NOT settings.debug.
-
-        Args:
-            chunk: State dict containing debug data to cache
-        """
-        try:
-            if not self._debug_panel_enabled:
-                return
-
-            # Cache query_intelligence
-            # CRITICAL: Always update when dict is present (authoritative source)
-            query_intelligence_dict = chunk.get("query_intelligence")
-            if query_intelligence_dict and isinstance(query_intelligence_dict, dict):
-                from src.domains.agents.analysis.query_intelligence_helpers import (
-                    reconstruct_query_intelligence,
-                )
-
-                try:
-                    self._cached_query_intelligence = reconstruct_query_intelligence(
-                        query_intelligence_dict
-                    )
-                    logger.debug(
-                        "debug_cache_query_intelligence",
-                        source="dict",
-                        route_to=self._cached_query_intelligence.route_to,
-                        domains=self._cached_query_intelligence.domains,
-                    )
-                except (ValueError, KeyError, TypeError, AttributeError) as e:
-                    logger.warning(
-                        "debug_cache_query_intelligence_reconstruction_failed",
-                        error=str(e),
-                        error_type=type(e).__name__,
-                    )
-
-            # Cache tool_selection_result
-            tool_selection_result = chunk.get("tool_selection_result")
-            if tool_selection_result:
-                self._cached_tool_scores = tool_selection_result
-                logger.debug(
-                    "debug_cache_tool_scores",
-                    tools_count=len(tool_selection_result.get("all_scores", {})),
-                )
-
-            # The response clears it, so it is captured as the run goes. A
-            # stale one the checkpoint replays first (a response that failed
-            # never cleared it) is dropped on the turn's first router decision.
-            draft_action_result = chunk.get("draft_action_result")
-            if isinstance(draft_action_result, dict):
-                self._cached_draft_action_result = draft_action_result
-
-            # Cache filtered_catalogue from planning_result
-            # (skill_name capture moved to _capture_activated_skill — it is a
-            # user-facing feature and must not be gated by the debug panel)
-            planning_result = chunk.get("planning_result")
-            if planning_result and hasattr(planning_result, "filtered_catalogue"):
-                if planning_result.filtered_catalogue:
-                    self._cached_filtered_catalogue = planning_result.filtered_catalogue
-                    logger.debug(
-                        "debug_cache_filtered_catalogue",
-                        tools_count=len(planning_result.filtered_catalogue.tools),
-                    )
-
-        except (ImportError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as e:
-            # Fail silently - debug metrics should not break streaming
-            logger.warning(
-                "debug_metrics_cache_failed",
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-
     def _capture_activated_skill(self, chunk: dict) -> None:
         """Capture the activated skill name from planning_result (all users).
 
         Feeds the ``skill_name`` field of the SSE done metadata (frontend
         badge). Runs on every values chunk, unconditionally — unlike
-        ``_cache_debug_data`` this is NOT gated by the debug panel flag.
+        the optional observation stream, this remains ordinary chat behavior.
 
         Guard against the previous turn's planning_result: the router resets
         it on every turn, but the first values chunk replays the checkpoint
@@ -1943,11 +1716,6 @@ class StreamingService:
         # Extract action metadata
         first_action = action_requests[0]
         action_type = first_action.get("type", "unknown")
-        # Debug panel (`hitl` section): remember what this run stopped on.
-        self.hitl_interrupt_info = {
-            "action_type": action_type,
-            "tool_name": first_action.get("name"),
-        }
         # One SSE message per interrupt: replay-safe HITL loops (ADR-092) emit a
         # NEW interrupt per user decision within the SAME run, so the message_id
         # must be unique per interrupt — the frontend keys the assistant bubble
@@ -2260,48 +2028,4 @@ class StreamingService:
             question_length=len(generated_question),
             user_message_archived=self.conv_service is not None,
             pending_hitl_stored=self.hitl_store is not None,
-        )
-
-    def _add_debug_metrics_sections(
-        self,
-        debug_metrics: dict[str, Any],
-        state: dict[str, Any],
-        run_id: str,
-        db_aggregated: Any | None = None,
-    ) -> None:
-        """
-        Add all debug metrics sections to debug_metrics dict.
-
-        This method is called at the END of streaming when ALL data is available.
-        It builds token_budget, planner_intelligence, tool_selection, execution_timeline, and llm_calls.
-
-        Delegates the section assembly to ``DebugMetricsBuilder`` (behavior-preserving
-        extraction — same inputs, same in-place mutation, same section ordering).
-
-        Args:
-            debug_metrics: Base debug metrics dict (from query_intelligence.to_debug_metrics())
-            state: Final state dict with all data — the draft decision this run
-                captured is put back, since the response node clears it
-            run_id: Run ID for logging
-            db_aggregated: Optional DB-aggregated token summary (includes prior HITL requests)
-        """
-        from src.domains.agents.services.streaming.debug_metrics_builder import (
-            DebugMetricsBuilder,
-        )
-
-        # The run's view: the draft decision the response node cleared.
-        if self._cached_draft_action_result and not state.get("draft_action_result"):
-            state = {**state, "draft_action_result": self._cached_draft_action_result}
-        DebugMetricsBuilder(
-            tracker=self.tracker,
-            cached_filtered_catalogue=self._cached_filtered_catalogue,
-            cached_tool_scores=self._cached_tool_scores,
-            skill_name_resolver=self.resolve_activated_skill_name,
-            user_id=str(self.user_id) if self.user_id else None,
-        ).build(
-            debug_metrics,
-            state,
-            run_id,
-            db_aggregated,
-            hitl_interrupt=self.hitl_interrupt_info,
         )

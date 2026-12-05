@@ -2,17 +2,15 @@
 
 What must hold:
 - the derived current-core provider set is exactly anthropic/deepseek —
-  machine-derived from code defaults merged with the PARSED seed overrides
-  (the seed is the production configuration and names the provider of every
-  core slot, so no code default decides a required key);
-- moving one core slot (code default or seed) outside the set turns the
-  anti-drift red;
+  machine-derived from the code defaults, which are production's configuration
+  since 2026-12-05 (the configuration seed writes no slot row);
+- moving one core slot's default outside the set turns the anti-drift red;
 - the admin path has no default password, no --password argv, and calls
   validate_password_strict BEFORE any database work;
 - the stdin payload is validated with stable non-secret codes (missing or
   unexpected provider keys, malformed JSON); the optional Gemini key is
   accepted when given and skipped when left empty;
-- every seeded slot outside the core whose provider needs a key is declared
+- every default slot outside the core whose provider needs a key is declared
   optional, so the final report names everything an install leaves degraded;
 - bootstrap performs admin + every required key upsert INSIDE one
   transaction and never mutates the seeded LLM overrides; what it reports
@@ -43,7 +41,6 @@ from src.domains.llm_config.install_contract import (
     OPTIONAL_SEEDED_CAPABILITIES,
     effective_core_provider,
     required_current_core_provider_ids,
-    seeded_provider_overrides,
     unkeyed_capabilities,
 )
 
@@ -75,45 +72,26 @@ def test_every_core_slot_resolves_inside_the_baseline() -> None:
         assert effective_core_provider(llm_type) in CURRENT_CORE_PROVIDER_IDS
 
 
-def test_seed_parse_matches_known_rows() -> None:
-    overrides = seeded_provider_overrides()
-    # Audited seed facts (B10-bis, re-audited 2026-11-11 on the regenerated
-    # production extraction): the planner answers on anthropic, the response
-    # stays on deepseek — the DERIVED provider set is (anthropic, deepseek).
-    assert overrides["planner"] == "anthropic"
-    assert overrides["response"] == "deepseek"
-    # A row that pins a model but no provider parses as None (the resolver then
-    # falls back to the code default). ``image_generation`` is such a row.
-    assert overrides["image_generation"] is None
-    assert overrides["voice_tts"] == "fishaudio"
-    # Every declared slot but the one production leaves on its code default.
-    assert len(overrides) >= 60
-
-
-def test_anti_drift_catches_an_out_of_set_slot() -> None:
-    with patch(
-        "src.domains.llm_config.install_contract.seeded_provider_overrides",
-        return_value={**seeded_provider_overrides(), "planner": "qwen"},
-    ):
-        assert "qwen" in required_current_core_provider_ids()
-        assert (
-            required_current_core_provider_ids() != CURRENT_CORE_PROVIDER_IDS
-        ), "a third-party core slot must change the derived set (CI red)"
+def test_anti_drift_catches_an_out_of_set_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    moved = LLM_DEFAULTS["planner"].model_copy(update={"provider": "qwen"})
+    monkeypatch.setitem(LLM_DEFAULTS, "planner", moved)
+    assert "qwen" in required_current_core_provider_ids()
+    assert (
+        required_current_core_provider_ids() != CURRENT_CORE_PROVIDER_IDS
+    ), "a third-party core slot must change the derived set (CI red)"
 
 
 def test_every_keyed_slot_outside_the_core_is_declared_optional() -> None:
-    """The declaration is held equal to the post-seed derivation, both ways.
+    """The declaration is held equal to the derivation from the defaults, both ways.
 
     It was an audited snapshot, and the snapshot drifted: ``voice_transcription``
     moved to ElevenLabs and no installer report ever named it.
     """
-    seeded = seeded_provider_overrides()
     derived = {
-        llm_type: provider
-        for llm_type in LLM_DEFAULTS
-        if (provider := seeded.get(llm_type) or LLM_DEFAULTS[llm_type].provider)
-        not in CURRENT_CORE_PROVIDER_IDS
-        and provider not in KEYLESS_SEEDED_PROVIDERS
+        llm_type: config.provider
+        for llm_type, config in LLM_DEFAULTS.items()
+        if config.provider not in CURRENT_CORE_PROVIDER_IDS
+        and config.provider not in KEYLESS_SEEDED_PROVIDERS
     }
     assert OPTIONAL_SEEDED_CAPABILITIES == derived
 

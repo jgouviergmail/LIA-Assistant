@@ -1,17 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { useWritingDocument } from '@/hooks/useWriting';
 import { useWritingDraft } from '@/hooks/useWritingDraft';
 import { useWritingNavigation } from '@/hooks/useWritingNavigation';
+import { useWritingSelection } from '@/hooks/useWritingSelection';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { needsWordReview, writingAvailable } from '@/lib/writing/availability';
 import { firstChange, type WritingLanding } from '@/lib/writing/first-change';
-import { sameWritingSelection } from '@/lib/writing/selection';
 import { ArrowLeft, FilePenLine } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -19,7 +19,7 @@ import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { SectionHeader } from '@/components/ui/section-header';
 import { useConfirm } from '@/components/ui/use-confirm';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { WritingSelection, WritingSnapshot } from '@/types/writing';
+import type { WritingSnapshot } from '@/types/writing';
 import { WritingSaveStatus } from './WritingSaveStatus';
 import { WritingHistory } from './WritingHistory';
 import { WritingReviewPanel } from './WritingReviewPanel';
@@ -89,14 +89,7 @@ function WritingEditor({
   const { t } = useTranslation(lng);
   const { user } = useAuth();
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
-  const [selection, setSelection] = useState<WritingSelection | null>(null);
-  // The editor shows a range it could not hand over: said beside « Passage », never silent.
-  const [selectionRefused, setSelectionRefused] = useState(false);
-  const select = useCallback((value: WritingSelection | null, refused = false) => {
-    // Editors say their selection whenever they read it: the same passage is the same state.
-    setSelection(previous => (sameWritingSelection(previous, value) ? previous : value));
-    setSelectionRefused(refused);
-  }, []);
+  const { selection, refused: selectionRefused, select } = useWritingSelection();
   const { refetchVerified, data: latest } = useWritingDocument(initial.document.id, false, true);
   const editor = useRef<HTMLTextAreaElement>(null);
   const native = useWritingNativeDraft(
@@ -192,17 +185,11 @@ function WritingEditor({
       {confirmDialog}
       <WorkspaceHeader
         lng={lng}
+        owner={owner}
         snapshot={draft.base}
-        actions={
-          <WritingLifecycle
-            lng={lng}
-            owner={owner}
-            snapshot={draft.base}
-            ready={saved}
-            canWrite={canWrite}
-            onBusy={setWorkspaceBusy}
-          />
-        }
+        ready={saved}
+        canWrite={canWrite}
+        onBusy={setWorkspaceBusy}
       />
       <NativeWordLayout.Provider value={layout}>
         <WordInsertionContext.Provider
@@ -260,14 +247,25 @@ function WritingEditor({
   );
 }
 
-function WorkspaceHeader({
+/**
+ * The document's title and what can be done with it. It reads the saved version and whether the
+ * workspace is free, never the words being typed: memoized, a keystroke does not render it.
+ */
+const WorkspaceHeader = memo(function WorkspaceHeader({
   lng,
+  owner,
   snapshot,
-  actions,
+  ready,
+  canWrite,
+  onBusy,
 }: {
   lng: Language;
+  owner: string;
   snapshot: WritingSnapshot;
-  actions: ReactNode;
+  /** Saved and free: the document can be acted on. */
+  ready: boolean;
+  canWrite: boolean;
+  onBusy: (busy: boolean) => void;
 }) {
   const { t } = useTranslation(lng);
   const reviewPending = needsWordReview(snapshot);
@@ -284,11 +282,20 @@ function WorkspaceHeader({
         level={1}
         icon={FilePenLine}
         title={snapshot.document.title}
-        actions={actions}
+        actions={
+          <WritingLifecycle
+            lng={lng}
+            owner={owner}
+            snapshot={snapshot}
+            ready={ready}
+            canWrite={canWrite}
+            onBusy={onBusy}
+          />
+        }
       />
       {reviewPending && (
         <p className="rounded-lg border bg-card p-3 text-sm">{t('writing.wordReviewPending')}</p>
       )}
     </>
   );
-}
+});

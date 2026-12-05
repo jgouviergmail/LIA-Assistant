@@ -377,15 +377,17 @@ async def test_a_reopened_workspace_reconnects_to_its_latest_receipts_only(
 ) -> None:
     owner, document = uuid4(), uuid4()
     mine = [uuid4() for _ in range(WRITING_ASSIST_RECENT_RECEIPTS + 3)]
-    rows = [(job, owner, document, minutes) for minutes, job in enumerate(mine, start=1)]
+    rows = [(job, owner, document, minutes, "assist") for minutes, job in enumerate(mine, start=1)]
     # Another document of the same account and another account never appear here.
-    rows += [(uuid4(), owner, uuid4(), 0), (uuid4(), uuid4(), document, 0)]
+    rows += [(uuid4(), owner, uuid4(), 0, "assist"), (uuid4(), uuid4(), document, 0, "assist")]
+    # Nor does a figure of this very document, however recent: it is no proposal to reopen.
+    rows += [(uuid4(), owner, document, 0, "image"), (uuid4(), owner, document, 0, "chart")]
     ledger.executemany(
-        "INSERT INTO writing_assist_jobs (id, user_id, document_id, state, created_at) "
-        "VALUES (?, ?, ?, 'cancelled', ?)",
+        "INSERT INTO writing_assist_jobs (id, user_id, document_id, state, kind, created_at) "
+        "VALUES (?, ?, ?, 'cancelled', ?, ?)",
         [
-            (job.hex, account.hex, where.hex, _stamp(NOON - timedelta(minutes=minutes)))
-            for job, account, where, minutes in rows
+            (job.hex, account.hex, where.hex, kind, _stamp(NOON - timedelta(minutes=minutes)))
+            for job, account, where, minutes, kind in rows
         ],
     )
 

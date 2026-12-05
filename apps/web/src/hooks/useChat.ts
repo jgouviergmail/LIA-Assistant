@@ -6,14 +6,12 @@ import {
   ChatStreamChunk,
   RegistryItem,
   BrowserContext,
-  DebugMetrics,
   BrowserScreenshotData,
 } from '@/types/chat';
 import {
   ConversationTotals,
   ChatAction,
   ChatState,
-  DebugMetricsEntry,
   ContextUsage,
   StreamPhase,
 } from '@/types/chat-state';
@@ -23,11 +21,7 @@ import type { HitlDecisionWire } from '@/types/hitl';
 import type { CapabilityDirectiveWire } from '@/types/directive';
 import type { LiveSpokenMeta } from '@/lib/live/session-controller';
 import type { ExecutionTraceStep } from '@/types/execution-trace';
-import {
-  chatReducer,
-  createInitialState,
-  persistDebugMetricsHistory,
-} from '@/reducers/chat-reducer';
+import { chatReducer, createInitialState } from '@/reducers/chat-reducer';
 import { validateReducerAction } from '@/reducers/chat-reducer-errors';
 import {
   cancelActiveRun,
@@ -52,7 +46,7 @@ import { toast } from 'sonner';
 import { createSSEProcessor, SSEHandlerContext, type LiveStepTally } from '@/lib/sse-handlers';
 import { endMcpPreparationRun } from '@/lib/sse-handlers/mcp-preparation';
 import { DEBUG_PANEL_TOTAL_WIDTH_PX } from '@/lib/constants';
-import { conversationScopeKey, isSelectedRun } from '@/lib/conversation-selection';
+import { isSelectedRun } from '@/lib/conversation-selection';
 import type { ConversationSelection } from '@/types/conversation';
 
 /**
@@ -123,10 +117,6 @@ export interface UseChatReturn {
   // LARS: Registry for rich rendering
   registry: Record<string, RegistryItem>;
   getRegistryItem: (id: string) => RegistryItem | undefined;
-  // Debug Panel: Scoring metrics for threshold tuning (current request only)
-  currentDebugMetrics: DebugMetrics | null;
-  // Debug Panel: Cumulative history of all request metrics (collapsible display)
-  debugMetricsHistory: DebugMetricsEntry[];
   // Browser Screenshots: Current overlay data
   browserScreenshot: BrowserScreenshotData | null;
   clearBrowserScreenshot: () => void;
@@ -320,7 +310,6 @@ export const useChat = ({
   const mounted = useRef(false);
   const { user } = useAuth();
   const [ownerId] = useState(user?.id);
-  const [debugStorageScope] = useState(() => conversationScopeKey(user?.id, selection));
   const { handleChange: handleApplicationStateChange, completeStream: completeApplicationStream } =
     useApplicationStateSync();
   const { withContext } = useLoggingContext();
@@ -352,7 +341,7 @@ export const useChat = ({
   const currentLanguage = (i18n.language || 'fr').split('-')[0];
 
   // State management with useReducer (replaces multiple useState calls)
-  const [state, baseDispatch] = useReducer(chatReducer, debugStorageScope, createInitialState);
+  const [state, baseDispatch] = useReducer(chatReducer, undefined, createInitialState);
 
   // A stream that ends without its done or error chunk — a local abort, a lost or
   // erroring connection — still closes the preparation notices it showed: a « slow »
@@ -362,11 +351,6 @@ export const useChat = ({
     if ((sseStatus === 'disconnected' || sseStatus === 'error') && noticeRun.current)
       endMcpPreparationRun(noticeRun.current);
   }, [sseStatus]);
-
-  // Persist debug metrics history to sessionStorage so it survives page navigation
-  useEffect(() => {
-    persistDebugMetricsHistory(state.debugMetricsHistory, debugStorageScope);
-  }, [state.debugMetricsHistory, debugStorageScope]);
 
   // Latest-state ref for the dev-only dispatch validation below.
   // The wrapper used to depend on [state] (recreated on every token) while
@@ -1225,10 +1209,6 @@ export const useChat = ({
     // LARS: Registry for rich rendering
     registry: state.registry,
     getRegistryItem,
-    // Debug Panel: Scoring metrics for current request
-    currentDebugMetrics: state.currentDebugMetrics,
-    // Debug Panel: Cumulative history of all request metrics
-    debugMetricsHistory: state.debugMetricsHistory,
     // Browser Screenshots: Current overlay data
     browserScreenshot: state.browserScreenshot,
     clearBrowserScreenshot,

@@ -27,9 +27,9 @@ async def execute_email_draft(
     """
     Execute an email draft: actually send the email.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
 
-    This is the execute_fn passed to DraftService.process_draft_action().
+    This is the executor the draft executor's registry holds for this draft type.
     It retrieves the Gmail client and sends the email.
 
     Args:
@@ -87,7 +87,7 @@ async def execute_email_reply_draft(
     """
     Execute an email reply draft: actually send the reply.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     """
     from src.domains.agents.services.card_composition_service import draft_composition_scope
     from src.domains.connectors.provider_resolver import resolve_client_for_category
@@ -134,7 +134,7 @@ async def execute_email_forward_draft(
     """
     Execute an email forward draft: actually send the forwarded email.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     """
     from src.domains.agents.services.card_composition_service import draft_composition_scope
     from src.domains.connectors.provider_resolver import resolve_client_for_category
@@ -178,7 +178,7 @@ async def execute_email_delete_draft(
     """
     Execute an email delete draft: actually move email to trash.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     """
     from src.domains.agents.services.card_composition_service import draft_composition_scope
     from src.domains.connectors.provider_resolver import resolve_client_for_category

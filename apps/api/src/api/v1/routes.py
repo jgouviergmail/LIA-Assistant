@@ -5,9 +5,11 @@ Combines all domain routers into a single router for the FastAPI app.
 
 from fastapi import APIRouter
 
+from src.api.v1.admin_scheduler import router as admin_scheduler_router
 from src.core import constants
 from src.core.config import settings
 from src.core.field_names import FIELD_STATUS
+from src.domains.agents.api.debug_router import router as debug_observation_router
 from src.domains.agents.api.router import router as agents_router
 from src.domains.agents.api.waiting_router import router as waiting_router
 from src.domains.agents.application.command_router import (
@@ -121,6 +123,7 @@ api_router.include_router(connectors_router)
 api_router.include_router(avatars_router)
 api_router.include_router(avatar_relay_router)
 api_router.include_router(agents_router)
+api_router.include_router(debug_observation_router)
 # ADR-384: words written while LIA works wait for their turn, kept by the server.
 api_router.include_router(waiting_router)
 # The effect register (ADR-263): read-only, user-scoped, always mounted. It is
@@ -361,6 +364,15 @@ if getattr(settings, "skills_enabled", False):
     api_router.include_router(skill_lifecycle_router)
     # A skill written in the chat, installed from its card (ADR-327).
     api_router.include_router(skill_proposals_router)
+    # The keys a person types for a skill, or once for all a plugin's skills
+    # (ADR-327 amendment 2026-12-04). Both are the SKILLS' record and act, so
+    # both are mounted with the skills, whatever the plugins' own flag says: a
+    # key typed for a plugin stays readable and revocable (ADR-280).
+    from src.domains.plugins.keys_router import router as plugin_keys_router
+    from src.domains.skills.keys_router import router as skill_keys_router
+
+    api_router.include_router(skill_keys_router)
+    api_router.include_router(plugin_keys_router)
 # The hosts a person allowed a sandbox script or a skill's command to reach
 # (ADR-298, ADR-327 lot 3): the RECORD of the network act. Mounted with either
 # act, not with the egress switch — a grant stays visible and revocable while
@@ -473,6 +485,8 @@ api_router.include_router(image_pricing_admin_router)
 api_router.include_router(image_options_router)
 api_router.include_router(llm_admin_router)
 api_router.include_router(llm_pricing_sheet_router)
+# The jobs' agenda the scheduler's leader publishes (ADR-046 amendment 2026-12-04).
+api_router.include_router(admin_scheduler_router)
 api_router.include_router(personalities_router)
 api_router.include_router(system_settings_router)
 api_router.include_router(capability_switches_router)

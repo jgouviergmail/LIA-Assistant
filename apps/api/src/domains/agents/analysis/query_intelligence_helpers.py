@@ -91,7 +91,7 @@ def get_query_intelligence_from_state(
     """
     Get QueryIntelligence object from state, reconstructing if needed.
 
-    Use this when you need the full object with its methods (e.g., to_debug_metrics).
+    Use this when you need the full object with its methods (e.g., to_serializable_dict).
     For simple attribute access, prefer get_qi_attr() which is more efficient.
 
     When reconstructing from dict, also restores ``resolved_context`` from its
@@ -107,7 +107,7 @@ def get_query_intelligence_from_state(
     Example:
         qi = get_query_intelligence_from_state(state)
         if qi:
-            debug_metrics = qi.to_debug_metrics()
+            snapshot = qi.to_serializable_dict()
     """
     # Priority 1: Object version
     qi_obj = state.get(STATE_KEY_QUERY_INTELLIGENCE_OBJ)

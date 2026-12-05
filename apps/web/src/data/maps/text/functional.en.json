@@ -217,9 +217,9 @@
     },
     "f.skills": {
       "name": "Skills and plugins",
-      "role": "Portable Agent Skills and Agent Plugins, authored in LIA, imported or chosen from a library. Ordinary third-party skills run separately; a peer copy arrives disabled and, after activation, follows the recipient-authored policy.",
+      "role": "Portable Agent Skills and Agent Plugins, authored in LIA, imported or chosen from a library. Ordinary third-party skills run separately; a peer copy arrives disabled and, after activation, follows the recipient-authored policy. A skill can keep its own API keys, each sent to one host alone.",
       "goal": "Give LIA portable know-how.",
-      "src": "541ca8de6b3e"
+      "src": "12e981ac2a94"
     },
     "f.rag": {
       "name": "Knowledge spaces",
@@ -235,9 +235,9 @@
     },
     "f.writing": {
       "name": "Writing workspace",
-      "role": "Draft documents directly with optional help from LIA, then review each proposal.",
+      "role": "Draft documents directly with optional help from LIA, then review each proposal. In a Word document, LIA also places an image or a chart of the selected figures.",
       "goal": "Keep control of the saved text and where a copy goes.",
-      "src": "d98c2bbb56fc"
+      "src": "85f6e31f681d"
     },
     "f.images": {
       "name": "Generated images",
@@ -283,9 +283,9 @@
     },
     "f.routines": {
       "name": "Routines",
-      "role": "Scheduled actions, recurring or conditional — including watching for an expected email — with the week's history.",
+      "role": "Scheduled actions, recurring or conditional — including watching for an expected email — with the week's history. A condition can also wait on what LIA keeps itself (News, SMS, health, tickets) or on a contact's birthday.",
       "goal": "Delegate what recurs, without thinking about it.",
-      "src": "1049f8e8af13"
+      "src": "c8cc1f851da9"
     },
     "f.reminders": {
       "name": "Reminders",
@@ -319,9 +319,9 @@
     },
     "f.live": {
       "name": "Live mode",
-      "role": "Real-time voice on your own key: direct mode reads your data without acting; delegated mode sends each request through the chat engine and its confirmations. Standby closes the provider connection.",
+      "role": "Real-time voice on your own key: direct mode reads your data without acting; delegated mode sends each request through the chat engine and its confirmations. Standby closes the provider connection. A model that sees can also look through your camera when you turn it on.",
       "goal": "Talk naturally, without losing approval or traceability.",
-      "src": "30523d5b1ff6"
+      "src": "94c48c7ea456"
     },
     "f.telephony": {
       "name": "Phone",
@@ -367,9 +367,9 @@
     },
     "f.admin": {
       "name": "Settings and administration",
-      "role": "Personal settings and pinned shortcuts; for the administrator, one switch per capability, the capability map and settings search.",
+      "role": "Personal settings and pinned shortcuts; for the administrator, one switch per capability, the capability map and settings search. The background jobs' agenda says when each one runs.",
       "goal": "Configure everything from one place.",
-      "src": "86812bccc672"
+      "src": "785a40715ee5"
     },
     "f.diagnostics": {
       "name": "Self-diagnostics",

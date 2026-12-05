@@ -49,6 +49,7 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "domains/world/translation.py": SpendRoad.ACCOUNTED,
     "domains/focus/coach.py": SpendRoad.CALLER,
     "domains/writing/assist_model.py": SpendRoad.CALLER,
+    "domains/writing/figure_model.py": SpendRoad.CALLER,
     "infrastructure/proactive/discussion_llm.py": SpendRoad.CALLER,
     "infrastructure/llm/jev_runtime.py": SpendRoad.ACCOUNTED,
     # --- Inside the agent turn: the ambient TrackingContext records these ----
@@ -149,7 +150,6 @@ LLM_SPEND_ROADS: dict[str, SpendRoad] = {
     "domains/notifications/broadcast_service.py": SpendRoad.INSTANCE,
     "domains/personalities/translation_service.py": SpendRoad.INSTANCE,
     "domains/skills/description_translation.py": SpendRoad.INSTANCE,
-    "infrastructure/llm/evaluation_pipeline.py": SpendRoad.INSTANCE,
 }
 
 #: Why each instance-road module has no account to bill. Choosing this road
@@ -177,30 +177,18 @@ INSTANCE_ROAD_REASONS: dict[str, str] = {
         "edited, for every future reader in every language — the same "
         "catalogue argument as personalities."
     ),
-    "infrastructure/llm/evaluation_pipeline.py": (
-        "The retrieval-evaluation harness measures the deployment's own "
-        "quality on demand; its runs answer an operator's question and belong "
-        "to no account's usage."
-    ),
 }
 
 #: ``INSTANCE`` modules that record their spend but do NOT ask the ceiling
-#: first, and the reason. Four of the five ask (``is_instance_spend_blocked``);
-#: the fifth was simply an omission until this table made the asymmetry
-#: visible — a road that records without asking spends past an exhausted
-#: ceiling, which is half a ledger.
+#: first, and the reason. Every instance module asks today
+#: (``is_instance_spend_blocked``): the one exemption, an evaluation pipeline
+#: nothing called, left with it (ADR-107 amendment 2026-12-04 (b)). A road
+#: that records without asking spends past an exhausted ceiling, which is half
+#: a ledger.
 #:
 #: An entry here is an argument, never a convenience: it must say why the
 #: caller cannot skip its call.
-INSTANCE_GATE_EXEMPT: dict[str, str] = {
-    "infrastructure/llm/evaluation_pipeline.py": (
-        "An evaluator must produce a measurement or fail; it has no empty "
-        "answer to return. Skipping the call would hand back a fabricated "
-        "score an operator would then read as real — worse than the spend it "
-        "saves. It records what it costs, so the ledger stays exact and the "
-        "next run is refused by whoever reads it."
-    ),
-}
+INSTANCE_GATE_EXEMPT: dict[str, str] = {}
 
 #: For each ``CALLER`` module, the module that actually accounts for its spend.
 #: Named rather than implied, so the road graph terminates on a real road: a
@@ -209,6 +197,7 @@ CALLER_ROAD_ACCOUNTANTS: dict[str, str] = {
     "domains/training/invoke.py": "domains/training/runner.py",
     "domains/focus/coach.py": "domains/focus/runner.py",
     "domains/writing/assist_model.py": "domains/writing/assist_runner.py",
+    "domains/writing/figure_model.py": "domains/writing/figure_runner.py",
     "infrastructure/proactive/discussion_llm.py": "infrastructure/proactive/tracking.py",
     "domains/heartbeat/prompts.py": "domains/heartbeat/billing.py",
     "domains/psyche/service.py": "domains/psyche/billing.py",

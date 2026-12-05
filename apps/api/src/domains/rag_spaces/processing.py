@@ -90,7 +90,6 @@ from src.infrastructure.observability.metrics_rag_spaces import (
     rag_document_processing_duration_seconds,
     rag_document_upload_size_bytes,
     rag_documents_processed_total,
-    rag_documents_total_count,
     rag_embedding_tokens_total,
 )
 
@@ -268,8 +267,6 @@ async def process_document(
         conversation_id=None,
     )
 
-    # Track previous status for gauge transitions (processing or reindexing)
-    previous_status = RAGDocumentStatus.PROCESSING
     is_bookmark = False
     published = False
     publication: DocumentPublication | None = None
@@ -298,7 +295,6 @@ async def process_document(
                 )
                 return False
 
-            previous_status = document.status
             is_bookmark = document.source_type == RAGDocumentSourceType.BOOKMARK
             if is_bookmark:
                 if document.status != RAGDocumentStatus.PENDING:
@@ -501,8 +497,6 @@ async def process_document(
 
             # Prometheus metrics
             rag_documents_processed_total.labels(status="success").inc()
-            rag_documents_total_count.labels(status=previous_status).dec()
-            rag_documents_total_count.labels(status="ready").inc()
             rag_document_processing_duration_seconds.observe(duration)
             rag_document_chunks_total.observe(len(chunk_objects))
             rag_document_upload_size_bytes.labels(content_type=content_type).observe(
@@ -600,7 +594,6 @@ async def _mark_document_error(
         error_message: The technical detail, kept for support.
         code: Why it failed, in the closed vocabulary the frontend translates.
     """
-    previous_status = document.status
     if worker_id is not None:
         await require_source_document(db, document.id, worker_id)
     await doc_repo.update(
@@ -613,8 +606,6 @@ async def _mark_document_error(
     )
     await db.commit()
     rag_documents_processed_total.labels(status="error").inc()
-    rag_documents_total_count.labels(status=previous_status).dec()
-    rag_documents_total_count.labels(status="error").inc()
 
     logger.warning(
         "rag_document_processing_error",

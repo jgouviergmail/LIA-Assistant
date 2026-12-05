@@ -330,8 +330,18 @@ async def _unread_inbox(
 _BIRTHDAYS_SOURCE = "contacts"
 
 
-async def fetch_birthdays(*, user: User, user_tz: ZoneInfo) -> BirthdaysData:
+async def fetch_birthdays(
+    *,
+    user: User,
+    user_tz: ZoneInfo,
+    horizon_days: int | None = None,
+    max_items: int | None = None,
+) -> BirthdaysData:
     """Fetch upcoming birthdays via the shared connectors fetch (P7).
+
+    ``horizon_days`` and ``max_items`` default to the card's own settings; a
+    routine watching birthdays reads its own window (ADR-322 amendment
+    2026-12-04), which may be shorter than the card's — down to the day itself.
 
     The book read + computation live in ``connectors.birthdays`` so the
     heartbeat can reuse them without a briefing import cycle. This wrapper
@@ -356,8 +366,12 @@ async def fetch_birthdays(*, user: User, user_tz: ZoneInfo) -> BirthdaysData:
         items = await fetch_upcoming_birthdays(
             user.id,
             user_tz,
-            horizon_days=settings.briefing_max_birthdays_horizon_days,
-            max_items=settings.briefing_max_birthdays_items,
+            horizon_days=(
+                settings.briefing_max_birthdays_horizon_days
+                if horizon_days is None
+                else horizon_days
+            ),
+            max_items=max_items or settings.briefing_max_birthdays_items,
         )
     except BirthdayFetchError as exc:
         if exc.reason == "no_credentials":

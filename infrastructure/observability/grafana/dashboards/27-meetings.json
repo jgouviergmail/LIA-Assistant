@@ -1,55 +1,72 @@
 {
-  "title": "27 - Meetings",
-  "uid": "27-meetings",
-  "tags": [
-    "lia",
-    "meetings",
-    "minutes"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Meetings and their minutes (ADR-258, ADR-259): recordings by status, the duration of each processing stage, the transcription engine used, minutes rendered and reformatted.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Recordings",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -57,30 +74,79 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Recordings",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Minutes ready (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Meetings whose minutes were produced over the last 24h. A labelled counter that never fired exposes no series, hence `or vector(0)`.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 0,
         "y": 1
       },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "expr": "sum(increase(meetings_total{status=\"ready\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(meetings_total{status=\"ready\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Minutes ready (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ready / failed / discarded / deleted over the last 24h — failures stand out against produced minutes.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -91,44 +157,69 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 2,
-      "title": "Meetings by outcome (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
-      "description": "ready / failed / discarded / deleted over the last 24h — failures stand out against produced minutes.",
       "gridPos": {
         "h": 4,
         "w": 8,
         "x": 4,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
       "targets": [
         {
-          "expr": "sum by (status) (increase(meetings_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status) (increase(meetings_total[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": "{{status}}",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Meetings by outcome (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long the processed meetings were — sizes the audio storage and the transcription bills.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
-          "noValue": "0",
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -137,93 +228,67 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "Recorded duration p50 / p95 (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "How long the processed meetings were — sizes the audio storage and the transcription bills.",
       "gridPos": {
         "h": 4,
         "w": 6,
         "x": 12,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(meeting_recording_duration_seconds_bucket[24h]))) or vector(0)",
-          "legendFormat": "p50",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(meeting_recording_duration_seconds_bucket[24h]))) or vector(0)",
-          "legendFormat": "p95",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 4,
-      "title": "Audio transcribed by engine (hours, 24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Audio hours each engine transcribed — the cost driver for the remote engines (Scribe 0.22 $/h, OpenAI 0.18–0.36 $/h), free for local.",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 18,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum by (provider) (increase(meeting_stt_audio_seconds_total[24h])) / 3600 or vector(0)",
-          "legendFormat": "{{provider}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(meeting_recording_duration_seconds_bucket[24h])))",
+          "instant": true,
+          "legendFormat": "p50",
+          "range": false,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(meeting_recording_duration_seconds_bucket[24h])))",
+          "instant": true,
+          "legendFormat": "p95",
+          "range": false,
+          "refId": "B"
         }
       ],
+      "title": "Recorded duration p50 / p95 (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Audio hours each engine transcribed — the cost driver for the remote engines (Scribe 0.22 $/h, OpenAI 0.18–0.36 $/h), free for local.",
       "fieldConfig": {
         "defaults": {
-          "unit": "h",
           "decimals": 2,
           "noValue": "0",
           "thresholds": {
@@ -234,24 +299,49 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "h"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "id": 4,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (provider) (increase(meeting_stt_audio_seconds_total[24h])) / 3600 or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{provider}}",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Audio transcribed by engine (hours, 24h)",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Pipeline",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -259,112 +349,125 @@
         "x": 0,
         "y": 5
       },
-      "panels": []
+      "id": 101,
+      "panels": [],
+      "title": "Pipeline",
+      "type": "row"
     },
     {
-      "id": 5,
-      "title": "Segments received per second, by format",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Live recording traffic. PCM segments are 32 kB/s of audio, Opus segments about an eighth of that.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "noValue": "0",
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 6
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (format) (rate(meeting_segments_received_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{format}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Segments received per second, by format",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "normalizing → transcribing → synthesizing → indexing. A transcribing p95 in the tens of minutes means the local engine is doing the work of a remote one.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
-          "noValue": "0",
           "custom": {
             "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "noValue": "0",
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Processing stage duration p95 (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "normalizing → transcribing → synthesizing → indexing. A transcribing p95 in the tens of minutes means the local engine is doing the work of a remote one.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 6
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(meeting_processing_stage_duration_seconds_bucket[1h])))",
-          "legendFormat": "{{stage}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
-    },
-    {
-      "id": 7,
-      "title": "Failures by reason (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
-      "description": "Every processing failure by its code, transient retries included. `invalid_api_key` means a provider key ID was stored instead of a key (seen 2026-09-02); `no_speech` and `transcript_too_long` are permanent per meeting.",
-      "gridPos": {
-        "h": 6,
-        "w": 12,
-        "x": 0,
-        "y": 14
       },
       "targets": [
         {
-          "expr": "sum by (reason) (increase(meeting_failures_total[24h])) or vector(0)",
-          "legendFormat": "{{reason}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (rate(meeting_processing_stage_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "{{stage}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Processing stage duration p95 (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Every processing failure by its code, transient retries included. `invalid_api_key` means a provider key ID was stored instead of a key (seen 2026-09-02); `no_speech` and `transcript_too_long` are permanent per meeting.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -379,42 +482,112 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "id": 7,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (increase(meeting_failures_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{reason}}",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Failures by reason (24h)",
+      "type": "bargauge"
     },
     {
-      "id": 8,
-      "title": "Reaper transitions (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "interrupted = a client stopped sending segments; requeued = a processing worker lost its lease; redriven = a stopped meeting nobody claimed; audio_purged = retention applied. Each is the safety net working, not an incident by itself.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 12,
         "x": 12,
         "y": 14
       },
+      "id": 8,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(meeting_reaper_transitions_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(meeting_reaper_transitions_total[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": "{{outcome}}",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Reaper transitions (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How the minutes template was chosen (ADR-259): user = chosen for the meeting, preference = the user's default, auto = the model picked from the transcript, fallback = the model was hesitant or unavailable and the built-in default applied. A rising fallback share means the selection prompt or the confidence floor needs a look. `or vector(0)`: a label that never fired has no series.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -425,51 +598,54 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 102,
-      "title": "Template selection (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
-      "description": "How the minutes template was chosen (ADR-259): user = chosen for the meeting, preference = the user's default, auto = the model picked from the transcript, fallback = the model was hesitant or unavailable and the built-in default applied. A rising fallback share means the selection prompt or the confidence floor needs a look. `or vector(0)`: a label that never fired has no series.",
       "gridPos": {
         "h": 6,
         "w": 12,
         "x": 0,
         "y": 20
       },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(meeting_template_selection_total[24h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
+      "id": 102,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
       },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(meeting_template_selection_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{outcome}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Template selection (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Meetings imported from a WAV, MP3 or M4A file (owner request 2026-10-24), by format and outcome: started (admitted), completed (every chunk arrived, handed to processing), refused (the first bytes are not the format the file claims), abandoned (no chunk for MEETINGS_IMPORT_STALE_MINUTES: failed as import_incomplete, chunks deleted), cancelled (deleted while uploading). What processing then makes of a completed import (import_too_long, audio_unreadable) is in Failures by reason. `or vector(0)`: a label that never fired has no series.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -480,167 +656,250 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      }
-    },
-    {
-      "id": 105,
-      "title": "Imports from a file (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
-      "description": "Meetings imported from a WAV, MP3 or M4A file (owner request 2026-10-24), by format and outcome: started (admitted), completed (every chunk arrived, handed to processing), refused (the first bytes are not the format the file claims), abandoned (no chunk for MEETINGS_IMPORT_STALE_MINUTES: failed as import_incomplete, chunks deleted), cancelled (deleted while uploading). What processing then makes of a completed import (import_too_long, audio_unreadable) is in Failures by reason. `or vector(0)`: a label that never fired has no series.",
+      },
       "gridPos": {
         "h": 6,
         "w": 12,
         "x": 12,
         "y": 20
       },
-      "targets": [
-        {
-          "expr": "sum by (format, outcome) (increase(meeting_imports_total[24h])) or vector(0)",
-          "legendFormat": "{{format}} · {{outcome}}",
-          "refId": "A"
-        }
-      ],
+      "id": 105,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
+          ],
+          "fields": "",
+          "values": false
         },
-        "overrides": []
-      }
-    },
-    {
-      "id": 103,
-      "title": "Jev decisions and fallbacks (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "Actual decision outcomes. success uses Jev; disabled uses the existing selector; low_confidence, no_match and provider/configuration failures fall back to the existing selector. Confidence is not a quality guarantee.",
-      "gridPos": {
-        "h": 7,
-        "w": 12,
-        "x": 0,
-        "y": 26
+        "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum by (usage, outcome) (increase(jev_decisions_total[24h]))",
-          "legendFormat": "{{usage}} / {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (format, outcome) (increase(meeting_imports_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{format}} · {{outcome}}",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Imports from a file (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Actual decision outcomes. success uses Jev; disabled uses the existing selector; low_confidence, no_match and provider/configuration failures fall back to the existing selector. Confidence is not a quality guarantee.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 104,
-      "title": "Jev decision path latency p95",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "Measured policy, provider and accounting duration. A fallback also pays the existing selector afterwards; this panel is not end-to-end meeting processing time.",
       "gridPos": {
         "h": 7,
         "w": 12,
-        "x": 12,
+        "x": 0,
         "y": 26
+      },
+      "id": 103,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le, usage, outcome) (rate(jev_decision_duration_seconds_bucket[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (usage, outcome) (increase(jev_decisions_total[24h]))",
+          "instant": false,
           "legendFormat": "{{usage}} / {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Jev decisions and fallbacks (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Measured policy, provider and accounting duration. A fallback also pays the existing selector afterwards; this panel is not end-to-end meeting processing time.",
       "fieldConfig": {
         "defaults": {
           "unit": "s"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 26
+      },
+      "id": 104,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, usage, outcome) (rate(jev_decision_duration_seconds_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "{{usage}} / {{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Jev decision path latency p95",
+      "type": "timeseries"
     },
     {
-      "id": 106,
-      "title": "Jev statistics written and failed flushes (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Rows the per-worker flush wrote to JEV's daily statistics (ADR-374), and the flushes that failed: statements keeps its batch for the next flush, commit (outcome unknown) drops it rather than count it twice.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*failed:\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 7,
         "w": 12,
         "x": 0,
         "y": 33
       },
+      "id": 106,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(increase(jev_statistics_rows_total[24h]))",
+          "instant": false,
           "legendFormat": "rows written",
+          "range": true,
           "refId": "A"
         },
         {
-          "expr": "sum by (stage) (increase(jev_statistics_flush_failures_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (stage) (increase(jev_statistics_flush_failures_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "failed: {{stage}}",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Jev statistics written and failed flushes (24h)",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "meetings",
+    "minutes"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "27 - Meetings",
+  "uid": "27-meetings",
+  "version": 1,
+  "weekStart": ""
 }

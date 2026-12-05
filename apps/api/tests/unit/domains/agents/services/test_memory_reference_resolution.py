@@ -260,6 +260,32 @@ class TestModelReplyWiring:
         assert result.mappings == {"chez ma sœur": "4 avenue Foch, Paris"}
         assert result.value_kinds == {"chez ma sœur": "postal_address"}
 
+    async def test_a_decode_error_raised_by_the_call_itself_resolves_nothing(
+        self, service: MemoryReferenceResolutionService
+    ) -> None:
+        """An SDK that cannot decode a gateway's answer raises before any reply exists.
+
+        The handler of an unreadable reply read that reply: with none yet, the rescue
+        path itself crashed (``UnboundLocalError``), which no handler beside it catches.
+        """
+        undecodable = json.JSONDecodeError("Expecting value", "<html>502</html>", 0)
+        llm = SimpleNamespace(ainvoke=AsyncMock(side_effect=undecodable))
+        with (
+            patch(
+                "src.domains.agents.services.memory_reference_resolution_service.get_llm",
+                return_value=llm,
+            ),
+            patch(
+                "src.core.llm_config_helper.get_llm_config_for_agent",
+                return_value=SimpleNamespace(timeout_seconds=5),
+            ),
+        ):
+            result = await service._resolve_all_via_llm(
+                query="restaurants chez ma sœur", memory_facts=FACTS
+            )
+        assert result.enriched_query == "restaurants chez ma sœur"
+        assert result.mappings == {}
+
     def test_the_regex_fallback_declares_no_kind(
         self, service: MemoryReferenceResolutionService
     ) -> None:

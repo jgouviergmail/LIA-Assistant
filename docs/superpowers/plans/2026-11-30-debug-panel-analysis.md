@@ -137,8 +137,9 @@ la coquille, puis l'observation reste arrêtée. Un réglage d'accès ne devient
   détail, comptage de tokens, lecture/écriture d'historique par ses hooks.
 - Aucun appel LLM/embedding, lecture métier supplémentaire, projection de contenu, remplissage
   de cache ou émission d'événement motivé par le panneau côté serveur.
-- Aucun abonnement JEV détaillé si sa propre vue n'est pas visible ; la vue générale n'active pas
-  automatiquement une capture de contexte à l'échelle du compte.
+- Aucun abonnement JEV détaillé si le panneau entier n'est pas visible. Selon la précision du
+  propriétaire pendant l'implémentation, le panneau visible active ensemble la capture discussion
+  et JEV, indépendamment de l'onglet sélectionné ; le périmètre compte de JEV reste annoncé.
 - Aucun travail de rattrapage pour inventer les détails non observés.
 
 Restent le fonctionnement normal du produit et le minimum de contrôle : une branche inactive,
@@ -481,8 +482,8 @@ accordéons vides. Une section inapplicable ne suggère pas une panne.
   le retrait de largeur desktop à une superposition mobile.
 - À l'ouverture : focus sur le titre/commande principale ; Escape ferme ; à la fermeture le focus
   revient au déclencheur s'il existe, sinon au point de retour déclaré du workspace.
-- Les mises à jour ne volent ni focus ni position de lecture. Le suivi du direct est explicite et
-  se suspend quand on consulte le passé ; un bouton permet de revenir au dernier événement.
+- Les mises à jour ne volent ni focus ni position de lecture. Le sélecteur conserve une exécution
+  explicitement choisie ; choisir la plus récente permet de revenir à l'exécution courante.
 - Un statut possède un texte et une icône, pas seulement une couleur. Les unités, dates et sommes
   utilisent les formateurs localisés existants ; les heures suivent la zone d'affichage du compte.
 - Le lecteur d'écran reçoit les transitions importantes, pas tous les tokens ni chaque appel.
@@ -490,7 +491,8 @@ accordéons vides. Une section inapplicable ne suggère pas une panne.
 - Utiliser les primitives, rayons, couleurs et contrastes du design LIA. Pas de texte microscopique
   ni d'opacité décorative pour des informations essentielles. Reflow à 320 px et zoom élevé.
 - Une sélection ou un filtre peut être conservé localement sans exécuter de calcul pendant la
-  fermeture. Aucun auto-refresh de détail fermé ; pas de HTML externe exécutable.
+  fermeture. Les détails de registre se lisent sur demande ; les flux discussion et JEV suivent
+  le panneau entier, même lorsque leur onglet n'est pas sélectionné. Pas de HTML externe exécutable.
 
 L'inspection visuelle de l'interface actuelle n'a pas été réalisée : aucun conteneur de dev n'était
 en cours. Ces choix sont une conception fondée sur les composants, pas une validation esthétique.

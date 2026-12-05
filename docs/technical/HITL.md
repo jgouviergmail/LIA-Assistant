@@ -786,9 +786,7 @@ async def approval_gate_node(state: MessagesState, config: RunnableConfig) -> di
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `HITL_CLASSIFIER_CONFIDENCE_THRESHOLD` | 0.7 | Seuil confidence classifier |
-| `HITL_AMBIGUOUS_CONFIDENCE_THRESHOLD` | 0.7 | Seuil detection ambiguite |
 | `HITL_FUZZY_MATCH_AMBIGUITY_THRESHOLD` | 0.05 | Seuil fuzzy match (scores dans 5% = ambigu) |
-| `HITL_LOW_CONFIDENCE_THRESHOLD` | 0.5 | Seuil basse confidence → clarification |
 | `HITL_PENDING_DATA_TTL_SECONDS` | 3600 | TTL Redis des données d'interrupt en attente |
 | `HITL_DETECTION_CACHE_TTL_SECONDS` | 5 | TTL du cache mémoire de détection pending-HITL (borne la staleness cross-worker — ADR-132) |
 
@@ -950,8 +948,6 @@ hitl_plan_modifications = Counter(
 ### Migration Checklist
 
 - [ ] Update all ToolManifests avec `permissions.hitl_required`
-- [ ] Configure approval strategies in settings
-- [ ] Set `approval_cost_threshold_usd`
 - [ ] Test EDIT flow avec PlanEditor
 - [ ] Verify plan_approvals table created (Alembic migration)
 - [ ] Update Grafana dashboard pour plan-level metrics

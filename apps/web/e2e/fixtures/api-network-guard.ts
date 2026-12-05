@@ -19,6 +19,11 @@ export interface ApiNetworkGuard {
   blockedRequests: string[];
   /** Serve the named same-origin idle stream locally, including its response headers. */
   openIdleNotifications: (appURL: string) => { url: string; opened: () => number };
+  /** Exact, test-owned diagnostic stream. No API request is forwarded to the application. */
+  openObservationStream: (
+    url: string,
+    initial: string
+  ) => { send: (frame: string) => void; opened: () => number; closed: () => number };
   /** Receive one exact native upload on this guard's same-origin front door. */
   captureMultipartUpload: (options: MultipartCaptureOptions) => MultipartCapture;
   quarantine: () => void;
@@ -56,9 +61,25 @@ export async function createApiNetworkGuard(): Promise<ApiNetworkGuard> {
   let idleNotifications: string | undefined;
   let openedStreams = 0;
   const notificationResponses = new Set<ServerResponse>();
+  const observations = new Map<
+    string,
+    { initial: string; responses: Set<ServerResponse>; opened: number; closed: number }
+  >();
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', origin);
     const owned = upload && url.origin === origin ? upload : undefined;
+    const observation = observations.get(url.href);
+    if (!quarantined && request.method === 'GET' && observation) {
+      observation.opened++;
+      observation.responses.add(response);
+      response.once('close', () => {
+        observation.responses.delete(response);
+        observation.closed++;
+      });
+      response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+      response.write(observation.initial);
+      return;
+    }
     if (!quarantined && request.method === 'GET' && url.href === idleNotifications) {
       openedStreams++;
       notificationResponses.add(response);
@@ -139,6 +160,8 @@ export async function createApiNetworkGuard(): Promise<ApiNetworkGuard> {
     quarantined = true;
     for (const forward of forwards) forward.destroy();
     for (const stream of notificationResponses) stream.destroy();
+    for (const observation of observations.values())
+      for (const response of observation.responses) response.destroy();
   };
   return {
     // Chromium bypasses loopback unless the implicit bypass is explicitly removed.
@@ -147,6 +170,25 @@ export async function createApiNetworkGuard(): Promise<ApiNetworkGuard> {
     openIdleNotifications: appURL => {
       idleNotifications = new URL('/api/v1/notifications/stream', appURL).href;
       return { url: idleNotifications, opened: () => openedStreams };
+    },
+    openObservationStream: (url, initial) => {
+      const target = new URL(url);
+      if (
+        target.protocol !== 'http:' ||
+        target.search ||
+        !/^\/api\/v1\/debug\/observations\/[0-9a-f-]{36}\/events$/.test(target.pathname) ||
+        observations.has(target.href)
+      )
+        throw new Error('Invalid owned diagnostic stream');
+      const observation = { initial, responses: new Set<ServerResponse>(), opened: 0, closed: 0 };
+      observations.set(target.href, observation);
+      return {
+        send: frame => {
+          for (const response of observation.responses) response.write(frame);
+        },
+        opened: () => observation.opened,
+        closed: () => observation.closed,
+      };
     },
     captureMultipartUpload: options => {
       if (quarantined || upload) throw new Error('Upload capture is closed or already registered');

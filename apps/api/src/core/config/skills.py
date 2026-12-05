@@ -33,6 +33,8 @@ from src.core.constants import (
     SKILL_COMMAND_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     SKILL_COMMAND_TIMEOUT_SECONDS_DEFAULT,
     SKILL_COMMAND_TMPFS_MB_DEFAULT,
+    SKILL_KEY_VALUE_MAX_CHARS_DEFAULT,
+    SKILL_KEYS_MAX_PER_SCOPE_DEFAULT,
     SKILL_PROPOSAL_RATE_LIMIT_CALLS_DEFAULT,
     SKILL_PROPOSAL_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     SKILL_PROPOSAL_TTL_SECONDS_DEFAULT,
@@ -461,4 +463,21 @@ class SkillsSettings(BaseSettings):
         ge=1,
         le=1024,
         description="Standard output and standard error kept from a command, each (KB).",
+    )
+    skill_keys_max_per_scope: int = Field(
+        default=SKILL_KEYS_MAX_PER_SCOPE_DEFAULT,
+        ge=0,
+        le=50,
+        description=(
+            "Keys a person may keep for one skill, and for one plugin (ADR-327 amendment "
+            "2026-12-04): an environment variable a command reads, bound to one host and "
+            "swapped by the egress proxy — the key never enters the sandbox. 0 switches "
+            "the feature off: no key is stored and none travels."
+        ),
+    )
+    skill_key_value_max_chars: int = Field(
+        default=SKILL_KEY_VALUE_MAX_CHARS_DEFAULT,
+        ge=16,
+        le=16384,
+        description="Longest value of a skill key (characters).",
     )

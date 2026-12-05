@@ -27,6 +27,7 @@ Phase: v1.14.0 -- Migrated from LangGraph store to PostgreSQL custom + create/up
 
 import time
 import uuid
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -38,6 +39,7 @@ from src.core.constants import (
     MEMORY_RELATIONSHIP_MIN_SCORE,
     MEMORY_RELATIONSHIP_SEARCH_LIMIT,
 )
+from src.core.debug_observation import observe
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
 from src.core.time_utils import resolve_zone
@@ -58,20 +60,12 @@ from src.domains.agents.services.memory_extraction_context import (
     format_messages_for_extraction as _format_messages_for_extraction,
 )
 from src.domains.agents.services.memory_extraction_context import render_extraction_prompt
-from src.domains.agents.services.memory_extraction_debug import (
-    _MEMORY_DEBUG_CACHE_MAX_SIZE as _MEMORY_DEBUG_CACHE_MAX_SIZE,
-)
-from src.domains.agents.services.memory_extraction_debug import (
-    _cache_debug_result as _cache_debug_result,
-)
-from src.domains.agents.services.memory_extraction_debug import (
-    _memory_extraction_debug_cache as _memory_extraction_debug_cache,
-)
-from src.domains.agents.services.memory_extraction_debug import (
-    get_memory_extraction_debug as get_memory_extraction_debug,
-)
 from src.domains.agents.services.memory_extraction_parsing import (
     parse_extraction_result,
+)
+from src.domains.agents.services.memory_observation import (
+    existing_memory_facts,
+    observe_memory_result,
 )
 from src.domains.agents.utils.extraction_guards import enforce_delete_cap
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
@@ -91,9 +85,9 @@ from src.infrastructure.llm.embedding_context import (
 )
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
 from src.infrastructure.llm.usage_metadata import (
-    tokens_from_response,
     tokens_from_usage_metadata,
 )
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -114,6 +108,7 @@ async def _persist_memory_tokens(
     model_name: str,
     parent_run_id: str | None = None,
     duration_ms: float = 0.0,
+    observed_model: ObservedModel | None = None,
 ) -> None:
     """Persist token usage from memory extraction LLM call to database.
 
@@ -161,6 +156,7 @@ async def _persist_memory_tokens(
         ) as tracker:
             await tracker.record_node_tokens(
                 node_name="memory_extraction",
+                observed_model=observed_model,
                 model_name=model_name,
                 prompt_tokens=input_tokens,
                 completion_tokens=output_tokens,
@@ -231,7 +227,7 @@ async def extract_memories_background(
         session_id: Current session ID.
         personality_instruction: Optional personality context.
         conversation_id: Optional conversation UUID.
-        parent_run_id: Pipeline run_id for token UPSERT and debug cache.
+        parent_run_id: Pipeline run_id for token UPSERT and optional observations.
         query_embedding: Pre-computed embedding from centralized service.
         user_timezone: The person's display zone (IANA name), the turn's own: the
             exchange is stamped and the present written in it (ADR-381 amendment);
@@ -247,31 +243,11 @@ async def extract_memories_background(
         # memories router stays open either way: a switch removes the ability
         # to learn, never the record already learned.
         if not await is_capability_enabled(PlatformCapability.MEMORY):
-            if parent_run_id:
-                _cache_debug_result(
-                    parent_run_id,
-                    {
-                        "enabled": False,
-                        "extracted_memories": [],
-                        "existing_similar": [],
-                        "llm_metadata": None,
-                        "skipped_reason": "Feature disabled globally",
-                    },
-                )
+            observe_memory_result(parent_run_id, enabled=False, reason="Feature disabled globally")
             return 0
 
         if not messages:
-            if parent_run_id:
-                _cache_debug_result(
-                    parent_run_id,
-                    {
-                        "enabled": True,
-                        "extracted_memories": [],
-                        "existing_similar": [],
-                        "llm_metadata": None,
-                        "skipped_reason": "No messages to analyze",
-                    },
-                )
+            observe_memory_result(parent_run_id, enabled=True, reason="No messages to analyze")
             return 0
 
         run_context = runtime_context_if_running()
@@ -299,17 +275,7 @@ async def extract_memories_background(
         last_human_message, last_human_index = find_last_user_message(messages)
 
         if not last_human_message:
-            if parent_run_id:
-                _cache_debug_result(
-                    parent_run_id,
-                    {
-                        "enabled": True,
-                        "extracted_memories": [],
-                        "existing_similar": [],
-                        "llm_metadata": None,
-                        "skipped_reason": "No human message found",
-                    },
-                )
+            observe_memory_result(parent_run_id, enabled=True, reason="No human message found")
             return 0
 
         context_messages = extraction_window(messages, last_human_index)
@@ -323,7 +289,6 @@ async def extract_memories_background(
         known_relationships: list[str] = []
         existing_memories_text: str = "None"
         known_ids: set[str] = set()
-        existing_similar_debug: list[dict[str, Any]] = []
 
         async with get_db_context() as db:
             from src.domains.memories.repository import MemoryRepository
@@ -367,15 +332,12 @@ async def extract_memories_background(
             # Extract all needed data INSIDE the session (ORM objects are attached)
             existing_memories_text = _format_existing_memories_with_ids(existing_results)
             known_ids = {str(m.id) for m, _ in existing_results}
-            # Pre-extract debug data before session closes
-            existing_similar_debug = [
-                {
-                    "content": m.content or "",
-                    "category": m.category or "unknown",
-                    "score": round(score, 3),
-                }
-                for m, score in existing_results
-            ]
+            observe(
+                "snapshot",
+                "memory_extraction_context",
+                partial(existing_memory_facts, existing_results),
+                run_id=parent_run_id,
+            )
 
         # Health Metrics context — only injected when user has opted in AND
         # the feature flag is on. Falls back to "" so the prompt placeholder
@@ -411,6 +373,7 @@ async def extract_memories_background(
 
         # Call LLM
         llm = get_llm("memory_extraction")
+        observed_model = ObservedModel.from_client(llm)
         _llm_start = time.time()
         observation = start_extraction_observation(prompt)
         result = await invoke_with_instrumentation(
@@ -434,18 +397,8 @@ async def extract_memories_background(
             model_name=llm_config.model,
             parent_run_id=parent_run_id,
             duration_ms=_llm_duration_ms,
+            observed_model=observed_model,
         )
-
-        # Build debug metadata
-        usage = tokens_from_response(result)
-
-        llm_metadata_debug: dict[str, Any] = {
-            "model": llm_config.model,
-            "input_tokens": usage.prompt,
-            "output_tokens": usage.completion,
-            "cached_tokens": usage.cached,
-            "total_tokens": usage.prompt + usage.cached + usage.completion,
-        }
 
         # Parse result into actions
         actions = parse_extraction_result(result_content)
@@ -453,17 +406,7 @@ async def extract_memories_background(
 
         if not actions:
             await acknowledge_empty_reply(user_id, parent_run_id, result_content)
-            if parent_run_id:
-                _cache_debug_result(
-                    parent_run_id,
-                    {
-                        "enabled": True,
-                        "extracted_memories": [],
-                        "existing_similar": existing_similar_debug,
-                        "llm_metadata": llm_metadata_debug,
-                        "skipped_reason": None,
-                    },
-                )
+            observe_memory_result(parent_run_id, enabled=True, reason=None)
             return 0
 
         # ================================================================
@@ -501,7 +444,7 @@ async def extract_memories_background(
         # Apply actions via MemoryService
         # ================================================================
         applied_count = 0
-        stored_memories_debug: list[dict[str, Any]] = []
+        applied_outcomes: list[dict[str, Any]] = []
 
         # Set embedding context for create operations (auto-embedding)
         set_embedding_context(
@@ -576,7 +519,7 @@ async def extract_memories_background(
                                 trigger_topic=action.trigger_topic or "",
                                 content_preview=(action.content or "")[:80],
                             )
-                            stored_memories_debug.append(
+                            applied_outcomes.append(
                                 {
                                     "action": "create",
                                     "content": action.content,
@@ -653,7 +596,7 @@ async def extract_memories_background(
                                     memory_id=action.memory_id,
                                     content_preview=(action.content or memory.content or "")[:80],
                                 )
-                                stored_memories_debug.append(
+                                applied_outcomes.append(
                                     {
                                         "action": "update",
                                         "memory_id": action.memory_id,
@@ -715,7 +658,7 @@ async def extract_memories_background(
                                     memory_id=action.memory_id,
                                     content_preview=(memory.content or "")[:80],
                                 )
-                                stored_memories_debug.append(
+                                applied_outcomes.append(
                                     {
                                         "action": "delete",
                                         "memory_id": action.memory_id,
@@ -735,7 +678,7 @@ async def extract_memories_background(
                             action=action.action,
                             error=str(e),
                         )
-                        stored_memories_debug.append(
+                        applied_outcomes.append(
                             {
                                 "action": action.action,
                                 "content": action.content or "",
@@ -750,7 +693,7 @@ async def extract_memories_background(
 
                 await db.commit()
                 await acknowledge_completed_reply(
-                    user_id, parent_run_id, len(actions), stored_memories_debug
+                    user_id, parent_run_id, len(actions), applied_outcomes
                 )
         finally:
             clear_embedding_context()
@@ -763,17 +706,7 @@ async def extract_memories_background(
             actions_applied=applied_count,
         )
 
-        if parent_run_id:
-            _cache_debug_result(
-                parent_run_id,
-                {
-                    "enabled": True,
-                    "extracted_memories": stored_memories_debug,
-                    "existing_similar": existing_similar_debug,
-                    "llm_metadata": llm_metadata_debug,
-                    "skipped_reason": None,
-                },
-            )
+        observe_memory_result(parent_run_id, enabled=True, reason=None, outcomes=applied_outcomes)
 
         return applied_count
 
@@ -784,18 +717,7 @@ async def extract_memories_background(
             error=str(e),
             exc_info=True,
         )
-        if parent_run_id:
-            _cache_debug_result(
-                parent_run_id,
-                {
-                    "enabled": True,
-                    "extracted_memories": [],
-                    "existing_similar": [],
-                    "llm_metadata": None,
-                    "skipped_reason": None,
-                    "error": str(e),
-                },
-            )
+        observe_memory_result(parent_run_id, enabled=True, reason=None, error=e)
         return 0
 
     finally:

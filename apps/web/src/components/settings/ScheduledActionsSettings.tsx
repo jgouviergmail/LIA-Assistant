@@ -34,7 +34,7 @@ import { useAppConfig } from '@/hooks/useAppConfig';
 import { useRoutineWebhookSecret } from '@/hooks/useRoutineWebhookSecret';
 import { capabilityAvailable } from '@/lib/capability-availability';
 import { drawnSecretOf } from '@/lib/routine-webhook';
-import { blankRoutineFields } from '@/lib/routine-templates';
+import { BLANK_CONDITION_LEVEL, blankRoutineFields } from '@/lib/routine-templates';
 import { useRoutinePreapprovableServers } from '@/hooks/useRoutinePreapprovableServers';
 import { getApiErrorCode } from '@/lib/api-error';
 import type { ExecutionMode } from '@/types/workboard';
@@ -77,6 +77,7 @@ import {
   useScheduledActions,
   type ConditionConfig,
   type ConditionType,
+  type HealthDirection,
   type ScheduledAction,
   type ScheduledActionCreate,
   type ScheduledActionUpdate,
@@ -94,17 +95,28 @@ import { formatLocalDateInput } from '@/lib/date-format';
 import { renderOccurrences } from '@/lib/occurrences';
 import { emptyRecurrence, recurrenceIsComplete } from '@/lib/recurrence';
 import {
+  birthdayDaysProblem,
+  cadenceHours,
   duplicateTitle,
   hasNoFutureLeft,
+  healthLevelProblem,
   isConditionRoutine,
   isWebhookRoutine,
   numberByTriggerTime,
+  offeredConditionTypes,
   PAGE_URL_MAX_CHARS,
   pageUrlProblem,
+  QUERY_CONDITION_TYPES,
+  QUERY_REQUIRED_CONDITION_TYPES,
   routineCardId,
   sameCondition,
   weatherRuleSentence,
 } from '@/lib/scheduled-actions';
+import {
+  BirthdayDaysField,
+  ConditionSourceHint,
+  HealthLevelFields,
+} from '@/components/settings/RoutineRecordConditionFields';
 import { lifecycleTone, type BadgeTone } from '@/lib/status-tone';
 import { toast } from 'sonner';
 import type { TextTranslator } from '@/i18n/types';
@@ -181,6 +193,12 @@ interface FormState {
   condition_query: string;
   /** A watched page's address (ADR-387); '' for every other condition. */
   condition_url: string;
+  /** A health routine's measure, the way it is watched and its level as typed. */
+  condition_metric: string;
+  condition_direction: HealthDirection;
+  condition_level: string;
+  /** A birthday routine's days ahead, as typed; '' reads as the day itself. */
+  condition_days: string;
   /** The last watched day, `YYYY-MM-DD`, or '' for no end. */
   condition_until: string;
   requires_approval: boolean;
@@ -198,22 +216,26 @@ const EMPTY_FORM: FormState = {
   mcp_preapproved_servers: [],
 };
 
-/** N-07 condition types offered by the studio (mirror of the backend). */
-const CONDITION_TYPES: readonly ConditionType[] = [
-  'task_overdue',
-  'weather_change',
-  'mail_match',
-  'document_added',
-  'calendar_event',
-  'page_change',
-];
-
-/** Condition types whose studio form shows the text-filter field. */
-const QUERY_CONDITION_TYPES: readonly ConditionType[] = [
-  'mail_match',
-  'calendar_event',
-  'page_change',
-];
+/** The parameters the chosen condition reads, as the form holds them. */
+function conditionParameters(form: FormState): Partial<ConditionConfig> {
+  const query = form.condition_query.trim();
+  switch (form.condition_type) {
+    case 'page_change':
+      // A page is watched at its address; its filter is `contains`, where one
+      // character is a filter (« € ») (ADR-387).
+      return { url: form.condition_url.trim(), ...(query && { contains: query }) };
+    case 'health_threshold':
+      return {
+        metric: form.condition_metric,
+        direction: form.condition_direction,
+        value: Number(form.condition_level),
+      };
+    case 'birthday_upcoming':
+      return { within_days: Number(form.condition_days || 0) };
+    default:
+      return query && QUERY_CONDITION_TYPES.includes(form.condition_type) ? { query } : {};
+  }
+}
 
 /**
  * Assemble the API ConditionConfig from the flattened form (null for time).
@@ -228,20 +250,28 @@ function buildConditionConfig(
 ): ConditionConfig | null {
   if (form.trigger_kind !== 'condition') return null;
   const kept = editing?.type === form.condition_type ? editing : null;
-  const config: ConditionConfig = { type: form.condition_type };
-  if (kept?.kinds) config.kinds = kept.kinds;
-  if (kept?.within_hours) config.within_hours = kept.within_hours;
-  const query = form.condition_query.trim();
-  if (form.condition_type === 'page_change') {
-    // A page is watched at its address; its filter is `contains`, where one
-    // character is a filter (« € ») (ADR-387).
-    config.url = form.condition_url.trim();
-    if (query) config.contains = query;
-  } else if (query && QUERY_CONDITION_TYPES.includes(form.condition_type)) {
-    config.query = query;
-  }
-  if (form.condition_until) config.until = form.condition_until;
-  return config;
+  return {
+    type: form.condition_type,
+    ...(kept?.kinds && { kinds: kept.kinds }),
+    ...(kept?.within_hours && { within_hours: kept.within_hours }),
+    ...conditionParameters(form),
+    ...(form.condition_until && { until: form.condition_until }),
+  };
+}
+
+type LevelFormFields = Pick<
+  FormState,
+  'condition_metric' | 'condition_direction' | 'condition_level' | 'condition_days'
+>;
+
+/** A health level and a birthday window read from a stored condition, or their blank. */
+function levelFormFields(config: ConditionConfig | null | undefined): LevelFormFields {
+  return {
+    condition_metric: config?.metric ?? BLANK_CONDITION_LEVEL.condition_metric,
+    condition_direction: config?.direction ?? BLANK_CONDITION_LEVEL.condition_direction,
+    condition_level: config?.value === undefined ? '' : String(config.value),
+    condition_days: String(config?.within_days ?? 0),
+  };
 }
 
 /**
@@ -251,12 +281,14 @@ function buildConditionConfig(
  */
 function conditionFormFields(
   config: ConditionConfig | null | undefined
-): Pick<FormState, 'condition_type' | 'condition_query' | 'condition_url' | 'condition_until'> {
+): LevelFormFields &
+  Pick<FormState, 'condition_type' | 'condition_query' | 'condition_url' | 'condition_until'> {
   return {
     condition_type: config?.type ?? 'task_overdue',
     condition_query: config?.query ?? config?.contains ?? '',
     condition_url: config?.url ?? '',
     condition_until: config?.until ?? '',
+    ...levelFormFields(config),
   };
 }
 
@@ -373,25 +405,50 @@ function buildCreatePayload(
     : { ...base, recurrence: form.recurrence };
 }
 
+type ConditionProblem =
+  | 'query_required'
+  | 'url_required'
+  | 'url_invalid'
+  | 'value_required'
+  | 'days_invalid'
+  | 'until_past';
+
+/** What the chosen condition's own fields still lack, or null when they say enough. */
+function conditionTypeProblem(
+  form: FormState,
+  birthdayMaxDays: number | undefined
+): ConditionProblem | null {
+  switch (form.condition_type) {
+    case 'page_change':
+      return pageUrlProblem(form.condition_url);
+    case 'health_threshold':
+      return healthLevelProblem(form.condition_level);
+    case 'birthday_upcoming':
+      return birthdayDaysProblem(form.condition_days, birthdayMaxDays);
+    default:
+      return QUERY_REQUIRED_CONDITION_TYPES.includes(form.condition_type) &&
+        !form.condition_query.trim()
+        ? 'query_required'
+        : null;
+  }
+}
+
 /** Why the condition fields cannot be saved yet, or null when they can. */
 function conditionProblem(
-  form: FormState
-): 'query_required' | 'url_required' | 'url_invalid' | 'until_past' | null {
+  form: FormState,
+  birthdayMaxDays: number | undefined
+): ConditionProblem | null {
   if (form.trigger_kind !== 'condition') return null;
-  if (form.condition_type === 'mail_match' && !form.condition_query.trim()) {
-    return 'query_required';
-  }
-  const pageProblem =
-    form.condition_type === 'page_change' ? pageUrlProblem(form.condition_url) : null;
-  if (pageProblem) return pageProblem;
+  const problem = conditionTypeProblem(form, birthdayMaxDays);
+  if (problem) return problem;
   if (form.condition_until && form.condition_until < todayIso()) return 'until_past';
   return null;
 }
 
 /** Whether the form holds a complete routine of its chosen mode. */
-function formIsComplete(form: FormState): boolean {
+function formIsComplete(form: FormState, birthdayMaxDays: number | undefined): boolean {
   if (!form.title.trim() || !form.action_prompt.trim()) return false;
-  if (form.trigger_kind === 'condition') return conditionProblem(form) === null;
+  if (form.trigger_kind === 'condition') return conditionProblem(form, birthdayMaxDays) === null;
   if (form.trigger_kind === 'webhook') return true;
   return recurrenceIsComplete(form.recurrence);
 }
@@ -594,6 +651,28 @@ function TriggerModeFields({
   );
 }
 
+/** What the server publishes about the conditions it checks: never a copy typed here. */
+interface PublishedConditions {
+  /** The check interval of every condition type the server knows, in minutes. */
+  checkMinutes: Partial<Record<ConditionType, number>> | undefined;
+  /** The health measures a routine may watch, and the ways each may be watched. */
+  healthMetrics: Record<string, HealthDirection[]> | undefined;
+  /** Most days ahead a birthday routine may announce. */
+  birthdayMaxDays: number | undefined;
+}
+
+/** The system's clock, as the server applies it: in hours when it checks every few hours. */
+function CadenceLine({ minutes, max, t }: { minutes: number; max: number; t: Translate }) {
+  const hours = cadenceHours(minutes);
+  return (
+    <p className="text-xs text-muted-foreground">
+      {hours === null
+        ? t('scheduled_actions.studio.condition_cadence', { minutes, max })
+        : t('scheduled_actions.studio.condition_cadence_hours', { hours, max })}
+    </p>
+  );
+}
+
 /**
  * When a weather routine fires, stated before it is saved (ADR-322 amendment
  * 2026-09-29): nothing for another condition, nor before the server published
@@ -664,7 +743,7 @@ function PageUrlField({
 function ConditionFields({
   form,
   setForm,
-  checkMinutes,
+  published,
   maxFiresPerDay,
   weatherRule,
   editing,
@@ -673,14 +752,15 @@ function ConditionFields({
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
-  checkMinutes: number | undefined;
+  published: PublishedConditions;
   maxFiresPerDay: number | undefined;
   weatherRule: WeatherConditionRule | undefined;
   editing: ConditionConfig | null;
   intlLocale: string;
   t: Translate;
 }) {
-  const problem = conditionProblem(form);
+  const problem = conditionProblem(form, published.birthdayMaxDays);
+  const checkMinutes = published.checkMinutes?.[form.condition_type];
   return (
     <FormSection icon={Radar} title={t('scheduled_actions.section_condition')}>
       <div className="space-y-3">
@@ -693,7 +773,7 @@ function ConditionFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {CONDITION_TYPES.map(type => (
+            {offeredConditionTypes(published.checkMinutes).map(type => (
               <SelectItem key={type} value={type}>
                 {t(`scheduled_actions.studio.condition.${type}`)}
               </SelectItem>
@@ -707,9 +787,37 @@ function ConditionFields({
           intlLocale={intlLocale}
           t={t}
         />
+        <ConditionSourceHint type={form.condition_type} t={t} />
       </div>
       {form.condition_type === 'page_change' && (
         <PageUrlField form={form} setForm={setForm} t={t} />
+      )}
+      {form.condition_type === 'health_threshold' && (
+        <HealthLevelFields
+          value={{
+            metric: form.condition_metric,
+            direction: form.condition_direction,
+            level: form.condition_level,
+          }}
+          onChange={next =>
+            setForm(f => ({
+              ...f,
+              condition_metric: next.metric,
+              condition_direction: next.direction,
+              condition_level: next.level,
+            }))
+          }
+          metrics={published.healthMetrics}
+          t={t}
+        />
+      )}
+      {form.condition_type === 'birthday_upcoming' && (
+        <BirthdayDaysField
+          value={form.condition_days}
+          onChange={days => setForm(f => ({ ...f, condition_days: days }))}
+          max={published.birthdayMaxDays}
+          t={t}
+        />
       )}
       {QUERY_CONDITION_TYPES.includes(form.condition_type) && (
         <div className="space-y-3">
@@ -741,16 +849,11 @@ function ConditionFields({
       </div>
       {problem && (
         <p className="text-xs text-destructive" role="alert">
-          {t(`scheduled_actions.studio.${problem}`)}
+          {t(`scheduled_actions.studio.${problem}`, { max: published.birthdayMaxDays })}
         </p>
       )}
       {checkMinutes !== undefined && maxFiresPerDay !== undefined && (
-        <p className="text-xs text-muted-foreground">
-          {t('scheduled_actions.studio.condition_cadence', {
-            minutes: checkMinutes,
-            max: maxFiresPerDay,
-          })}
-        </p>
+        <CadenceLine minutes={checkMinutes} max={maxFiresPerDay} t={t} />
       )}
     </FormSection>
   );
@@ -780,7 +883,7 @@ function RoutineClockFields({
   form,
   setForm,
   editing,
-  checkMinutes,
+  published,
   maxFiresPerDay,
   weatherRule,
   limits,
@@ -792,7 +895,7 @@ function RoutineClockFields({
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   editing: ScheduledAction | null;
-  checkMinutes: Partial<Record<ConditionType, number>> | undefined;
+  published: PublishedConditions;
   maxFiresPerDay: number | undefined;
   weatherRule: WeatherConditionRule | undefined;
   limits: RoutineRecurrenceLimits | undefined;
@@ -806,7 +909,7 @@ function RoutineClockFields({
       <ConditionFields
         form={form}
         setForm={setForm}
-        checkMinutes={checkMinutes?.[form.condition_type]}
+        published={published}
         maxFiresPerDay={maxFiresPerDay}
         weatherRule={weatherRule}
         editing={editing?.condition_config ?? null}
@@ -991,6 +1094,8 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
     conditionCheckMinutes,
     conditionMaxFiresPerDay,
     weatherConditionRule,
+    healthConditionMetrics,
+    birthdayConditionMaxDays,
     recurrenceLimits,
     loading,
     initialLoading,
@@ -1093,7 +1198,7 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
 
   // Save (create or update)
   const handleSave = async () => {
-    if (!formIsComplete(form)) return;
+    if (!formIsComplete(form, birthdayConditionMaxDays)) return;
     const conditionConfig = buildConditionConfig(form, editingAction?.condition_config ?? null);
 
     try {
@@ -1243,7 +1348,11 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
             form={form}
             setForm={setForm}
             editing={editingAction}
-            checkMinutes={conditionCheckMinutes}
+            published={{
+              checkMinutes: conditionCheckMinutes,
+              healthMetrics: healthConditionMetrics,
+              birthdayMaxDays: birthdayConditionMaxDays,
+            }}
             maxFiresPerDay={conditionMaxFiresPerDay}
             weatherRule={weatherConditionRule}
             limits={recurrenceLimits}
@@ -1286,7 +1395,7 @@ export function ScheduledActionsSettings({ lng }: ScheduledActionsSettingsProps)
           <Button
             onClick={handleSave}
             isLoading={creating || updating}
-            disabled={!formIsComplete(form)}
+            disabled={!formIsComplete(form, birthdayConditionMaxDays)}
           >
             {t('common.save')}
           </Button>

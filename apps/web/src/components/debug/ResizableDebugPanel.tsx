@@ -63,7 +63,7 @@ export function ResizableDebugPanel({ children }: { children: ReactNode }) {
       />
       <div
         id={panelId}
-        className="h-full overflow-hidden rounded-xl border border-border/50 bg-background shadow-lg"
+        className="h-full overflow-hidden rounded-surface border bg-background shadow-lg"
       >
         {children}
       </div>

@@ -86,13 +86,13 @@
 	<string>LIA uses your position to answer questions about where you are — weather, nearby places, travel times.</string>
 	<!--
 		Required for the "Take Photo" entry WKWebView already offers on any
-		image file input: iOS terminates an application that reaches the camera
-		without stating why. The key is needed for the platform's own picker,
-		not only for the shell's capture path — so it is not optional even
-		though nothing of ours calls the camera directly.
+		image file input, and for the camera a live session may show a model
+		that sees (getUserMedia, ADR-299 amendment 2026-12-04): iOS terminates
+		an application that reaches the camera without stating why. Both uses
+		are the person's own press; the sentence names both.
 	-->
 	<key>NSCameraUsageDescription</key>
-	<string>LIA opens the camera only when you choose to take a photo to attach to a message.</string>
+	<string>LIA opens the camera only when you choose to: to take a photo to attach to a message, or to show LIA something during a live conversation.</string>
 	<!--
 		The World photo reaches the system share sheet as an image file, and the
 		sheet offers "Save Image": iOS terminates an application that writes to

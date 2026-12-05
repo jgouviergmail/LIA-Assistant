@@ -62,8 +62,8 @@ export type QueryParamValue = string | number | boolean | readonly (string | num
 export interface RequestConfig extends RequestInit {
   /** Query parameters to append to URL */
   params?: Record<string, QueryParamValue>;
-  /** Request timeout in milliseconds (default: API_TIMEOUT_DEFAULT from constants) */
-  timeout?: number;
+  /** Milliseconds; null delegates the lifetime to a mandatory caller signal (streams). */
+  timeout?: number | null;
 }
 
 /** Public same-origin configuration is outside the authenticated backend API. */
@@ -76,7 +76,7 @@ export type PublicUiEndpoint =
 /** Anonymous JSON transport for the Next server's bounded UI configuration routes. */
 export async function readPublicUiJson<T>(
   endpoint: PublicUiEndpoint,
-  config: Pick<RequestConfig, 'signal' | 'timeout'> = {}
+  config: Pick<RequestInit, 'signal'> & { timeout?: number } = {}
 ): Promise<T> {
   if (!/^\/api\/(?:runtime-ui|landing-media(?:\?refresh=1|\/beats\?video=\d+)?)$/.test(endpoint)) {
     throw new TypeError('Public UI configuration must use a declared same-origin route');
@@ -484,7 +484,13 @@ class ApiClient {
     // keeping only the timeout would make a debounced search unable to cancel
     // its in-flight request, and keeping only the caller's would silently drop
     // the timeout every consumer relies on.
-    const signal = combineSignals(createAbortSignal(timeout), fetchConfig.signal);
+    if (timeout === null && !fetchConfig.signal) {
+      throw new TypeError('An unlimited request needs an owning AbortSignal');
+    }
+    const signal =
+      timeout === null
+        ? fetchConfig.signal
+        : combineSignals(createAbortSignal(timeout), fetchConfig.signal);
 
     // Only include Content-Type for requests with body (POST, PUT, PATCH)
     // GET/DELETE without Content-Type avoids CORS preflight for simple requests

@@ -27,7 +27,6 @@ from src.domains.agents.application.space_delete_scope import (
 from src.domains.agents.application.space_delete_spec import SPACE_DELETE_OPERATION
 from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
-from src.domains.rag_spaces import space_deletion
 from src.domains.rag_spaces.file_lifecycle import cleanup_retired_files
 from src.domains.rag_spaces.models import (
     RAGChunk,
@@ -80,21 +79,14 @@ async def _verify_deletion(
         raise ValueError("Source deletion changed an unapproved owned space")
 
 
-async def _publish_cleanup(retirement_id: UUID, expected: SpaceDeleteSelection) -> bool:
+async def _cleanup(retirement_id: UUID) -> bool:
     try:
-        cleaned = await cleanup_retired_files(only_ids=(retirement_id,))
+        return await cleanup_retired_files(only_ids=(retirement_id,))
     except (Exception, asyncio.CancelledError) as exc:
         # The deletion already has an ACK. Close its books truthfully even
         # when cleanup is interrupted, without repeating the database write.
         logger.warning("space_file_cleanup_pending", error_type=type(exc).__name__)
-        cleaned = False
-    try:
-        space_deletion.publish_space_deletion(
-            expected.space.is_active, tuple(doc.status for doc in expected.items)
-        )
-    except Exception as exc:
-        logger.warning("space_deletion_telemetry_failed", error_type=type(exc).__name__)
-    return cleaned
+        return False
 
 
 async def execute_space_deletion(
@@ -135,4 +127,4 @@ async def execute_space_deletion(
     receipt.committed = True
     public = {**expected.public_scope(after=True), "removed": True, "file_cleanup_pending": True}
     receipt.values = {"space_delete": public}
-    public["file_cleanup_pending"] = not await _publish_cleanup(retirement_id, expected)
+    public["file_cleanup_pending"] = not await _cleanup(retirement_id)

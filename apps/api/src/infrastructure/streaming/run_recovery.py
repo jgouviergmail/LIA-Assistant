@@ -2,27 +2,23 @@
 
 There is intentionally no scheduler, TTL takeover or automatic replay here.
 Quarantine removes authority while retaining occupancy. Only the privileged
-server command may attest that the exact boot has stopped, then close it.
+server command may attest that the exact boot has stopped, then close it. An
+execution whose boot PostgreSQL attests is gone is freed without an operator by
+``orphan_recovery`` (ADR-378 amendment 2026-12-04); both close through
+``execution_release``.
 """
 
-import asyncio
 from uuid import UUID
 
 import structlog
 
-from src.core.constants import CONVERSATION_OWNER_LOCK_SCOPE, STREAM_TEARDOWN_WAIT_SECONDS
-from src.core.conversation_execution import ExecutionKind, ExecutionPhase, RunAdmission, RunEnd
+from src.core.conversation_execution import ExecutionKind, ExecutionPhase, RunAdmission
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
-from src.domains.conversations.waiting_repository import (
-    NOTHING_SETTLED,
-    WaitingMessageRepository,
-)
-from src.infrastructure.cache.redis import get_redis_cache
-from src.infrastructure.database.owner_lock import hold_owner_lock
 from src.infrastructure.database.session import get_db_context
-from src.infrastructure.streaming.release_listener import announce_release
-from src.infrastructure.streaming.run_admission import count_settled
-from src.infrastructure.streaming.runtime_redis import close_runtime_writes
+from src.infrastructure.streaming.execution_release import (
+    close_quarantined,
+    revoke_runtime_writes,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -44,12 +40,6 @@ async def _record(activity_id: UUID, worker_id: UUID) -> tuple[RunAdmission, Exe
     return admission, phase
 
 
-async def _revoke_redis(admission: RunAdmission) -> None:
-    """A timeout leaves SQL occupied; a newer Redis grant is never removed."""
-    async with asyncio.timeout(STREAM_TEARDOWN_WAIT_SECONDS):
-        await close_runtime_writes(await get_redis_cache(), admission)
-
-
 async def quarantine(activity_id: UUID, worker_id: UUID) -> ExecutionPhase:
     """Commit write revocation before Redis I/O, without claiming the producer ended.
 
@@ -65,7 +55,7 @@ async def quarantine(activity_id: UUID, worker_id: UUID) -> ExecutionPhase:
     logger.warning(
         "conversation_execution_quarantined", activity_id=str(activity_id), worker_id=str(worker_id)
     )
-    await _revoke_redis(admission)
+    await revoke_runtime_writes(admission)
     return await inspect_execution(activity_id, worker_id)
 
 
@@ -90,19 +80,8 @@ async def close_stopped(activity_id: UUID, confirmed_stopped_worker_id: UUID) ->
         return phase
     if phase != ExecutionPhase.RECOVERING:
         raise ValueError("Quarantine the graph before confirming its worker stopped")
-    await _revoke_redis(admission)
-    settled = NOTHING_SETTLED
-    async with get_db_context() as db:
-        await hold_owner_lock(db, CONVERSATION_OWNER_LOCK_SCOPE, admission.target.owner_id)
-        changed = await ConversationExecutionRepository(db).close_recovered(admission)
-        if changed:
-            # A dead run did not end normally: what waited is held (ADR-384).
-            settled = await WaitingMessageRepository(db).settle_release(
-                admission.target.owner_id, admission.stream_id, RunEnd.INTERRUPTED
-            )
-    count_settled(settled)
-    if changed:
-        announce_release(admission.target.owner_id, RunEnd.INTERRUPTED, settled.held_ids)
+    await revoke_runtime_writes(admission)
+    changed = await close_quarantined(admission)
     logger.warning(
         "conversation_execution_recovered",
         activity_id=str(activity_id),

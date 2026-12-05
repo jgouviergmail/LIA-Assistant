@@ -1610,18 +1610,6 @@ if classification.confidence < 0.7:
 
 ---
 
-### hitl_resumption_total / hitl_resumption_duration_seconds
-
-**Type**: Counter / Histogram
-**Description**: HITL graph resumption attempts after user approval
-**Labels**: `strategy`, `status`
-
-**Strategies:**
-- `conversational`: Conversational HITL (Phase 1.2)
-- `button`: Button-based HITL (deprecated)
-
----
-
 ### hitl_user_response_time_seconds
 
 **Type**: Histogram
@@ -1949,40 +1937,6 @@ else:
     # Load filtered catalogue
     catalogue = await load_filtered_catalogue(domains=[router_output.domain])
 ```
-
----
-
-### planner_domain_filtering_cache_hits_total
-
-**Type**: Counter
-**Description**: Cache hits/misses for filtered catalogues (TTL 5min)
-**Labels**: `cache_status`, `domains`
-
-**Cache Status:** `hit`, `miss`
-
-**Instrumentation:**
-
-```python
-cache_key = f"catalogue:filtered:{','.join(sorted(domains))}"
-cached = await redis.get(cache_key)
-
-if cached:
-    planner_domain_filtering_cache_hits.labels(
-        cache_status="hit",
-        domains=",".join(sorted(domains))
-    ).inc()
-    return json.loads(cached)
-else:
-    planner_domain_filtering_cache_hits.labels(
-        cache_status="miss",
-        domains=",".join(sorted(domains))
-    ).inc()
-    catalogue = await build_filtered_catalogue(domains)
-    await redis.setex(cache_key, 300, json.dumps(catalogue))
-    return catalogue
-```
-
-**Target**: Cache hit rate > 30%
 
 ---
 
@@ -2486,9 +2440,9 @@ Source: `apps/api/src/infrastructure/observability/metrics_rag_spaces.py`
 
 | Métrique | Type | Labels | Description |
 |----------|------|--------|-------------|
-| `rag_spaces_active_count` | Gauge | — | Current active RAG spaces |
-| `rag_spaces_total_count` | Gauge | — | Total RAG spaces |
-| `rag_documents_total_count` | Gauge | `status` (pending/processing/ready/error; reindexing = legacy, no longer written) | Total RAG documents by status |
+| `rag_spaces_active_count` | Gauge | — | Account-owned spaces switched on, counted in the database every 30 s (ADR-185) |
+| `rag_spaces_total_count` | Gauge | — | Account-owned spaces, counted in the database (the system space is not one) |
+| `rag_documents_total_count` | Gauge | `status` (pending/processing/ready/error/reindexing, each published, at zero when none) | Documents held by those spaces, counted in the database |
 
 ### Reindex
 
@@ -2906,14 +2860,14 @@ curl -G http://localhost:9090/api/v1/query \
 ### LIA Internal Docs
 
 - **[OBSERVABILITY_AGENTS.md](OBSERVABILITY_AGENTS.md)**: Architecture observabilité complète
-- **[GRAFANA_DASHBOARDS.md](GRAFANA_DASHBOARDS.md)**: 34 dashboards Grafana détaillés
+- **[GRAFANA_DASHBOARDS.md](GRAFANA_DASHBOARDS.md)**: 35 dashboards Grafana détaillés
 - **[TOKEN_TRACKING_AND_COUNTING.md](TOKEN_TRACKING_AND_COUNTING.md)**: Token tracking architecture
 
 ### Code References
 
 - **apps/api/src/infrastructure/observability/metrics_agents.py**: Métriques principales (110+ définitions)
 - **infrastructure/observability/prometheus/recording_rules.yml**: Recording rules (40+ règles)
-- **infrastructure/observability/grafana/dashboards/**: 34 dashboards JSON
+- **infrastructure/observability/grafana/dashboards/**: 35 dashboards JSON
 
 ---
 

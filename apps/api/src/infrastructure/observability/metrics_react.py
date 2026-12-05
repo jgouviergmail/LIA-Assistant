@@ -117,20 +117,6 @@ react_repeated_calls_total = Counter(
     ["tool_name", "verdict"],  # verdict: block | terminal
 )
 
-react_tool_executions_before_interrupt_total = Counter(
-    "react_tool_executions_before_interrupt_total",
-    "Tool executions that sit BEFORE an interrupting call in the same "
-    "AIMessage. An interrupted node never returns, so that work is discarded "
-    "and runs again on resume: double quota, double latency, and an approval "
-    "decided on data that may have changed since. Read it as "
-    "`samples - distinct calls = redundant executions` — one interrupt yields "
-    "two samples for one wasted execution, because nothing in state "
-    "distinguishes the first pass from the resume. Measure before "
-    "restructuring: the blast radius is bounded by the single tool allowed to "
-    "interrupt here (delegate_to_sub_agent_tool)",
-    ["tool_name"],
-)
-
 react_tool_selector_capped_total = Counter(
     "react_tool_selector_capped_total",
     "Turns where the resolved tool count exceeded react_agent_max_tools and "

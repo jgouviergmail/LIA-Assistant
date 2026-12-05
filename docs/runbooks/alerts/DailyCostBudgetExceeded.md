@@ -1,5 +1,10 @@
 # DailyCostBudgetExceeded - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. The alert that watches this failure today:
+> [InstanceSpendCeilingReached](InstanceSpendCeilingReached.md).
+
 **Severity**: Warning
 **Component**: LLM
 **Impact**: Budget overrun, potential financial impact
@@ -376,7 +381,7 @@ async def call_with_prompt_caching(system_prompt: str, user_message: str):
 ## 6. Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **LLM Cost Monitoring** - `http://localhost:3000/d/llm-costs`
+- **LLM Cost Monitoring** - `http://localhost:3000/d/05-llm-tokens-cost`
   - Panel: "Daily Cost Trend"
   - Panel: "Cost by Model"
   - Panel: "Cost by Agent"

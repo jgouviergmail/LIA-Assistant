@@ -4,7 +4,7 @@
 
 **Versione**: 7.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v6.1.0
+**Applicazione**: LIA v6.2.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -51,7 +51,7 @@ Senza configurare nulla, hai Wikipedia, la lettura di pagine web, i luoghi vicin
 
 Tieni premuto il microfono, oppure dici «Dis LIA» per parlare a mani libere. Questa parola di attivazione viene riconosciuta sul tuo dispositivo, nulla parte prima che venga sentita; per ora esiste solo in francese, in beta. «LIA, stop» interrompe la sua voce. La tua dettatura viene trascritta sul tuo server o da un motore remoto, secondo la tua impostazione.
 
-La **modalità Live** apre una conversazione vocale in tempo reale con la tua chiave Gemini Live, GPT-Live o ElevenLabs. La voce tiene la conversazione e affida ogni richiesta a LIA, che la tratta come un messaggio normale; in Live diretto, legge i tuoi dati senza agire, e in entrambi parla con la personalità che hai scelto. Un silenzio mette la sessione in standby senza fatturare nulla, e sei tu a chiuderla. Un avatar parlante sperimentale può accompagnare la voce con la tua chiave Simli; finché la sua connessione resta aperta, vengono fatturati anche i silenzi. Ciò che gira con le tue chiavi ti viene mostrato, ma LIA non lo registra né lo conteggia ([la voce](/it/faq#faq-voice_mode)).
+La **modalità Live** apre una conversazione vocale in tempo reale con la tua chiave Gemini Live, GPT-Live o ElevenLabs. La voce tiene la conversazione, può vedere la tua fotocamera se gliela mostri, e affida ogni richiesta a LIA, che la tratta come un messaggio normale; in Live diretto, legge i tuoi dati senza agire, e in entrambi parla con la personalità che hai scelto. Un silenzio mette la sessione in standby senza fatturare nulla, e sei tu a chiuderla. Un avatar parlante sperimentale può accompagnare la voce con la tua chiave Simli; finché la sua connessione resta aperta, vengono fatturati anche i silenzi. Ciò che gira con le tue chiavi ti viene mostrato, ma LIA non lo registra né lo conteggia ([la voce](/it/faq#faq-voice_mode)).
 
 ### Creare e conservare
 

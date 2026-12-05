@@ -6,6 +6,7 @@ import { Undo2, Redo2, Minus, Plus, Maximize2 } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { NativeEditorState, NativeWordSession } from '@/lib/writing/native-editor';
+import type { FigureControls } from './WordFigurePanel';
 import { WordFormatBar } from './WordFormatBar';
 import { WordDocumentTools } from './WordInsertBar';
 import { WritingToolSlot } from './WritingTools';
@@ -18,6 +19,7 @@ export function NativeWordTools({
   readOnly,
   insertImage,
   cellLimit,
+  figures,
 }: {
   lng: Language;
   state: NativeEditorState;
@@ -26,6 +28,8 @@ export function NativeWordTools({
   readOnly: boolean;
   insertImage: (file: File) => void;
   cellLimit: number;
+  /** The figures LIA produces for this document (an image, a chart of the selection). */
+  figures: FigureControls;
 }) {
   const { t } = useTranslation(lng);
   const disabled = readOnly || !session;
@@ -123,6 +127,7 @@ export function NativeWordTools({
                 disabled,
                 onChange: value => void run(port => port.orientation(value)),
               }}
+              figures={figures}
             />
           }
         />

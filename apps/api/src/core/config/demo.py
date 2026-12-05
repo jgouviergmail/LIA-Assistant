@@ -20,6 +20,8 @@ Created: 2026-08-06 (live-demonstrator programme, lot 2)
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
@@ -31,6 +33,7 @@ from src.core.constants import (
     DEMO_DAILY_SIGNUP_LIMIT_DEFAULT,
     DEMO_TERMS_VERSION_DEFAULT,
 )
+from src.core.reasoning_intent import Level
 
 
 class DemoSettings(BaseSettings):
@@ -79,6 +82,16 @@ class DemoSettings(BaseSettings):
     demo_instance_llm_model: str = Field(
         default="",
         description="Model used for every LLM type on a demonstrator.",
+    )
+    demo_instance_llm_reasoning_level: Level | Literal[""] = Field(
+        default="",
+        description=(
+            "Reasoning effort written beside the provider and model on every LLM "
+            "type a demonstrator points at its model. The code defaults carry "
+            "production's efforts, sized for the models production runs; inherited "
+            "by the demonstrator's single model they would be rounded to its nearest "
+            "level. Empty leaves each type's effort untouched."
+        ),
     )
     demo_shared_search_api_key: str = Field(
         default="",

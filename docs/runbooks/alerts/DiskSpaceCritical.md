@@ -674,11 +674,11 @@ df -h /
 ## 6. Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **Infrastructure Overview** - `http://localhost:3000/d/infrastructure-overview`
+- **Infrastructure Overview** - `http://localhost:3000/d/03-infra-resources`
   - Panel: "Disk Space %" - Shows trend over time
   - Panel: "Disk Growth Rate" - Predicts time to full
 
-- **Database Monitoring** - `http://localhost:3000/d/database-monitoring`
+- **Database Monitoring** - `http://localhost:3000/d/03-infra-resources`
   - Panel: "PostgreSQL Data Size" - Database growth
   - Panel: "WAL Size" - WAL accumulation
 
@@ -855,7 +855,7 @@ Root Cause: [Brief description or "Under investigation"]
 Escalation Reason: [Why manual intervention failed]
 
 Dashboards:
-- Infrastructure: http://localhost:3000/d/infrastructure-overview
+- Infrastructure: http://localhost:3000/d/03-infra-resources
 - Prometheus: http://localhost:9090/graph?g0.expr=node_filesystem_avail_bytes
 
 Request:
@@ -964,8 +964,8 @@ Request:
 
 ## References
 - Runbook: [DiskSpaceCritical.md](./DiskSpaceCritical.md)
-- Alert definition: `infrastructure/observability/prometheus/alerts.yml`
-- Grafana dashboard: http://localhost:3000/d/infrastructure-overview
+- Alert definition: `infrastructure/observability/prometheus/alerts-core.yml.template`
+- Grafana dashboard: http://localhost:3000/d/03-infra-resources
 - GitHub issue: #[number]
 ```
 
@@ -1023,7 +1023,7 @@ Request:
 
 Before marking this runbook as production-ready:
 
-- [x] Alert definition verified in `alerts.yml.template`
+- [x] Alert definition verified in `alerts-core.yml.template`
 - [x] All bash commands tested in staging environment
 - [x] All SQL queries tested against PostgreSQL 16
 - [x] Prometheus queries validated

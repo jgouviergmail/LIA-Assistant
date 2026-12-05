@@ -25,7 +25,6 @@ _ENV_VARS = (
     "DIAGNOSTICS_NOTIFICATION_COOLDOWN_SECONDS",
     "DIAGNOSTICS_DIAGNOSIS_DAILY_COST_CAP_USD",
     "DIAGNOSTICS_WEBHOOK_SECRET",
-    "DIAGNOSTICS_FAILURE_CONTEXT_MAX_ENTRIES",
     "DIAGNOSTICS_ADVISOR_CACHE_TTL_SECONDS",
     "DIAGNOSTICS_EGRESS_PROBE_TIMEOUT_SECONDS",
     "DIAGNOSTICS_EGRESS_PROBE_ATTEMPTS",
@@ -62,7 +61,6 @@ class TestDiagnosticsSettings:
         assert s.diagnostics_snapshot_retention_days == 30
         assert s.diagnostics_loki_default_lines == 200
         assert s.diagnostics_notification_cooldown_seconds == 3600
-        assert s.diagnostics_failure_context_max_entries == 10
         assert s.diagnostics_advisor_cache_ttl_seconds == 30
         assert s.diagnostics_webhook_secret == ""
         assert s.diagnostics_diagnosis_daily_cost_cap_usd == pytest.approx(1.0)

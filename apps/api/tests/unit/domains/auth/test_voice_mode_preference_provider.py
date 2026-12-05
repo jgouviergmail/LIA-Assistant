@@ -43,3 +43,21 @@ async def test_it_names_the_slots_engine_and_its_own_readiness(
 
     assert answer.stt_remote_provider == "fishaudio"
     assert answer.stt_remote_available is available
+    # A vendor's engine: the screen may say « billed » and « cloud ».
+    assert answer.stt_remote_billed is True
+
+
+async def test_an_engine_the_instance_runs_is_ready_by_its_address_and_bills_nothing() -> None:
+    """Ollama (ADR-267 amendment 2026-12-04): its « key » is the server's address."""
+    LLMConfigOverrideCache._overrides = {
+        "voice_transcription": {"provider": "ollama", "model": "voxtral"}
+    }
+    LLMConfigOverrideCache._provider_keys = {"ollama": "http://ollama.test:11434"}
+    LLMConfigOverrideCache._loaded = True
+    user = SimpleNamespace(voice_mode_enabled=True, voice_stt_mode="remote")
+
+    answer = await get_voice_mode_preference(user=user)  # type: ignore[arg-type]
+
+    assert (answer.stt_remote_provider, answer.stt_remote_available) == ("ollama", True)
+    # The settings must not say « billed », nor « cloud », of the instance's own server.
+    assert answer.stt_remote_billed is False

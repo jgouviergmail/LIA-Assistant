@@ -42,7 +42,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
@@ -54,6 +54,7 @@ from src.core.constants import (
     SKILLS_SCRIPT_SANDBOX_STARTUP_GRACE_SECONDS,
     SKILLS_SCRIPT_SANDBOX_UID,
 )
+from src.domains.skills.sandbox_env import CA_VARIABLES
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -272,22 +273,11 @@ def egress_args(egress: EgressSpec) -> list[str]:
         "--env",
         "NODE_USE_ENV_PROXY=1",
     ]
-    for variable in _CA_VARIABLES:
+    for variable in CA_VARIABLES:
         args += ["--env", f"{variable}={egress.ca_file}"]
     for name, token in egress.tokens.items():
         args += ["--env", f"{name}={token}"]
     return args
-
-
-#: Every variable a client in the sandbox reads its trusted CA from.
-_CA_VARIABLES: Final = (
-    "SSL_CERT_FILE",
-    "REQUESTS_CA_BUNDLE",
-    "CURL_CA_BUNDLE",
-    "NODE_EXTRA_CA_CERTS",
-    "GIT_SSL_CAINFO",
-    "PIP_CERT",
-)
 
 
 def force_remove(container_name: str) -> None:

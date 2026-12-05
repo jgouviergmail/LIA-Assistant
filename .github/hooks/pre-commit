@@ -454,6 +454,26 @@ else
     print_info "No TypeScript files staged, skipping frontend checks"
 fi
 
+# 6.5 Next dist dirs of apps/web/tsconfig.json (only if the file is in the commit)
+# `next build` writes the type globs of the dist dir it builds into back into `include`,
+# and the E2E proof server builds into .next-e2e: a commit made after a local proof
+# carries its two lines. Judged in the commit's own index, like the mirror below.
+TSCONFIG_FILES=$(on_commit_index git diff --cached --name-only --diff-filter=ACM | grep -E "^apps/web/tsconfig\.json$" || true)
+
+if [ -n "$TSCONFIG_FILES" ]; then
+    echo ""
+    print_info "Checking the Next dist dirs of apps/web/tsconfig.json..."
+
+    if on_commit_index python scripts/audit/tsconfig_dist_dirs.py --staged; then
+        print_success "apps/web/tsconfig.json names no Next dist dir but .next"
+    else
+        print_error "apps/web/tsconfig.json names a Next dist dir other than .next"
+        FAILED=1
+    fi
+else
+    print_info "apps/web/tsconfig.json not staged, skipping its dist-dir check"
+fi
+
 # 7. AGENTS.md mirror (only if CLAUDE.md or AGENTS.md is in the commit)
 # A commit with no Python file skips the unit guard above, so one touching CLAUDE.md
 # alone only met the mirror check in CI. The pair is judged in the commit's own index:

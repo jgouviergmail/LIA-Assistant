@@ -156,8 +156,8 @@ voice_fallback_total = Counter(
     "Total voice feature fallbacks (graceful degradation)",
     ["reason"],
     # reason: tts_error (a voice-comment sentence failed) / llm_error / direct_tts_error
-    # / timeout (a turn's parallel or progressive voice ran past its wait and was
-    # voiced again directly).
+    # / timeout (a turn's parallel or progressive voice ran past its window: voiced
+    # again directly unless its engine is down).
     # Tracks graceful degradation when voice fails
     # High rate indicates reliability issues
 )

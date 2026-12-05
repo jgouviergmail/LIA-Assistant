@@ -474,10 +474,12 @@ describe('AdminLLMPricingSection — editing', () => {
     expect(payload).not.toHaveProperty('audio_input_unit_price');
   });
 
-  it('draws the audio pair in the table, a dash when none is declared', async () => {
+  it('draws the audio pair and the image rate in the table, a dash where none is declared', async () => {
     await renderLoaded();
     expect(screen.getByRole('columnheader', { name: `${I18N}.table.audio_price` })).toBeVisible();
-    expect(screen.getByText('—')).toBeVisible();
+    expect(screen.getByRole('columnheader', { name: `${I18N}.table.video_price` })).toBeVisible();
+    // Neither is declared on the fixture's chat model: two dashes, never a price of zero.
+    expect(screen.getAllByText('—')).toHaveLength(2);
   });
 });
 

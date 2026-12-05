@@ -758,6 +758,6 @@ def _assert_python_data_and_budget(state: MessagesState, captured: list[dict[str
     assert isinstance(record, dict), "RegistryItem must not become a repr string on stdin"
     assert record["payload"]["names"][0]["displayName"] == "Ada"
     assert state["react_script_runs"] == 2
-    assert len(state["react_scripts"]) == 2
+    assert "react_scripts" not in state
     answers = [message for message in state["messages"] if isinstance(message, ToolMessage)]
     assert [answer.status for answer in answers] == ["success", "success", "error"]

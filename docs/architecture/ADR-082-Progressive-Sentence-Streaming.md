@@ -266,3 +266,36 @@ voice no longer speaks before there is an answer to agree with.
 **Limit.** The comment reads the retained records, not the answer's reasoning: it may
 quote a figure the records carry (a distance from the searched place) where the answer
 gave its own (from a midpoint it computed).
+
+## Amendment 2026-12-04 — no sentence for an engine that is down
+
+**Measured.** On 2026-12-04 in dev, an Ollama speech model answered HTTP 500 to every
+sentence of a chat turn, about 6 s each. The progressive stream asked it every sentence,
+the coordinator's wait (`VOICE_PARALLEL_TIMEOUT_SECONDS`) ran out, and the direct path
+(PATH 2A) asked it the same sentences again, one after another, each failing on its own
+bound: the turn held its account long after the answer was shown, and a worker reload
+caught it there (see the ADR-117 amendment of the same day). The same day's logs hold
+the opposite case too: a model still loading failed ONE sentence on its timeout, then
+spoke the three that followed.
+
+**Decision.**
+
+- One failed sentence is a blip, as it always was: its slot stays silent, the sentences
+  in flight land, and the next sentence is sent. An engine is DOWN for a stream once a
+  sentence sent after a failure was known fails too (`EngineFailureWatch`,
+  `domains/voice/engine_watch.py`); sentences already in flight when the first failure
+  became known do not count, since a glitch fails them together. A success in between
+  clears the failure.
+- Once its engine is down, no NEW sentence is sent: the progressive streamer stops
+  dispatching (`engine_down`), and so does the turn's direct path
+  (`stream_direct_tts(stop_when_engine_down=True)`). A text read aloud keeps skipping
+  every failed sentence and sending the next one (`text_readout`, unchanged).
+- The coordinator voices the answer again (PATH 2) after an early end of its
+  progressive voice unless that voice's engine is down — a stall, as the Fish Audio
+  sockets of 2026-10-14, whose direct path did speak, or a single failure, keeps its
+  second attempt. Once the engine is down, the turn's voice ends there
+  (`voice_retry_refused_engine_down`); the loss is still counted
+  (`voice_fallback_total{reason="timeout"}`).
+- No call is cut earlier than before: a call in flight keeps the bound its slot gives
+  it (ADR-221); only new calls are not made.
+

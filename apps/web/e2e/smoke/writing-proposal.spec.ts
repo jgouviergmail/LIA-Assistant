@@ -689,12 +689,15 @@ test('shows a saved Word version on its own page in the history, its changes mar
     axe.violations.filter(item => ['critical', 'serious'].includes(item.impact ?? ''))
   ).toEqual([]);
 
-  // On a phone the version opens fitted to the window: nothing of the page is cut.
+  // On a phone the version comes back fitted to the window, at the change the walk stood on
+  // (it stayed laid out while closed): nothing of the page is cut.
   await page.getByRole('button', { name: /^Version 2\b/ }).click();
   await expect(changes).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /^Version 2\b/ }).click();
-  await expect(walk).toHaveText(/^Modification 1 sur [2-9]$/, { timeout: 60000 });
+  await expect(walk).toHaveText(`Modification ${total} sur ${total}`, { timeout: 2000 });
+  await changes.getByRole('button', { name: 'Modification suivante', exact: true }).click();
+  await expect(walk).toHaveText(/^Modification 1 sur [2-9]$/);
   const inserted = await changes.getByText(INSERTED).first().boundingBox();
   if (!inserted) throw new Error('Expected the added paragraph on the page');
   expect(inserted.x).toBeGreaterThanOrEqual(0);

@@ -25,13 +25,18 @@ Design decisions:
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
-from src.core.constants import USER_MESSAGE_EMBEDDING_TRUNCATION_LENGTH
+from src.core.constants import (
+    DEBUG_OBSERVATION_PROJECTION_NODES,
+    USER_MESSAGE_EMBEDDING_TRUNCATION_LENGTH,
+)
+from src.core.debug_observation import observe
 from src.domains.feature_switches.registry import PlatformCapability, is_capability_enabled
 from src.domains.journals.constants import (
     JOURNAL_MOOD_EMOJI,
@@ -326,12 +331,46 @@ def _context_debug(
     }
 
 
+def _journal_observation(
+    entries: list[tuple[JournalEntry, float | None]],
+    result: str,
+    scored_count: int,
+    recent_count: int,
+    revisions: dict[str, int],
+    max_chars: int,
+    max_results: int,
+) -> dict[str, object]:
+    """Project only a bounded prefix, using the revisions that the actual renderer sent."""
+    details = [
+        {
+            **_debug_entry(entry, score, int(getattr(entry, "revision", 1) or 1)),
+            "injected": str(entry.id) in revisions,
+        }
+        for entry, score in entries[:DEBUG_OBSERVATION_PROJECTION_NODES]
+    ]
+    return {
+        **_context_debug(
+            result,
+            scored_count,
+            recent_count,
+            len(revisions),
+            max_chars,
+            max_results,
+            revisions,
+            details,
+            True,
+        ),
+        "truncated": len(entries) > DEBUG_OBSERVATION_PROJECTION_NODES,
+    }
+
+
 async def build_journal_context(
     user_id: UUID | str,
     query: str,
     db: AsyncSession,
     query_embedding: list[float] | None = None,
     include_debug: bool = False,
+    include_entries: bool = False,
     run_id: str | None = None,
     session_id: str | None = None,
     exclude_levels: list[str] | None = None,
@@ -360,7 +399,8 @@ async def build_journal_context(
         query: Search query (last user message for response, goal for planner)
         db: Database session
         query_embedding: Pre-computed embedding vector (1536 dims), or None
-        include_debug: If True, returns debug details for the debug panel
+        include_debug: Offer details to a currently visible observer, without retaining them.
+        include_entries: Return entries required by a business reader, independent of visibility.
         run_id: Pipeline run ID for embedding cost attribution to message
         session_id: Session ID for embedding cost logging
         exclude_levels: Levels to filter OUT. ``None`` (default) falls back to
@@ -406,7 +446,7 @@ async def build_journal_context(
         if not all_entries:
             return None, None, []
         result, injected_ids, revisions, debug_entries = _pack_entries(
-            all_entries, max_chars, truncate_to_budget, include_debug
+            all_entries, max_chars, truncate_to_budget, include_entries
         )
         debug_data = _context_debug(
             result,
@@ -417,8 +457,24 @@ async def build_journal_context(
             max_results,
             revisions,
             debug_entries,
-            include_debug,
+            include_entries,
         )
+        if include_debug:
+            observe(
+                "snapshot",
+                "journal_context",
+                partial(
+                    _journal_observation,
+                    all_entries,
+                    result,
+                    len(scored_entries),
+                    len(recent_entries),
+                    revisions,
+                    max_chars,
+                    max_results,
+                ),
+                run_id=run_id,
+            )
         logger.info(
             "journal_context_built",
             user_id=str(user_id),

@@ -279,8 +279,9 @@ cut the resumed turn at the next routing decision, leaving the last `AIMessage` 
 calls and no content, so the answer was re-synthesised by a second LLM call and the multi-step
 work was lost.
 
-`react_tool_executions_before_interrupt_total` and the `uncharged_wall_seconds` field keep the
-gap between wall clock and compute **visible** rather than merely unbilled.
+The `uncharged_wall_seconds` field keeps the gap between wall clock and compute **visible**
+rather than merely unbilled. (The counter `react_tool_executions_before_interrupt_total`, declared
+beside it, had no writer and was removed on 2026-12-03.)
 
 The no-progress guard tracks up to 64 call digests per turn:
 
@@ -636,9 +637,11 @@ security — the model wrote it, it is already in context — and would cost all
 A run that declares `hosts` joins the `lia-sandbox` internal Docker network, whose only routed
 member is the iron-proxy sibling container: HTTPS only, through the proxy, to the declared
 hosts — a raw socket, a DNS query, an undeclared host or a private address has nowhere to go.
-Every declared host has one of four statuses (`egress/hosts.py`): `connector` (a host of the
+Every declared host has one of five statuses (`egress/hosts.py`): `connector` (a host of the
 person's own active API-key connectors, derived from the client classes), `operator`
-(`PYTHON_SANDBOX_EGRESS_HOSTS`), `grant` (what the person allowed before) or `unknown`.
+(`PYTHON_SANDBOX_EGRESS_HOSTS`), `grant` (what the person allowed before), `skill_key` (the
+host of a key the person typed for the skill whose command runs — permitted for that run,
+without the turn's data; ADR-298 amendment 2026-12-04) or `unknown`.
 
 - **A credential never enters the container.** The script reads a per-run token from
   `os.environ["LIA_KEY_<CONNECTOR>"]` and puts it in the carrier the client class declares

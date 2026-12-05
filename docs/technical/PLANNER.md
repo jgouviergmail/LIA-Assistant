@@ -4,6 +4,15 @@
 >
 > Version: 3.1 (Architecture v3 - FOR_EACH Iteration Pattern)
 > Date: 2026-01-22
+>
+> **État des extraits de code (2026-12-04).** Plusieurs extraits de ce document recopient le
+> nœud planner d'avant `planner_node_v3.py`. Ils appellent `registry.export_for_prompt()` et
+> `registry.export_for_prompt_filtered()`, et passent `max_steps` / `budget_usd` au validateur :
+> ces deux exports et les réglages `PLANNER_MAX_STEPS` / `PLANNER_MAX_COST_USD` n'avaient plus
+> de lecteur en production et ont été retirés (ADR-107, amendement 2026-12-04). Le catalogue du
+> planner est construit par `SmartCatalogueService` — voir
+> [AGENT_MANIFEST.md](./AGENT_MANIFEST.md), « Le catalogue que lit le planner » — et aucun
+> réglage ne borne aujourd'hui le nombre d'étapes d'un plan ni son coût estimé.
 
 ---
 
@@ -3098,16 +3107,12 @@ Le planner est le poste `planner` : ses valeurs par defaut sont dans `LLM_DEFAUL
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PLANNER_MAX_STEPS` | 10 | Max steps dans un plan |
-| `PLANNER_MAX_COST_USD` | 1.0 | Budget limite USD par plan |
 | `PLANNER_MAX_REPLANS` | 2 | Re-planifications bornées d'un plan refusé par le validateur, avant exécution (jamais un rejeu après exécution — ADR-346) |
 
 ```python
 # apps/api/src/core/config/ (code reference)
 
 class Settings(BaseSettings):
-    planner_max_steps: int = 10
-    planner_max_cost_usd: float = 1.0
     planner_max_replans: int = 2
 ```
 

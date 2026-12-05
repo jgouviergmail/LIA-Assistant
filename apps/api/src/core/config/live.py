@@ -10,6 +10,8 @@ Reference: docs/technical/LIVE_MODE.md
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
@@ -37,9 +39,18 @@ from src.core.constants import (
     LIVE_STANDBY_MAX_SECONDS_DEFAULT,
     LIVE_STANDBY_MAX_SECONDS_MAX,
     LIVE_STANDBY_MAX_SECONDS_MIN,
+    LIVE_VIDEO_FRAME_INTERVAL_MS_DEFAULT,
+    LIVE_VIDEO_FRAME_INTERVAL_MS_MIN,
+    LIVE_VIDEO_JPEG_QUALITY_DEFAULT,
+    LIVE_VIDEO_MAX_EDGE_PX_DEFAULT,
+    LIVE_VIDEO_RESOLUTION_DEFAULT,
     VOICE_DELEGATION_LEASE_WAIT_SECONDS_DEFAULT,
     VOICE_DELEGATION_RUN_TIMEOUT_SECONDS_DEFAULT,
 )
+
+#: How much detail a live model reads in a camera image (ADR-299 amendment
+#: 2026-12-04) — the provider's resolution levels, named without its prefix.
+LiveVideoResolution = Literal["low", "medium", "high"]
 
 
 class LiveSettings(BaseSettings):
@@ -186,6 +197,43 @@ class LiveSettings(BaseSettings):
         description=(
             "Bound of a provider call that opens a session on the person's key: the "
             "activation probe, a voice sample's start, an SDP offer exchange."
+        ),
+    )
+    live_video_enabled: bool = Field(
+        default=True,
+        description=(
+            "Whether a live session may offer the person's camera (ADR-299 amendment "
+            "2026-12-04): only to a model that sees, whose tariff prices its images, and "
+            "only while the person turns it on."
+        ),
+    )
+    live_video_frame_interval_ms: int = Field(
+        default=LIVE_VIDEO_FRAME_INTERVAL_MS_DEFAULT,
+        ge=LIVE_VIDEO_FRAME_INTERVAL_MS_MIN,
+        le=10_000,
+        description=(
+            "Milliseconds between two camera images: never under the provider's "
+            "bound, one image a second."
+        ),
+    )
+    live_video_max_edge_px: int = Field(
+        default=LIVE_VIDEO_MAX_EDGE_PX_DEFAULT,
+        ge=256,
+        le=2048,
+        description="Longest edge of a camera image before it is sent, in pixels.",
+    )
+    live_video_jpeg_quality: float = Field(
+        default=LIVE_VIDEO_JPEG_QUALITY_DEFAULT,
+        ge=0.3,
+        le=0.95,
+        description="JPEG quality of a camera image (0.3-0.95).",
+    )
+    live_video_resolution: LiveVideoResolution = Field(
+        default=LIVE_VIDEO_RESOLUTION_DEFAULT,
+        description=(
+            "How much detail the model reads in a camera image — tokens per image, "
+            "priced: measured on gemini-3.8-live, low and medium both cost 266 image "
+            "tokens, high reads small text at 540."
         ),
     )
     live_voice_sample_model: str = Field(

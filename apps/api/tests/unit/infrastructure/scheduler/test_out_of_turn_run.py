@@ -31,7 +31,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.core.config import settings
-from src.core.conversation_execution import RunAdmission
+from src.core.conversation_execution import AdmissionsClosed, RunAdmission
 from src.core.i18n import resolve_language
 from src.domains.agents.api.run_origin import RunOrigin, current_origin
 from src.domains.agents.services.streaming.latency_sli import a_person_is_waiting
@@ -206,6 +206,25 @@ class TestPendingQuestionAdmission:
         ):
             result = await stream_instruction(_request())
         assert result.outcome is RunOutcome.FAILED and result.attempts == 0
+        service.stream_chat_response.assert_not_called()
+
+
+class TestAWorkerThatIsStopping:
+    """Its shutdown drain admits nothing more (ADR-117 amendment 2026-12-04)."""
+
+    async def test_a_closed_admission_is_busy_never_a_failure(self) -> None:
+        """Like an occupied account, the run is for later: no model, no failure recorded."""
+        service = _service_yielding([_chunk("token", "Must not run")])
+
+        def closed(*_args: Any, **_kwargs: Any) -> Any:
+            raise AdmissionsClosed()
+
+        with (
+            patch("src.domains.agents.api.internal_admission.execution_for_turn", closed),
+            patch("src.domains.agents.api.service.AgentService", return_value=service),
+        ):
+            result = await stream_instruction(_request())
+        assert result.outcome is RunOutcome.BUSY and result.attempts == 0
         service.stream_chat_response.assert_not_called()
 
 

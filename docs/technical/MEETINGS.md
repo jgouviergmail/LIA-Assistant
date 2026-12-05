@@ -48,7 +48,7 @@ par `read_owned_events` ; le calendrier par défaut reste celui des créations.
 | `service.py` | démarrage (moteur résolu, bornes publiées), segments, arrêt (lacunes → 409 `segments_missing`), édition, livraison |
 | `audio_store.py` | un fichier par séquence (4 workers), assemblage puis normalisation Opus par ffmpeg sous le plafond distant |
 | `engine.py` | `resolve_engine` : slot admin → ordre de repli → moteur local ; rien ne touche le réseau |
-| `transcription.py` | fichier entier chez ElevenLabs/OpenAI, ou blocs PCM de 600 s dans le Whisper local sans plafond ; un modèle sans tarif administré stocke un coût `null`, jamais `0.0` |
+| `transcription.py` | fichier entier chez ElevenLabs/OpenAI, blocs WAV de 600 s au serveur Ollama de l'instance (ADR-267), ou blocs PCM de 600 s dans le Whisper local sans plafond ; un modèle sans tarif administré stocke un coût `null`, jamais `0.0` |
 | `synthesis.py` | un appel structuré sur le slot `meeting_synthesis`, condensation par parties si la fenêtre déborde, `repair_report` ; les sections `transcript` sont réécrites AVANT par `transcript_rewrite.py` |
 | `template_ref.py` | `TemplateRef` : `builtin:<clé>` ou `user:<uuid>` — l'identité d'un modèle partout (réunion, préférence, requêtes), jamais une ligne |
 | `template_catalogue/` | les 30 modèles intégrés en sept catégories, assertions de complétude au démarrage (ADR-085) ; leurs noms, descriptions et titres de sections ×6 langues dans `core/i18n_meeting_templates.py` |
@@ -162,6 +162,13 @@ devient une réunion par une seconde porte vers `stopped` ; rien n'a changé en 
    (`core/remote_stt.remote_stt_enabled`) ;
 3. le Whisper local si `VOICE_STT_ENABLED` — sans plafond de durée, fenêtres VAD Silero ≤ 20 s
    (`voice/stt/long_audio.py`), sans séparation des interlocuteurs.
+
+Le serveur Ollama de l'instance (ADR-267, amendement 2026-12-04) ne transcrit une réunion que si le
+slot le NOMME : il n'est jamais un repli (`STT_PROVIDER_FALLBACK_ORDER` ne le contient pas — une
+adresse configurée pour le chat ne dit pas qu'un de ses modèles écoute). Il ne facture rien
+(`remote_stt_cost` répond zéro sans interroger la table des tarifs), ne sépare pas les
+interlocuteurs, et reçoit l'enregistrement par blocs (`OLLAMA_STT_BLOCK_SECONDS`), chacun dans le
+délai `MEETINGS_STT_TIMEOUT_SECONDS`.
 
 La préférence utilisateur `remote` refuse le repli local ; `local` n'appelle jamais un
 fournisseur. **La chaîne est reparcourue au traitement** (`transcribe_with_fallback`) : un

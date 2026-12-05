@@ -1110,16 +1110,18 @@ Handler dans la page chat qui :
 3. Appelle `appendMessage()` pour ajouter instantanement au chat avec les champs token remplis
 4. Le message apparait comme message proactif, avec ses boutons de feedback et les badges de tokens
 
-### 7.5 Debug Panel - InterestProfileSection
+### 7.5 Debug Panel — observation passive
 
-**Fichier** : `apps/web/src/components/debug/components/sections/InterestProfileSection.tsx`
+**Fichier** : `apps/web/src/components/debug/ObservationView.tsx`
 
-Section du debug panel affichant :
+Le panneau ouvert montre chronologiquement les faits de l'extraction réellement exécutée :
 
-- Interets extraits du message courant avec confiance
-- Decisions de matching (consolidation vs creation)
-- Interets existants pour comparaison
-- Metadonnees LLM (tokens, modele)
+- Résultat et durée observés de l'extraction, avec son identité d'exécution.
+- Métadonnées LLM disponibles dans le suivi de facturation existant.
+- Absence ou capture partielle annoncée explicitement.
+
+Aucune extraction supplémentaire n'est lancée pour le panneau. Le panneau masqué ne
+construit ni ne conserve de copie diagnostique. Voir [le contrat du panneau](DEBUG_PANEL.md).
 
 ---
 

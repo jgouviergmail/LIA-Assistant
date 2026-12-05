@@ -10,6 +10,7 @@ import pytest
 from redis.asyncio import Redis
 
 from src.core.constants import JEV_CLASSIFICATION_UNKNOWN_TTL_SECONDS
+from src.core.content_classification import ContentClassification
 from src.domains.agents.services.qualification import service
 from src.domains.agents.services.qualification.cache import (
     ClassificationCache,
@@ -17,6 +18,7 @@ from src.domains.agents.services.qualification.cache import (
 )
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.llm.decision_types import DecisionAttempt
+from tests.helpers.debug_observation import observing
 from tests.unit.domains.agents.services.test_classification_batches import observed
 from tests.unit.domains.agents.services.test_classification_service import (
     ready,
@@ -24,6 +26,45 @@ from tests.unit.domains.agents.services.test_classification_service import (
 )
 
 pytestmark = pytest.mark.integration
+
+
+async def test_four_cached_appointments_and_one_new_question_are_all_explained_once(
+    cache_owner: tuple[Redis, UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, owner = cache_owner
+    native = AsyncMock(side_effect=successful)
+    monkeypatch.setattr(service, "choose_many_with_jev", native)
+    values = [
+        observed(index, "event").model_copy(
+            update={
+                "evidence_scope": "event",
+                "evidence": {"summary": f"Appointment {index}"},
+            }
+        )
+        for index in range(5)
+    ]
+
+    async def run(count: int, run_id: str) -> dict[str, ContentClassification]:
+        return await service.qualify_observations(
+            user_id=owner,
+            provider="google_calendar",
+            source_scope="calendar-binding",
+            observations=values[:count],
+            run_id=run_id,
+            timezone="UTC",
+        )
+
+    assert len(await run(4, "earlier-run")) == 4
+    with observing("current-run") as probe:
+        assert len(await run(5, "current-run")) == 5
+    assert native.await_count == 2
+    assert len(native.call_args.kwargs["questions"]) == 1
+    assert [event.data["name"] for event in probe.events] == [f"Appointment {i}" for i in range(4)]
+    with observing("cached-run") as probe:
+        assert len(await run(5, "cached-run")) == 5
+    assert native.await_count == 2
+    assert len(probe.events) == 5
 
 
 @pytest.fixture

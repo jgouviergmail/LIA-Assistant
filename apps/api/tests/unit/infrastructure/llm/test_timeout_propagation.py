@@ -158,27 +158,28 @@ def test_timeout_reaches_deepseek(
 
 
 class TestDefaultsHoldAgainstProduction:
-    """Defaults vs 30 days of production p99 (measured 2026-08-16).
+    """Defaults vs 30 days of production p99, on the models production runs.
 
     Applying a client timeout below the observed tail would cut calls that
-    succeed today — the exact A2.R regression class. Each raised value is
-    pinned WITH its measurement so the next reader knows what it protects.
+    succeed today — the exact A2.R regression class. Each slot is pinned WITH
+    its measurement so the next reader knows what it protects. Re-measured
+    2026-12-05 (``token_usage_logs``, 30 days, read-only) when the defaults
+    became production's configuration: the 2026-08-16 figures described models
+    no slot runs any more. A slot with no call in the window has no figure here.
     """
 
     @pytest.mark.parametrize(
-        ("llm_type", "minimum", "p99_measured"),
+        ("llm_type", "p99_measured"),
         [
-            ("response", 120.0, 47.4),
-            ("planner", 90.0, 44.7),
-            ("heartbeat_decision", 120.0, 59.7),  # + 2 calls beyond 60s in 30d
-            ("interest_content", 120.0, 60.0),  # + 1 call beyond 60s in 30d
-            ("open_loop_extraction", 90.0, 35.1),
-            ("memory_reference_extraction", 45.0, 15.3),
+            ("response", 34.4),  # 297 calls, longest 58.1 s
+            ("planner", 3.6),  # 86 calls, longest 7.3 s
+            ("open_loop_extraction", 5.5),  # 44 calls
+            ("memory_reference_extraction", 9.0),  # 336 calls, longest 11.6 s
         ],
     )
-    def test_raised_defaults(self, llm_type: str, minimum: float, p99_measured: float) -> None:
+    def test_defaults_cover_the_measured_tail(self, llm_type: str, p99_measured: float) -> None:
         default = LLM_DEFAULTS[llm_type].timeout_seconds
-        assert default is not None and default >= minimum
+        assert default is not None
         assert default >= 2 * p99_measured * 0.9  # ~2× the measured tail
 
     def test_every_slot_declares_a_timeout(self) -> None:

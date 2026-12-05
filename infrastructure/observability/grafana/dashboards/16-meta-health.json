@@ -1,57 +1,72 @@
 {
-  "title": "16 - Recording Rules & Alerts Health",
-  "uid": "16-meta-health",
-  "tags": [
-    "lia",
-    "meta",
-    "operational"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The health of what watches: recording rules, alerts, validation and security counters, the tool registry, self-diagnosis, and the log and trace pipeline itself.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Recording Rules Health",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -59,45 +74,67 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Recording Rules Health",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "table",
-      "title": "Rule Groups Count",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "count by (rule_group) (prometheus_rule_group_rules)",
-          "refId": "A",
-          "format": "table",
-          "instant": true
-        }
-      ],
+      "description": "How many rules each group of Prometheus holds (recording and alerting). A group that lost rules after a deployment is a rule file that did not load.",
       "fieldConfig": {
         "defaults": {},
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
       "options": {
         "showHeader": true
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count by (rule_group) (prometheus_rule_group_rules)",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Rules per rule group",
+      "type": "table"
     },
     {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Rule Evaluation Duration",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Time Prometheus takes to evaluate its rule groups, by quantile. A group that takes longer than its interval skips evaluations.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -105,16 +142,43 @@
         "x": 12,
         "y": 1
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "prometheus_rule_group_duration_seconds",
-          "legendFormat": "{{rule_group}}",
+          "instant": false,
+          "legendFormat": "quantile {{quantile}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Rule group evaluation duration",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rule evaluations that failed per second, by group. 0 is the healthy state: a failing recording rule empties every panel that reads it.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -123,27 +187,10 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 4,
-      "type": "timeseries",
-      "title": "Rule Evaluation Failures",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
@@ -151,45 +198,46 @@
         "x": 0,
         "y": 9
       },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(prometheus_rule_evaluation_failures_total[$__rate_interval])",
+          "instant": false,
           "legendFormat": "{{rule_group}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Rule evaluation failures",
+      "type": "timeseries"
     },
     {
-      "id": 5,
-      "type": "table",
-      "title": "Last Evaluation Timestamp",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "How long ago Prometheus last evaluated each rule group. A group whose age keeps growing past its interval is a group Prometheus no longer runs: its recorded series and its alerts are frozen.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -197,28 +245,209 @@
         "x": 12,
         "y": 9
       },
-      "targets": [
-        {
-          "expr": "prometheus_rule_group_last_evaluation_timestamp_seconds",
-          "refId": "A",
-          "format": "table",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "dateTimeAsIso"
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
         "showHeader": true
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "prometheus_rule_group_last_evaluation_timestamp_seconds * 1000",
+          "format": "table",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Last evaluation of each rule group",
+      "type": "table"
     },
     {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 17
+      },
       "id": 10,
-      "type": "row",
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Semantic issues detected by type.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 18
+          },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (issue_type) (rate(semantic_validation_issues_detected_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{issue_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Semantic validation issues, by type",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Security events detected in HITL flows (DoS attempts, abuse, rate limits). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 18
+          },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (event_type) (rate(hitl_security_events_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{event_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Security Events (HITL)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total authentication attempts.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 18
+          },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (method, status) (rate(auth_attempts_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{method}} ({{status}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Auth Attempts",
+          "type": "timeseries"
+        }
+      ],
       "title": "Validation & Security",
+      "type": "row"
+    },
+    {
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -226,31 +455,80 @@
         "x": 0,
         "y": 26
       },
+      "id": 14,
       "panels": [
         {
-          "id": 11,
-          "type": "timeseries",
-          "title": "Semantic Validation Issues",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Current circuit breaker state (0=closed, 1=open, 2=half_open).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 6,
             "x": 0,
             "y": 27
           },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (issue_type) (rate(semantic_validation_issues_detected_total[$__rate_interval]))",
-              "legendFormat": "{{field}} - {{error_type}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "circuit_breaker_state",
+              "instant": false,
+              "legendFormat": "{{service}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Circuit Breaker State (0=closed, 1=open, 2=half-open)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total circuit breaker state changes.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -259,45 +537,58 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Semantic issues detected by type."
-        },
-        {
-          "id": 12,
-          "type": "timeseries",
-          "title": "Security Events (HITL)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
-            "x": 8,
+            "w": 6,
+            "x": 6,
             "y": 27
+          },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (event_type) (rate(hitl_security_events_total[$__rate_interval]))",
-              "legendFormat": "{{event_type}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (service, from_state, to_state) (rate(circuit_breaker_state_changes_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{service}}: {{from_state}}->{{to_state}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "State Changes",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total calls through circuit breaker.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -306,45 +597,58 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Security events detected in HITL flows (DoS attempts, abuse, rate limits). Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Auth Attempts",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
-            "x": 16,
+            "w": 6,
+            "x": 12,
             "y": 27
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (method, status) (rate(auth_attempts_total[$__rate_interval]))",
-              "legendFormat": "{{method}} ({{status}})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (service, result) (rate(circuit_breaker_calls_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{service}} ({{result}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Calls through Breaker (by result)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Time in seconds since circuit opened (0 if closed).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -353,27 +657,51 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 18,
+            "y": 27
+          },
+          "id": 18,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total authentication attempts."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "circuit_breaker_open_duration_seconds",
+              "instant": false,
+              "legendFormat": "{{service}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Open Duration (seconds)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Circuit Breakers",
+      "type": "row"
     },
     {
-      "id": 14,
-      "type": "row",
-      "title": "Circuit Breakers",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -381,14 +709,32 @@
         "x": 0,
         "y": 35
       },
+      "id": 19,
       "panels": [
         {
-          "id": 15,
-          "type": "timeseries",
-          "title": "Circuit Breaker State (0=closed, 1=open, 2=half-open)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP errors by status code and exception type. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -396,16 +742,43 @@
             "x": 0,
             "y": 36
           },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "circuit_breaker_state",
-              "legendFormat": "{{service}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (status_code, exception_type, endpoint) (rate(http_errors_total{status_code=~\"5..\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{endpoint}} {{status_code}} ({{exception_type}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "HTTP 5xx Errors (by endpoint)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP 4xx client errors by specific type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -418,28 +791,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Current circuit breaker state (0=closed, 1=open, 2=half_open)."
-        },
-        {
-          "id": 16,
-          "type": "timeseries",
-          "title": "State Changes",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -447,16 +802,43 @@
             "x": 6,
             "y": 36
           },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (service, from_state, to_state) (rate(circuit_breaker_state_changes_total[$__rate_interval]))",
-              "legendFormat": "{{service}}: {{from_state}}->{{to_state}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (error_type) (rate(http_client_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "HTTP 4xx Client Errors (by type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HTTP 5xx server errors by specific type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -469,28 +851,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total circuit breaker state changes."
-        },
-        {
-          "id": 17,
-          "type": "timeseries",
-          "title": "Calls through Breaker (by result)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -498,16 +862,43 @@
             "x": 12,
             "y": 36
           },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (service, result) (rate(circuit_breaker_calls_total[$__rate_interval]))",
-              "legendFormat": "{{service}} ({{result}})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (error_type) (rate(http_server_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "HTTP 5xx Server Errors (by type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -520,28 +911,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total calls through circuit breaker."
-        },
-        {
-          "id": 18,
-          "type": "timeseries",
-          "title": "Open Duration (seconds)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -549,16 +922,43 @@
             "x": 18,
             "y": 36
           },
+          "id": 23,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "circuit_breaker_open_duration_seconds",
-              "legendFormat": "{{service}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider, error_type) (rate(llm_api_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}} ({{error_type}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "LLM API Errors (by provider)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM rate limit hits by provider and limit type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -571,59 +971,488 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 44
+          },
+          "id": 24,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Time in seconds since circuit opened (0 if closed)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider, limit_type) (rate(llm_rate_limit_hit_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}} ({{limit_type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "LLM Rate Limit Hits",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total context length exceeded errors by provider and model.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 6,
+            "y": 44
+          },
+          "id": 25,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider, model) (rate(llm_context_length_exceeded_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}} {{model}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "LLM Context Length Exceeded",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total content filter violations by provider. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 44
+          },
+          "id": 26,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider) (rate(llm_content_filter_violations_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "LLM Content Filter Violations",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total external service errors by service and error type. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 18,
+            "y": 44
+          },
+          "id": 27,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (service_name, error_type) (rate(external_service_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{service_name}} ({{error_type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "External Service Errors",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total external service timeouts by service. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 52
+          },
+          "id": 28,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (service_name) (rate(external_service_timeouts_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{service_name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "External Service Timeouts",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total validation errors by field and error type. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 6,
+            "y": 52
+          },
+          "id": 29,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (field, error_type) (rate(validation_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{field}} ({{error_type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Validation Errors (by field)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total security violations by violation type. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 52
+          },
+          "id": 30,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (violation_type) (rate(security_violations_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{violation_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Security Violations (by type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 18,
+            "y": 52
+          },
+          "id": 31,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (node_name, exception_type) (rate(graph_exceptions_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{node_name}} ({{exception_type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Graph Exceptions",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Errors Taxonomy",
+      "type": "row"
     },
     {
-      "id": 19,
-      "type": "row",
-      "title": "Errors Taxonomy",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 44
+        "y": 60
       },
+      "id": 32,
       "panels": [
         {
-          "id": 20,
-          "type": "timeseries",
-          "title": "HTTP 5xx Errors (by endpoint)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 45
-          },
-          "targets": [
-            {
-              "expr": "sum by (status_code, exception_type, endpoint) (rate(http_errors_total{status_code=~\"5..\"}[$__rate_interval]))",
-              "legendFormat": "{{endpoint}} {{status_code}} ({{exception_type}})",
-              "refId": "A"
-            }
-          ],
+          "description": "Total usage limit checks performed.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -636,402 +1465,54 @@
                     "value": null
                   }
                 ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP errors by status code and exception type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 21,
-          "type": "timeseries",
-          "title": "HTTP 4xx Client Errors (by type)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 6,
-            "y": 45
-          },
-          "targets": [
-            {
-              "expr": "sum by (error_type) (rate(http_client_errors_total[$__rate_interval]))",
-              "legendFormat": "{{error_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
               },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP 4xx client errors by specific type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 22,
-          "type": "timeseries",
-          "title": "HTTP 5xx Server Errors (by type)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
           "gridPos": {
             "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 45
-          },
-          "targets": [
-            {
-              "expr": "sum by (error_type) (rate(http_server_errors_total[$__rate_interval]))",
-              "legendFormat": "{{error_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP 5xx server errors by specific type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 23,
-          "type": "timeseries",
-          "title": "LLM API Errors (by provider)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 45
-          },
-          "targets": [
-            {
-              "expr": "sum by (provider, error_type) (rate(llm_api_errors_total[$__rate_interval]))",
-              "legendFormat": "{{provider}} ({{error_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 24,
-          "type": "timeseries",
-          "title": "LLM Rate Limit Hits",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (provider, limit_type) (rate(llm_rate_limit_hit_total[$__rate_interval]))",
-              "legendFormat": "{{provider}} ({{limit_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM rate limit hits by provider and limit type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 25,
-          "type": "timeseries",
-          "title": "LLM Context Length Exceeded",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 6,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (provider, model) (rate(llm_context_length_exceeded_total[$__rate_interval]))",
-              "legendFormat": "{{provider}} {{model}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total context length exceeded errors by provider and model."
-        },
-        {
-          "id": 26,
-          "type": "timeseries",
-          "title": "LLM Content Filter Violations",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (provider) (rate(llm_content_filter_violations_total[$__rate_interval]))",
-              "legendFormat": "{{provider}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total content filter violations by provider. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 27,
-          "type": "timeseries",
-          "title": "External Service Errors",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (service_name, error_type) (rate(external_service_errors_total[$__rate_interval]))",
-              "legendFormat": "{{service_name}} ({{error_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total external service errors by service and error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 28,
-          "type": "timeseries",
-          "title": "External Service Timeouts",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
+            "w": 12,
             "x": 0,
             "y": 61
           },
+          "id": 33,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (service_name) (rate(external_service_timeouts_total[$__rate_interval]))",
-              "legendFormat": "{{service_name}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (result) (rate(usage_limit_check_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{result}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Usage Limit Checks (by result)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total enforcement actions (user blocked from action).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1044,180 +1525,51 @@
                     "value": null
                   }
                 ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total external service timeouts by service. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 29,
-          "type": "timeseries",
-          "title": "Validation Errors (by field)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 6,
-            "y": 61
-          },
-          "targets": [
-            {
-              "expr": "sum by (field, error_type) (rate(validation_errors_total[$__rate_interval]))",
-              "legendFormat": "{{field}} ({{error_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
               },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total validation errors by field and error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 30,
-          "type": "timeseries",
-          "title": "Security Violations (by type)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
           "gridPos": {
             "h": 8,
-            "w": 6,
+            "w": 12,
             "x": 12,
             "y": 61
           },
-          "targets": [
-            {
-              "expr": "sum by (violation_type) (rate(security_violations_total[$__rate_interval]))",
-              "legendFormat": "{{violation_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 34,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
-          },
-          "description": "Total security violations by violation type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 31,
-          "type": "timeseries",
-          "title": "Graph Exceptions",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 61
           },
           "targets": [
             {
-              "expr": "sum by (node_name, exception_type) (rate(graph_exceptions_total[$__rate_interval]))",
-              "legendFormat": "{{node_name}} ({{exception_type}})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (layer, limit_type) (rate(usage_limit_enforcement_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{layer}} ({{limit_type}})",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy)."
+          "title": "Usage Limit Enforcements (by layer/type)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Usage Limits",
+      "type": "row"
     },
     {
-      "id": 32,
-      "type": "row",
-      "title": "Usage Limits",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -1225,145 +1577,16 @@
         "x": 0,
         "y": 69
       },
-      "panels": [
-        {
-          "id": 33,
-          "type": "timeseries",
-          "title": "Usage Limit Checks (by result)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 70
-          },
-          "targets": [
-            {
-              "expr": "sum by (result) (rate(usage_limit_check_total[$__rate_interval]))",
-              "legendFormat": "{{result}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total usage limit checks performed."
-        },
-        {
-          "id": 34,
-          "type": "timeseries",
-          "title": "Usage Limit Enforcements (by layer/type)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 70
-          },
-          "targets": [
-            {
-              "expr": "sum by (layer, limit_type) (rate(usage_limit_enforcement_total[$__rate_interval]))",
-              "legendFormat": "{{layer}} ({{limit_type}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total enforcement actions (user blocked from action)."
-        }
-      ]
-    },
-    {
-      "type": "row",
       "id": 35,
-      "title": "Registry Integrity",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 78
-      },
       "panels": [
         {
-          "id": 36,
-          "title": "Tool module import failures",
-          "type": "stat",
-          "datasource": "$datasource",
-          "description": "Tool modules that failed to import at startup (prod swallows the error and counts it here — dev/CI raise). Any value > 0 means an entire tool family is silently missing from the registry.",
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 0,
-            "y": 79
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum(tool_module_import_failures_total)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "Tool modules that failed to import at a boot of the dashboard's range. Any value above 0 means a whole family of tools was missing from the registry of that process: production counts it and keeps booting, development refuses to boot. Expected 0.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "decimals": 0,
               "noValue": "0",
               "thresholds": {
@@ -1378,319 +1601,509 @@
                     "value": 1
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 70
+          },
+          "id": 36,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(tool_module_import_failures_total[$__range])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Tool module import failures (over the range)",
+          "type": "stat"
         },
         {
-          "id": 37,
-          "title": "Import failures (by module)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Tool-module import failures over time, by module. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 18,
             "x": 6,
-            "y": 79
+            "y": 70
+          },
+          "id": 37,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (module) (rate(tool_module_import_failures_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{module}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Import failures (by module)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Registry Integrity",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 38,
-      "title": "Self-Diagnostics (ADR-247 / ADR-266)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 88
+        "y": 78
       },
+      "id": 38,
       "panels": [
         {
-          "id": 39,
-          "title": "Self-check verdicts",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Every self-check tick, by check and verdict. A check stuck on `unknown` is a blind spot (it caps the snapshot at degraded); `critical` opens an incident.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10
+              },
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 89
+            "y": 79
+          },
+          "id": 39,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (check_id, status) (increase(diagnostics_checks_total{status!=\"ok\"}[$__rate_interval])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (check_id, status) (increase(diagnostics_checks_total{status!=\"ok\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{check_id}} — {{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Self-check verdicts",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Incidents opened by source (alert webhook vs self-check) and severity. One outage converges on ONE incident whichever observer saw it first.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
-              "noValue": "0",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
-              }
+              },
+              "noValue": "0",
+              "unit": "short"
             },
-            "overrides": []
-          }
-        },
-        {
-          "id": 40,
-          "title": "Incidents opened",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Incidents opened by source (alert webhook vs self-check) and severity. One outage converges on ONE incident whichever observer saw it first.",
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 89
+            "y": 79
+          },
+          "id": 40,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (source, severity) (increase(diagnostics_incidents_total[$__rate_interval])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (source, severity) (increase(diagnostics_incidents_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{source}} — {{severity}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Incidents opened",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Engine + persistence + incident sync + diagnosis pump. The evidence collection (ADR-266) runs inside this tick: a source timing out shows here before it shows anywhere else.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
-              "noValue": "0",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
-          }
-        },
-        {
-          "id": 41,
-          "title": "Self-check tick duration (p95)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Engine + persistence + incident sync + diagnosis pump. The evidence collection (ADR-266) runs inside this tick: a source timing out shows here before it shows anywhere else.",
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 97
+            "y": 87
+          },
+          "id": 41,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum(rate(diagnostics_self_check_duration_seconds_bucket[$__rate_interval])) by (le))",
+              "instant": false,
               "legendFormat": "p95",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          }
+          "title": "Self-check tick duration (p95)",
+          "type": "timeseries"
         },
         {
-          "id": 42,
-          "title": "Diagnosis LLM spend (USD, cumulative)",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Cumulative USD spent on diagnosis LLM calls. The daily cap lives in DIAGNOSTICS_DIAGNOSIS_DAILY_COST_CAP_USD; the evidence pack (ADR-266) roughly triples the tokens of one call.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 4,
+              "noValue": "0",
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 97
+            "y": 87
           },
-          "targets": [
-            {
-              "expr": "sum(diagnostics_llm_cost_usd_total) or vector(0)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyUSD",
-              "decimals": 4,
-              "noValue": "0"
-            },
-            "overrides": []
-          },
+          "id": 42,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(diagnostics_llm_cost_usd_total[$__range])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Self-diagnosis model spend (over the range)",
+          "type": "stat"
         },
         {
-          "id": 43,
-          "title": "Catalogue misses (escalation signal)",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Requests for a query the curated catalogue could not serve, by surface. The measured criterion for offering free-form PromQL/LogQL (spec §3): while this stays at 0, nobody needed it.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 97
+            "y": 87
           },
-          "targets": [
-            {
-              "expr": "sum by (surface) (increase(diagnostics_catalogue_miss_total[$__range])) or vector(0)",
-              "legendFormat": "{{surface}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "noValue": "0"
-            },
-            "overrides": []
-          },
+          "id": 43,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (surface) (increase(diagnostics_catalogue_miss_total[$__range])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": "{{surface}}",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Catalogue misses (escalation signal)",
+          "type": "stat"
         },
         {
-          "id": 44,
-          "title": "Diagnosis evidence sources",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Sources read for each diagnosis, by source and status (ADR-266). A rising `unavailable` means the diagnostician reasons half-blind — check the circuit breaker of that telemetry source first.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10
+              },
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 105
+            "y": 95
+          },
+          "id": 44,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (source, status) (increase(diagnostics_context_sources_total[$__rate_interval])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (source, status) (increase(diagnostics_context_sources_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{source}} — {{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "noValue": "0",
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          }
+          "title": "Diagnosis evidence sources",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Self-Diagnostics (ADR-247 / ADR-266)",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 45,
-      "title": "Observability pipeline (Alloy, Loki, Tempo, Prometheus)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 89
+        "y": 103
       },
+      "id": 45,
       "panels": [
         {
-          "id": 46,
-          "title": "Pipeline components up",
-          "type": "stat",
-          "datasource": "$datasource",
-          "description": "Whether Prometheus scrapes each component of the observability pipeline. Alloy, Loki, Tempo and Grafana down for 10 minutes fire ObservabilityScrapeTargetMissing; Alertmanager down fires AlertmanagerDown.",
-          "gridPos": {
-            "h": 4,
-            "w": 24,
-            "x": 0,
-            "y": 90
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "up{job=~\"prometheus|alertmanager|alloy|loki|tempo|grafana\"}",
-              "legendFormat": "{{job}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Whether Prometheus scrapes each component of the observability pipeline. Alloy, Loki, Tempo and Grafana down for 10 minutes fire ObservabilityScrapeTargetMissing; Alertmanager down fires AlertmanagerDown.",
           "fieldConfig": {
             "defaults": {
               "mappings": [
                 {
-                  "type": "value",
                   "options": {
                     "0": {
-                      "text": "DOWN",
-                      "color": "red"
+                      "color": "red",
+                      "text": "DOWN"
                     },
                     "1": {
-                      "text": "UP",
-                      "color": "green"
+                      "color": "green",
+                      "text": "UP"
                     }
-                  }
+                  },
+                  "type": "value"
                 }
               ],
               "thresholds": {
@@ -1705,11 +2118,23 @@
                     "value": 1
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 104
+          },
+          "id": 46,
           "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
@@ -1717,228 +2142,496 @@
               "fields": "",
               "values": false
             },
-            "colorMode": "background",
-            "graphMode": "none",
             "textMode": "value_and_name"
-          }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "up{job=~\"prometheus|alertmanager|alloy|loki|tempo|grafana\"}",
+              "instant": true,
+              "legendFormat": "{{job}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Pipeline components up",
+          "type": "stat"
         },
         {
-          "id": 47,
-          "title": "Log lines shipped and stored",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Lines Alloy sent and lines Loki received, per second. The two follow each other; a gap is lines lost on the way (next panel).",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 94
-          },
-          "targets": [
-            {
-              "expr": "sum(rate(loki_write_sent_entries_total{job=\"alloy\"}[$__rate_interval]))",
-              "legendFormat": "shipped (Alloy)",
-              "refId": "A"
-            },
-            {
-              "expr": "sum(rate(loki_distributor_lines_received_total{job=\"loki\"}[$__rate_interval]))",
-              "legendFormat": "received (Loki)",
-              "refId": "B"
-            }
-          ],
           "fieldConfig": {
             "defaults": {
-              "unit": "cps",
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          }
-        },
-        {
-          "id": 48,
-          "title": "Log lines lost",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Lines Alloy dropped once its retries ran out, and lines Loki refused, by reason — what LogsNotDelivered fires on (a refusal for age is not a loss: Alloy re-reads old lines after a positions reset). Empty panel = zero events in the window (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 94
-          },
-          "targets": [
-            {
-              "expr": "sum by (reason) (increase(loki_write_dropped_entries_total{job=\"alloy\"}[$__rate_interval])) or vector(0)",
-              "legendFormat": "dropped by Alloy {{reason}}",
-              "refId": "A"
-            },
-            {
-              "expr": "sum by (reason) (increase(loki_discarded_samples_total{job=\"loki\"}[$__rate_interval])) or vector(0)",
-              "legendFormat": "refused by Loki {{reason}}",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
               },
-              "noValue": "0"
+              "unit": "cps"
             },
             "overrides": []
-          }
-        },
-        {
-          "id": 49,
-          "title": "Spans received and refused",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Spans Tempo received from the API and spans it refused, by reason, per second.",
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 102
+            "y": 108
+          },
+          "id": 47,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum(rate(tempo_distributor_spans_received_total{job=\"tempo\"}[$__rate_interval]))",
-              "legendFormat": "received",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(loki_write_sent_entries_total{job=\"alloy\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "shipped (Alloy)",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "sum by (reason) (rate(tempo_discarded_spans_total{job=\"tempo\"}[$__rate_interval])) or vector(0)",
-              "legendFormat": "refused {{reason}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(loki_distributor_lines_received_total{job=\"loki\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "received (Loki)",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Log lines shipped and stored",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Lines Alloy dropped once its retries ran out, and lines Loki refused, by reason — what LogsNotDelivered fires on (a refusal for age is not a loss: Alloy re-reads old lines after a positions reset). Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "cps",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
-              }
+              },
+              "noValue": "0",
+              "unit": "short"
             },
-            "overrides": []
-          }
-        },
-        {
-          "id": 50,
-          "title": "Span metrics written to Prometheus",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Samples and exemplars Tempo's metrics generator remote-writes to Prometheus (dashboard 06's trace panels read them), and the ones that failed.",
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*dropped\\ by\\ Alloy\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*refused\\ by\\ Loki\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 102
+            "y": 108
+          },
+          "id": 48,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum(rate(prometheus_remote_storage_samples_total{job=\"tempo\"}[$__rate_interval]))",
-              "legendFormat": "samples sent",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (increase(loki_write_dropped_entries_total{job=\"alloy\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "dropped by Alloy {{reason}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (increase(loki_discarded_samples_total{job=\"loki\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "refused by Loki {{reason}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Log lines lost",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Spans Tempo received from the API and spans it refused, by reason, per second.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10
+              },
+              "unit": "cps"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*refused\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 116
+          },
+          "id": 49,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(tempo_distributor_spans_received_total{job=\"tempo\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "received",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (rate(tempo_discarded_spans_total{job=\"tempo\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "refused {{reason}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Spans received and refused",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Samples and exemplars Tempo's metrics generator remote-writes to Prometheus (dashboard 06's trace panels read them), and the ones that failed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10
+              },
+              "unit": "cps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 116
+          },
+          "id": 50,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(prometheus_remote_storage_samples_total{job=\"tempo\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "samples sent",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(prometheus_remote_storage_samples_failed_total{job=\"tempo\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "samples failed",
+              "range": true,
               "refId": "B"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(prometheus_remote_storage_exemplars_total{job=\"tempo\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "exemplars sent",
+              "range": true,
               "refId": "C"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(prometheus_remote_storage_exemplars_failed_total{job=\"tempo\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "exemplars failed",
+              "range": true,
               "refId": "D"
             }
           ],
+          "title": "Span metrics written to Prometheus",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Series in Prometheus's head block, and exemplars held in its ring buffer (storage.exemplars.max_exemplars). Memory follows the series count.",
           "fieldConfig": {
             "defaults": {
-              "unit": "cps",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          }
-        },
-        {
-          "id": 51,
-          "title": "Prometheus series and exemplars",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Series in Prometheus's head block, and exemplars held in its ring buffer (storage.exemplars.max_exemplars). Memory follows the series count.",
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 110
+            "y": 124
+          },
+          "id": 51,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "prometheus_tsdb_head_series{job=\"prometheus\"}",
+              "instant": false,
               "legendFormat": "head series",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "prometheus_tsdb_exemplar_exemplars_in_storage{job=\"prometheus\"}",
+              "instant": false,
               "legendFormat": "exemplars stored",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Prometheus series and exemplars",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Streams Loki's ingester holds. Every label value is a stream: a climbing count is a label with open values (the cause of Loki's OOM kills in August 2026, held off by test_promtail_label_cardinality_guard.py).",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          }
-        },
-        {
-          "id": 52,
-          "title": "Loki streams in memory",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Streams Loki's ingester holds. Every label value is a stream: a climbing count is a label with open values (the cause of Loki's OOM kills in August 2026, held off by test_promtail_label_cardinality_guard.py).",
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 110
+            "y": 124
+          },
+          "id": 52,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "loki_ingester_memory_streams{job=\"loki\"}",
+              "instant": false,
               "legendFormat": "streams",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          }
+          "title": "Loki streams in memory",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Observability pipeline (Alloy, Loki, Tempo, Prometheus)",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "meta",
+    "operational"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "16 - Recording Rules & Alerts Health",
+  "uid": "16-meta-health",
+  "version": 1,
+  "weekStart": ""
 }

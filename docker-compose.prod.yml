@@ -247,14 +247,17 @@ services:
         BUILD_DATE: ${BUILD_DATE:-unknown}
     container_name: lia-api-prod
     restart: unless-stopped
-    # ADR-117: lifespan shutdown drains in-flight chat runs (45s) + generic
-    # background tasks (15s). Default 10s grace would SIGKILL mid-drain.
-    # 20s connection wait + 60s run drain + 15s background tasks + 5s margin
-    # = 100s. The phases are SEQUENTIAL in uvicorn's shutdown, so the grace
-    # period must cover their SUM. Raised from 90s when the drain default was
-    # aligned on the proven production value (60s): at 90s a busy instance
-    # was being SIGKILLed mid-drain, losing whatever was still streaming.
-    stop_grace_period: 120s
+    # ADR-117: the lifespan shutdown drains the executions this worker holds,
+    # then stops and joins what still runs, then waits for the generic
+    # background tasks. Default 10s grace would SIGKILL mid-drain. The phases
+    # are SEQUENTIAL in uvicorn's shutdown, after its connection wait, so the
+    # grace period must cover their SUM — held by
+    # test_graceful_shutdown_budget_guard.py. Raised from 90s when the drain
+    # default was aligned on the proven production value (60s): at 90s a busy
+    # instance was being SIGKILLed mid-drain, losing whatever was still streaming.
+    # Then to 125s when the stop of what still runs was added after that wait
+    # instead of being taken from it (ADR-117 amendment 2026-12-04).
+    stop_grace_period: 125s
     security_opt:
       - no-new-privileges:true
     env_file:

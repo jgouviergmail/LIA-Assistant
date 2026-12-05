@@ -30,6 +30,11 @@ from src.domains.agents.api.run_output import (
 )
 from src.domains.agents.api.schemas import ChatStreamChunk
 from src.domains.agents.api.stream_identity import with_invocation_identity
+from src.domains.agents.services.streaming.observation import (
+    observe_invocation_end,
+    observe_invocation_start,
+    observe_stream_chunk,
+)
 from src.infrastructure.async_utils import cancel_and_join, finish_owned_task, safe_fire_and_forget
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.observability.metrics_agents import (
@@ -37,7 +42,11 @@ from src.infrastructure.observability.metrics_agents import (
     chat_background_runs_total,
     e2e_request_duration_with_agents,
 )
-from src.infrastructure.streaming.run_admission import owned_execution, release_unstarted_execution
+from src.infrastructure.streaming.run_admission import (
+    hand_over_execution,
+    owned_execution,
+    release_unstarted_execution,
+)
 from src.infrastructure.streaming.run_stream_broker import clear_cancel, is_cancel_requested
 
 logger = structlog.get_logger(__name__)
@@ -126,6 +135,8 @@ def spawn_chat_run_producer(
     # to have another graph context. Keep all other accounting/language scopes.
     with run_authority_scope(None):
         task = asyncio.create_task(produce_owned(), name=f"chat-run-producer-{admission.stream_id}")
+    # Answerable from this step on: a shutdown stop cancels it even before it starts.
+    hand_over_execution(admission, task)
     _producers[task] = admission.relayed
     _update_active_gauge()
 
@@ -233,11 +244,13 @@ async def _produce(
     status: RunEndStatus = "completed"
     failure: Exception | None = None
     started_at = time.monotonic()
+    observe_invocation_start(admission.kind.value)
     watcher = asyncio.create_task(_watch_cancel(redis, admission.stream_id, progress, producer))
     try:
         async with aclosing(chat_stream):
             async for chunk in chat_stream:
                 progress.observe(chunk)
+                observe_stream_chunk(chunk)
                 await output.publish(with_invocation_identity(chunk, admission))
                 progress.done |= chunk.type == "done"
                 progress.error |= chunk.type == "error"
@@ -282,6 +295,7 @@ async def _produce(
             )
         )
         duration = time.monotonic() - started_at
+        observe_invocation_end(status, error=progress.error, elapsed_ms=duration * 1000)
         e2e_request_duration_with_agents.labels(
             intention=progress.intention,
             agents_bucket="single",
@@ -381,12 +395,3 @@ async def _best_effort[T](action: Callable[[], Awaitable[T]], event: str) -> Non
         await action()
     except Exception as exc:
         logger.warning(event, error_type=type(exc).__name__)
-
-
-async def drain_chat_producers(timeout: float) -> tuple[int, int]:
-    """Wait for actual producers at shutdown; unknown stops retain their SQL admission."""
-    if not _producers:
-        return 0, 0
-    done, pending = await asyncio.wait(set(_producers), timeout=timeout)
-    logger.info("chat_producers_drain_finished", done=len(done), pending=len(pending))
-    return len(done), len(pending)

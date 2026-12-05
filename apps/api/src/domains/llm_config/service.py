@@ -50,8 +50,9 @@ from src.domains.llm_config.schemas import (
     ReasoningBudgetBounds,
 )
 from src.domains.llm_config.speech_guard import SpeechSelectionGuard, authorize_speech
-from src.domains.llm_config.speech_validation import refuse_unserved_speech_model
+from src.domains.llm_config.speech_validation import refuse_unserved_speech_write
 from src.domains.users.models import AdminAuditLog
+from src.infrastructure.llm.model_profiles import takes_audio_input
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -118,6 +119,37 @@ _CAPABILITY_CHECKS: dict[str, Callable[[ModelCapabilities], bool]] = {
     "structured_output": lambda caps: caps.supports_structured_output,
 }
 KNOWN_MODEL_CAPABILITIES = frozenset(_CAPABILITY_CHECKS)
+
+
+def _live_catalogues(kinds: list[str] | None) -> dict[str, list[str]]:
+    """The providers whose own server holds their catalogue, and the kinds each may hold.
+
+    Ollama, when its address is configured: the kinds — among those asked for —
+    a model it holds could be of. Its models are not listed here: no slot using
+    the server, nothing discovers it (a saved address alone must not make every
+    worker wait on it) — the form asks when the provider is chosen.
+
+    Args:
+        kinds: The kinds the caller filters on; ``None`` for every kind.
+
+    Returns:
+        Provider to kinds, each in a stable order; a provider with none is left out.
+    """
+    from src.infrastructure.llm.providers.ollama_discovery import OLLAMA_SERVED_KINDS
+    from src.infrastructure.llm.providers.ollama_urls import resolve_ollama_url
+
+    served = OLLAMA_SERVED_KINDS if kinds is None else OLLAMA_SERVED_KINDS.intersection(kinds)
+    return {"ollama": sorted(served)} if served and resolve_ollama_url() else {}
+
+
+def _of_a_kind(caps: ModelCapabilities, kinds: set[str]) -> bool:
+    """Whether a model may be offered to a slot asking for one of ``kinds``.
+
+    Its own kind — or, for a transcription slot (``audio``), a chat model whose
+    server says it takes audio in: the published twin of
+    ``model_profiles.serves_kind``, on the field the web gate reads.
+    """
+    return caps.kind in kinds or ("audio" in kinds and caps.supports_audio_input)
 
 
 def _model_has_capability(caps: ModelCapabilities, capability: str) -> bool:
@@ -340,52 +372,35 @@ class LLMConfigService:
         """
         result = await self.db.execute(select(LLMConfigOverride))
         db_overrides = {row.llm_type: row for row in result.scalars().all()}
-
-        configs = []
-        for llm_type in LLM_DISPLAY_ORDER:
-            metadata = LLM_TYPES_REGISTRY[llm_type]
-            defaults = llm_defaults_for_slot(llm_type)
-
-            db_row = db_overrides.get(llm_type)
-            overrides = self._extract_overrides(db_row) if db_row else {}
-            effective = _merge_config(defaults, overrides)
-
-            configs.append(
-                LLMTypeConfig(
-                    llm_type=llm_type,
-                    info=LLMTypeInfo(
-                        llm_type=metadata.llm_type,
-                        display_name=metadata.display_name,
-                        category=metadata.category,
-                        description_key=metadata.description_key,
-                        required_capabilities=metadata.required_capabilities,
-                        power_tier=metadata.power_tier,
-                        required_kind=metadata.required_kind.value,
-                    ),
-                    effective=effective,
-                    overrides=overrides,
-                    defaults=defaults,
-                    is_overridden=bool(overrides),
-                )
-            )
-
-        return configs
+        return [
+            self._type_config(llm_type, db_overrides.get(llm_type))
+            for llm_type in LLM_DISPLAY_ORDER
+        ]
 
     async def get_config(self, llm_type: str) -> LLMTypeConfig:
         """Get a single LLM type config."""
         if llm_type not in LLM_TYPES_REGISTRY:
             raise ValueError(f"Unknown LLM type: {llm_type}")
 
-        metadata = LLM_TYPES_REGISTRY[llm_type]
-        defaults = llm_defaults_for_slot(llm_type)
-
         result = await self.db.execute(
             select(LLMConfigOverride).where(LLMConfigOverride.llm_type == llm_type)
         )
-        db_row = result.scalar_one_or_none()
+        return self._type_config(llm_type, result.scalar_one_or_none())
+
+    def _type_config(self, llm_type: str, db_row: LLMConfigOverride | None) -> LLMTypeConfig:
+        """Build the admin view of one slot: its metadata, defaults and row.
+
+        Args:
+            llm_type: A slot of ``LLM_TYPES_REGISTRY``.
+            db_row: The slot's row in ``llm_config_overrides``, or ``None``.
+
+        Returns:
+            The slot's view: what the registry declares, what it runs and what overrides it.
+        """
+        metadata = LLM_TYPES_REGISTRY[llm_type]
+        defaults = llm_defaults_for_slot(llm_type)
         overrides = self._extract_overrides(db_row) if db_row else {}
         effective = _merge_config(defaults, overrides)
-
         return LLMTypeConfig(
             llm_type=llm_type,
             info=LLMTypeInfo(
@@ -422,7 +437,7 @@ class LLMConfigService:
             update.model = None
 
         _refuse_unserved_image_model(llm_type, update.provider, update.model)
-        refuse_unserved_speech_model(llm_type, update.provider, update.model)
+        await refuse_unserved_speech_write(llm_type, update.provider, update.model)
         validate_decision_config(llm_type, update)
         await validate_decision_model(self.db, llm_type, update)
 
@@ -643,6 +658,42 @@ class LLMConfigService:
         }
 
     @staticmethod
+    def _profile_metadata(provider: str, profile: ModelProfile) -> dict[str, Any]:
+        """What a ``ModelCapabilities`` payload reads off one model profile.
+
+        ONE reading for the three lists that publish a profile — the catalogue,
+        the live Ollama listing and its fallback: a flag read at one site only
+        is a flag the other two forget (``supports_audio_input`` had to be added
+        three times).
+
+        Args:
+            provider: The model's provider id.
+            profile: Its cached or discovered profile.
+
+        Returns:
+            The keyword arguments to splat into ``ModelCapabilities``: kind,
+            output caps, capability and sampling flags, and the reasoning half.
+        """
+        from src.infrastructure.llm.output_cap import vouched_output_cap
+
+        return {
+            "kind": profile.kind,
+            "max_output_tokens": profile.max_output_tokens,
+            # The cap the request is held to, from the same rule.
+            "vouched_max_output_tokens": vouched_output_cap(provider, profile),
+            "supports_tools": profile.supports_tool_calling,
+            "supports_structured_output": profile.supports_structured_output,
+            "supports_vision": profile.supports_vision,
+            "supports_audio_input": takes_audio_input(profile),
+            "is_reasoning_model": profile.is_reasoning_model,
+            "supports_temperature": profile.supports_temperature,
+            "supports_top_p": profile.supports_top_p,
+            "supports_frequency_penalty": profile.supports_frequency_penalty,
+            "supports_presence_penalty": profile.supports_presence_penalty,
+            **LLMConfigService._reasoning_metadata(provider, profile),
+        }
+
+    @staticmethod
     def _catalogue_capabilities(provider: str, model_names: list[str]) -> list[ModelCapabilities]:
         """The catalogue's non-image models of one provider, as the metadata API shapes them.
 
@@ -658,7 +709,6 @@ class LLMConfigService:
             One entry per model with a profile, image models excluded.
         """
         from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
-        from src.infrastructure.llm.output_cap import vouched_output_cap
 
         caps: list[ModelCapabilities] = []
         for model_id in model_names:
@@ -669,19 +719,7 @@ class LLMConfigService:
             caps.append(
                 ModelCapabilities(
                     model_id=model_id,
-                    kind=profile.kind,
-                    max_output_tokens=profile.max_output_tokens,
-                    # The cap the request is held to, from the same rule.
-                    vouched_max_output_tokens=vouched_output_cap(provider, profile),
-                    supports_tools=profile.supports_tool_calling,
-                    supports_structured_output=profile.supports_structured_output,
-                    supports_vision=profile.supports_vision,
-                    is_reasoning_model=profile.is_reasoning_model,
-                    supports_temperature=profile.supports_temperature,
-                    supports_top_p=profile.supports_top_p,
-                    supports_frequency_penalty=profile.supports_frequency_penalty,
-                    supports_presence_penalty=profile.supports_presence_penalty,
-                    **LLMConfigService._reasoning_metadata(provider, profile),
+                    **LLMConfigService._profile_metadata(provider, profile),
                     cost_input=None,
                     cost_output=None,
                 )
@@ -772,7 +810,7 @@ class LLMConfigService:
                 p: [
                     m
                     for m in caps_list
-                    if (kind_set is None or m.kind in kind_set)
+                    if (kind_set is None or _of_a_kind(m, kind_set))
                     and (capability is None or _model_has_capability(m, capability))
                 ]
                 for p, caps_list in providers.items()
@@ -780,7 +818,7 @@ class LLMConfigService:
             # Drop providers with empty lists post-filter
             providers = {p: caps for p, caps in providers.items() if caps}
 
-        return ProviderModelsMetadata(providers=providers)
+        return ProviderModelsMetadata(providers=providers, live_catalogues=_live_catalogues(kinds))
 
     @staticmethod
     async def get_ollama_models() -> OllamaModelsResponse:
@@ -792,7 +830,6 @@ class LLMConfigService:
         :class:`ModelCapabilitiesCache` filtered to ``provider=ollama``.
         """
         from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
-        from src.infrastructure.llm.output_cap import vouched_output_cap
         from src.infrastructure.llm.providers.ollama_discovery import (
             build_discovered_profile,
             refresh_ollama_capabilities,
@@ -817,24 +854,12 @@ class LLMConfigService:
                 models.append(
                     OllamaModelCapabilities(
                         model_id=info.name,
-                        kind=profile.kind,
-                        max_output_tokens=profile.max_output_tokens,
-                        vouched_max_output_tokens=vouched_output_cap("ollama", profile),
-                        supports_tools=profile.supports_tool_calling,
-                        supports_structured_output=profile.supports_structured_output,
-                        supports_vision=profile.supports_vision,
-                        is_reasoning_model=profile.is_reasoning_model,
-                        supports_temperature=profile.supports_temperature,
-                        supports_top_p=profile.supports_top_p,
-                        # Not expressible through langchain-ollama: hidden
-                        # rather than offered and silently dropped.
-                        supports_frequency_penalty=profile.supports_frequency_penalty,
-                        supports_presence_penalty=profile.supports_presence_penalty,
-                        # The ladder the server's ``thinking`` capability
-                        # declares: full for a thinking model, ``none`` alone
-                        # for the others. Same resolution as the runtime.
-                        **LLMConfigService._reasoning_metadata("ollama", profile),
-                        cost_input=0.0 if not info.is_cloud else 0.0,
+                        # The discovered profile hides what langchain-ollama
+                        # cannot express (the two penalties) rather than offer
+                        # and drop it, and carries the ladder the server's
+                        # ``thinking`` capability declares — the runtime's own.
+                        **LLMConfigService._profile_metadata("ollama", profile),
+                        cost_input=0.0,
                         cost_output=0.0,
                         size=info.size,
                         family=info.family,
@@ -860,20 +885,9 @@ class LLMConfigService:
             models.append(
                 OllamaModelCapabilities(
                     model_id=model_id,
-                    kind=cached.kind,
-                    max_output_tokens=cached.max_output_tokens,
-                    vouched_max_output_tokens=vouched_output_cap("ollama", cached),
-                    supports_tools=cached.supports_tool_calling,
-                    supports_structured_output=cached.supports_structured_output,
-                    supports_vision=cached.supports_vision,
-                    is_reasoning_model=cached.is_reasoning_model,
-                    # Mirror the cache profile so fallback discovery agrees
-                    # with the rest of the catalogue.
-                    supports_temperature=cached.supports_temperature,
-                    supports_top_p=cached.supports_top_p,
-                    supports_frequency_penalty=cached.supports_frequency_penalty,
-                    supports_presence_penalty=cached.supports_presence_penalty,
-                    **LLMConfigService._reasoning_metadata("ollama", cached),
+                    # The cache's own profile, so the fallback agrees with the
+                    # rest of the catalogue.
+                    **LLMConfigService._profile_metadata("ollama", cached),
                     cost_input=0.0,  # Ollama is local — free
                     cost_output=0.0,
                     size=None,

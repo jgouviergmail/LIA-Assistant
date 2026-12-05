@@ -43,6 +43,7 @@ from contextlib import suppress
 
 from src.core.constants import REDIS_CHANNEL_CACHE_INVALIDATION
 from src.infrastructure.cache.redis import get_redis_cache
+from src.infrastructure.debug_observation.control import wake_observers
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -151,6 +152,9 @@ async def _handle_message(data: str) -> None:
     """Parse and dispatch a single invalidation message."""
     try:
         payload = json.loads(data)
+        if isinstance(payload, dict) and payload.get("kind") == "observation_wake":
+            wake_observers()
+            return
         cache_name: str = payload["cache_name"]
         publisher_pid: int = payload["publisher_pid"]
     except json.JSONDecodeError, KeyError:

@@ -31,6 +31,7 @@ import type {
   LiveInteractionStatus,
   LiveTransportAudio,
   LiveTransportEvents,
+  LiveVideoResolution,
 } from '../types';
 
 export const GEMINI_LIVE_WS_URL =
@@ -45,6 +46,22 @@ export const GEMINI_LIVE_AUDIO: LiveTransportAudio = {
 };
 
 const INPUT_MIME = `audio/pcm;rate=${GEMINI_LIVE_AUDIO.inputRate}`;
+/** What a camera frame is sent as (`realtimeInput.video`, documented 2026-12-04). */
+const VIDEO_FRAME_MIME = 'image/jpeg';
+/**
+ * The detail asked WITH each frame (`realtimeInput.mediaResolution`, documented
+ * 2026-12-04): a session whose camera never turns on sends none, its setup
+ * unchanged. The field is the MediaResolution MESSAGE, the enum in its `level`:
+ * measured on a real gemini-3.8-live session (2026-12-04), the bare enum closes
+ * the socket at the first image (1007 « Invalid value at
+ * 'realtime_input.media_resolution' »), where `{level}` is accepted and applied
+ * (266 image tokens at low and medium, 540 at high).
+ */
+const MEDIA_RESOLUTION: Record<LiveVideoResolution, string> = {
+  low: 'MEDIA_RESOLUTION_LOW',
+  medium: 'MEDIA_RESOLUTION_MEDIUM',
+  high: 'MEDIA_RESOLUTION_HIGH',
+};
 export const GEMINI_CLOSE_WAIT_MS = 3000;
 
 /** The provider's word for each delivery mode of a function response. */
@@ -266,6 +283,16 @@ export class GeminiLiveTransport implements LiveTransport {
   sendAudio(pcm16: ArrayBuffer): void {
     this.send({
       realtimeInput: { audio: { mimeType: INPUT_MIME, data: arrayBufferToBase64(pcm16) } },
+    });
+  }
+
+  /** One camera frame, as the Live API reads video: a still image, one a second at most. */
+  sendVideoFrame(jpeg: ArrayBuffer, resolution: LiveVideoResolution): void {
+    this.send({
+      realtimeInput: {
+        video: { mimeType: VIDEO_FRAME_MIME, data: arrayBufferToBase64(jpeg) },
+        mediaResolution: { level: MEDIA_RESOLUTION[resolution] },
+      },
     });
   }
 

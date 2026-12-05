@@ -101,7 +101,7 @@ async def _record_result(
             if keep is None
             else ("human_reconfirmation" if keep else "cancel_empty_selection")
         ),
-        decision_labels={
+        decision_labels=lambda: {
             **{
                 f"item_{i}": str(item.get("subject") or item.get("title") or item.get("name") or i)
                 for i, item in enumerate(snapshot)

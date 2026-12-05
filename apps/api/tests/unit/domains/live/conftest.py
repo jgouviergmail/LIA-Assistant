@@ -25,7 +25,7 @@ def live_work_boundary(detached_live_work: None) -> None:
     """Provider unit tests use detached identities; DB and worker races have native tests."""
 
 
-#: The Gemini live tier as the seed declares it: text and audio, per 1M tokens.
+#: The Gemini live tier as the seed declares it: text, audio and images, per 1M tokens.
 GEMINI_LIVE_PRICE = CachedModelPrice(
     input_unit_price=0.75,
     output_unit_price=4.5,
@@ -33,6 +33,7 @@ GEMINI_LIVE_PRICE = CachedModelPrice(
     pricing_unit="per_1m_tokens",
     audio_input_unit_price=3.0,
     audio_output_unit_price=12.0,
+    video_input_unit_price=1.0,
 )
 #: GPT-Live: a minute of session.
 GPT_LIVE_PRICE = CachedModelPrice(

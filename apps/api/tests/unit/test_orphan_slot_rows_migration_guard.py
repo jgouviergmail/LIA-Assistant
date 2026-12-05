@@ -7,14 +7,14 @@ reads them and no screen shows them, so only an extraction finds them again --
 regenerating the seed from production had to leave them out by hand.
 
 ``27fc835b8d44`` removes them. What this guard holds is that the revision can
-never take a row the code reads: every name it retires is declared nowhere, and
-the reference seed does not write it back on a fresh install.
+never take a row the code reads: every name it retires is declared nowhere. The
+reference seed cannot write one back on a fresh install: it writes no slot row
+at all since 2026-12-05 (``test_llm_config_seed_references_guard.py``).
 """
 
 from __future__ import annotations
 
 import importlib.util
-import re
 import typing
 from pathlib import Path
 from types import ModuleType
@@ -30,10 +30,6 @@ _API_ROOT = Path(__file__).resolve().parents[2]
 _MIGRATION = (
     _API_ROOT / "alembic" / "versions" / "2026_11_11_2200-27fc835b8d44_retire_orphan_slot_rows.py"
 )
-_CONFIG_SEED = (
-    _API_ROOT.parents[1] / "infrastructure" / "database" / "seeds" / "llm_config_seed.sql"
-)
-_SEEDED_SLOT = re.compile(r"^\s*\(gen_random_uuid\(\),\s*'(?P<slot>[^']+)',", re.M)
 
 
 def _load() -> ModuleType:
@@ -63,13 +59,6 @@ def test_no_code_declares_a_retired_name(slot: str) -> None:
     assert slot not in LLM_TYPES_REGISTRY
     assert slot not in LLM_DEFAULTS
     assert slot not in typing.get_args(LLMType)
-
-
-def test_the_reference_seed_does_not_write_them_back() -> None:
-    seeded = set(_SEEDED_SLOT.findall(_CONFIG_SEED.read_text(encoding="utf-8")))
-
-    assert seeded, "the seed's rows were not read"
-    assert not seeded & set(MIGRATION.RETIRED)
 
 
 def test_only_the_named_rows_are_removed() -> None:

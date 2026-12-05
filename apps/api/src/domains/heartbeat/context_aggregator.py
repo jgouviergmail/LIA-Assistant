@@ -933,7 +933,7 @@ class ContextAggregator:
                 query=search_query,
                 db=self._db,
                 max_results_override=get_settings().journal_react_context_max_entries,
-                include_debug=True,
+                include_entries=True,
             )
             if not block or not debug:
                 return None

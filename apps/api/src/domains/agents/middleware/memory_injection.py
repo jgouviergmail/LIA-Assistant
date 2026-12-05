@@ -33,12 +33,14 @@ Phase: v1.14.0 — Migrated from LangGraph store to PostgreSQL custom
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import lru_cache, partial
 from uuid import UUID
 
 from src.core.config import settings
+from src.core.debug_observation import observe
 from src.core.prompt_store import parse_prompt_sections
 from src.domains.agents.prompts import load_prompt
+from src.domains.agents.services.memory_observation import memory_context_facts
 from src.domains.memories.emotional_state import (
     EmotionalState,
     compute_emotional_state,
@@ -259,19 +261,14 @@ async def build_psychological_profile(
                 behavioral_directive=behavioral_directive,
             )
 
-            # Build debug details if requested (for debug panel tuning)
+            # Observation is lazy and detached; no diagnostic list enters the checkpoint.
             debug_details: list[dict] | None = None
             if include_debug:
-                debug_details = []
-                for memory, score in results:
-                    debug_details.append(
-                        {
-                            "content": (memory.content or "")[:200],
-                            "category": memory.category or "unknown",
-                            "score": round(score, 4),
-                            "emotional_weight": memory.emotional_weight,
-                        }
-                    )
+                observe(
+                    "snapshot",
+                    "memory_context",
+                    partial(memory_context_facts, results, emotional_state.value, limit, min_score),
+                )
 
             logger.info(
                 "psychological_profile_built",

@@ -32,7 +32,7 @@ from src.core.constants import (
     STT_MAX_AUDIO_BYTES,
     WS_CLOSE_CODE_STT_PROVIDER_ERROR,
 )
-from src.core.remote_stt import remote_stt_enabled, remote_stt_slot
+from src.core.remote_stt import remote_stt_cost, remote_stt_enabled, remote_stt_slot
 from src.core.session_dependencies import get_current_active_session
 from src.domains.chat.service import StatisticsService
 from src.domains.feature_switches.guard import capability_dependencies
@@ -46,7 +46,6 @@ from src.domains.voice.stt import (
     get_stt_service_for_mode,
 )
 from src.domains.voice.ticket_store import WebSocketTicketStore
-from src.infrastructure.cache.pricing_cache import get_cached_cost_audio_usd_eur
 from src.infrastructure.cache.redis import get_redis_session
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_voice import (
@@ -452,9 +451,11 @@ async def websocket_audio(
                             stt_provider_name: str | None = None
                             if remote_slot is not None and duration_seconds > 0:
                                 stt_provider_name = remote_slot.provider
-                                cost_usd, cost_eur = get_cached_cost_audio_usd_eur(
-                                    remote_slot.model, duration_seconds
-                                )
+                                # Zero for an engine the instance runs, as for a
+                                # model no tariff knows: nothing is added either way.
+                                cost_usd, cost_eur = remote_stt_cost(
+                                    remote_slot.provider, remote_slot.model, duration_seconds
+                                ) or (0.0, 0.0)
                                 stt_cost_usd = cost_usd
                                 stt_cost_eur = cost_eur
                                 # Tracking failure must not break the user-facing

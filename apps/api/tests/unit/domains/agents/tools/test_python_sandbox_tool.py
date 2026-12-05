@@ -134,7 +134,6 @@ class TestTheTurnBudgetIsBounded:
 
         assert result.success is False
         assert python_sandbox_tools.runs_spent() == 1
-        assert python_sandbox_tools.drain_turn_scripts()[0]["execution_started"] is True
 
     async def test_an_input_refused_before_execution_costs_no_run(self) -> None:
         from src.domains.agents.tools import python_sandbox_tools
@@ -156,7 +155,6 @@ class TestTheTurnBudgetIsBounded:
         assert result.success is False
         assert python_sandbox_tools.runs_spent() == 0
         assert logger.info.call_args.args[0] == "ephemeral_script_refused"
-        assert python_sandbox_tools.drain_turn_scripts()[0]["execution_started"] is False
 
     async def test_an_input_refusal_is_the_caller_s_to_fix(self) -> None:
         refusal = ScriptResult(
@@ -422,60 +420,6 @@ class TestTheContractIsPublished:
         keywords = " ".join(run_python_catalogue_manifest.semantic_keywords).lower()
         for word in ("diagnose", "outage", "api", "client", "parse"):
             assert word in keywords, word
-
-
-class TestTheAdminSeesTheCode:
-    """The code is admin-facing ONLY (owner arbitration): debug panel, not answer."""
-
-    async def test_each_run_is_recorded_for_the_debug_panel(self) -> None:
-        from src.domains.agents.tools import python_sandbox_tools
-
-        python_sandbox_tools.reset_turn_budget()
-        with patch(
-            "src.domains.skills.executor.SkillScriptExecutor.execute_source",
-            new_callable=AsyncMock,
-            return_value=_ok("7\n"),
-        ):
-            await _call(code="print(3+4)", purpose="add the legs")
-
-        recorded = python_sandbox_tools.drain_turn_scripts()
-        assert len(recorded) == 1
-        assert recorded[0]["code"] == "print(3+4)"
-        assert recorded[0]["purpose"] == "add the legs"
-        assert recorded[0]["success"] is True
-        assert "7" in recorded[0]["output_head"]
-
-    async def test_a_failed_run_is_recorded_too(self) -> None:
-        from src.domains.agents.tools import python_sandbox_tools
-
-        python_sandbox_tools.reset_turn_budget()
-        failure = ScriptResult(
-            success=False, output="", error="ZeroDivisionError", execution_started=True
-        )
-        with patch(
-            "src.domains.skills.executor.SkillScriptExecutor.execute_source",
-            new_callable=AsyncMock,
-            return_value=failure,
-        ):
-            await _call(code="print(1/0)", purpose="divide")
-
-        recorded = python_sandbox_tools.drain_turn_scripts()
-        assert recorded[0]["success"] is False
-        assert "ZeroDivisionError" in recorded[0]["output_head"]
-
-    def test_the_state_key_is_declared(self) -> None:
-        """An undeclared key is dropped silently by LangGraph (systemic rule)."""
-        from src.domains.agents.models import MessagesState
-
-        assert "react_scripts" in MessagesState.__annotations__
-
-    def test_the_debug_stage_publishes_them(self) -> None:
-        import inspect
-
-        from src.domains.agents.services.streaming import debug_metrics_stages
-
-        source = inspect.getsource(debug_metrics_stages.build_react_execution)
-        assert '"scripts"' in source
 
 
 class TestItSurvivesTheGraphRunner:

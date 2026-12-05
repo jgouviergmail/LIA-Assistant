@@ -32,6 +32,8 @@ from src.domains.voice.expressive_cues import dialect_named
 from src.domains.voice_sessions.expression import expression_of
 from src.infrastructure.cache.pricing_cache import get_cached_usd_eur_rate
 from src.infrastructure.observability.metrics_live import live_sessions_active
+from src.infrastructure.streaming.live_binding import prepare_live_retirement
+from src.infrastructure.streaming.live_orphans import make_room_for_live
 from src.infrastructure.streaming.reservation_work import require_live_work
 
 
@@ -74,6 +76,11 @@ async def open_connection(
     transport = served_audio_transport(provider, request.audio_transport)
     require_voice_offer(provider)
     await service.db.commit()
+    # The reconciliation every Live start runs: work dead workers left is freed, a
+    # closed session's record released, an empty orphan retired; then an awake slot a
+    # dead worker left taken is given back (ADR-378 amendment 2026-12-04).
+    await prepare_live_retirement(user.id)
+    await make_room_for_live()
     store = await service._store()
     if await store.get(user.id) is not None:
         raise_live_session_in_progress(language)

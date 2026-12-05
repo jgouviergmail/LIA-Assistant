@@ -337,17 +337,10 @@ langfuse.trace(
 
 #### 3. Quality Degradation
 
-```yaml
-- alert: HallucinationRateHigh
-  expr: |
-    histogram_quantile(0.95,
-        rate(langfuse_evaluation_score_bucket{metric_name="hallucination"}[10m])
-    ) > 0.7
-  for: 10m
-  annotations:
-    summary: "High hallucination rate (P95 > 0.7)"
-    runbook_url: "/runbooks/langfuse/high-hallucination"
-```
+No rule can watch it today: the LLM-as-judge histogram (`langfuse_evaluation_score`) an
+example here used to read was removed on 2026-12-04 with the evaluation pipeline that
+produced it, which nothing ever called (ADR-107 amendment 2026-12-04 (b)). Answer quality is
+not scored in production.
 
 ---
 

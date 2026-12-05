@@ -2014,7 +2014,14 @@
       "reactivate_description": "应用关闭期间,你的设备暂停了位置共享。请重新启用,以便 LIA 继续使用你的真实位置而不是家庭地址。",
       "reactivate_button": "重新启用",
       "detection": {
-        "keywords": ["附近", "周围", "周边", "旁边", "邻近", "住处"],
+        "keywords": [
+          "附近",
+          "周围",
+          "周边",
+          "旁边",
+          "邻近",
+          "住处"
+        ],
         "patterns": [
           "(我|这)(附近|周围|周边)",
           "在我(附近|旁边)",
@@ -2251,6 +2258,599 @@
       }
     },
     "debug_panel": {
+      "observation": {
+        "storage_unavailable": "无法保存本地历史记录。实时观察仍在继续。",
+        "connecting": "正在连接执行过程…",
+        "observing": "正在观察此对话",
+        "unavailable": "观察暂不可用",
+        "partial": "此处仅显示面板可见时捕获的事实。较早的活动可能缺失。",
+        "execution": "执行",
+        "captured": "已捕获事件",
+        "modelWork": "已观测模型用时",
+        "filter": "筛选事件",
+        "family": "事件类别",
+        "empty": "等待执行事件",
+        "emptyHelp": "在对话期间保持此面板打开，事件将随执行进度显示。",
+        "unknown": "未捕获",
+        "evicted": "本地历史记录达到容量上限后移除的已接收条目数：{{count}}。",
+        "partialEvent": "部分详情：此步骤未完整复制。",
+        "noMatches": "没有符合这些筛选条件的事件。",
+        "recorded": "已记录事实",
+        "readRecords": "读取已记录事实",
+        "refreshRecords": "刷新已记录事实",
+        "recordedHelp": "读取本次执行的账单和记录。后续费用可能仍会到达，各类记录分别计数。",
+        "readError": "已记录事实暂不可用，请在面板连接后重试。",
+        "billed": "已记录费用",
+        "readAt": "读取时间：{{time}}",
+        "billingDetail": "费用明细",
+        "invocations": "调用段",
+        "calls": "模型调用",
+        "decisions": "决策",
+        "actions": "操作",
+        "consultations": "查询",
+        "cut": "显示 {{total}} 条记录中的 {{shown}} 条。",
+        "invocation": "调用段 {{index}}",
+        "durationUnknown": "未捕获经过时间",
+        "moreEvents_one": "显示更多事件（剩余 {{formatted}} 条）",
+        "moreEvents_other": "显示更多事件（剩余 {{formatted}} 条）",
+        "moreSteps_one": "显示更多步骤（剩余 {{formatted}} 个）",
+        "moreSteps_other": "显示更多步骤（剩余 {{formatted}} 个）",
+        "timingHelp": "事件按接收顺序排列。模型调用可能重叠，其用时之和并非总经过时间。缺失的时间区间保持未知。",
+        "losses": "丢失指示：{{count}}。此次观测不完整。",
+        "export": "导出技术快照",
+        "exportHelp": "仅导出已加载的技术事实，不包含提示词、脚本或来源内容。",
+        "exportError": "无法导出快照。",
+        "legacy": "旧的本地摘要",
+        "legacyHelp": "这些摘要早于时间线功能，没有已验证的执行标识或事件顺序。",
+        "statuses": {
+          "running": "进行中",
+          "waiting": "等待确认",
+          "success": "成功",
+          "error": "失败",
+          "cancelled": "已取消",
+          "unknown": "结果未知",
+          "completed": "已结束",
+          "not_used": "未使用",
+          "incomplete": "未观察到结束",
+          "empty": "无结果",
+          "unavailable": "不可用",
+          "observed": "已观察"
+        },
+        "kinds": {
+          "all": "全部事件",
+          "invocation": "调用段",
+          "node": "节点",
+          "tool": "工具",
+          "llm": "模型",
+          "extraction": "提取",
+          "snapshot": "上下文与判定",
+          "summary": "摘要",
+          "gap": "缺口"
+        },
+        "fields": {
+          "name": "名称",
+          "category": "分类",
+          "evaluated_at": "分类时间",
+          "valid_until": "有效期至",
+          "evidence_scope": "使用的数据",
+          "version": "规则版本",
+          "kind": "项目类型",
+          "observed_at": "观测时间",
+          "producer_id": "生成方",
+          "sequence": "序号",
+          "operation_id": "操作",
+          "parent_id": "上级操作",
+          "model_name": "模型",
+          "tokens_in": "输入 token",
+          "tokens_out": "输出 token",
+          "tokens_cache": "缓存输入 token",
+          "cost_eur": "费用（欧元）",
+          "error_code": "错误代码",
+          "settled": "记账已完成",
+          "parameters": "参数",
+          "context": "上下文",
+          "query_intelligence": "请求分析",
+          "route_to": "所选路径",
+          "execution_plan": "执行计划",
+          "validation_result": "验证",
+          "completed_steps": "已执行步骤",
+          "result": "结果",
+          "results": "结果集",
+          "reason": "原因",
+          "availability": "来源可用性",
+          "transport_status": "传输结束",
+          "memories": "记忆",
+          "entries": "条目",
+          "requested_mode": "请求模式",
+          "executed_mode": "执行引擎",
+          "content": "内容",
+          "args": "参数",
+          "answer": "回答",
+          "messages": "消息",
+          "tool_calls": "工具调用",
+          "structured_data": "返回数据",
+          "error_type": "失败原因",
+          "inputs": "收到的数据",
+          "outputs": "产生的数据",
+          "message_count": "消息数",
+          "last_message": "最后一条消息",
+          "finish_reason": "停止原因",
+          "tool_call_id": "调用 ID",
+          "status": "状态",
+          "stream_id": "调用",
+          "capture": "捕获",
+          "provider": "提供方",
+          "requested_model": "配置的模型",
+          "model": "模型",
+          "llm_type": "模型槽位",
+          "call_type": "调用类型",
+          "temperature": "温度",
+          "top_p": "Top-p",
+          "max_output_tokens": "最大输出 token",
+          "reasoning_level": "推理级别",
+          "reasoning_budget_tokens": "推理预算（token）",
+          "failure_kind": "失败类型",
+          "graph_task_id": "LangGraph 任务",
+          "params_digest": "参数指纹",
+          "started_offset_ms": "起始偏移",
+          "billing_started_at": "计费起点",
+          "delivery_interval_ms": "交付间隔",
+          "node_name": "节点",
+          "duration_ms": "时长",
+          "tokens_cache_write_extended": "扩展缓存写入",
+          "usd_to_eur_rate": "美元兑欧元汇率",
+          "cost_usd": "费用（美元）",
+          "prompt_tokens": "输入 token",
+          "completion_tokens": "输出 token",
+          "cached_tokens": "缓存读取 token",
+          "cache_write_tokens": "缓存写入 token",
+          "cache_write_extended_tokens": "扩展缓存写入 token",
+          "latency_ms": "延迟",
+          "created_at": "创建时间",
+          "closed_at": "关闭时间",
+          "end_state": "最终状态",
+          "started_at": "开始时间",
+          "ended_at": "结束时间",
+          "claimed_at": "认领时间",
+          "occurred_at": "发生时间",
+          "tool_name": "工具",
+          "source": "来源",
+          "execution_mode": "执行模式",
+          "resolution_reason": "判定原因",
+          "route": "路由",
+          "plan_step_count": "计划步骤数",
+          "stop_reason": "停止原因",
+          "segments": "分段",
+          "mutation_policy": "作用策略",
+          "approval_kind": "审批",
+          "retry_of": "重试自",
+          "phase": "阶段",
+          "billed_cost_eur": "计费费用",
+          "llm_cost_eur": "模型费用",
+          "google_api_cost_eur": "Google 费用",
+          "image_generation_cost_eur": "图像费用",
+          "tts_cost_eur": "语音合成费用",
+          "google_api_requests": "Google 请求数",
+          "image_generation_requests": "生成的图像数",
+          "tts_characters": "合成字符数",
+          "provenance": "来源记录",
+          "payer": "付款方",
+          "current_turn_id": "轮次",
+          "user_language": "语言",
+          "user_timezone": "时区",
+          "iteration": "迭代",
+          "iteration_budget": "迭代预算",
+          "iteration_ceiling": "迭代上限",
+          "starting_budget": "初始预算",
+          "productive_iterations": "有效迭代",
+          "compute_seconds": "计算时间",
+          "tool_seconds": "工具时间",
+          "tool_budget_seconds": "工具时间预算",
+          "exit_reason": "退出原因",
+          "spaces_searched": "检索的空间",
+          "candidates": "候选数",
+          "chunks_returned": "返回的片段",
+          "chunks_found": "找到的片段",
+          "chunks_injected": "注入的片段",
+          "chunks": "片段",
+          "truncated": "已截断",
+          "max_results": "最大结果数",
+          "min_score": "最低分",
+          "max_context_tokens": "最大上下文 token",
+          "score": "分数",
+          "space": "空间",
+          "file": "文件",
+          "endpoint": "端点",
+          "keyword_used": "关键词",
+          "results_count": "结果数",
+          "from_cache": "来自缓存",
+          "prompt_context": "提供给模型的上下文",
+          "detail": "详情",
+          "original_query": "原始请求",
+          "english_query": "英文请求",
+          "english_enriched_query": "补充后的英文请求",
+          "immediate_intent": "直接意图",
+          "immediate_confidence": "意图置信度",
+          "user_goal": "目标",
+          "goal_reasoning": "目标依据",
+          "implicit_intents": "隐含意图",
+          "domains": "领域",
+          "primary_domain": "主要领域",
+          "domain_scores": "领域得分",
+          "domain_calibrated_scores": "校准后的领域得分",
+          "turn_type": "轮次类型",
+          "resolved_context": "已解析的上下文",
+          "source_turn_id": "来源轮次",
+          "source_domain": "来源领域",
+          "resolved_references": "已解析的引用",
+          "anticipated_needs": "预判需求",
+          "fallback_strategies": "后备策略",
+          "suggested_enrichments": "建议的补充",
+          "bypass_llm": "跳过模型",
+          "confidence": "置信度",
+          "reasoning_trace": "推理轨迹",
+          "intelligent_mechanisms": "已应用的机制",
+          "is_mutation_intent": "要求修改",
+          "has_cardinality_risk": "数量风险",
+          "constraint_hints": "约束提示",
+          "for_each_detected": "检测到“逐个”",
+          "for_each_collection_key": "“逐个”集合",
+          "cardinality_magnitude": "数量",
+          "cardinality_mode": "数量模式",
+          "encyclopedia_keywords": "百科关键词",
+          "is_news_query": "新闻请求",
+          "is_app_help_query": "关于 LIA 的帮助请求",
+          "detected_skill_name": "识别到的技能",
+          "intention": "意图",
+          "context_label": "上下文标签",
+          "next_node": "下一个节点",
+          "reasoning": "推理",
+          "plan_id": "计划",
+          "user_id": "账户",
+          "session_id": "会话",
+          "steps": "步骤",
+          "max_cost_usd": "最高费用",
+          "estimated_cost_usd": "预估费用",
+          "max_timeout_seconds": "计划时限",
+          "metadata": "元数据",
+          "step_id": "步骤编号",
+          "step_type": "步骤类型",
+          "agent_name": "代理",
+          "depends_on": "依赖",
+          "timeout_seconds": "时限",
+          "approvals_required": "所需审批",
+          "for_each": "逐个",
+          "for_each_max": "“逐个”上限",
+          "on_item_error": "单项出错时",
+          "on_success": "成功时",
+          "on_fail": "失败时",
+          "condition": "条件",
+          "description": "说明",
+          "is_valid": "有效",
+          "issues": "问题",
+          "requires_clarification": "需要澄清",
+          "clarification_questions": "澄清问题",
+          "clarification_field": "待澄清字段",
+          "validation_duration_seconds": "校验时长",
+          "criticality": "严重程度",
+          "used_fallback": "使用了后备方案",
+          "fallback_reason": "后备原因",
+          "issue_type": "问题类型",
+          "step_index": "步骤序号",
+          "affected_step_ids": "受影响的步骤",
+          "severity": "严重性",
+          "suggested_fix": "建议的修正",
+          "errors": "错误",
+          "warnings": "警告",
+          "total_cost_usd": "总费用",
+          "total_steps": "步骤总数",
+          "requires_hitl": "需要确认",
+          "validated_at": "校验时间",
+          "code": "代码",
+          "message": "消息",
+          "success": "成功",
+          "error": "错误",
+          "used_template": "使用了计划模板",
+          "used_panic_mode": "扩展目录",
+          "used_generative": "生成式规划",
+          "estimated_tokens_used": "预估使用 token",
+          "estimated_tokens_saved": "预估节省 token",
+          "catalogue": "目录",
+          "tool_count": "工具数",
+          "token_estimate": "预估 token",
+          "categories": "类别",
+          "panic_mode": "扩展模式",
+          "tools": "工具",
+          "registry_updates": "登记更新",
+          "error_message": "错误信息",
+          "context_save_mode": "上下文保存",
+          "id": "标识",
+          "type": "类型",
+          "payload": "内容",
+          "meta": "元数据",
+          "domain": "领域",
+          "timestamp": "时间戳",
+          "ttl_seconds": "有效期",
+          "turn_id": "轮次",
+          "correlated_to": "关联到",
+          "display": "显示",
+          "coverage": "读取的字段",
+          "read_epoch": "读取时期",
+          "card_reading": "卡片读取",
+          "role": "角色",
+          "routing_history": "路由历史",
+          "agent_results": "代理结果",
+          "orchestration_plan": "编排计划",
+          "planner_metadata": "规划器元数据",
+          "planner_error": "规划器错误",
+          "user_display_name": "显示名称",
+          "personality_instruction": "个性指令",
+          "oauth_scopes": "OAuth 授权范围",
+          "_schema_version": "状态结构版本",
+          "plan_approved": "计划已批准",
+          "plan_rejection_reason": "计划拒绝原因",
+          "semantic_validation": "语义校验",
+          "clarification_response": "澄清回答",
+          "needs_replan": "需要重新规划",
+          "replan_instructions": "重新规划指令",
+          "exclude_sub_agent_tools": "已排除子代理工具",
+          "planner_iteration": "规划轮次",
+          "content_final_replacement": "最终内容替换",
+          "last_action_turn_id": "上次操作轮次",
+          "detected_intent": "检测到的意图",
+          "registry": "登记表",
+          "current_turn_registry": "本轮登记表",
+          "shown_items": "已展示的条目",
+          "plan_choice": "计划内选择",
+          "pending_draft_critique": "待审阅草稿",
+          "pending_drafts_queue": "待审阅草稿队列",
+          "pending_drafts_grouped": "草稿一并审阅",
+          "confirmed_drafts": "已确认的草稿",
+          "draft_action_result": "草稿决定",
+          "held_plan": "暂停的计划",
+          "executed_drafts": "已执行的草稿",
+          "draft_edit_iteration": "草稿修改轮次",
+          "draft_clarification_question": "草稿澄清问题",
+          "for_each_cancelled": "“逐个”已取消",
+          "cancellation_reason": "取消原因",
+          "for_each_hitl_ctx": "“逐个”确认上下文",
+          "pending_tool_confirmation": "待确认的工具",
+          "tool_confirmation_result": "工具确认决定",
+          "working_query": "解析后的请求",
+          "working_query_english": "解析后的英文请求",
+          "context_resolutions": "上下文解析",
+          "context_confidence": "上下文置信度",
+          "filtered_tools": "保留的工具",
+          "react_iteration": "ReAct 迭代",
+          "react_max_iterations_effective": "ReAct 迭代预算",
+          "react_productive_iterations": "有效的 ReAct 迭代",
+          "react_activated_skills": "已激活的技能",
+          "react_script_runs": "脚本运行次数",
+          "pending_tool_calls": "待处理的工具调用",
+          "approved_tool_calls": "已批准的工具调用",
+          "tool_approval_required": "需要工具审批",
+          "tool_results": "工具结果",
+          "execution_errors": "执行错误",
+          "tool_selection_result": "工具选择",
+          "planning_result": "规划摘要",
+          "injected_journal_ids": "注入的日志条目",
+          "injected_journal_revisions": "注入的日志修订",
+          "compaction_summary": "压缩摘要",
+          "compaction_count": "压缩次数",
+          "compaction_debug": "最近一次压缩",
+          "initiative_iteration": "主动行动轮次",
+          "initiative_results": "主动行动结果",
+          "initiative_skipped_reason": "跳过主动行动的原因",
+          "initiative_suggestion": "主动行动建议",
+          "initiative_followups": "后续建议",
+          "exchange_rhythm": "交流节奏",
+          "react_agent_result": "ReAct 结果",
+          "react_tool_names": "ReAct 工具",
+          "react_hitl_map": "需确认的工具",
+          "react_start_time": "ReAct 开始时间",
+          "react_system_blocks": "ReAct 系统块",
+          "react_elapsed_seconds": "ReAct 推理时长",
+          "react_tool_seconds": "ReAct 工具时长",
+          "react_call_digests": "重复调用摘要",
+          "react_read_results": "ReAct 读取的结果",
+          "react_read_observations": "读取观察",
+          "react_last_productive_message_id": "最后一条有效消息",
+          "requested_outcome_evidence": "所请求结果的证据",
+          "semantic_value_bindings": "语义值绑定",
+          "semantic_source_observations": "语义来源观察",
+          "semantic_source_valid_after": "语义来源生效时间",
+          "semantic_source_revision": "语义来源修订",
+          "semantic_registry_proofs": "语义登记证明",
+          "react_recovery_passes": "ReAct 恢复轮次",
+          "react_output_truncated": "ReAct 回答被截断",
+          "react_turn_notes": "本轮中追加的消息"
+        },
+        "overview": {
+          "title": "概览",
+          "technical": "技术标记",
+          "cost": "已观测费用",
+          "inputs": "输入与上下文",
+          "choices": "选择与决策",
+          "outputs": "输出与结果",
+          "facts": "补充信息",
+          "noDetails": "未捕获更多详情。",
+          "noItems": "无条目",
+          "moreFacts_one": "显示更多信息（剩余 {{formatted}} 项）",
+          "moreFacts_other": "显示更多信息（剩余 {{formatted}} 项）",
+          "help": "按接收顺序显示。条形比较实测时长；并行任务时长不计为总耗时。{{calls}} 次观测调用中有 {{priced}} 次有价格；这不是最终账单。",
+          "notes": "如何理解这些数字",
+          "summary": "执行摘要",
+          "steps": "步骤",
+          "model": "模型与参数"
+        },
+        "phases": {
+          "started": "开始执行",
+          "closed": "流已结束",
+          "done": "回答已完成",
+          "router": "请求路由",
+          "planner": "规划",
+          "response": "生成回答",
+          "query_analyzer": "请求分析",
+          "memory_reference_extraction": "记忆引用",
+          "memory_reference_resolution": "记忆引用解析",
+          "semantic_pivot": "语义转换",
+          "planner_single_domain": "规划（单领域）",
+          "planner_multi_domain": "规划（多领域）",
+          "semantic_validator": "计划语义检查",
+          "approval_gate": "计划审批",
+          "clarification": "澄清",
+          "task_orchestrator": "计划执行",
+          "hitl_dispatch": "用户确认",
+          "for_each_confirm": "批量确认",
+          "reference_disambiguation": "指代消歧",
+          "compaction": "上下文压缩",
+          "initiative": "主动行动",
+          "react_setup": "ReAct 准备",
+          "react_call_model": "ReAct 推理",
+          "react_execute_tools": "ReAct 工具",
+          "react_recovery": "ReAct 恢复",
+          "react_finalize": "ReAct 收尾",
+          "memory_extraction": "记忆提取",
+          "memory_extraction_context": "对照的记忆",
+          "journal_extraction": "日志提取",
+          "interest_extraction": "兴趣提取",
+          "open_loop_extraction": "未完成的承诺",
+          "embedding_embed_query": "查询向量化",
+          "embedding_embed_documents": "文档向量化",
+          "voice_comment": "语音点评",
+          "tts": "语音合成",
+          "image_generation": "图像生成",
+          "google_api": "Google 调用",
+          "memory_context": "注入的记忆",
+          "journal_context": "注入的日志条目",
+          "rag_context": "注入的知识空间",
+          "rag_retrieval": "空间检索",
+          "knowledge_context": "网络补充",
+          "react_limit": "ReAct 限制",
+          "registers_pending": "本轮登记",
+          "router_decision": "路由决策",
+          "hitl_interrupt": "暂停待确认",
+          "hitl_interrupt_metadata": "确认请求",
+          "hitl_interrupt_complete": "确认已发送",
+          "error": "错误",
+          "voice_comment_start": "语音点评开始",
+          "voice_complete": "语音结束",
+          "voice_error": "语音错误",
+          "jev_classification_cache": "从缓存读取的分类",
+          "python_script": "Python 脚本",
+          "reasoning_coerced": "推理级别已调整",
+          "parameter_clamped": "参数已限定",
+          "history_repaired": "历史已修复",
+          "output_truncated": "输出被截断",
+          "capability_refused": "能力被拒绝",
+          "quota_refused": "配额被拒绝"
+        },
+        "measures": {
+          "durationMs": "耗时",
+          "inputTokens": "输入令牌（不含缓存读取）",
+          "outputTokens": "输出令牌",
+          "cacheReadTokens": "缓存读取",
+          "cacheWriteTokens": "缓存写入",
+          "costEur": "费用",
+          "chooseTokens": "令牌指标",
+          "filter": {
+            "label": "按类型比较",
+            "all": "全部",
+            "node": "节点",
+            "llm": "模型"
+          },
+          "configuredModel": "配置的模型",
+          "reportedModel": "提供商返回的模型",
+          "unknownProvider": "提供商未知",
+          "unknownModel": "配置的模型未知",
+          "noLinkedCall": "没有关联到此节点的模型调用。",
+          "comparisonHelp": "已捕获调用的测量值。父步骤耗时包含子步骤；重叠操作的耗时不可相加。输入令牌不含缓存读取。缓存写入已包含在输入中，不应重复相加。缺失的测量值显示为 —。",
+          "comparisonNotes": "如何理解此比较",
+          "includesChildren": "包含已捕获的子调用。请勿将这些小计与子步骤重复相加。",
+          "noMeasurement": "此视图未捕获到测量值。",
+          "unbilled_one": "有 {{count}} 次模型调用未捕获到账务记录，合计不完整。",
+          "unbilled_other": "有 {{count}} 次模型调用未捕获到账务记录，合计不完整。",
+          "short": {
+            "durationMs": "时长",
+            "inputTokens": "输入",
+            "outputTokens": "输出",
+            "cacheReadTokens": "缓存读取",
+            "cacheWriteTokens": "缓存写入",
+            "costEur": "费用"
+          },
+          "unmeasured_one": "{{count}} 次模型调用没有测得时长：模型工作时间不计入。",
+          "unmeasured_other": "{{count}} 次模型调用没有测得时长：模型工作时间不计入。"
+        },
+        "views": {
+          "steps": "步骤",
+          "duration": "耗时",
+          "tokens": "令牌",
+          "euros": "欧元",
+          "label": "执行视图",
+          "events": "事件"
+        },
+        "roles": {
+          "system": "系统指令",
+          "human": "用户",
+          "ai": "模型",
+          "tool": "工具结果"
+        },
+        "noValue": "无值",
+        "emptyText": "空文本",
+        "copied": "已复制",
+        "expand": "展开",
+        "collapse": "收起",
+        "item": "第 {{index}} 项",
+        "reasoning": "推理过程",
+        "cutAnswer": "回答被截断",
+        "coordinates": "事件坐标",
+        "captureLimits": "捕获范围说明",
+        "runEvents_one": "{{formatted}} 个事件",
+        "runEvents_other": "{{formatted}} 个事件",
+        "legacyCalls_one": "{{formatted}} 次模型调用",
+        "legacyCalls_other": "{{formatted}} 次模型调用",
+        "availability": {
+          "observed": "完整",
+          "partial": "部分",
+          "unavailable": "不可用"
+        },
+        "markers": {
+          "object": "对象 {{type}}",
+          "redacted": "已隐藏：凭据",
+          "redacted_script": "已隐藏：代码仅对管理员可见",
+          "opaque": "无法读取：{{type}} 对象",
+          "opaque_depth": "无法读取：嵌套过深",
+          "opaque_cycle": "无法读取：循环引用",
+          "characters_one": "{{formatted}} 个字符",
+          "characters_other": "{{formatted}} 个字符",
+          "items_one": "{{formatted}} 项",
+          "items_other": "{{formatted}} 项",
+          "fields_one": "{{formatted}} 个字段",
+          "fields_other": "{{formatted}} 个字段",
+          "messages_one": "{{formatted}} 条消息",
+          "messages_other": "{{formatted}} 条消息",
+          "toolCalls_one": "{{formatted}} 次工具调用",
+          "toolCalls_other": "{{formatted}} 次工具调用",
+          "omitted_one": "{{formatted}} 项未捕获",
+          "omitted_other": "{{formatted}} 项未捕获",
+          "cut_one": "此处有 {{formatted}} 个字符未捕获",
+          "cut_other": "此处有 {{formatted}} 个字符未捕获"
+        },
+        "capture": {
+          "cut_one": "{{formatted}} 段文本被截断",
+          "cut_other": "{{formatted}} 段文本被截断",
+          "characters_one": "省略 {{formatted}} 个字符",
+          "characters_other": "省略 {{formatted}} 个字符",
+          "omitted_one": "省略 {{formatted}} 项",
+          "omitted_other": "省略 {{formatted}} 项",
+          "redacted_one": "隐藏 {{formatted}} 个值",
+          "redacted_other": "隐藏 {{formatted}} 个值",
+          "opaque_one": "{{formatted}} 个值无法读取",
+          "opaque_other": "{{formatted}} 个值无法读取",
+          "partial": "部分捕获：{{details}}。每处截断都在原位标出。",
+          "archived": "面板关闭后不保留详细内容：仅存档技术标记。"
+        }
+      },
       "jev": {
         "title": "JEV 调用",
         "caller": "调用方",
@@ -2263,15 +2863,34 @@
         "cost": "按配置费率计算的费用",
         "context": "发送的上下文",
         "response": "JEV 原生决策（Choice）",
-        "confidence": "置信度：{{value}} %",
+        "confidence": "置信度：{{value}}",
         "confidenceHelp": "此分数衡量决策的集中程度，并不代表决策正确的概率。",
         "probabilities": "候选项概率",
         "omittedCandidates": "未显示 {{omitted}} 个 Choice 选项。",
         "truncated": "诊断共 {{total}} 个字符，其中 {{omitted}} 个未显示。",
         "noResponse": "没有可用响应。请查看上方结果。",
         "refresh": "刷新",
-        "scope": "仅显示在启用调试时收集的你账户的调用。此部分打开时每 5 秒刷新一次。",
-        "retention": "最多保留 {{limit}} 次调用，保留 {{minutes}} 分钟。",
+        "scope": "调试面板可见时会捕获你账户的调用，与所选标签页无关。每 5 秒刷新一次。",
+        "nativeCalls": "显示的网络调用：{{count}}",
+        "howToRead": "如何阅读此视图",
+        "cachedSummary": "本对话中观测到的缓存结果：{{count}}",
+        "questions": "已发送的问题：{{count}}",
+        "answers": "已收到的回答：{{count}}",
+        "batchHelp": "一次网络调用可以包含多个问题。批次中的每个回答单独显示；时长、令牌数和费用属于整个调用。",
+        "cachedResults": "从缓存读取的结果：{{count}}",
+        "cacheHelp": "在本对话的已观测执行中读取的现有分类结果，无需再次调用 JEV。读取这些结果并不表示使用它们的步骤已成功。",
+        "noNewCharge": "无新调用 · 0 令牌 · 0 欧元",
+        "cacheDetails": "输入和保留的结果",
+        "unnamedItem": "无标题项目",
+        "cachedCategory": "保留的分类：{{category}}",
+        "categories": {
+          "unknown": "未确定",
+          "professional": "工作",
+          "personal": "个人",
+          "spam": "垃圾信息",
+          "phishing_scam": "钓鱼或诈骗"
+        },
+        "retention": "面板打开时会加载最近 {{minutes}} 分钟内最多 {{limit}} 次调用。面板可见期间，新调用会实时显示。",
         "empty": "没有保留的 JEV 调用。禁用 JEV 用途不会产生调用。",
         "error": "诊断不可用或访问权限已撤销。请刷新重试。",
         "actions": {
@@ -2298,13 +2917,18 @@
           "cancelled": "调用已取消。已知用量仍会计入账单。",
           "observed": "仅观察：将 JEV 与始终运行的原有提取器进行比较。会增加判断费用，并可能延长流结束时间。不会跳过任何提取。"
         },
+        "historyUnavailable": "JEV 历史记录暂时不可用。已收到的调用和新的实时调用仍然可见。",
+        "classificationResult": "验证后的分类",
+        "classificationResultHelp": "这些标注是应用核验 JEV 的回答后保留的结果。",
+        "applicationResult": "处理结果",
         "observedResult": "生成式提取模型的建议（验证前）",
         "observedResultHelp": "此输出来自生成式提取模型。现有流程仍负责验证和写入；JEV 原生决策单独显示。",
         "memoryObservationHelp": "此建议涉及新的记忆写入，不代表已有记忆或记忆搜索结果。",
         "memoryEmptyProposal": "未提出新的记忆写入。",
         "contextDisplayHelp": "此显示限制不会截断发送给 JEV 的上下文。"
       },
-      "resize": "调整调试面板宽度"
+      "resize": "调整调试面板宽度",
+      "title": "执行诊断"
     },
     "card_group": {
       "summary": "查看详情"
@@ -3199,7 +3823,8 @@
           "time_slots_badge": "分时",
           "time_slots_badge_title_one": "{{count}} 个 UTC 时段",
           "time_slots_badge_title_other": "{{count}} 个 UTC 时段",
-          "audio_price": "音频输入 / 输出（$/1M）"
+          "audio_price": "音频输入 / 输出（$/1M）",
+          "video_price": "图像价格"
         },
         "edit": "编辑",
         "disable": "停用",
@@ -3272,7 +3897,10 @@
           "audio_output_label": "音频输出价格 - 可选",
           "audio_hint": "适用于按每百万词元计费的语音到语音（Live）模型：音频费率与文本费率并列。两者同时声明或都不声明。",
           "audio_placeholder": "3.000000（若模型不计费音频则留空）",
-          "audio_error_half_pair": "请同时声明两个音频费率，或都不声明。"
+          "audio_error_half_pair": "请同时声明两个音频费率，或都不声明。",
+          "video_input_label": "图像与视频输入价格 - 可选",
+          "video_placeholder": "1.000000（如果模型不按图像计费，请留空）",
+          "video_hint": "适用于能看见画面的实时模型：按每百万 token 计算的用户摄像头图像价格。未填写时，实时会话不会提供摄像头。"
         },
         "errors": {
           "loading": "加载模型时出错",
@@ -3658,7 +4286,7 @@
         }
       },
       "debug": {
-        "description": "调试面板在聊天中显示实时评分指标：意图检测、域选择、路由决策、LLM调用和Google API调用。",
+        "description": "调试面板在聊天中名为执行诊断，打开期间实时跟踪每次请求——分析、路由、步骤、工具、模型调用及其 token 和费用，并可按需查看已记录事实——关闭时不采集任何内容。",
         "disabledSuccess": "调试面板已禁用",
         "enabledSuccess": "调试面板已启用",
         "error": "更新时出错",
@@ -3913,7 +4541,6 @@
           "vision_analysis": "视觉分析 — 用于分析附加图片和文档的模型",
           "document_ocr": "文档 OCR — 逐页转录扫描文档和页面照片的模型，每次调用一页",
           "skill_description_translator": "将技能描述翻译为所有6种支持的语言",
-          "evaluator": "LLM-as-Judge 评估管道（相关性、幻觉检测）",
           "compaction": "总结旧对话历史以释放上下文窗口空间",
           "subagent": "为主助手的专家委派运行受限的 ReAct 循环（只读工具，严格的迭代与 token 预算）",
           "browser_agent": "交互式网页浏览代理（导航、点击、填写表单）",
@@ -4025,7 +4652,8 @@
           "pinnedFull": "最多可以固定 {{max}} 个声音。",
           "pinnedRemove": "取消固定 {{label}}",
           "pinnedActions": "操作 — {{label}}",
-          "pinnedNotOffered": "（暂不可用）"
+          "pinnedNotOffered": "（暂不可用）",
+          "ollamaVoices": "你的 Ollama 服务器为该模型列出的声音，模型自带的声音排在最前。声音不标注语言：语音模型只擅长其训练所用的语言——用于其他语言前，请先查看该模型的页面。"
         },
         "no_compatible_model": "该提供商没有支持此功能的模型",
         "ollama": {
@@ -4439,6 +5067,94 @@
           },
           "noObservation": "该时段内没有观察。"
         }
+      },
+      "scheduler": {
+        "title": "任务日程",
+        "description": "平台在后台运行的每个任务：运行频率，以及下一次运行的时间。",
+        "list_label": "后台任务，最近的排在前面",
+        "published_one": "共 {{count}} 个任务，由调度器的主节点发布于",
+        "published_other": "共 {{count}} 个任务，由调度器的主节点发布于",
+        "not_published": "尚未发布任务日程。调度器的主节点每 {{seconds}} 秒发布一次：平台可能刚刚启动，或者没有任何 worker 持有调度器，此时不会运行任何任务。",
+        "refresh": "刷新",
+        "load_error": "无法读取任务日程。",
+        "retry": "重试",
+        "next": "下次运行：",
+        "due": "即将运行",
+        "paused": "已暂停",
+        "cadence": {
+          "every_seconds_one": "每 {{count}} 秒",
+          "every_seconds_other": "每 {{count}} 秒",
+          "every_minutes_one": "每 {{count}} 分钟",
+          "every_minutes_other": "每 {{count}} 分钟",
+          "every_hours_one": "每 {{count}} 小时",
+          "every_hours_other": "每 {{count}} 小时",
+          "every_days_one": "每 {{count}} 天",
+          "every_days_other": "每 {{count}} 天",
+          "daily": "每天 {{time}}（{{timezone}}）",
+          "weekly": "每{{day}} {{time}}（{{timezone}}）",
+          "cron": "cron 表达式 {{expression}}（{{timezone}}）",
+          "once": "仅一次，{{when}}",
+          "other": "其他类型的计划",
+          "jitter": "最多延后 {{count}} 秒"
+        },
+        "jobs": {
+          "account_export_executor": "生成账户导出",
+          "attachment_cleanup": "删除过期附件",
+          "browser_session_cleanup": "关闭空闲的浏览器会话",
+          "conversation_cleanup": "清理已退役的对话运行",
+          "demo_account_purge": "重置演示实例的访客账户",
+          "demo_daily_report": "演示实例每日报告",
+          "diagnostics_self_check": "平台自检",
+          "focus_retention_cleanup": "清除过期的专注内容",
+          "habit_profile_recompute": "重新计算习得的习惯",
+          "heartbeat_notification": "主动消息",
+          "heartbeat_wake_sweep": "由推送触发的主动唤醒",
+          "interest_cleanup": "清理沉寂的兴趣",
+          "interest_notification": "兴趣通知",
+          "interest_subject_full": "完整重组兴趣主题",
+          "interest_subject_stale": "为缺少主题的兴趣分组",
+          "journal_consolidation": "整理 LIA 的日志",
+          "ledger_notary": "封存透明度登记册",
+          "mail_analysis_sweep": "收件箱分析",
+          "media_airing_alerts": "播出提醒（媒体）",
+          "media_tv_sweep": "更新电视节目表",
+          "meetings_audio_retention": "清除过期的会议音频",
+          "meetings_job_reaper": "恢复会议录音与处理任务",
+          "memory_cleanup": "清理未使用的记忆",
+          "memory_consolidation": "合并几乎相同的记忆",
+          "moment_sweep": "预见的时刻",
+          "news_collection": "采集新闻来源",
+          "news_maintenance": "新闻的恢复与保留",
+          "news_work": "新闻的模型任务",
+          "oauth_health_check": "连接器健康检查",
+          "peers_delivery_sweep": "投递联系人之间的消息",
+          "phone_ingestion_deliveries": "投递手机导入通知",
+          "product_analytics_rollup": "汇总产品统计",
+          "psyche_dream_cycle": "心理状态的每周叙事",
+          "push_channel_sync": "续订 Google 推送通道",
+          "radio_media_sweep": "清理电台的孤立媒体",
+          "radio_newsroom_collect": "电台编辑部轮次",
+          "rag_job_reaper": "恢复知识空间的处理任务",
+          "reminder_notification": "发送到期提醒",
+          "scheduled_action_executor": "执行计划操作",
+          "scheduler_agenda_publish": "发布本日程",
+          "scheduler_leader_lock_renewal": "续订调度器主节点租约",
+          "sync_currency_rates": "更新美元兑欧元汇率",
+          "telegram_commands_setup": "设置 Telegram 命令菜单",
+          "telegram_webhook_setup": "设置 Telegram webhook",
+          "telephony_notification_reaper": "恢复通话回传通知",
+          "telephony_retention_reaper": "清除过期的通话记录",
+          "telephony_return_reaper": "恢复合成前的通话回传",
+          "telephony_stale_call_reaper": "恢复卡住的通话",
+          "token_refresh": "刷新即将过期的连接器令牌",
+          "training_retention_cleanup": "清除过期的排练内容",
+          "unverified_account_cleanup": "删除未验证的账户",
+          "usage_batch_recovery": "恢复已接收的用量批次",
+          "user_mcp_pool_eviction": "关闭空闲的个人 MCP 连接",
+          "weather_alerts_sweep": "天气预警",
+          "workboard_run_sweep": "Workboard 工单运行",
+          "proactive_discussions": "发起个人对话"
+        }
       }
     },
     "timezone": {
@@ -4494,7 +5210,9 @@
           "lia_voice_catalogue_unavailable": "语音列表暂时不可用。你的选择未更改，请稍后重试。",
           "lia_voice_unknown": "此声音已不再提供：请选择其他声音。"
         }
-      }
+      },
+      "stt_mode_remote_description_own_server": "由 {{provider}} 转录，这是本实例自己运行的服务器，不产生任何费用。",
+      "stt_remote_privacy_notice_own_server": "在远程模式下，你的音频会发送到为本实例配置的 {{provider}} 服务器。本地模式将音频保留在 LIA 内部。"
     },
     "voice_sample": {
       "hint": "选择声音后会自动播放试听。",
@@ -4901,7 +5619,7 @@
         "enableDescription": "在聊天中显示评分和路由指标",
         "enabledSuccess": "调试面板已启用",
         "disabledSuccess": "调试面板已禁用",
-        "info": "调试面板显示实时指标：意图检测、领域选择、路由决策和API调用。"
+        "info": "调试面板（执行诊断）在打开期间实时跟踪每次请求：分析、路由、步骤、工具和模型调用，以及它们的 token 和费用。"
       },
       "display_mode": {
         "title": "显示模式",
@@ -5877,6 +6595,53 @@
         "confirm_action": "恢复",
         "success": "已恢复 {{name}} 的上一版本",
         "error": "无法恢复上一版本"
+      },
+      "keys": {
+        "title": "密钥",
+        "intro_skill": "此技能的命令会从你指定的变量中读取每个密钥。技能拿到的是一个替代值，而不是密钥本身：它只在你指定的主机上有效——在那里，命令可以执行该密钥允许的任何操作。密钥不会再次显示。",
+        "intro_plugin": "此插件安装的所有技能都可以使用这些密钥。技能拿到的是一个替代值，而不是密钥本身：它只在你指定的主机上有效——在那里，命令可以执行该密钥允许的任何操作。密钥不会再次显示；技能自己的同名密钥优先。",
+        "loading": "正在加载密钥…",
+        "empty": "暂无密钥。",
+        "network_off": "此实例上的技能命令目前无法访问网络：密钥会被保存，但不会被使用。",
+        "row_where": "发送到 {{host}} — 放在请求头 {{header}} 中，或放在地址里",
+        "row_hint": "以 {{hint}} 结尾",
+        "add": "添加密钥",
+        "save": "保存密钥",
+        "replace": "替换密钥",
+        "delete": "删除",
+        "replace_aria": "替换密钥 {{name}}",
+        "delete_aria": "删除密钥 {{name}}",
+        "open_aria": "{{name}} 的密钥",
+        "name_label": "变量名",
+        "name_placeholder": "NOTION_API_KEY",
+        "host_placeholder": "api.example.com",
+        "value_label": "密钥",
+        "host_label": "接收密钥的主机",
+        "header_label": "请求头",
+        "header_hint": "地址参数中的密钥同样会被识别。这些命令将可以访问该主机，但不会带上对话中的文件。",
+        "replaces_notice": "已有同名密钥：保存后将替换它。",
+        "limit_reached": "最多 {{max}} 个密钥：删除一个后才能再添加。",
+        "saved": "密钥已保存",
+        "plugin_dialog_title": "密钥 — {{name}}",
+        "plugin_dialog_description": "只需输入一次，此插件的所有技能均可使用。",
+        "errors": {
+          "name_empty": "请填写命令读取的变量名。",
+          "name_malformed": "只能使用大写字母、数字和下划线，并以字母开头（NOTION_API_KEY）。",
+          "name_reserved": "该名称已被沙箱保留，请换一个。",
+          "value_empty": "请粘贴密钥。",
+          "value_too_short": "密钥至少需要 {{min}} 个字符。",
+          "value_too_long": "密钥最多 {{max}} 个字符。",
+          "value_malformed": "密钥只能是一行，不能包含换行。",
+          "host_empty": "请填写接收密钥的主机。",
+          "host_malformed": "只填写主机，不含 https://、端口或路径（api.example.com）。",
+          "header_name_empty": "请填写携带密钥的请求头。",
+          "header_name_malformed": "只填写请求头名称（Authorization、X-API-Key）。",
+          "limit": "最多 {{max}} 个密钥。",
+          "save_failed": "无法保存密钥。",
+          "delete_failed": "无法删除密钥。",
+          "load_failed": "无法读取密钥。",
+          "not_kept_here": "此实例目前无法保存新的密钥。已保存的密钥仍可删除。"
+        }
       }
     },
     "channels": {
@@ -6500,7 +7265,7 @@
         "security-auth": "2FA, MFA, TOTP, 通行密钥, 密码, 安全, 登录, 身份验证, 双因素",
         "security-devices": "会话, 登出, 注销, 撤销, 浏览器, 设备, 安全",
         "security-export": "GDPR, 数据导出, 归档, 下载, 可携带性, 备份, 个人数据, 隐私, 导出我的数据",
-        "voice-mode": "麦克风, 语音, 听写, STT, TTS, 唤醒词, 音频, 说话, Dis LIA, 免提, Stop, 打断语音, 测试版, LIA 的声音, 男声, 女声, 合成语音, 声音语言, 多语言, Fish Audio",
+        "voice-mode": "麦克风, 语音, 听写, STT, TTS, 唤醒词, 音频, 说话, Dis LIA, 免提, Stop, 打断语音, 测试版, LIA 的声音, 男声, 女声, 合成语音, 声音语言, 多语言, Fish Audio, Ollama, 本地服务器, 转写服务器",
         "image-generation": "图像, 图片, 绘画, 插图, 生成, 艺术, 质量, 尺寸, 格式, PNG, JPEG, WebP, 修改, GPT Image, Qwen Image, Gemini, Nano Banana, 提示词, 优化, AI 图像生成",
         "documents": "文档, Word, PDF, PowerPoint, Excel, 演示文稿, 幻灯片, 插图, 图片, 动画, 切换, 图表, 报告, 生成",
         "connectors": "Google, Gmail, 日历, 联系人, Apple, Microsoft, Outlook, 集成, 账户, OAuth, 组合授权, 一次连接多个服务, 重新连接, 已断开, 服务, 位置, 定位, 地理位置, 家庭地址, 地址, 位置记忆, 天气, 电子表格, 文档, 自动回复, 外出, 过滤器, onedrive, drive, 文件, 网页搜索, 搜索密钥, Brave, SearXNG, 实例搜索",
@@ -6508,7 +7273,7 @@
         "telephony-identity": "电话, 号码, 身份, 验证, 验证码, 来电, 打给我, 通话模式, Live, 直接 Live, 上下文, 领域, 记忆, 邮件, 日历, 查询, 个性, 电话 · 我的身份",
         "admin-mcp-servers": "MCP, 模型上下文协议, 应用服务器, 内置工具，连接，集成，服务器",
         "mcp-servers": "MCP, 模型上下文协议, 我的服务器, 工具, 扩展, oauth, 授权，连接，集成，服务器 分享 收到 发送者 已停用 副本, 确认 批准 始终询问 从不询问 声明 专用代理 行为 策略 工具选择, 已知服务器, 已知 MCP, 图库, 可直接添加, Notion, GitHub, Linear, Todoist, Canva, 已安装",
-        "debug-panel": "开发者, 诊断, 调试, 技术, 故障排查, 瀑布图, 异常, 时间线, 流水线",
+        "debug-panel": "开发者, 诊断, 调试, 技术, 故障排查, 瀑布图, 异常, 时间线, 流水线, 执行诊断, 观测, 步骤, 耗时, 令牌, 欧元, 事件, 已记录事实, 导出, 快照, JEV 调用",
         "personality": "语气, 风格, 性格, 行为, 人设, 声音",
         "psyche": "情绪, 心情, 感受, 情感, 自我效能, 经验, 证据, 关系, 特质, OCEAN, 演变, 重置, Psyche Engine",
         "memories": "记忆, 长期记忆, 记住, 遗忘, 事实, 导出, 规则, 指令, 永久指示, 程序性, 上限, 长度, 字符, 使用细节, 触发主题, 导入, CSV, JSON",
@@ -6516,14 +7281,14 @@
         "interests": "兴趣, 话题, 爱好, 主题, 偏好，历史记录，最近的通知, 权重, 解释, 衰减, 导出",
         "peer-connections": "联系人, 好友, 家人, 网络, 共享日历, 空闲状态, 屏蔽, 查找用户, 连接，我的姓名，复制姓名，连接请求，访问日志，转达消息，已屏蔽用户，亲友，社交网络，peer，可发现性，发现，共享我的地址，邮箱可见，我的邮箱，360 概览, 可见性, 分享图片, 共享的图片 分享 收到 发送者 已停用 副本, World 在线状态, 在家, 离开, 在线, 离线, 屏蔽 World 消息",
         "heartbeat": "主动, 自发, 主动联系, 自主消息, 心跳，通知主题，来源，历史记录，最近的通知, 优先级, 紧急, 高, 中, 低, 颜色, 天气, 频率, 时段, 建议, 推送唤醒, 回应邮件, 回应邀请, 触发来源，预判的时刻，会后，进行得怎么样，时刻，未连接，十四个数据源，短信数据源，习惯数据源，工作看板数据源，本地时间，开会中, 主动通知",
-        "scheduled-actions": "定时任务, cron, 计划, 重复, 自动化, 定时器, 本周视图, 时间线, 周网格，每三天，第 2 个周二，间隔，结束规则，高级选项，监看，盯住回复，已完成，回复时告诉我，自行关闭, MCP 服务器 预先批准 预批准 固定间隔 每日运行次数, 收到回复时通知我, webhook, 签名调用, 其他系统, 地址, 密钥, HMAC, 模板, 早间简报, 整理收件箱, 每周回顾, 逾期任务, 网页, 网页变化, 价格监控, 仅有新内容时通知, 已跳过, 已错过",
+        "scheduled-actions": "定时任务, cron, 计划, 重复, 自动化, 定时器, 本周视图, 时间线, 周网格，每三天，第 2 个周二，间隔，结束规则，高级选项，监看，盯住回复，已完成，回复时告诉我，自行关闭, MCP 服务器 预先批准 预批准 固定间隔 每日运行次数, 收到回复时通知我, webhook, 签名调用, 其他系统, 地址, 密钥, HMAC, 模板, 早间简报, 整理收件箱, 每周回顾, 逾期任务, 网页, 网页变化, 价格监控, 仅有新内容时通知, 已跳过, 已错过, News 文章, 收到短信, 健康阈值, 步数, 心率, 工作看板工单, 等我处理, 逾期工单, 生日",
         "journals": "日记, 日志, 画像, 反思, 笔记, 配置, 整理、导出, 个人日记",
         "health-metrics": "健康, 心率, 步数, 睡眠, iPhone, Apple 健康, 运动, Apple Watch, 重叠样本, 本地日期, 时区",
-        "skills": "技能, 能力, 插件, 扩展, 技能库, skills.sh, 查找技能, GitHub, 安装, 更新, 审计, 市场, LIA技能, Skills 分享 收到 发送者 已停用 副本, 使用次数, 已使用, 未使用, 闲置, 停用, 保留, 恢复, 上一版本",
+        "skills": "技能, 能力, 插件, 扩展, 技能库, skills.sh, 查找技能, GitHub, 安装, 更新, 审计, 市场, LIA技能, Skills 分享 收到 发送者 已停用 副本, 使用次数, 已使用, 未使用, 闲置, 停用, 保留, 恢复, 上一版本, API 密钥, 密钥, 机密, 环境变量, 请求头, 令牌",
         "rag-spaces": "知识空间, 文档, 文件, 上传, 下载, 压缩包, zip, 移动, 批量删除, 索引, 文档检索, drive, 会议, gmail 标签, 邮件来源, 关注标签, 邮件会话, 已索引会话，收藏的回答，文档出错，扫描的 PDF，OCR，Google 文档、子文件夹、文件夹树、同步确认、文件数、将文档附加到消息, RAG、onedrive, 保存到空间, 收藏, 星标, 排序, 按名称搜索",
         "user-consumption-export": "CSV, 用量, 消耗, 令牌, 成本, 账单, 统计, 导出, 导出我的消费数据",
         "haptics": "触觉 震动 触感 反馈",
-        "plugins": "插件, 扩展, agent plugins, 安装, 软件包, mcp, 技能 分享 收到 发送者 已停用 副本",
+        "plugins": "插件, 扩展, agent plugins, 安装, 软件包, mcp, 技能 分享 收到 发送者 已停用 副本, 密钥, API 密钥, 共享密钥, 机密",
         "admin-users": "用户, 账户, 角色, 超级用户, 启用, 停用, 封锁, 列, 开关, 排序, 注册日期, 固定列, 图例",
         "admin-usage-limits": "配额, 限制, 上限, 预算, 令牌, 消耗上限, 实例, 每日支出, 全局上限",
         "admin-consumption-export": "导出, CSV, 消耗, 使用, 成本, 所有账户, 消费数据导出",
@@ -6532,14 +7297,14 @@
         "admin-llm-pricing": "定价, 价格, 费率, 令牌, 文本模型, 每令牌成本, Excel, 电子表格, 导入, 导出, 批量更新, 工作簿, 推理, 接受的深度, 等级, 能力来源, 公共登记表, 目录, 时段, 闲时, 高峰, 星期, 周末, 缓存写入",
         "admin-google-api-pricing": "定价, Google API, 地图, 地点, 路线, 地理编码成本",
         "admin-image-pricing": "定价, 图片, 图片生成, 每张图片成本, 参考图, 修改, 档位, OpenAI, Qwen, Gemini",
-        "admin-llm-config": "LLM, 模型, 提供方, 配置, 温度, 推理, API 密钥, Ollama, 本地模型, 上下文窗口, 邮件摘要, 输出 token, 已固定的声音, Fish Audio, 延迟, WebSocket, 最大令牌数, 输出上限, 模型上限, World 消息翻译模型, 翻译消息, 交互页面, 超时, Tool Assist, 工具协助, Emails Agent, 自动模式, Pipeline, ReAct, 执行模式",
+        "admin-llm-config": "LLM, 模型, 提供方, 配置, 温度, 推理, API 密钥, Ollama, 本地模型, 上下文窗口, 邮件摘要, 输出 token, 已固定的声音, Fish Audio, 延迟, WebSocket, 最大令牌数, 输出上限, 模型上限, World 消息翻译模型, 翻译消息, 交互页面, 超时, Tool Assist, 工具协助, Emails Agent, 自动模式, Pipeline, ReAct, 执行模式, 默认值, 重置, 语音合成模型, 转写模型, 模型声音",
         "admin-voice-library": "语音, 语音库, 克隆, 声音克隆, 语音设计, Fish Audio, 录音, 同意, 语音合成, TTS",
         "admin-personalities": "个性, 风格, 语气, 系统提示词, 助手角色",
         "admin-skills": "技能, 系统技能, 导入, 重新加载, 能力目录",
         "rag-spaces-admin": "RAG, 空间, 知识, 重建索引, 文档, 嵌入",
         "admin-capabilities": "能力, 功能开关, 开关, 平台功能, World, 共享世界, 等距视角, 入场, 公开在线状态, 交互页面, 工具, 协助, 工具中的 LIA, 黄色星星, 总结, 改写",
         "admin-public-demo-link": "演示, 公开链接, 展示, 分享",
-        "debug-settings": "调试, 诊断, 日志, 面板, 令牌跟踪",
+        "debug-settings": "调试, 诊断, 日志, 面板, 令牌跟踪, 执行诊断",
         "eyes-style": "眼睛, 头像, 动画, 样式, 目光, 伙伴, cozmo, 脸, 嘴巴, 眉毛, 表情, 小戏, 胶囊, 手臂, 腿, 四肢, 围巾",
         "admin-diagnostics": "健康 诊断 事件 警报 监控 自检 平台状态 prometheus loki 连接 出站 网络 向量 嵌入 配额 记忆 语言 运行手册 证据 日志 诊断 版本",
         "meetings": "会议, 录音, 纪要, 转写, 报告, 麦克风, 笔记, 摘要, 行动项, 模板, 模板库, 纪要格式, 默认格式, 自动格式, 更改格式, 章节, 指令, 纪要邮件 全文搜索 会议纪要 报告, 录制这次会面, 查看会议纪要",
@@ -6547,12 +7312,13 @@
         "reminders": "提醒, 提醒我, 警报, 通知, 重复提醒, 重复, 便签，重复，每天，时间段, 在工具中提醒我, 推迟, 停止提醒, 明天早上, 提醒按钮",
         "generated-assets": "文件 图片 文档 截图 下载 图库 生成 过期 保留 已保留 固定 书签 收藏 保存的回答 bookmarks 已索引 知识空间 搜索 与联系人分享 分享者",
         "sandbox-egress": "沙盒, python, 脚本, 网络, 互联网, 代理, 主机, 授权, 允许, 撤销, 出口, API, 集成, 技能, 命令, npm, git, pip, 沙盒网络",
-        "live-mode": "实时, 语音, 对话, Gemini Live, GPT-Live, OpenAI, ElevenLabs, Fish Audio, 代理, 直接会话, 委托, 模型, 思考深度, 静默, 时长, 花费上限, 打断, 按住说话, 麦克风, 待机, 进入待机, 唤醒, 睡眠, 实时模式",
+        "live-mode": "实时, 语音, 对话, Gemini Live, GPT-Live, OpenAI, ElevenLabs, Fish Audio, 代理, 直接会话, 委托, 模型, 思考深度, 静默, 时长, 花费上限, 打断, 按住说话, 麦克风, 待机, 进入待机, 唤醒, 睡眠, 实时模式, 摄像头, 网络摄像头, 视频, 显示我的摄像头, 前置摄像头, 后置摄像头, 图像",
         "radio": "电台, 广播, 播客, 新闻, 新闻简报, 头条, 新闻标题, 分析, 评论, 社论, 声音, 音乐, 定时, 来源, 网站, 订阅源, RSS, 核查, 收听, 陪伴, 评论员, 辩论, 讨论, 漫谈, 评论员的声音, 反应, 轻笑, 笑声, 叹息",
         "media": "媒体, 电视, 电视节目单, 节目, 频道, 收藏频道, 影院, 电影, 国家, 视图, 提醒, 通知, 片单, Stream, 流媒体, 平台, 收藏平台, 剧集, 我的类型, 类型, 来源与致谢, TMDB, JustWatch, 今日 AI 用量",
         "admin-jev": "JEV, TypeSafe, 开关, 延迟, 决策, 会议, 纪要模板, 回退 分类 网络钓鱼 诈骗 严重 紧急, 阈值, 决策阈值, 统计, 超出合格记录, 需要回复, 自动模式, Pipeline, ReAct, 执行模式",
         "sms": "短信 消息 手机 iphone 快捷指令 接收 发件人 令牌 存档 我的短信 助手访问 授权 推送通知 屏蔽发件人 刷新姓名 删除 导出 验证码 发送 回复 新短信 命令邮件",
-        "news": "news 新闻 来源 rss atom json feed 文章 主题 刷新 翻译 分类 我的分类 广告 赞助 排除广告 要闻速览 归类 事件 news 每日预算 花费 后台处理节奏 保留 过期文章"
+        "news": "news 新闻 来源 rss atom json feed 文章 主题 刷新 翻译 分类 我的分类 广告 赞助 排除广告 要闻速览 归类 事件 news 每日预算 花费 后台处理节奏 保留 过期文章",
+        "admin-scheduler": "任务, 后台, 调度器, cron, 间隔, 计划, 日程, 下次运行, 频率, 主节点"
       },
       "results_count_other": "找到 {{count}} 项设置"
     },
@@ -7271,6 +8037,53 @@
       "lia": "LIA",
       "tools": "文档工具"
     },
+    "figure": {
+      "kind": {
+        "image": "图片",
+        "chart": "图表"
+      },
+      "image": {
+        "title": "生成图片",
+        "label": "描述图片",
+        "hint": "LIA 使用本实例的图片模型，按你的图片设置中的质量和尺寸绘制，并插入到光标处。费用会计入本文档的用量。",
+        "needsDescription": "请描述你想要的图片。",
+        "submit": "生成"
+      },
+      "chart": {
+        "title": "根据所选内容生成图表",
+        "label": "标题或图表类型（可选）",
+        "hint": "LIA 读取所选的表格或数字，严格按这些数值绘制图表，并插入到所选内容之后。",
+        "needsData": "请先选择一个表格或一组数字。",
+        "submit": "创建图表"
+      },
+      "waiting": {
+        "image": "正在生成图片……可能需要几分钟，你可以继续写作。",
+        "chart": "正在读取数据并绘制图表……"
+      },
+      "placing": "正在插入……",
+      "placed": {
+        "image": "图片已插入。",
+        "chart": "图表已插入。"
+      },
+      "kept": "图片已生成，但无法放到指定位置。请将光标置于正文中，然后插入。它也保留在你的生成文件中。",
+      "insertKept": "插入到光标处",
+      "dismiss": "关闭",
+      "errors": {
+        "failed": "无法生成图像内容，未插入任何内容。",
+        "unknown": "请求未完成。如果已生成图片，可在你的生成文件中找到。",
+        "imageUnavailable": "本实例未提供图片生成功能。",
+        "imageSwitchedOff": "你的设置中已关闭图片生成（偏好设置 › 图片生成）。",
+        "imageFailed": "无法生成图片，未插入任何内容。",
+        "chartNoData": "所选内容没有可用图表展示的数据：需要多个带名称的数值。",
+        "chartUnfaithful": "未绘制图表：读取结果与所选数字不完全一致。请重试，或选择更简单的范围。",
+        "selectionTooLong": "所选内容过长，无法绘制成一张图表。请减少所选行数。",
+        "format": "只有 Word 文档可以包含图片。",
+        "rate": "短时间内请求的图片过多，请稍后再试。",
+        "invalid": "请求中的文字或数据超出了图像内容可接受的范围。",
+        "gone": "该图片已不再保留，请重新生成。",
+        "unreachable": "请求未能完成。请检查网络连接后重试。"
+      }
+    },
     "insertion": {
       "cellLimit": "表格：最多 {{cells}} 个单元格。",
       "imageLimit": "图片：最大 {{size}}。",
@@ -7484,6 +8297,19 @@
       "unknown": "结果未知。再次请求前请先查看建议。"
     },
     "versionChanges": "此版本的修改",
+    "versionPage": {
+      "marking": "正在找出此版本的更改……",
+      "markingOutlined": "已修改的段落已在页边标出；正在找出其确切更改……",
+      "revisionsLegend": "添加的内容显示为绿色，删除的内容以红色删除线显示，更改的格式显示为橙色。",
+      "outlineLegend": "已修改的段落在页边以橙色标出，新增的段落以绿色标出。",
+      "removed_one": "有 {{count}} 个已删除的段落不再显示在页面上。",
+      "removed_other": "有 {{count}} 个已删除的段落不再显示在页面上。",
+      "layout": "页面布局已更改：方向、纸张大小或页边距。",
+      "styles": "文档的样式已更改。",
+      "unchanged": "此版本没有任何段落发生变化，文字和格式均未改变。",
+      "unmarked": "无法找出此版本的更改：页面按保存时的样子显示。",
+      "missing": "此版本无法带格式显示。你可以下载它。"
+    },
     "changesLegend": "添加的内容显示为绿色，删除的内容以红色删除线显示。",
     "changePosition": "第 {{current}} 处修改，共 {{total}} 处",
     "emptyText": "空段落",
@@ -7591,7 +8417,6 @@
       "error": "无法保存草稿。你可以重试。",
       "quota": "已达到存储或请求上限。你的草稿仍在此处。"
     },
-    "formatChanged": "格式已更改",
     "protectionChanged": "受保护短语已更改",
     "saveNow": "立即保存",
     "native": {
@@ -8427,7 +9252,7 @@
         },
         "voice": {
           "title": "🎙️ 完整语音模式",
-          "description": "通过本地或远程转录说话——远程引擎会标明名称——并用你从引擎的声音中挑选的男声或女声收听 LIA，还可按需只列出你所用语言的声音。五种语音合成引擎，包括 Fish Audio；部分引擎会演绎叹息和笑声。法语唤醒词在浏览器中检测，仍处于测试阶段。明确启用后，实验性 Simli 面孔可使用你的密钥陪伴语音评论和 Live；静默期间 Simli 也可能消耗你的套餐。"
+          "description": "通过本地或远程转录说话——远程引擎会标明名称——并用你从引擎的声音中挑选的男声或女声收听 LIA，还可按需只列出你所用语言的声音。六种语音合成引擎，包括 Fish Audio；部分引擎会演绎叹息和笑声。法语唤醒词在浏览器中检测，仍处于测试阶段。明确启用后，实验性 Simli 面孔可使用你的密钥陪伴语音评论和 Live；静默期间 Simli 也可能消耗你的套餐。"
         },
         "reminders": {
           "title": "🔔 提醒与推送通知",
@@ -8447,7 +9272,7 @@
         },
         "observability": {
           "title": "📊 生产级可观测性",
-          "description": "完整的技术栈：Prometheus 指标（token、延迟、错误、成本）、33 个 Grafana 仪表盘、Tempo 追踪、由 Alloy 收集的 Loki 日志，以及每条告警都指向其运维手册的邮件告警——全部运行在仍受维护、按摘要固定的版本上。各类信号互相关联：一行日志打开它的追踪，一条追踪打开它的日志和指标，一个延迟点打开它的样例。观测链路会自我监控，度量只记录所走的路由，绝不记录人名或搜索内容。"
+          "description": "完整的技术栈：Prometheus 指标（token、延迟、错误、成本）、35 个 Grafana 仪表盘、Tempo 追踪、由 Alloy 收集的 Loki 日志，以及每条告警都指向其运维手册的邮件告警——全部运行在仍受维护、按摘要固定的版本上。各类信号互相关联：一行日志打开它的追踪，一条追踪打开它的日志和指标，一个延迟点打开它的样例。观测链路会自我监控，度量只记录所走的路由，绝不记录人名或搜索内容。"
         },
         "tools": {
           "title": "🔧 370 个类型化工具",
@@ -8459,7 +9284,7 @@
         },
         "scheduledActions": {
           "title": "📅 计划操作",
-          "description": "例程只有一个时钟：日程、条件（邮件、任务、事件、文档、天气或网页），或其他系统的签名调用。条件只在出现新事实时行动，天气始终读取 Google Weather。例程绝不会提出无人能看到的问题，绝不会重做已经做过的事，没有运行时会说明原因；周视图保留真实执行记录。"
+          "description": "例程只有一个时钟：日程、条件（邮件、任务、事件、文档、天气、网页或 LIA 自己保存的记录），或其他系统的签名调用。条件只在出现新事实时行动。例程绝不会提出无人能看到的问题，绝不会重做已经做过的事，没有运行时会说明原因；周视图保留真实执行记录。"
         },
         "mcp": {
           "title": "🔌 MCP（模型上下文协议）",
@@ -8647,7 +9472,7 @@
         },
         "liveVoice": {
           "title": "🎧 Live 模式：两个智能，一道接缝",
-          "description": "用你自己的密钥连接实时模型（Gemini Live、GPT-Live、ElevenLabs 代理或 Fish Audio 代理），与 LIA 语音对语音地实时交谈。语音负责对话，并把每个请求委托给 LIA 作为普通聊天回合执行——确认与配额一并。直接会话则让语音自己读取你的数据而不执行任何操作。语音以你选择的个性说话；静默后会话进入待机、不产生费用，轻点即可唤醒。服务商的计费只显示、不记录；LIA 的花费在结束卡片上计入。"
+          "description": "用你自己的密钥连接实时模型（Gemini Live、GPT-Live、ElevenLabs 或 Fish Audio 代理），与 LIA 语音对语音地实时交谈。语音负责对话，并把每个请求作为普通聊天回合交给 LIA——确认与配额一并。直接会话则让语音自己读取你的数据而不执行任何操作。能看图的模型还可以通过你的摄像头观看。语音以你选择的个性说话；静默后会话进入待机、不产生费用，轻点即可唤醒。服务商的计费只显示、不记录；LIA 的花费在结束卡片上计入。"
         },
         "personalRadio": {
           "title": "📻 播报你一天的电台",
@@ -8661,6 +9486,26 @@
       "meta_title": "版本历史 — LIA，开源个人 AI 助手",
       "meta_description": "LIA 每个版本的通俗说明：这款可自行托管的开源个人 AI 助手的新功能、改进与修复。",
       "versions": {
+        "v6_2_0": {
+          "title": "v6.2.0 — 👁️ 让 Live 看得见，让写作配上图表",
+          "date": "2026年12月5日",
+          "count": "13",
+          "items": {
+            "i1": "👁️ <b>Live 中，LIA 能看到你的摄像头</b> — 在 Live 会话中，麦克风旁的<b>向 LIA 显示我的摄像头</b>让语音看到你展示的内容：电脑的网络摄像头、手机的摄像头，一按即可切换到另一个摄像头。每次启动时默认关闭，开启后每秒最多发送一张静态图片，且只在你说话期间发送；预览和红点会提示它已开启。它只对能看图的模型提供，图片由你的 Live 服务商按你自己的密钥计费，并计入会话的计费表。",
+            "i2": "🖼️ <b>写作中的图片和图表</b> — 在 Word 文档中，<b>生成图片</b>用你实例的图像模型画出你描述的内容，并放到光标处；<b>根据所选内容生成图表</b>根据你选中的表格或数字，按这些确切的值绘制图表：读取结果与它们不完全一致时，不会生成图表。每张图也会保存在你生成的文件中。",
+            "i3": "📄 <b>Word 版本只显示在页面上</b> — 历史记录只在排好版的页面上显示 Word 版本，并标出改动：新增为绿色，删除为红色删除线，格式改动为橙色。标题、列表、图片或表格有改动时，会在页边标出所在段落。版本打开更快，回到刚打开过的版本即时可见。",
+            "i4": "⌨️ <b>写作跟得上你的速度</b> — 打字不再重绘整个工作区：即使在长文档中，输入也保持流畅。",
+            "i5": "⏰ <b>等待 LIA 自身记录的例程</b> — 例程现在可以在以下情况启动：News 中有文章与你的关键词匹配、收到短信、某项健康指标达到阈值，或某个工作看板工单在等你或已逾期；它还可以读取你的通讯录，在某位联系人的生日临近时启动。如果该功能已关闭或缺少同意，例程会直接说明，而不是默默等待。",
+            "i6": "🔑 <b>技能自己的 API 密钥</b> — 在技能页面中，<b>密钥</b>面板保存其命令所需的密钥：每个密钥都会加密，之后不再显示，并且只会发送到你为它指定的地址。插件的密钥供它的所有技能使用。在别处编写的技能可以使用你为它输入的密钥，但仍然无法访问你的连接器。",
+            "i7": "🗣️ <b>在你自己的服务器上朗读和转写</b> — 管理员配置后，实例自己的 Ollama 服务器可以朗读 LIA 的回答，并转写你的语音和会议，使用所选模型的声音，且不产生任何费用。",
+            "i8": "📰 <b>News 跟得上高频订阅源</b> — 每日预算是决定 News 做多少事的唯一设置：分类和翻译一样从预算中支付，外语标题不再排队等待数小时，按你所用语言的写法书写的数字会被接受，来源的旧存档也不再被收集。",
+            "i9": "🛟 <b>重启后不再卡住</b> — 如果服务器在 LIA 为你工作时停止，或某个进程崩溃，不会再有任何东西被占用：你的对话、Live 会话或辅导会被释放，下一条消息或重置即可正常工作，无需任何人介入。",
+            "i10": "🔇 <b>懂得停下来的语音</b> — 当语音引擎一句接一句地失败时，LIA 会停止这次回答的朗读，而不是为每一句重新请求；偶尔一次失败仍会获得第二次尝试。",
+            "i11": "📲 <b>不再收到过期通知</b> — 一天内未能送达你手机的通知会被丢弃：周末后再开机的手机不会再显示早已过去的提醒；所有内容仍保留在应用中。",
+            "i12": "🛠️ <b>修复</b> — LIA 一次查询多个地点时，地点卡片会保留照片、营业时间和简介；账户语言为中文时，远程转写能识别你的语言；请求更多细节的联系人列表不再用较短的列表回答；在天气提醒或写作请求最后写入时按下的停止不再丢失。",
+            "i13": "🛡️ <b>面向管理员</b> — <b>设置 › 管理 › 任务日程</b>列出每个后台任务、运行频率和下次运行时间。聊天的调试面板变成<b>执行诊断</b>：打开时实时跟踪一次请求——步骤、耗时、token、费用和已记录的事实——关闭时没有任何开销。进程意外终止后不再留下任何被占用的资源：数据库会证实这一点，并释放它占用的内容。新的告警按真实测量值校准，全新安装从项目生产环境使用的模型配置开始，新增 Gemini 4 Live、Qwen4 Max 和 Qwen4 35B-A3B 模型，各项依赖也获得了安全修复，其中包括 SQLAlchemy 的修复。"
+          }
+        },
         "v6_1_0": {
           "title": "v6.1.0 — 📰 用你的语言读新闻，流媒体一目了然",
           "date": "2026年12月3日",
@@ -11780,7 +12625,7 @@
       "chat": {
         "title": "对话",
         "description": "使用聊天和对话",
-        "count": "42",
+        "count": "43",
         "questions": {
           "q36": {
             "question": "能在同一张地图上查看所有返回地点吗？",
@@ -11949,6 +12794,10 @@
           "q42": {
             "question": "为什么 LIA 有时会说无法撰写回复？",
             "answer": "每条回复都由一个 AI 模型撰写。有时该模型会拒绝撰写（其提供商有自己的规则）、什么也不返回，或者超时。LIA 不会留给你一个空白气泡，而是用一句话告诉你。<br><br>• <strong>怎么办</strong>：重试，或换一种说法。<br>• <strong>如果反复出现</strong>：你所在实例的管理员可以在 <strong>设置 › 管理 › LLM 配置</strong> 中选择其他回复模型。<br>• <strong>对于例行任务</strong>：这次执行算作失败，LIA 会像处理其他失败一样通知你（参见计划操作中的 <strong>发生错误时会怎样？</strong>）；这句话会留在你的对话中。"
+          },
+          "q43": {
+            "question": "执行诊断面板显示什么？",
+            "answer": "<strong>执行诊断</strong>从聊天工具栏打开，在面板打开期间实时跟踪 LIA 如何处理你的请求：每个步骤——分析、路由、计划、工具、模型调用——及其耗时、token、费用和结果，分为五个视图：<strong>步骤</strong>、<strong>耗时</strong>、<strong>令牌</strong>、<strong>欧元</strong>和<strong>事件</strong>。展开某个步骤即可查看它收到和返回的内容；非常长的文本会从中间截断，截断处会就地标明。<br><br><strong>📒 已记录事实：</strong><strong>读取已记录事实</strong>按需读取所选请求的计费和登记簿，每一类都给出确切总数。<strong>导出技术快照</strong>会保存已加载的技术事实，不含提示词、脚本或源内容。<br><br><strong>👀 谁可以打开：</strong>管理员，在启用调试面板时；其他用户只有在管理员允许<strong>并且</strong>你在设置中开启了<strong>调试面板</strong>时才可以。凭据始终会被隐藏，脚本代码仅对管理员显示。<br><br><strong>🔌 关闭时没有任何开销：</strong>面板关闭期间不采集任何内容。在请求进行中打开时，它只显示从那一刻起发生的事情，并会说明缺少开头部分。"
           }
         }
       },
@@ -12737,7 +13586,7 @@
       "scheduled_actions": {
         "title": "计划操作",
         "description": "使用LIA自动执行定期任务",
-        "count": "16",
+        "count": "17",
         "questions": {
           "q1": {
             "question": "什么是计划操作？",
@@ -12802,6 +13651,10 @@
           "q16": {
             "question": "例程能关注一个网页吗，比如一个价格？",
             "answer": "可以。选择<strong>当满足某个条件时</strong>，然后选择<strong>网页发生变化</strong>，并填写页面地址。LIA 会自行读取该页面，不使用模型，按表单显示的频率进行，只有页面上<strong>出现</strong>新的行时才运行例程：价格变动、“有货”重新出现、新增公告。第一次读取会运行一次例程，内容是页面当时显示的信息。每次检查会连续读取页面两次，只关注两次读取都显示的行：每次访问都会变化的行（会话编号、内部报价代码）绝不会被当作新内容。<br><br><strong>🎯 精确定位：</strong><strong>仅包含以下文字的行</strong>字段只保留包含该文字的行——价格用 <code>€</code>，库存用 <code>有货</code>。在指令中说明你想知道什么（“如果价格低于 300 € 就告诉我”），并勾选<strong>仅在有新内容时通知我</strong>：其余时间，例程保持安静。<br><br><strong>⚠️ 限制：</strong>只读取公开页面——绝不读取本地网络地址，也不读取带凭据的地址；由脚本绘制或仅限已登录账户的页面可能显示不出任何内容。页面内容被当作数据读取，绝不作为指令。"
+          },
+          "q17": {
+            "question": "LIA 自己保存的哪些记录可以启动例程？",
+            "answer": "选择<strong>当满足某个条件时</strong>：除了你的邮件、任务、日历、文档、天气和网页之外，还有四个条件读取 LIA 自己保存的内容，不使用模型：<strong>我的 News 中有文章匹配</strong>（按标题或摘要筛选）、<strong>收到短信</strong>（可选择按发件人或内容筛选，前提是你已允许助手读取你的短信）、<strong>健康数据达到阈值</strong>（每天检查一次）以及<strong>工作看板有工单等我处理</strong>（它在等你处理，或已逾期）。第五个条件读取你的通讯录：<strong>联系人生日将至</strong>（每天读取几次，每个生日只触发一次）。<br><br>每个条件都通过其对应功能读取：如果该功能已关闭或缺少相应授权，例程会说明它尚未配置，而不是默默等待。"
           }
         }
       },
@@ -12879,7 +13732,7 @@
       "skills": {
         "title": "技能（Skills）",
         "description": "通过专家指令扩展LIA的能力",
-        "count": "20",
+        "count": "21",
         "questions": {
           "q1": {
             "question": "什么是技能（Skill）？",
@@ -12960,12 +13813,16 @@
           "q20": {
             "question": "我真正在用哪些技能？",
             "answer": "<p>设置 → 技能中的每张卡片都会显示 LIA 使用该技能的次数 — 「自 11月13日 起使用了 4 次，最近一次在 12月2日」 — 从计数器出现的那天开始计算：此前没有任何计数。<strong>始终加载</strong>的技能没有这一行：它进入每条消息，没有可计的使用。</p><p>开启但闲置的技能仍会出现在 LIA 处理每条消息时考虑的技能中。连续 <strong>60 天</strong>未使用后（你的服务器可以设定其他期限），技能页面会列出它并询问：<strong>停用</strong>还是<strong>保留</strong> — 选择保留后，只有在它又闲置了一整个期限时，LIA 才会再次询问，在你所有设备上都是如此。你也可以问 LIA「我从不使用哪些技能？」：它读取同样的数字，并可在你确认后停用其中一个。</p>"
+          },
+          "q21": {
+            "question": "我可以给某个技能配置它自己的 API 密钥吗？",
+            "answer": "可以。在<strong>设置 → 技能</strong>中打开该技能：它的<strong>密钥</strong>面板会保存其命令读取的密钥：变量名、服务地址、承载密钥的请求头（默认为 Authorization）以及密钥本身。密钥会被加密，之后不再显示；命令只会在该变量名下收到一个替代令牌，LIA 只在该地址上把它换成真正的密钥，绝不会放进请求正文。在这里填写密钥，就等于允许该技能访问这个地址，但不附带你的对话数据。<br><br>在别处编写的技能可以使用你为它填写的密钥，从而能在该服务上做这个密钥允许的一切，但它仍然无法访问你的任何连接器。如果该技能的文件被换成他人的，它的密钥会被遗忘。"
           }
         }
       },
       "plugins": {
         "title": "插件",
-        "count": "6",
+        "count": "7",
         "questions": {
           "q1": {
             "question": "什么是插件？它和技能有什么区别？",
@@ -12990,6 +13847,10 @@
           "q6": {
             "question": "插件绝对不能做什么？",
             "answer": "无论组件包里有什么，LIA 都坚守同样的底线。插件不能：<br>• <strong>在你的服务器上启动程序</strong>：本地（stdio）服务器会被跳过并报告，因为服务器是共享的<br>• <strong>访问没有 HTTPS 的服务器</strong>：远程服务器必须使用 https——即使是标准允许的本地 http 地址也会被拒绝<br>• <strong>携带机密</strong>：组件包中的任何内容都被视为可见数据；凭据由你在安装后自己输入<br>• <strong>向它的技能开放你的数据</strong>：这些技能隔离运行，绝不接触你的邮箱、日历或连接器，它们的脚本和命令在沙盒中运行<br>• <strong>抢占名称</strong>：它不能替换你自己的技能或服务器，也不能替换另一个插件带来的技能或服务器——发生冲突时会被跳过并报告<br>• <strong>超出你的实例限制</strong>：配额会在写入任何内容之前检查，因此安装绝不会只完成一半"
+          },
+          "q7": {
+            "question": "我可以给某个插件的所有技能配置同一组密钥吗？",
+            "answer": "可以。在<strong>设置 → 插件</strong>中，安装了技能的插件会在其所在行的操作中提供<strong>… 的密钥</strong>：在这里填写的密钥供该插件的所有技能使用，读取方式与单个技能的密钥相同：命令中只有替代令牌，真正的密钥只在其地址上换入。在这里删除一个密钥，就会对所有这些技能一并删除。"
           }
         },
         "description": "可移植的技能与 MCP 服务器组合包，一步安装、一步移除（Agent Plugins 标准）"
@@ -13343,7 +14204,7 @@
       "voice_mode": {
         "title": "语音模式",
         "description": "与 LIA 对话并让她大声回答。按住说话、唤醒词、转写语言、哪些内容会离开你的设备——以及 Live 模式：用你自己的密钥进行实时对话。",
-        "count": "17",
+        "count": "19",
         "questions": {
           "q1": {
             "question": "如何激活语音模式？",
@@ -13412,6 +14273,14 @@
           "q17": {
             "question": "我可以用 Fish Audio 智能体进行 Live 会话吗？",
             "answer": "可以。在<b>设置 → 连接器</b>中，「Live」家族除了 Gemini Live、GPT-Live 和 ElevenLabs，还提供 <b>Fish Audio</b>：粘贴你的 Fish Audio 密钥，选择你 Fish Audio 账户中的一个智能体，然后激活。两种会话都可用——「Live 会话」和「直接 Live 会话」。智能体的声音、语言和模型由你在 Fish Audio 网站上设置；LIA 只带来它的指令和工具。<br><br><strong>📌 需要了解——发布：</strong><br>在 Fish Audio，智能体运行的是<b>你最近一次发布的版本</b>。会话开始前，LIA 会把自己的工具加到智能体上并发布这项添加——仅当你没有任何待发布的内容时。如果你自己的修改还在等待发布，或者智能体从未发布过，LIA 不会替你发布任何内容：会话不会开始，LIA 会告诉你先在 Fish Audio 网站上发布或放弃你的修改，然后重新开始。<br><br><strong>💶 费用：</strong><br>会话使用你自己的 Fish Audio 密钥，由 Fish Audio 在你的账户上计费。结束时 LIA 会显示会话持续了多久；Fish Audio 在那里不提供金额，所以 LIA 也不显示金额。"
+          },
+          "q18": {
+            "question": "LIA 能通过实例自己的 Ollama 服务器说话和聆听吗？",
+            "answer": "可以，只要管理员进行了配置：你的实例所运行的 Ollama 服务器可以朗读 LIA 的回答，并转写你说的话，用于语音模式在服务器上的转写以及会议。它的声音来自管理员所选的模型，而且不产生任何费用：该服务器属于实例本身。这台服务器上需要有能说话或能聆听的模型；该模型不提供的声音永远不会被发送。"
+          },
+          "q19": {
+            "question": "在 Live 会话中，我可以让 LIA 看到我的摄像头吗？",
+            "answer": "可以，只要会话所用的模型能看见画面：在 Live 会话中，麦克风旁的<strong>向 LIA 显示我的摄像头</strong>按钮会打开你的摄像头：电脑的网络摄像头，或手机的摄像头。每次会话开始时它都是关闭的，只在你与 LIA 交谈时发送静态图像（每秒最多一张）；预览画面和一个红点表示它已打开，在手机上还可以切换到另一个摄像头。会话进入待机、你离开页面、连接中断（轻点一下即可重新打开）以及会话结束时，摄像头都会停止。<br><br><strong>💶 费用：</strong>图像由你的 Live 服务商通过你自己的密钥按其图像价格计费，会话的计量器会把它们计算在内。只有能看见画面且图像价格已知的模型才会提供摄像头。<br><br><strong>📱 应用：</strong>在 Android 应用中，摄像头功能将随应用的下一次更新推出。"
           }
         }
       },
@@ -13434,7 +14303,7 @@
           },
           "q4": {
             "question": "图像生成的费用是多少？",
-            "answer": "<p>取决于管理员配置的图像模型：<strong>设置 > 偏好设置 > 图像生成</strong>中每种质量都会显示每张图像的价格区间。当模型按张计价时，编辑还可能对其所基于的原始图像计费。每张图像的确切费用显示在调试面板中。</p>"
+            "answer": "<p>取决于管理员配置的图像模型：<strong>设置 > 偏好设置 > 图像生成</strong>中每种质量都会显示每张图像的价格区间。当模型按张计价时，编辑还可能对其所基于的原始图像计费。图像的费用显示在聊天的<strong>执行诊断</strong>面板中，位于一次请求的已记录事实里。</p>"
           },
           "q5": {
             "question": "如何下载生成的图像？",
@@ -13818,7 +14687,7 @@
           },
           "q9": {
             "question": "我能看到脚本运行的代码吗？",
-            "answer": "回答中从不显示代码：你得到的是结果，而不是内部管线。代码在<strong>调试面板</strong>的 <strong>Sandboxed scripts</strong>（沙盒脚本）部分——包括脚本的用途、完整源码，以及输出或错误的开头部分。<br><br><strong>👀 谁可以打开它：</strong><br>• 管理员，在启用调试面板时<br>• 其他任何用户，只有在管理员允许用户访问调试面板，<strong>并且</strong>你在自己的设置中开启了<strong>调试面板</strong>时才可以<br><br>隐藏代码保护不了任何东西——代码是模型写的——反而会让结果无法核查。访问过网络的脚本还会作为 LIA 执行的一项操作，出现在你的<strong>登记簿</strong>中。"
+            "answer": "回答中从不显示代码：你得到的是结果，而不是内部管线。代码在聊天的<strong>执行诊断</strong>面板中，位于脚本对应的步骤——包括脚本的用途、完整源码，以及它的输出或错误。面板只在打开期间跟踪请求：请在提问前打开它。<br><br><strong>👀 谁可以查看：</strong><br>• 管理员，在启用调试面板时<br>• 其他用户只有在管理员允许用户访问调试面板，<strong>并且</strong>你在自己的设置中开启了<strong>调试面板</strong>时才能打开它；此时脚本代码仍会被隐藏，仅对管理员显示<br><br>对管理员隐藏代码保护不了任何东西——代码是模型写的——反而会让结果无法核查。访问过网络的脚本还会作为 LIA 执行的一项操作，出现在你的<strong>登记簿</strong>中。"
           },
           "q10": {
             "question": "LIA 会信任脚本返回的内容吗？",
@@ -14080,7 +14949,7 @@
       "administration": {
         "title": "管理",
         "description": "面向运行 LIA 实例的人：它提供哪些功能、使用哪些模型和价格、公告，以及它如何守护自身的健康。",
-        "count": "17",
+        "count": "18",
         "questions": {
           "q17": {
             "question": "如何提供可交互的“位置”地图？",
@@ -14124,7 +14993,7 @@
           },
           "q10": {
             "question": "管理员可以启用 JEV 决策吗？",
-            "answer": "可以，在<strong>设置 › 管理 › JEV 集成</strong>中：一个总开关<strong>启用 JEV</strong>，以及每种用途各自独立的开关——关闭总开关时，各用途的单独选择会被保留。默认全部关闭；只有在 TypeSafe API 密钥、一个已启用的决策模型（在 <strong>LLM 配置</strong>中）及其价目（在 <strong>LLM文本定价</strong>中）都就位后，某个用途才会生效。<br><br>模型协助分类一个值，或在声明的范围内做选择；兼容规则、权限和执行仍由代码决定。不确定、不可用或已关闭的判断会回退到现有处理。例如，<strong>受保护的参数值</strong>——在调用工具之前判断一个地址、地点或电子邮件值是否名副其实——只有在有把握时才能拒绝另一类的值，而且永远不能接受现有防护拒绝的值。<br><br>每个会做出决定的用途都可展开其<strong>决策阈值</strong>：每个阈值都可在服务器公布的范围内以 0.01 为步长调整。阈值一旦偏离其经过验证的默认值，该用途即标记为<strong>超出验证记录</strong>，点击一次即可恢复默认值。每个用途还可展开其<strong>最近 30 天的统计</strong>：计费调用、费用、各操作的结果、每个滑块位置能得出结论的判断比例；对于观察者，还会显示其判定与提取器所提议内容的对照。<br><br>更改只作用于新的操作；进行中的工作保留其最初的选择。付费失败的调用及其回退都会计入。只要你的调试面板处于开启状态，它就会在短暂且有限的时间内列出你自己账户的 JEV 调用。测试语料的结果不能保证你的所有请求都获得同样收益。"
+            "answer": "可以，在<strong>设置 › 管理 › JEV 集成</strong>中：一个总开关<strong>启用 JEV</strong>，以及每种用途各自独立的开关——关闭总开关时，各用途的单独选择会被保留。默认全部关闭；只有在 TypeSafe API 密钥、一个已启用的决策模型（在 <strong>LLM 配置</strong>中）及其价目（在 <strong>LLM文本定价</strong>中）都就位后，某个用途才会生效。<br><br>模型协助分类一个值，或在声明的范围内做选择；兼容规则、权限和执行仍由代码决定。不确定、不可用或已关闭的判断会回退到现有处理。例如，<strong>受保护的参数值</strong>——在调用工具之前判断一个地址、地点或电子邮件值是否名副其实——只有在有把握时才能拒绝另一类的值，而且永远不能接受现有防护拒绝的值。<br><br>每个会做出决定的用途都可展开其<strong>决策阈值</strong>：每个阈值都可在服务器公布的范围内以 0.01 为步长调整。阈值一旦偏离其经过验证的默认值，该用途即标记为<strong>超出验证记录</strong>，点击一次即可恢复默认值。每个用途还可展开其<strong>最近 30 天的统计</strong>：计费调用、费用、各操作的结果、每个滑块位置能得出结论的判断比例；对于观察者，还会显示其判定与提取器所提议内容的对照。<br><br>更改只作用于新的操作；进行中的工作保留其最初的选择。付费失败的调用及其回退都会计入。只要你的<strong>执行诊断</strong>面板处于打开状态，其 <strong>JEV 调用</strong>视图就会在短暂且有限的时间内列出你自己账户的调用。测试语料的结果不能保证你的所有请求都获得同样收益。"
           },
           "q11": {
             "question": "管理员如何只向部分用户发送公告？",
@@ -14149,6 +15018,10 @@
           "q16": {
             "question": "自我诊断对普通用户有什么影响吗？",
             "answer": "有一点，而且是悄悄发生的。当已知某项服务宕机时——某个网页搜索服务商、某个天气服务商、浏览器——LIA 会在规划之前得知，因此它可以绕开故障，而不是通过超时才发现。如果存在真正的替代方案，例如另一个网页搜索服务商，它会被建议使用；你是否能使用它，仍取决于你的连接器以及实例提供的功能。<br><br>不依赖自我诊断的是：当某一步失败时，LIA 总会告诉你是哪一步、它返回了什么，以及哪些步骤仍然成功了——在每个实例上都是如此。"
+          },
+          "q18": {
+            "question": "平台的后台任务何时运行？",
+            "answer": "<strong>设置 → 管理 → 任务日程</strong>列出平台在后台运行的每个任务（提醒、清理、巡检、汇总），并说明其运行频率（每 5 分钟、每天 03:00，或其他计划对应的表达式）以及下一次运行的时间，按你的时区显示，最近的排在前面。已暂停的任务排在最后。只有一个 worker 执行这些任务，即调度器的主节点，它每分钟发布一次这份日程：如果尚未发布任何内容，界面会如实说明，此时没有任何任务在运行。日程仅供查看：任务的计划由代码和实例设置决定。"
           }
         }
       },
@@ -14163,7 +15036,7 @@
           },
           "q2": {
             "question": "引导式安装程序会做什么？",
-            "answer": "它先提出问题——用英语或法语——然后一次性完成全部工作：<br>• 生成私有配置及所需的文件夹<br>• 构建应用或获取预构建镜像，并在启动任何东西之前验证设置<br>• 启动整套服务：迁移数据库，并在单个事务中加载参考数据——个性、模型目录和价格、默认配置——要么全部成功，要么全部不做<br>• 创建你的管理员账户，并加密存储你的服务商密钥<br>• 重启服务器以便每个进程都使用这些密钥，运行验证器，并打印一份不含任何机密信息的报告<br><br><strong>❓ 它会询问：</strong>LIA 将如何被访问、你的管理员邮箱和姓名、应用的默认语言、一个 Anthropic 密钥和一个 DeepSeek 密钥（随附的配置同时使用两者；之后可以更换每一个模型）、一个可选的 Google Gemini 密钥（记忆召回和按含义搜索都依赖它；最终报告会说明缺少它时哪些功能受限），以及是否启用几项可选功能——监控栈、自我诊断、脚本沙盒、Live 语音模式、个人电台和说话头像。除非你回答「是」，否则每一项都保持关闭。它还提供两组可选密钥，每组要么全部填写、要么留空：一个 Google Maps 浏览器密钥及其 Cloud map ID，用于交互式地点地图；以及——当 LIA 通过公共域名访问时——一个 Cloudflare Turnstile 站点密钥及其私密密钥，用于在注册、登录和重置密码时进行人机验证。<br><br>如需无人值守安装，同样的回答可以来自一个文件：<code>./install.sh --non-interactive --answers answers.env</code>。以后如需更改这些选择——LIA 的访问方式、可选功能——运行 <code>./install.sh --reconfigure</code>：每个问题都会显示当前生效的回答，按回车即保留；你的数据、密钥、管理员和机密信息都保持不变；在任何更改生效之前，你的新回答将改写的设置会连同其当前值和新值一并列出，除非你确认，否则不会应用任何更改——如果新配置未能恢复运行，或者你中断了它，之前的配置会被恢复。"
+            "answer": "它先提出问题——用英语或法语——然后一次性完成全部工作：<br>• 生成私有配置及所需的文件夹<br>• 构建应用或获取预构建镜像，并在启动任何东西之前验证设置<br>• 启动整套服务：迁移数据库，并在单个事务中加载参考数据——个性、模型目录和价格——要么全部成功，要么全部不做；各模型从项目生产环境所用的配置开始<br>• 创建你的管理员账户，并加密存储你的服务商密钥<br>• 重启服务器以便每个进程都使用这些密钥，运行验证器，并打印一份不含任何机密信息的报告<br><br><strong>❓ 它会询问：</strong>LIA 将如何被访问、你的管理员邮箱和姓名、应用的默认语言、一个 Anthropic 密钥和一个 DeepSeek 密钥（随附的配置同时使用两者；之后可以更换每一个模型）、一个可选的 Google Gemini 密钥（记忆召回和按含义搜索都依赖它；最终报告会说明缺少它时哪些功能受限），以及是否启用几项可选功能——监控栈、自我诊断、脚本沙盒、Live 语音模式、个人电台和说话头像。除非你回答「是」，否则每一项都保持关闭。它还提供两组可选密钥，每组要么全部填写、要么留空：一个 Google Maps 浏览器密钥及其 Cloud map ID，用于交互式地点地图；以及——当 LIA 通过公共域名访问时——一个 Cloudflare Turnstile 站点密钥及其私密密钥，用于在注册、登录和重置密码时进行人机验证。<br><br>如需无人值守安装，同样的回答可以来自一个文件：<code>./install.sh --non-interactive --answers answers.env</code>。以后如需更改这些选择——LIA 的访问方式、可选功能——运行 <code>./install.sh --reconfigure</code>：每个问题都会显示当前生效的回答，按回车即保留；你的数据、密钥、管理员和机密信息都保持不变；在任何更改生效之前，你的新回答将改写的设置会连同其当前值和新值一并列出，除非你确认，否则不会应用任何更改——如果新配置未能恢复运行，或者你中断了它，之前的配置会被恢复。"
           },
           "q3": {
             "question": "人们将如何访问我的实例？",
@@ -14195,7 +15068,7 @@
           },
           "q10": {
             "question": "我可以完全不用云端 AI 服务商来运行 LIA 吗？",
-            "answer": "部分可以。界线具体在这里。<br><br><strong>✅ 在你自己的硬件上：</strong>每一个模型角色——路由、规划、回答、代理——都可以使用由你自己的 Ollama 服务器提供的模型，在<strong>设置 › 管理 › LLM 配置</strong>中逐个角色设置。语音输入在服务器本机上转写。<br><br><strong>☁️ 仍需联网：</strong><br>• 引导式安装程序会要求提供一个 Anthropic 密钥和一个 DeepSeek 密钥，因为随附的配置使用了它们；之后你可以把每个角色都切换到 Ollama<br>• 按含义搜索——记忆召回、知识空间、日记——使用 Google 的嵌入服务<br>• 语音回答来自在线语音服务，默认的那一个免费且无需密钥<br>• 网页搜索、天气、地图以及你关联的连接器，本质上都是在线服务<br><br>因此，完全离线的安装是不可能的；但对话由你自己硬件上的模型撰写的安装是可以实现的。"
+            "answer": "部分可以。界线具体在这里。<br><br><strong>✅ 在你自己的硬件上：</strong>每一个模型角色——路由、规划、回答、代理——都可以使用由你自己的 Ollama 服务器提供的模型，在<strong>设置 › 管理 › LLM 配置</strong>中逐个角色设置。语音输入在服务器本机上转写，你的 Ollama 服务器也可以用语音合成模型朗读回答。<br><br><strong>☁️ 仍需联网：</strong><br>• 引导式安装程序会要求提供一个 Anthropic 密钥和一个 DeepSeek 密钥，因为随附的配置使用了它们；之后你可以把每个角色都切换到 Ollama<br>• 按含义搜索——记忆召回、知识空间、日记——使用 Google 的嵌入服务<br>• 否则，语音回答来自在线语音服务，默认的那一个免费且无需密钥<br>• 网页搜索、天气、地图以及你关联的连接器，本质上都是在线服务<br><br>因此，完全离线的安装是不可能的；但对话由你自己硬件上的模型撰写的安装是可以实现的。"
           },
           "q11": {
             "question": "移动应用能连接到我自己的服务器吗？",
@@ -14297,7 +15170,7 @@
         "questions": {
           "q1": {
             "question": "在哪里设置新闻流？",
-            "answer": "打开<strong>设置 › News</strong>，添加公开网站或订阅源，并在添加前确认检测到的来源。支持 RSS、Atom、JSON Feed 和兼容的 HTML 列表。每项设置在你选择后立即保存，无需保存按钮。实例须启用 News 才能采集。LIA 不会绕过登录或付费订阅。"
+            "answer": "打开<strong>设置 › News</strong>，添加公开网站或订阅源，并在添加前确认检测到的来源。支持 RSS、Atom、JSON Feed 和兼容的 HTML 列表。来源只带来在你的保留期内发布的文章，而不是它的全部存档。每项设置在你选择后立即保存，无需保存按钮。实例须启用 News 才能采集。LIA 不会绕过登录或付费订阅。"
           },
           "q2": {
             "question": "如何查找感兴趣的文章？",
@@ -14321,7 +15194,7 @@
           },
           "q7": {
             "question": "如何按分类整理文章并排除广告？",
-            "answer": "在<strong>设置 › News › 分类与广告</strong>中，LIA 会根据你看到的标题和导语，把每篇文章归入一个或多个分类（时事、国际、政治、经济、社会、文化、体育、环境、科学、观点、科技、娱乐、健康、其他）。分类会显示在每篇文章上；<strong>筛选 › 分类</strong>可保留其中一个或多个，<strong>我的分类</strong>视图则汇集你选为常看的分类。<strong>排除广告</strong>会把被判定为广告或赞助内容的文章（优惠信息、导购推荐、合作内容）从你的信息流、各个视图以及 LIA 读取的内容中移除；页面会说明排除了多少篇，并可让你查看它们。尚未判定的文章会继续显示，且任何分类都无法匹配它：页面会注明这一点。归类由实例的决策服务完成，每篇文章一次请求，计入你的用量；每天可归类的文章数有上限。只有管理员开启后才会提供。"
+            "answer": "在<strong>设置 › News › 分类与广告</strong>中，LIA 会根据你看到的标题和导语，把每篇文章归入一个或多个分类（时事、国际、政治、经济、社会、文化、体育、环境、科学、观点、科技、娱乐、健康、其他）。分类会显示在每篇文章上；<strong>筛选 › 分类</strong>可保留其中一个或多个，<strong>我的分类</strong>视图则汇集你选为常看的分类。<strong>排除广告</strong>会把被判定为广告或赞助内容的文章（优惠信息、导购推荐、合作内容）从你的信息流、各个视图以及 LIA 读取的内容中移除；页面会说明排除了多少篇，并可让你查看它们。尚未判定的文章会继续显示，且任何分类都无法匹配它：页面会注明这一点。归类由实例的决策服务完成，每篇文章一次请求，与翻译一样从你的 News 每日预算中支付：当其中用于自动任务的份额用完后，其余文章等到第二天再归类。只有管理员开启后才会提供。"
           },
           "q8": {
             "question": "LIA 如何核查一篇文章中的事实？",
@@ -14598,7 +15471,7 @@
       "writing": {
         "title": "写作",
         "description": "撰写、导入并修改你的文档（纯文本、Markdown 或 Word），LIA 在一旁协助：LIA 提出建议，由你决定。",
-        "count": "10",
+        "count": "11",
         "questions": {
           "q1": {
             "question": "“写作”是什么？在哪里可以找到？",
@@ -14622,7 +15495,7 @@
           },
           "q6": {
             "question": "如何接受、修改或忽略一条建议？",
-            "answer": "建议会自动在你的文档中以修订形式打开：LIA 新增的内容为绿色，删除的内容以红色删除线显示。面板中保留 LIA 的说明和查阅的来源。三种视图，不会改动任何内容：<br>• <strong>原文</strong>：建议之前的文档<br>• <strong>修订</strong>：所有修改，从第一处开始；用<strong>上一处修改</strong>和<strong>下一处修改</strong>逐处查看<br>• <strong>最终</strong>：接受建议后文档的样子<br><br>然后有三种选择：<br>• <strong>接受</strong>：文档变成<strong>最终</strong>所显示的内容，并生成一个新版本，随后文档会定位到第一处修改的开头，光标也停在那里<br>• <strong>修改</strong>：直接在原处修改建议；你自己的新增和删除也以同样方式显示。把光标放在某处修改上（无论是 LIA 的还是你的），再点<strong>移除此修改</strong>，该处即恢复原样。<strong>放弃我的修改</strong>会回到 LIA 的建议<br>• <strong>忽略</strong>：什么都不改<br><br><strong>📱 在手机上，</strong>视图和按钮位于文档上方。<br><br><strong>✋ 你的修改会等待你的决定：</strong>如果你在修改建议时关闭建议列表、选择另一条建议或离开页面，LIA 会先询问你。<br><br><strong>ℹ️ 在 Word 文档中，</strong>LIA 还可以删除、添加段落或更改段落格式；文档中已有的其他人的修订保持不变。<br><br><strong>建议历史</strong>保留该文档的建议及其状态：待处理、已接受、已忽略，或在文档此后发生变化时显示为已过期。已过期的建议不能再接受：请重新提出请求。"
+            "answer": "建议会自动在你的文档中以修订形式打开：LIA 新增的内容为绿色，删除的内容以红色删除线显示，更改的格式为橙色。面板中保留 LIA 的说明和查阅的来源。三种视图，不会改动任何内容：<br>• <strong>原文</strong>：建议之前的文档<br>• <strong>修订</strong>：所有修改，从第一处开始；用<strong>上一处修改</strong>和<strong>下一处修改</strong>逐处查看<br>• <strong>最终</strong>：接受建议后文档的样子<br><br>然后有三种选择：<br>• <strong>接受</strong>：文档变成<strong>最终</strong>所显示的内容，并生成一个新版本，随后文档会定位到第一处修改的开头，光标也停在那里<br>• <strong>修改</strong>：直接在原处修改建议；你自己的新增和删除也以同样方式显示。把光标放在某处修改上（无论是 LIA 的还是你的），再点<strong>移除此修改</strong>，该处即恢复原样。<strong>放弃我的修改</strong>会回到 LIA 的建议<br>• <strong>忽略</strong>：什么都不改<br><br><strong>📱 在手机上，</strong>视图和按钮位于文档上方。<br><br><strong>✋ 你的修改会等待你的决定：</strong>如果你在修改建议时关闭建议列表、选择另一条建议或离开页面，LIA 会先询问你。<br><br><strong>ℹ️ 在 Word 文档中，</strong>LIA 还可以删除、添加段落或更改段落格式；文档中已有的其他人的修订保持不变。<br><br><strong>建议历史</strong>保留该文档的建议及其状态：待处理、已接受、已忽略，或在文档此后发生变化时显示为已过期。已过期的建议不能再接受：请重新提出请求。"
           },
           "q7": {
             "question": "我能阻止 LIA 修改某些段落吗？",
@@ -14630,7 +15503,7 @@
           },
           "q8": {
             "question": "如何找回以前的版本，或取回我的文件？",
-            "answer": "<strong>历史</strong>标签页列出每个版本：创建、导入、编辑、已接受的建议、恢复。展开某一行，可以查看该版本的改动：添加的内容显示为绿色，删除的内容以红色删除线显示。Word 文档会显示在它自己的页面上，排版与编辑器中一致；文本或 Markdown 文档则显示为一段文字。版本会定位到第一处修改，<strong>上一处修改</strong>和<strong>下一处修改</strong>可逐处查看。你也可以下载该版本，或用<strong>恢复此版本</strong>回到该版本，而且不会丢失任何内容：恢复只会新增一个版本，不会删除任何版本。<br><br><strong>⬇️ 取回文件：</strong><strong>管理</strong>菜单可下载已保存的版本或导入时的原件，也可以把文档复制到知识空间（<strong>复制到知识空间</strong>），或在已连接账户时复制到你的在线文件存储（<strong>复制到网盘</strong>）。复制的是当时已保存的版本：之后的修改不会同步过去。<br><br><strong>📝 对于 Word 文档，</strong>由已接受的建议产生的版本提供<strong>下载带修订痕迹的 Word</strong>：LIA 的改动会以修订痕迹的形式呈现，就像在 Word 中做的一次审阅。"
+            "answer": "<strong>历史</strong>标签页列出每个版本：创建、导入、编辑、已接受的建议、恢复。展开某一行，可以查看该版本的改动：添加的内容显示为绿色，删除的内容以红色删除线显示。Word 文档会显示在它自己的页面上，排版与编辑器中一致；文本或 Markdown 文档则显示为一段文字。在 Word 文档中，更改的格式以橙色标出；修订标记无法显示的更改（标题、列表、图片、表格、链接）会在其段落旁的页边以竖条标出：段落被修改时为橙色，新增时为绿色；页面布局的更改会在页面上方说明。版本会定位到第一处修改，<strong>上一处修改</strong>和<strong>下一处修改</strong>可逐处查看。你也可以下载该版本，或用<strong>恢复此版本</strong>回到该版本，而且不会丢失任何内容：恢复只会新增一个版本，不会删除任何版本。<br><br><strong>⬇️ 取回文件：</strong><strong>管理</strong>菜单可下载已保存的版本或导入时的原件，也可以把文档复制到知识空间（<strong>复制到知识空间</strong>），或在已连接账户时复制到你的在线文件存储（<strong>复制到网盘</strong>）。复制的是当时已保存的版本：之后的修改不会同步过去。<br><br><strong>📝 对于 Word 文档，</strong>由已接受的建议产生的版本提供<strong>下载带修订痕迹的 Word</strong>：LIA 的改动会以修订痕迹的形式呈现，就像在 Word 中做的一次审阅。"
           },
           "q9": {
             "question": "费用如何？有哪些限制？",
@@ -14639,6 +15512,10 @@
           "q10": {
             "question": "我的文档是私密的吗？",
             "answer": "是的。你的文档库只有你自己可见，文档内容在服务器上加密保存。它们不是对话：不会写入你的长期记忆，聊天助手也无法访问它们。<br><br><strong>🤖 LIA 会读取什么：</strong>只读取你在写作中提出的请求所需要的内容。这时所需的文字会发送给你所在实例为写作配置的 AI 模型，而 LIA 为回答所查阅的内容（你的文档、你的知识、一次网页搜索）会记录在<strong>透明度登记簿</strong>中。由你自己复制到知识空间的文档，则会成为聊天可以检索到的来源。<br><br>你的文档包含在账户导出中，并会随账户一同删除。如果管理员停用写作，它的入口会从菜单中消失，也不能再写入任何内容，但不会删除任何东西：直接打开写作页面的地址，你的文档仍可阅读和下载，仍包含在账户导出中，并在写作重新启用后恢复可编辑。"
+          },
+          "q11": {
+            "question": "LIA 能在我正在写的位置插入图片或图表吗？",
+            "answer": "可以，在 Word 文档中。<strong>插入</strong>栏提供<strong>生成图片</strong>：描述你想要的图片，LIA 会用你所在实例的图像模型、按你的图像设置中的质量和尺寸绘制，然后放在光标处。<strong>根据所选内容生成图表</strong>会读取你选中的表格或一组数字，并严格按这些数值绘制图表，放在选区之后：如果读取结果与选中的数字不完全一致，就不会绘制任何图表。<br><br><strong>💶 费用：</strong>图片由图像模型计费，并计入该文档的 AI 用量；图表需要由模型读取数据，按同样方式计算。两者都计入你的使用限额和写作功能自身的上限。<br><br><strong>📁 保留：</strong>每个图形同时也是你账户中的一个生成文件：无法放置的图片可以从面板重新插入，也可以在你的生成文件中找到。"
           }
         }
       }
@@ -15244,6 +16121,14 @@
       "tick_in_place": {
         "title": "勾选的任务留在原处",
         "desc": "在任何视图中勾选一项任务，它会在原位置显示为已完成，键盘焦点仍停留在它上面；只有在服务商确认之后，列表才会重新排序。"
+      },
+      "version_on_its_page": {
+        "title": "版本显示在它自己的页面上",
+        "desc": "Word 版本会在排好版的页面上打开，改动直接标在页面上：新增为绿色，删除为删除线，格式改动为橙色；无法用修订标记表示的段落改动，会在页边标出。刚打开过的版本再回去时立即可见。"
+      },
+      "camera_witness": {
+        "title": "会告诉你它已开启的摄像头",
+        "desc": "在 Live 会话中，摄像头每次启动时都是关闭的。开启后，预览和红点会一直显示；会话进入待机、你离开页面或连接中断时，它会自动关闭。"
       }
     },
     "scenes": {
@@ -15713,6 +16598,17 @@
       "tick_in_place": {
         "task": "发送报价",
         "done": "已完成"
+      },
+      "version_on_its_page": {
+        "version": "版本",
+        "added": "新增",
+        "removed": "删除",
+        "formatting": "格式"
+      },
+      "camera_witness": {
+        "show": "向 LIA 显示我的摄像头",
+        "sees": "LIA 正在看你的摄像头",
+        "asleep": "待机中 — 摄像头已关闭"
       }
     },
     "craft": {
@@ -16520,17 +17416,26 @@
         "mail_match": "有邮件匹配",
         "document_added": "新增了文档",
         "calendar_event": "有即将到来的日程",
-        "page_change": "网页发生变化"
+        "page_change": "网页发生变化",
+        "news_match": "我的 News 中有文章匹配",
+        "sms_received": "收到短信",
+        "health_threshold": "健康数据达到阈值",
+        "ticket_needs_me": "工作看板有工单等我处理",
+        "birthday_upcoming": "联系人生日将至"
       },
       "query_label": {
         "mail_match": "筛选（主题或发件人）",
         "calendar_event": "标题筛选（可选）",
-        "page_change": "仅包含以下文字的行（可选）"
+        "page_change": "仅包含以下文字的行（可选）",
+        "news_match": "筛选（标题或摘要）",
+        "sms_received": "按发件人或内容筛选（可选）"
       },
       "query_ph": {
         "mail_match": "例：发票",
         "calendar_event": "例：牙医",
-        "page_change": "例如 € 或 有货"
+        "page_change": "例如 € 或 有货",
+        "news_match": "例：气候",
+        "sms_received": "例：快递"
       },
       "query_required": "此条件需要一个筛选词。",
       "requires_approval": "执行前先征求我同意",
@@ -16556,7 +17461,33 @@
       "page_url_ph": "https://…",
       "page_url_hint": "LIA 会自行读取这个公开页面，不使用模型，只有页面上出现新的行时才运行该例程。由脚本绘制的页面或仅限已登录账户的页面可能读不到任何内容。",
       "url_required": "请填写要关注的页面地址。",
-      "url_invalid": "请填写完整的网址，以 https:// 开头。"
+      "url_invalid": "请填写完整的网址，以 https:// 开头。",
+      "source_hint": {
+        "news_match": "LIA 读取它为你的 News 保存的文章，不使用模型。创建例程时已有的文章也算在内。",
+        "sms_received": "如果你已允许助手读取短信，LIA 会读取最近收到的短信，不使用模型。创建例程时已收到的短信也算在内。",
+        "health_threshold": "LIA 读取你当天的健康数据，不使用模型，并在达到阈值时每天启动一次例程。",
+        "ticket_needs_me": "等待你处理的工单，或在你的看板上已逾期的工单。之后再次需要你处理时，会再次计入。",
+        "birthday_upcoming": "LIA 每天读取几次你的通讯录，每个生日启动一次例程。"
+      },
+      "health_metric": "数据项",
+      "health_metric_option": {
+        "steps": "当日步数",
+        "heart_rate": "当日平均心率"
+      },
+      "health_direction": "当数值",
+      "health_direction_option": {
+        "above": "大于或等于",
+        "below": "小于或等于"
+      },
+      "health_value": "阈值",
+      "health_unit": {
+        "steps": "步",
+        "heart_rate": "bpm"
+      },
+      "value_required": "请输入大于零的阈值。",
+      "birthday_days": "提前几天（0 = 当天）",
+      "days_invalid": "请输入 0 到 {{max}} 之间的天数。",
+      "condition_cadence_hours": "约每 {{hours}} 小时检查一次，全天候 — 每天最多运行 {{max}} 次。"
     },
     "days": {
       "d1": "周一",
@@ -16845,7 +17776,7 @@
       },
       "voice_mode": {
         "title": "语音、转写与本地唤醒",
-        "description": "通过本地或远程转写和她说话（远程引擎会标明名称），并用你从引擎的声音中选出的男声或女声收听 LIA，愿意的话只列出你所用语言的声音。提供五种语音合成引擎，包括 Fish Audio，其中一些能演绎叹息和笑声。法语唤醒词在浏览器中检测，仍是测试版。实验性的 Simli 面孔可以陪伴语音评论和 Live 模式，使用你的密钥，并需要你明确启用；静默期间，Simli 也可能消耗你的套餐。"
+        "description": "通过本地或远程转写和她说话（远程引擎会标明名称），并用你从引擎的声音中选出的男声或女声收听 LIA，愿意的话只列出你所用语言的声音。提供六种语音合成引擎，包括 Fish Audio 和你的实例自己运行的 Ollama 服务器，其中一些能演绎叹息和笑声。法语唤醒词在浏览器中检测，仍是测试版。实验性的 Simli 面孔可以陪伴语音评论和 Live 模式，使用你的密钥，并需要你明确启用；静默期间，Simli 也可能消耗你的套餐。"
       },
       "natural_language": {
         "title": "自然语言",
@@ -16897,7 +17828,7 @@
       },
       "conditional_routines": {
         "title": "等待条件触发的例程",
-        "description": "例行任务不一定需要固定的时间。它可以等待一个条件：某项任务逾期、一封符合你所盯内容的邮件、未来几小时的天气变化（读取 Google Weather）、新增一份文档、一个日程临近、某个公开网页发生变化（例如价格）。它也可以在其他系统通过签名请求调用它自己的地址时启动。如果你愿意，它会在行动之前先向你提议它要做的事。在简报里，你一个动作就能按发件人盯住一封正在等的邮件。周视图展示你所有的例行任务，时间从上到下，日期从左到右，每个格子按实际发生的情况着色。"
+        "description": "例行任务不一定需要固定的时间。它可以等待一个条件：某项任务逾期、一封符合你所盯内容的邮件、未来几小时的天气变化（读取 Google Weather）、新增一份文档、一个日程临近、某个公开网页发生变化（例如价格）。也可以等待 LIA 自己保存的内容（News 中的一篇文章、收到的一条短信、达到阈值的健康指标、等你处理的工作看板工单），或某位联系人的生日。它也可以在其他系统通过签名请求调用它自己的地址时启动。如果你愿意，它会在行动之前先向你提议它要做的事。在简报里，你一个动作就能按发件人盯住一封正在等的邮件。周视图展示你所有的例行任务，时间从上到下，日期从左到右，每个格子按实际发生的情况着色。"
       },
       "memory": {
         "title": "情境记忆",
@@ -16965,7 +17896,7 @@
       },
       "skills": {
         "title": "带卡片和小应用的 Skill",
-        "description": "给 LIA 量身定制技能。用你自己的话描述一项技能：内置生成器会把它写出来并向你提议，点一下就能安装。你也可以从公共技能库 skills.sh 中挑选一项，先读过再选。一项技能可以在聊天中显示卡片、仪表盘或迷你应用，也可以在一次性容器中运行自己的命令，并把文件交给你。来自别处的技能隔离运行，绝不接触你的连接器。每项技能都会显示你用了多少次，被替换的技能会保留一个可恢复的旧版本。"
+        "description": "给 LIA 量身定制技能。用你自己的话描述一项技能：内置生成器会把它写出来并向你提议，点一下就能安装。你也可以从公共技能库 skills.sh 中挑选一项，先读过再选。一项技能可以在聊天中显示卡片、仪表盘或迷你应用，也可以在一次性容器中运行自己的命令，并把文件交给你。来自别处的技能隔离运行，绝不接触你的连接器。每项技能都可以保存你为它输入的 API 密钥，每个密钥只会发送到它自己的服务。每项技能都会显示你用了多少次，被替换的技能会保留一个可恢复的旧版本。"
       },
       "health_metrics": {
         "title": "健康数据",
@@ -17049,7 +17980,7 @@
       },
       "plugins": {
         "title": "插件（Agent Plugins 标准）",
-        "description": "把多项能力放进同一个包：LIA 支持 Agent Plugins v1 标准中的技能和 MCP 服务器。从 ZIP 文件或 HTTPS 链接安装插件，然后查看每个组件的状态：已安装、已跳过（附原因）或已移除。之后你可以在应用里卸载它。一个插件中有哪些内容可以复用，取决于它的内容和 LIA 支持的功能。"
+        "description": "把多项能力放进同一个包：LIA 支持 Agent Plugins v1 标准中的技能和 MCP 服务器。从 ZIP 文件或 HTTPS 链接安装插件，然后查看每个组件的状态：已安装、已跳过（附原因）或已移除。之后你可以在应用里卸载它。为插件输入一次的密钥，可供它的所有技能使用。一个插件中有哪些内容可以复用，取决于它的内容和 LIA 支持的功能。"
       },
       "environment": {
         "title": "天气、空气质量与花粉",
@@ -17073,7 +18004,7 @@
       },
       "live_voice": {
         "title": "用你自己的密钥，与她实时对话",
-        "description": "在语音菜单里点一项，你就能和 LIA 实时交谈：她一边听一边回答，你可以打断她，字幕在对话上方的横条里滚动。实时模型由你自己连接：Gemini Live、GPT-Live，或你在 ElevenLabs 或 Fish Audio 的代理。语音负责对话，并把每个请求交给聊天，聊天会在你说话的同时处理它，包括确认和费用显示。直接会话让她可以为你朗读你的数据，而不执行任何操作。两种会话中，她都以你选择的个性说话。一段静默会让会话进入待机：连接关闭，不产生任何费用，轻触一下就能唤醒。结束会话的始终是你。服务商收取的费用会显示出来，但绝不记录。"
+        "description": "在语音菜单里点一项，你就能和 LIA 实时交谈：她一边听一边回答，你可以打断她，字幕在对话上方的横条里滚动。实时模型由你自己连接：Gemini Live、GPT-Live，或你在 ElevenLabs 或 Fish Audio 的代理。语音负责对话，并把每个请求交给聊天，聊天会在你说话的同时处理它，包括确认和费用显示。直接会话让她可以为你朗读你的数据，而不执行任何操作。两种会话中，她都以你选择的个性说话；使用能看图的模型时，你打开摄像头后，她还能透过摄像头看到画面。一段静默会让会话进入待机：连接关闭，不产生任何费用，轻触一下就能唤醒。结束会话的始终是你。服务商收取的费用会显示出来，但绝不记录。"
       },
       "chat_sync": {
         "title": "你的对话，处处同步",
@@ -17201,7 +18132,7 @@
       },
       "writing": {
         "title": "写作：为你的文档准备的工坊",
-        "description": "打开写作来处理你的文本、Markdown 和 Word 文档：新建或导入文档，直接在页面中书写，会自动保存。请 LIA 改写、校对、缩短、简化、扩写、翻译或按你自己的要求处理，也可以让它总结、核查事实、提出提纲而不改动一个字。面板始终会说明它处理的是哪一部分：你的选区、当前小节、段落、光标处或整篇文档。"
+        "description": "打开写作来处理你的文本、Markdown 和 Word 文档：新建或导入文档，直接在页面中书写，会自动保存。请 LIA 改写、校对、缩短、简化、扩写、翻译或按你自己的要求处理，也可以让它总结、核查事实、提出提纲而不改动一个字。在 Word 文档中，LIA 还能在光标处画出一张图片，或严格按你选中的数字绘制图表。面板始终会说明它处理的是哪一部分：你的选区、当前小节、段落、光标处或整篇文档。"
       },
       "writing_proposals": {
         "title": "以修订呈现，绝不悄悄改写",
@@ -17209,7 +18140,7 @@
       },
       "writing_versions": {
         "title": "每个版本，还有你的原件",
-        "description": "每次保存、接受建议或恢复都会新增一个版本，差异以绿色和删除线标出；恢复不会删除任何内容。导入的文件随时可原样下载，来自已接受建议的版本可下载为带修订标记的 Word，副本也可以发送到知识空间或你的 Drive。每次向 LIA 的请求都会显示其令牌数和以欧元计的费用。"
+        "description": "每次保存、接受建议或恢复都会新增一个版本，差异以绿色和删除线标出，Word 版本显示在排好版的页面上，格式改动以橙色标出；恢复不会删除任何内容。导入的文件随时可原样下载，来自已接受建议的版本可下载为带修订标记的 Word，副本也可以发送到知识空间或你的 Drive。每次向 LIA 的请求都会显示其令牌数和以欧元计的费用。"
       },
       "media_tv": {
         "title": "媒体：今晚的电视节目单",
@@ -17625,7 +18556,7 @@
         "b3_d": "录制会议，核对决定和行动项，再分享 PDF。纪要完成索引后，你可以在对话中找到它。",
         "b4_t": "进行中：自然交谈，随时插话。",
         "b4_d": "在 Live 中你和 LIA 可以同时说话，它使用你的 Gemini Live、OpenAI 或 ElevenLabs 密钥。语音交给 LIA 的请求，会经过她平常的处理引擎，带着她的上下文和控制机制。模型、声音以及语音能交出去的内容，因服务商而异。",
-        "how": "42 个并行工作的智能体 · 用你自己的 Gemini、OpenAI 或 ElevenLabs 密钥进行实时语音会话 · 五种语音引擎，包括 Fish Audio · 由 LIA 通过你的 ElevenLabs 连接器拨打的电话 · 浏览器控制 · Philips Hue · 按需生成图片和图表。",
+        "how": "42 个并行工作的智能体 · 用你自己的 Gemini、OpenAI、ElevenLabs 或 Fish Audio 密钥进行实时语音会话 · 六种语音引擎，包括 Fish Audio · 由 LIA 通过你的 ElevenLabs 连接器拨打的电话 · 浏览器控制 · Philips Hue · 按需生成图片和图表。",
         "catalog_hint": "{{count}} 项能力详情",
         "v_query": "「每个会议的前一天提醒我」",
         "v_t1": "📅 日历",
@@ -19661,12 +20592,12 @@
       "skills-system": {
         "title": "Skills：教会 LIA 你的做事方式",
         "excerpt": "一个 skill 是一份说明，教会 LIA 一种方法、一种格式或一个小程序。下面说说它能包含什么，如何通过聊天创建一个，以及 LIA 如何防范别人写的 skill。",
-        "body": "<h2>问题所在</h2><p>你有一些 LIA 猜不到的习惯。你的每周回顾总是按同样的顺序，你的会议纪要有固定的格式，你更喜欢用表格而不是一段文字来看天气。每次都重新跟她解释很麻烦，结果也一次一个样。</p><h2>我想要什么</h2><p>我希望这种做事的诀窍只需写一次，用人能读懂的格式，并让 LIA 在适用时使用它。这就是 <strong>skill</strong>（技能）：一个 SKILL.md 文件，采用其他助手也在使用的开放格式 agentskills.io，包含名称、描述和指令。它还可以附带参考文档、模板和脚本。根据类型不同，一个 skill 可以：</p><ul><li>给出专家指令，比如用于撰写一封正式信函；</li><li>描述一种方法，由 LIA 用她自己的工具来执行；</li><li>固定一个<strong>计划模板</strong>，比如一份汇集日程、任务、天气和邮件的晨间简报；</li><li>运行一个小脚本，生成一个交互式小组件（一张地图、一份月历）或一张图片（一个二维码、一张图表）。小组件会一直附在它的消息上，页面重新加载后还能再次打开。</li></ul><h2>它是怎么进行的</h2><p>LIA 一开始只读取你的 skills 的名称和描述。当你的请求与其中一个相符时，她才加载它的指令，需要的话再加载它的文件：一个很大的 skill 在用不到时不花任何成本。一个声明为固定的计划模板，在与你的请求相符时会直接执行，LIA 不必构建计划，这样更快，成本也更低。如果它安排的某一步要用到你没有连接的服务，这一步会被直接跳过。回答上的一个徽章会告诉你用了哪个 skill。</p><p>要创建一个，最简单的办法就是直接提出来：「创建一个显示二维码的 skill」。LIA 会问你几个问题，选择合适的类型，编写并检查这个 skill，然后在一张卡片上把它提供给你，附上名称、描述和文件。没有你的点击，什么都不会被安装。你也可以让她修改你的某个 skill：她会重读整个包并完整地重新生成，让描述、脚本和文档保持一致，然后给你看哪些会被替换、添加和删除。</p><p>只想用一次的游戏、测验或计算器不需要 skill：直接让 LIA 做，页面会在对话中运行。</p><h2>脚本，在密封罩下</h2><p>默认情况下，skill 的脚本在一个<strong>一次性容器</strong>中运行，为这次调用而创建，用完立即销毁：没有网络，没有特殊权限，内存和时间都有限制，里面也没有任何 LIA 的东西，既没有她的代码，也没有你的凭据。如果这个容器无法启动，脚本就不会运行：不存在退回到保护更弱模式的路径。需要下载软件包的命令要写明它想访问的网站；之后它会通过唯一的一个中转，只访问这些网站，并且要在你或管理员授权之后。它生成的文件会回到你的图库中，前提是核实过它们的内容确实与类型相符。</p><h2>别人写的 skills</h2><p>在设置中，你可以在公共库 <strong>skills.sh</strong> 中搜索，或者读取一个 GitHub 地址。你在安装之前会先阅读一个 skill：它的来源、确切版本、它的每一个文件，以及已发布的审计结论。被判定风险过高的 skill 会被拒绝，而被安装的正是你读过的那个版本。</p><p>来自库、网址或插件的 skill 是在别处写成的，LIA 也把它当作这样的内容来对待。它的指令单独运行，带着它自己的文件和你附上的文件，无法访问你的邮箱、日程或连接器。它不会显示从网上加载的图片或小组件，也不会触发任何计划模板。相反，你从自己的文件导入的 skill 会使用你连接的数据：只保留那些你清楚来源的。</p><h2>局限</h2><ul><li>没有完整的版本历史：被替换的 skill 只保留上一个版本，你可以恢复它，所以在你点击之前，卡片会详细列出改动。</li><li>LIA 自带的 skills，以及来自库或插件的 skills，无法通过聊天修改：前者由管理员维护，后者跟随它们的来源。</li><li>skills 的数量和大小受你的实例限制。</li></ul><p>延伸阅读：<a href=\"/zh/blog/mcp-protocol\">用 MCP 把你自己的工具接入 LIA</a>；<a href=\"/zh/blog/sub-agents\">LIA 的临时专家：委托一项分析，而不失去掌控</a>。</p>"
+        "body": "<h2>问题所在</h2><p>你有一些 LIA 猜不到的习惯。你的每周回顾总是按同样的顺序，你的会议纪要有固定的格式，你更喜欢用表格而不是一段文字来看天气。每次都重新跟她解释很麻烦，结果也一次一个样。</p><h2>我想要什么</h2><p>我希望这种做事的诀窍只需写一次，用人能读懂的格式，并让 LIA 在适用时使用它。这就是 <strong>skill</strong>（技能）：一个 SKILL.md 文件，采用其他助手也在使用的开放格式 agentskills.io，包含名称、描述和指令。它还可以附带参考文档、模板和脚本。根据类型不同，一个 skill 可以：</p><ul><li>给出专家指令，比如用于撰写一封正式信函；</li><li>描述一种方法，由 LIA 用她自己的工具来执行；</li><li>固定一个<strong>计划模板</strong>，比如一份汇集日程、任务、天气和邮件的晨间简报；</li><li>运行一个小脚本，生成一个交互式小组件（一张地图、一份月历）或一张图片（一个二维码、一张图表）。小组件会一直附在它的消息上，页面重新加载后还能再次打开。</li></ul><h2>它是怎么进行的</h2><p>LIA 一开始只读取你的 skills 的名称和描述。当你的请求与其中一个相符时，她才加载它的指令，需要的话再加载它的文件：一个很大的 skill 在用不到时不花任何成本。一个声明为固定的计划模板，在与你的请求相符时会直接执行，LIA 不必构建计划，这样更快，成本也更低。如果它安排的某一步要用到你没有连接的服务，这一步会被直接跳过。回答上的一个徽章会告诉你用了哪个 skill。</p><p>要创建一个，最简单的办法就是直接提出来：「创建一个显示二维码的 skill」。LIA 会问你几个问题，选择合适的类型，编写并检查这个 skill，然后在一张卡片上把它提供给你，附上名称、描述和文件。没有你的点击，什么都不会被安装。你也可以让她修改你的某个 skill：她会重读整个包并完整地重新生成，让描述、脚本和文档保持一致，然后给你看哪些会被替换、添加和删除。</p><p>只想用一次的游戏、测验或计算器不需要 skill：直接让 LIA 做，页面会在对话中运行。</p><h2>脚本，在密封罩下</h2><p>默认情况下，skill 的脚本在一个<strong>一次性容器</strong>中运行，为这次调用而创建，用完立即销毁：没有网络，没有特殊权限，内存和时间都有限制，里面也没有任何 LIA 的东西，既没有她的代码，也没有你的凭据。如果这个容器无法启动，脚本就不会运行：不存在退回到保护更弱模式的路径。需要下载软件包的命令要写明它想访问的网站；之后它会通过唯一的一个中转，只访问这些网站，并且要在你或管理员授权之后。如果它需要某个服务的密钥，你可以在该 skill 的「密钥」面板中填写，并附上这个服务的地址，这个地址也随之获得授权：密钥会加密保存，之后不会再显示，命令只会拿到一个替身，由中转只在这个地址上把它换成真正的密钥。它生成的文件会回到你的图库中，前提是核实过它们的内容确实与类型相符。</p><h2>别人写的 skills</h2><p>在设置中，你可以在公共库 <strong>skills.sh</strong> 中搜索，或者读取一个 GitHub 地址。你在安装之前会先阅读一个 skill：它的来源、确切版本、它的每一个文件，以及已发布的审计结论。被判定风险过高的 skill 会被拒绝，而被安装的正是你读过的那个版本。</p><p>来自库、网址或插件的 skill 是在别处写成的，LIA 也把它当作这样的内容来对待。它的指令单独运行，带着它自己的文件和你附上的文件，无法访问你的邮箱、日程或连接器，即使它使用了你为它填写的密钥。它不会显示从网上加载的图片或小组件，也不会触发任何计划模板。相反，你从自己的文件导入的 skill 会使用你连接的数据：只保留那些你清楚来源的。</p><h2>局限</h2><ul><li>没有完整的版本历史：被替换的 skill 只保留上一个版本，你可以恢复它，所以在你点击之前，卡片会详细列出改动。</li><li>LIA 自带的 skills，以及来自库或插件的 skills，无法通过聊天修改：前者由管理员维护，后者跟随它们的来源。</li><li>skills 的数量和大小受你的实例限制。</li></ul><p>延伸阅读：<a href=\"/zh/blog/mcp-protocol\">用 MCP 把你自己的工具接入 LIA</a>；<a href=\"/zh/blog/sub-agents\">LIA 的临时专家：委托一项分析，而不失去掌控</a>。</p>"
       },
       "voice-mode": {
         "title": "打字不方便时，和 LIA 说话",
         "excerpt": "口述一个问题，听回答，实时交谈，或者让 LIA 给你打电话：下面是和 LIA 说话的几种方式，哪些留在你的服务器上，哪些会发给服务商。",
-        "body": "<h2>为什么用语音</h2><p>有些时候打字很麻烦：手上沾满面粉，开着车，走在路上。说话更自然。但语音带来两个键盘不会带来的问题：你说的话录下来之后去了哪里，每读出一句话又要花多少钱。</p><h2>我想要什么</h2><p>我希望语音是使用同一个助手的另一种方式，有着和文字聊天同样的记忆、同样的确认和同样的限制。并且默认情况下，你的声音留在你的服务器上。</p><h2>口述和收听</h2><p>最简单的方法：按住发送按钮，说话，松开。LIA 会转录，并把文字放进输入框，你可以在发送前检查一遍。你也可以在聊天标题栏中开启<strong>免提模式</strong>：轻触一下开始聆听，短暂静默后会自动停止。界面为法语时，你可以说「Dis LIA」来和她说话，或者在她朗读时说「LIA, stop」打断她的声音。这些短语在你的浏览器中识别，不会发送任何声音。</p><p>转录默认<strong>在你的服务器上</strong>进行，使用本地的语音识别模型：它是免费的，音频不会离开服务器。如果你想要更高的准确度，比如在嘈杂的环境中，可以在设置里选择管理员配置的远程引擎。设置中会写明它的名称，让你知道谁会收到你的声音；每次转录的费用会显示在你的消息气泡上。</p><p>反过来，如果你开启这项功能，LIA 会用你为她选择的声音朗读她的回答。引擎由管理员配置；其中有一个是免费的，其他引擎则有一个小徽章显示朗读花了多少钱。第一句话一准备好，朗读就会开始，后面的内容还在继续写。LIA 也知道「3.5 度」里的那个点并不是句子的结束。</p><h2>真正的实时对话</h2><p><strong>Live 模式</strong>更进一步：你说话，LIA 立刻回答，你也可以打断她。它运行在一个实时语音模型上，由你用自己的密钥接入（Gemini、OpenAI 或一个 ElevenLabs 代理）。我做了一个简单的选择：语音负责对话，LIA 负责干活。当你询问一条信息或要求一个操作时，语音会把请求转交给 LIA，她会像处理一条聊天消息那样处理它，带着同样的确认。回答会在你说话的同时显示在对话中；如果 LIA 有问题要问你，就由语音来问你。</p><p>一段静默之后，会话会进入<strong>待机</strong>，并不结束：与服务商的连接会关闭，不产生任何费用。轻触一下就能唤醒它，并带上 LIA 当下的上下文。会话由你来结束，除非待机持续太久。无论哪种情况，都会有一张卡片汇总它的时长、你的请求以及 LIA 的花费。</p><p>在模型允许的情况下，<strong>Live 直连</strong>会话会让语音自己读取你的数据（日程、邮件、联系人、天气），范围限于你授权的领域，并且不执行任何操作。你说的话随后会作为你的消息转交到聊天中。它回答得更快，但在服务商那边花费更高。</p><p>无论哪种模式，以及 LIA 打电话给你时，声音都以你为她选择的个性说话：她的措辞、方式和幽默随之而变，事实从不改变。替你打给别人时，她始终保持礼貌。</p><h2>当 LIA 给你打电话</h2><p>如果你接入了电话功能，还可以登记你的号码：LIA 会先给你打一次电话，读一个验证码给你，你再把它输入回去。从那以后，「早上 8 点给我打电话，一起过一遍我今天的安排」就会让你的手机响起来，在例程里也可以。你在通话中提出的要求会作为你的消息回到聊天中，带着同样的确认。详情见<a href=\"/zh/faq#faq-telephony\">电话常见问题</a>。</p><h2>哪些会发出去，要花多少钱</h2><ul><li>在 Live 模式下，你的声音从浏览器直接发送到你选择的服务商，由它按你的密钥向你收费。在价格已知时，LIA 会为你显示一个估算，但不会记录下来，因为用的是你的密钥。</li><li>LIA 自己为处理你的请求所花的费用，会像文字消息一样计入你的用量。远程转录和付费朗读也计入其中，没有单独的配额。</li><li>免提模式和朗读一开始都是关闭的：由你来打开。</li><li>「Dis LIA」和「LIA, stop」这两个短语还处于测试阶段，目前只有法语版本。在其他语言中，轻触按钮就行。</li></ul><p>延伸阅读：<a href=\"/zh/blog/privacy-by-design\">你的数据始终属于你：LIA 保存什么、展示什么、删除什么</a>；<a href=\"/zh/blog/reminders-scheduling\">提醒和例程：把时机交给 LIA</a>。</p>"
+        "body": "<h2>为什么用语音</h2><p>有些时候打字很麻烦：手上沾满面粉，开着车，走在路上。说话更自然。但语音带来两个键盘不会带来的问题：你说的话录下来之后去了哪里，每读出一句话又要花多少钱。</p><h2>我想要什么</h2><p>我希望语音是使用同一个助手的另一种方式，有着和文字聊天同样的记忆、同样的确认和同样的限制。并且默认情况下，你的声音留在你的服务器上。</p><h2>口述和收听</h2><p>最简单的方法：按住发送按钮，说话，松开。LIA 会转录，并把文字放进输入框，你可以在发送前检查一遍。你也可以在聊天标题栏中开启<strong>免提模式</strong>：轻触一下开始聆听，短暂静默后会自动停止。界面为法语时，你可以说「Dis LIA」来和她说话，或者在她朗读时说「LIA, stop」打断她的声音。这些短语在你的浏览器中识别，不会发送任何声音。</p><p>转录默认<strong>在你的服务器上</strong>进行，使用本地的语音识别模型：它是免费的，音频不会离开服务器。如果你想要更高的准确度，比如在嘈杂的环境中，可以在设置里选择管理员配置的远程引擎，它可能来自某个服务商，也可能是实例自己的 Ollama 服务器，后者不收取任何费用。设置中会写明它的名称，让你知道谁会收到你的声音；每次转录的费用会显示在你的消息气泡上。</p><p>反过来，如果你开启这项功能，LIA 会用你为她选择的声音朗读她的回答。引擎由管理员配置；其中有些是免费的，比如实例自己的 Ollama 服务器，它用所选模型的声音说话；其他引擎则有一个小徽章显示朗读花了多少钱。第一句话一准备好，朗读就会开始，后面的内容还在继续写。LIA 也知道「3.5 度」里的那个点并不是句子的结束。</p><h2>真正的实时对话</h2><p><strong>Live 模式</strong>更进一步：你说话，LIA 立刻回答，你也可以打断她。它运行在一个实时语音模型上，由你用自己的密钥接入（Gemini、OpenAI 或一个 ElevenLabs 代理）。我做了一个简单的选择：语音负责对话，LIA 负责干活。当你询问一条信息或要求一个操作时，语音会把请求转交给 LIA，她会像处理一条聊天消息那样处理它，带着同样的确认。回答会在你说话的同时显示在对话中；如果 LIA 有问题要问你，就由语音来问你。如果这个语音模型能看见画面，而且 LIA 知道它的图像价格，麦克风旁的「向 LIA 显示我的摄像头」按钮就能让它通过你电脑的网络摄像头，或手机的前置或后置摄像头看到画面：只发送静态图像，每秒最多一张，而且只在你与 LIA 交谈时发送。每次会话开始时，摄像头都是关闭的；打开后，预览画面和一个红点会表明它正开着；会话进入待机、你离开页面、连接中断（轻点一下即可重新打开）以及会话结束时，它都会关闭。</p><p>一段静默之后，会话会进入<strong>待机</strong>，并不结束：与服务商的连接会关闭，不产生任何费用。轻触一下就能唤醒它，并带上 LIA 当下的上下文。会话由你来结束，除非待机持续太久。无论哪种情况，都会有一张卡片汇总它的时长、你的请求以及 LIA 的花费。</p><p>在模型允许的情况下，<strong>Live 直连</strong>会话会让语音自己读取你的数据（日程、邮件、联系人、天气），范围限于你授权的领域，并且不执行任何操作。你说的话随后会作为你的消息转交到聊天中。它回答得更快，但在服务商那边花费更高。</p><p>无论哪种模式，以及 LIA 打电话给你时，声音都以你为她选择的个性说话：她的措辞、方式和幽默随之而变，事实从不改变。替你打给别人时，她始终保持礼貌。</p><h2>当 LIA 给你打电话</h2><p>如果你接入了电话功能，还可以登记你的号码：LIA 会先给你打一次电话，读一个验证码给你，你再把它输入回去。从那以后，「早上 8 点给我打电话，一起过一遍我今天的安排」就会让你的手机响起来，在例程里也可以。你在通话中提出的要求会作为你的消息回到聊天中，带着同样的确认。详情见<a href=\"/zh/faq#faq-telephony\">电话常见问题</a>。</p><h2>哪些会发出去，要花多少钱</h2><ul><li>在 Live 模式下，你的声音，以及你打开摄像头时的图像，都从浏览器直接发送到你选择的服务商，由它按你的密钥向你收费。在价格已知时，LIA 会为你显示一个估算，但不会记录下来，因为用的是你的密钥。</li><li>LIA 自己为处理你的请求所花的费用，会像文字消息一样计入你的用量。远程转录和付费朗读也计入其中，没有单独的配额。</li><li>免提模式和朗读一开始都是关闭的：由你来打开。</li><li>「Dis LIA」和「LIA, stop」这两个短语还处于测试阶段，目前只有法语版本。在其他语言中，轻触按钮就行。</li></ul><p>延伸阅读：<a href=\"/zh/blog/privacy-by-design\">你的数据始终属于你：LIA 保存什么、展示什么、删除什么</a>；<a href=\"/zh/blog/reminders-scheduling\">提醒和例程：把时机交给 LIA</a>。</p>"
       },
       "knowledge-spaces": {
         "title": "你的文档，一问便知：知识空间",
@@ -19686,7 +20617,7 @@
       "reminders-scheduling": {
         "title": "提醒和例程：把时机交给 LIA",
         "excerpt": "提醒会在合适的时间通知你；例程则让 LIA 在固定时间，或者在某件事发生时开始工作。下面说说两者如何运作，如何跟随你的时间，以及它们不做什么。",
-        "body": "<h2>问题所在</h2><p>人总会忘事。给水管工回电话，吃药，周五再催一下客户。提醒应用是有的，但你得打开对的那个，选日期、时间、重复方式。而且有些事并不是提醒：你希望有人每周一替你做搜索，或者在某封特定的邮件到达时马上通知你。</p><h2>我想要什么</h2><p>我希望你能像对一个人那样说出来，「明天早上 9 点提醒我给小红打电话」，剩下的交给 LIA。我还想把两种需求分开。<strong>提醒</strong>在某个时刻通知你。<strong>例程</strong>让 LIA 去工作：她执行一条指令，然后把结果交给你。</p><h2>提醒</h2><p>你用日常语言说就行：「30 分钟后」「周五下午 2 点半」「今晚 8 点」。LIA 按你的时区理解时间，并在一张卡片上给你看确切的日期：提醒要等你同意后才会创建。提醒也可以<strong>重复</strong>：每天早上 8 点，每周一和周四，每月 15 日，上午 9 点到下午 5 点之间每两个小时一次，直到某个日期，或者重复一定的次数。每次通知之后，LIA 会准备下一次；当一次都不剩时，提醒就会消失。你可以在聊天中或在工具 › 提醒中列出、修改或取消提醒；某次提醒刚响过时，卡片允许你延后这一次，或确认停止之后的提醒。</p><p>时间到了，LIA 会用你为她选择的个性写一句简短的话，并借助她对你的了解。这句话会以通知的形式发到你的设备上，即使应用已经关闭也一样，同时也会留在你的对话中。如果这句话写不出来，你仍然会收到你当初要求的那条提醒。而如果那时你的使用预算已经用完，提醒也不会丢失：它会等待，一旦你不再受限就立刻发出。</p><h2>例程</h2><p>一个例程有一个标题、一条指令和唯一的一个时钟。要么是一个<strong>时间表</strong>：每天早上 7 点「查一下今天的天气」，每周一、三、五「总结 AI 新闻」。要么是一个<strong>条件</strong>：一项逾期的任务，一封符合筛选条件的邮件，一个临近的约会，一份新添加的文档，一次天气变化，一个发生变化的网页。在这种情况下，LIA 会日夜自行检查来源，只有出现<strong>新</strong>情况时才会运行例程：同一封邮件不会触发两次，一次什么都没发现的检查也不会产生任何东西。要么是<strong>其他系统的调用</strong>：例程会得到一个专属地址，用它的密钥签名的调用就能启动它。</p><p>在首页上，一封未读邮件会提议你关注它的发件人的回复：LIA 会创建一个例程，在对方一来信时就通知你，并提醒你当时谈的是什么事。每个例程都有一个按钮，可以立刻试运行；一周视图会显示哪些已经执行、哪些失败了、哪些在等待。</p><h2>变化的时间</h2><p>所有内容都以世界协调时间保存，并按你的时间显示。如果你换了时区，你的提醒和例程会跟随你的当地时间：你早上 8 点的提醒，在你所在的地方仍然在 8 点响起。重复的日子是一天一天单独计算的，所以切换到夏令时不会让任何一天被跳过。</p><h2>局限</h2><ul><li>例程在没有你的情况下运行。因此，它会拒绝任何需要你确认的操作，并说明这一点。不过，它可以发邮件到你自己的地址，或者拨打你已验证的号码给你打电话。</li><li>连续失败好几次的例程会暂停。问题解决后，你可以重新启用它。</li><li>当你的使用预算达到上限时，例程会等待，并在预算更新后恢复。</li><li>条件在夜里检测到的事情，会在夜里通知：例程没有安静时段。</li><li>在聊天中请求一个例程，创建的是按时间表运行的例程。要按条件监控，请使用编辑器或邮件卡片。</li><li>例程的数量受你的实例限制。</li></ul><p>延伸阅读：<a href=\"/zh/blog/proactive-notifications\">当 LIA 主动开口：有用的通知，不打扰你</a>；<a href=\"/zh/blog/human-in-the-loop\">掌握主动，又不被打扰：LIA 如何征求你的同意</a>。</p>"
+        "body": "<h2>问题所在</h2><p>人总会忘事。给水管工回电话，吃药，周五再催一下客户。提醒应用是有的，但你得打开对的那个，选日期、时间、重复方式。而且有些事并不是提醒：你希望有人每周一替你做搜索，或者在某封特定的邮件到达时马上通知你。</p><h2>我想要什么</h2><p>我希望你能像对一个人那样说出来，「明天早上 9 点提醒我给小红打电话」，剩下的交给 LIA。我还想把两种需求分开。<strong>提醒</strong>在某个时刻通知你。<strong>例程</strong>让 LIA 去工作：她执行一条指令，然后把结果交给你。</p><h2>提醒</h2><p>你用日常语言说就行：「30 分钟后」「周五下午 2 点半」「今晚 8 点」。LIA 按你的时区理解时间，并在一张卡片上给你看确切的日期：提醒要等你同意后才会创建。提醒也可以<strong>重复</strong>：每天早上 8 点，每周一和周四，每月 15 日，上午 9 点到下午 5 点之间每两个小时一次，直到某个日期，或者重复一定的次数。每次通知之后，LIA 会准备下一次；当一次都不剩时，提醒就会消失。你可以在聊天中或在工具 › 提醒中列出、修改或取消提醒；某次提醒刚响过时，卡片允许你延后这一次，或确认停止之后的提醒。</p><p>时间到了，LIA 会用你为她选择的个性写一句简短的话，并借助她对你的了解。这句话会以通知的形式发到你的设备上，即使应用已经关闭也一样，同时也会留在你的对话中。如果这句话写不出来，你仍然会收到你当初要求的那条提醒。而如果那时你的使用预算已经用完，提醒也不会丢失：它会等待，一旦你不再受限就立刻发出。</p><h2>例程</h2><p>一个例程有一个标题、一条指令和唯一的一个时钟。要么是一个<strong>时间表</strong>：每天早上 7 点「查一下今天的天气」，每周一、三、五「总结 AI 新闻」。要么是一个<strong>条件</strong>：一项逾期的任务，一封符合筛选条件的邮件，一个临近的约会，一份新添加的文档，一次天气变化，一个发生变化的网页，一位联系人即将到来的生日，还有 LIA 自己保存的内容（你的 News 里与你给出的关键词相符的文章、一条收到的短信、一项达到阈值的健康数据、一张在等你处理或已逾期的工作看板工单）。在这种情况下，LIA 会日夜自行检查来源，只有出现<strong>新</strong>情况时才会运行例程：同一封邮件不会触发两次，一次什么都没发现的检查也不会产生任何东西。如果所监视的功能已关闭，或缺少你的授权，例程会说明它尚未配置，而不是默默等待。要么是<strong>其他系统的调用</strong>：例程会得到一个专属地址，用它的密钥签名的调用就能启动它。</p><p>在首页上，一封未读邮件会提议你关注它的发件人的回复：LIA 会创建一个例程，在对方一来信时就通知你，并提醒你当时谈的是什么事。每个例程都有一个按钮，可以立刻试运行；一周视图会显示哪些已经执行、哪些失败了、哪些在等待。</p><h2>变化的时间</h2><p>所有内容都以世界协调时间保存，并按你的时间显示。如果你换了时区，你的提醒和例程会跟随你的当地时间：你早上 8 点的提醒，在你所在的地方仍然在 8 点响起。重复的日子是一天一天单独计算的，所以切换到夏令时不会让任何一天被跳过。</p><h2>局限</h2><ul><li>例程在没有你的情况下运行。因此，它会拒绝任何需要你确认的操作，并说明这一点。不过，它可以发邮件到你自己的地址，或者拨打你已验证的号码给你打电话。</li><li>连续失败好几次的例程会暂停。问题解决后，你可以重新启用它。</li><li>当你的使用预算达到上限时，例程会等待，并在预算更新后恢复。</li><li>条件在夜里检测到的事情，会在夜里通知：例程没有安静时段。</li><li>在聊天中请求一个例程，创建的是按时间表运行的例程。要按条件监控，请使用编辑器或邮件卡片。</li><li>例程的数量受你的实例限制。</li></ul><p>延伸阅读：<a href=\"/zh/blog/proactive-notifications\">当 LIA 主动开口：有用的通知，不打扰你</a>；<a href=\"/zh/blog/human-in-the-loop\">掌握主动，又不被打扰：LIA 如何征求你的同意</a>。</p>"
       },
       "sub-agents": {
         "title": "LIA 的临时专家：委托一项分析，而不失去掌控",
@@ -19706,7 +20637,7 @@
       "observability": {
         "title": "看清正在发生什么：LIA 如何监控自己",
         "excerpt": "当某个东西变慢或出故障时，必须比你先看到，并弄明白原因。下面讲 LIA 如何测量、追踪和发出提醒，以及她如何读取自己的健康状况。",
-        "body": "<h2>为什么这对你很重要</h2><p>LIA 依赖许多服务：AI 模型、数据库、你的邮箱、你的日历、搜索引擎。每一个都可能悄无声息地出故障。搜索提供商响应变慢，一个任务队列卡住，某天夜里一次备份失败。如果没人看到，发现它的就是你，而且是在最不合适的时候，表现为一个空的回答，或一条没有到来的提醒。</p><p>我希望运营一个实例的人能比他的用户更早看到这些问题，能一路追溯到原因，并且他读到的数字说的是真话。</p><h2>三种观察方式</h2><ul><li><strong>指标</strong>：数百个计数器跟踪请求、模型调用、消耗的 token、费用、连接器或语音。三十来个仪表板让它们一目了然。</li><li><strong>日志</strong>：每个事件都以结构化形式写下，并汇集到同一个地方。它们记录的是事实，比如数字、标识符或错误码；人们说的话不会进入日志。</li><li><strong>追踪</strong>：一条追踪从头到尾、一步一步地跟随一个请求。如果运营者开启，一个专门面向 AI 模型的工具 Langfuse 还会跟踪每一次调用：使用的模型、token、响应时间、费用。</li></ul><p>这些信号彼此呼应。一行日志可以打开它所属请求的追踪，一条追踪可以打开它的日志和指标，一个延迟峰值可以打开造成它的那个具体样例。其中的页面按其形态命名，比如「某段关系的详情页」：网址中包含的姓名或搜索内容不会出现在那里。</p><p>举个具体的例子。一个回答迟迟不来，慢得反常。聊天的仪表板显示了这次上升；点击最慢的那个点，会打开这一轮的追踪；追踪显示等待来自搜索服务，它的日志说明了服务返回了什么错误码。没有这些链接，就得手动比对时间戳。</p><h2>得到通知</h2><p>为了让运营者不必一直盯着屏幕，有一组核心告警会持续评估，并通过电子邮件发送：API、数据库或缓存不可用，磁盘或内存已满，服务器错误，响应过慢，备份失败，公网地址无法访问，证书即将过期。每条告警都指向一份写好的运维手册，测试会确认邮件中显示的阈值正是触发它的那个阈值。</p><p>慢响应告警只关注有人在等待的那些轮次：夜里运行的例程，不会让任何人干等。而传送这些信号的链路本身也受到监控：如果日志在途中丢失，会有一条告警发出提醒。</p><h2>LIA 读取自己的健康状况</h2><p>当运营者启用这项功能时，LIA 会定期自己做一次检查：错误率、响应时间、模型失败、磁盘、内存、数据库。描述同一个故障的信号会合并成一个事件。一个专门的模型会阅读收集到的材料和为这种情况写好的运维手册，然后提出一个可能的原因和一些操作建议。这些都是给人看的建议：什么都不会被执行。管理员可以在「平台健康」页面看到全部内容，每个诊断下面都附有模型读过的东西。</p><p>对你来说，效果并不显眼：当某个服务已知出了故障时，LIA 会在计划之前就知道，并绕开它：你不用等到超时才知道。</p><h2>不说谎的数字</h2><p>我还希望这些数字是准确的。一个工具失败时，往往是返回一个失败结果，而不是抛出错误；一个只盯着错误的计数器会把它当成成功。所以，只有一个标准来决定什么算成功，登记簿和指标都用它。对于按含义的搜索，当一次调用被重试时，有一个计数器会说明调用方最终是否拿到了结果，这样一次被挽回的失败就不会抬高错误率。最后，一个指标必须被某个仪表板、规则或告警读取：一个没人读的新指标会让构建失败，而尚待接入的旧指标，清单只会越来越短。</p><h2>局限</h2><p>这一切的前提是运营者部署了监控栈并配置了邮件发送。没有它，LIA 照样运行，但她的健康检查只限于她自己的直接检查。告警只是提醒，它不负责修复。而最详细的日志级别在生产环境中是关闭的，它会保留更多信息：仅限开发时使用。更多细节见<a href=\"/zh/how#observability\">可观测性的技术说明</a>。</p><p>延伸阅读：<a href=\"/zh/blog/progressive-steps\">看 LIA 干活：你等待时显示的步骤</a>；<a href=\"/zh/blog/llm-config-governance\">调整 LIA 的模型，无需重启，也不会出现无效配置</a>。</p>"
+        "body": "<h2>为什么这对你很重要</h2><p>LIA 依赖许多服务：AI 模型、数据库、你的邮箱、你的日历、搜索引擎。每一个都可能悄无声息地出故障。搜索提供商响应变慢，一个任务队列卡住，某天夜里一次备份失败。如果没人看到，发现它的就是你，而且是在最不合适的时候，表现为一个空的回答，或一条没有到来的提醒。</p><p>我希望运营一个实例的人能比他的用户更早看到这些问题，能一路追溯到原因，并且他读到的数字说的是真话。</p><h2>三种观察方式</h2><ul><li><strong>指标</strong>：数百个计数器跟踪请求、模型调用、消耗的 token、费用、连接器或语音。35 个仪表板让它们一目了然。</li><li><strong>日志</strong>：每个事件都以结构化形式写下，并汇集到同一个地方。它们记录的是事实，比如数字、标识符或错误码；人们说的话不会进入日志。</li><li><strong>追踪</strong>：一条追踪从头到尾、一步一步地跟随一个请求。如果运营者开启，一个专门面向 AI 模型的工具 Langfuse 还会跟踪每一次调用：使用的模型、token、响应时间、费用。在聊天中，「执行诊断」面板打开期间会以同样的方式实时跟踪一个请求：步骤、耗时、token、欧元、事件，以及按需读取的已记录事实；关闭时，它不采集任何内容。</li></ul><p>这些信号彼此呼应。一行日志可以打开它所属请求的追踪，一条追踪可以打开它的日志和指标，一个延迟峰值可以打开造成它的那个具体样例。其中的页面按其形态命名，比如「某段关系的详情页」：网址中包含的姓名或搜索内容不会出现在那里。</p><p>举个具体的例子。一个回答迟迟不来，慢得反常。聊天的仪表板显示了这次上升；点击最慢的那个点，会打开这一轮的追踪；追踪显示等待来自搜索服务，它的日志说明了服务返回了什么错误码。没有这些链接，就得手动比对时间戳。</p><h2>得到通知</h2><p>为了让运营者不必一直盯着屏幕，有一组核心告警会持续评估，并通过电子邮件发送：API、数据库或缓存不可用，数据库连接接近上限，磁盘或内存已满，服务器错误，聊天轮次或模型调用失败，响应过慢，某类后台任务反复失败，对话状态无法保存或重新加载，账户连接被拒绝，实例开销达到上限，备份失败，公网地址无法访问，证书即将过期。每条告警都指向一份写好的运维手册，而且只有带上测试用例才能进入这组核心告警：既有它必须触发的情形，也有它必须保持沉默的情形；测试还会确认邮件中显示的阈值（每个环境各有一套）正是触发它的那个阈值。</p><p>慢响应告警只关注有人在等待的那些轮次：夜里运行的例程，不会让任何人干等。而传送这些信号的链路本身也受到监控：如果日志在途中丢失，会有一条告警发出提醒。如果某个服务器进程在任务中途突然死掉，数据库本身会证实它已经死亡，下一个需要它所占用之物的一方（一段对话、一次 Live 会话、一个正在写入的文件）会把它释放出来；每一次恢复都会被计数，并由一条告警通知。</p><h2>LIA 读取自己的健康状况</h2><p>当运营者启用这项功能时，LIA 会定期自己做一次检查：错误率、响应时间、模型失败、磁盘、内存、数据库。描述同一个故障的信号会合并成一个事件。一个专门的模型会阅读收集到的材料和为这种情况写好的运维手册，然后提出一个可能的原因和一些操作建议。这些都是给人看的建议：什么都不会被执行。管理员可以在「平台健康」页面看到全部内容，每个诊断下面都附有模型读过的东西。</p><p>对你来说，效果并不显眼：当某个服务已知出了故障时，LIA 会在计划之前就知道，并绕开它：你不用等到超时才知道。</p><h2>不说谎的数字</h2><p>我还希望这些数字是准确的。一个工具失败时，往往是返回一个失败结果，而不是抛出错误；一个只盯着错误的计数器会把它当成成功。所以，只有一个标准来决定什么算成功，登记簿和指标都用它。对于按含义的搜索，当一次调用被重试时，有一个计数器会说明调用方最终是否拿到了结果，这样一次被挽回的失败就不会抬高错误率。最后，一个指标必须被某个仪表板、规则或告警读取：一个没人读的新指标会让构建失败，而尚待接入的旧指标，清单只会越来越短；还有一项检查会读取每个仪表板面板，拒绝那些所说内容并无数据支持的面板。</p><h2>局限</h2><p>这一切的前提是运营者部署了监控栈并配置了邮件发送。没有它，LIA 照样运行，但她的健康检查只限于她自己的直接检查。告警只是提醒，它不负责修复。而最详细的日志级别在生产环境中是关闭的，它会保留更多信息：仅限开发时使用。更多细节见<a href=\"/zh/how#observability\">可观测性的技术说明</a>。</p><p>延伸阅读：<a href=\"/zh/blog/progressive-steps\">看 LIA 干活：你等待时显示的步骤</a>；<a href=\"/zh/blog/llm-config-governance\">调整 LIA 的模型，无需重启，也不会出现无效配置</a>。</p>"
       },
       "prompt-engineering": {
         "title": "LIA 的指令，像代码一样编写和审阅",
@@ -19761,7 +20692,7 @@
       "llm-config-governance": {
         "title": "调整 LIA 的模型，无需重启，也不会出现无效配置",
         "excerpt": "更换某项任务的模型，对管理员来说应该简单，对所有人来说都不该有意外。下面讲这些设置存放在哪里，哪些防护会拒绝提供商本来就会拒绝的组合，以及限制开销的两个上限。",
-        "body": "<h2>问题</h2><p>在一个 LIA 实例上，有几十项任务要调用语言模型：理解你的请求、制定计划、回答、总结会议、写你的日记、准备通知。管理员必须能够更换其中某一项的模型，因为某个提供商涨价了、出了一个更新的模型，或者某项任务回答得不好。</p><p>如果这个更换要通过配置文件和重启来完成，人们就会犹豫要不要去做。如果它通过一个什么都接受的表单来完成，最后就会保存一个提供商每次调用都会拒绝的组合。而如果没有任何东西限制开销，一个向多个账户开放的实例可能会花得远超预期。</p><h2>我想要的</h2><p>我想要一个统一存放这些设置的地方，改了立即生效，界面只提供行得通的选项。我还希望开销有两个清楚的上限：每个账户的上限和整个实例的上限。</p><h2>它是怎么运作的</h2><p>每项任务都有写在代码里、经过验证的<strong>默认值</strong>。在「管理 › LLM 配置」中，管理员可以逐项任务地覆盖它们：提供商、模型、温度、回答预算、超时、思考深度。这个覆盖保存在数据库里，对之后的操作生效，无需重启。「重置」按钮会删除它，恢复为代码中的默认值。不存在隐藏的第三个来源：遗留在环境文件里的旧模型设置会被忽略。</p><p>这个界面本身也是一道防护：</p><ul><li>它只提供所选模型接受的思考级别，并隐藏这个模型无法接收的设置。</li><li>回答预算会被限制在该模型已知的输出上限之内。如果你换到一个限制更多的模型，LIA 会发送两个数字中较小的那个，并提示这一点。</li><li>深度思考配上过小的回答预算，会在保存时被拒绝：思考会占满全部空间，回答会是空的。</li></ul><p>每个模型能做什么（工具、图像、结构化输出、上限）来自一个根据公开注册表维护的<strong>目录</strong>，每一行都说明它的值从哪里来：没人核实过的默认值、导入的值，或经人工确认的值。只有当提供商宣布的停用日期已过，并且已经没有任何任务在使用它时，一个模型才会被停用。</p><h2>按任务计算的成本</h2><p>这种拆分让精细优化成为可能。比如，请求分类跑在一个经济的小模型上，规划器跑在一个更贵但更可靠的模型上，记忆提取跑在一个免费的本地模型上。价格存放在一个价目目录中，它也知道那些提供低谷时段的提供商的低谷时段：每次调用都按它发生那一刻的价格计算。每次调用都会记录实际使用的模型和发送的参数，仪表板可以让你比较各项任务。</p><h2>开销的两个上限</h2><p>每个账户可以有自己的限额：token、消息数和费用，按月度周期或按总量计算。但把各个账户加起来，并不能给实例设上限。所以运营者可以设定一个<strong>实例每日预算</strong>，管理员可以在界面中把它收紧，但不能放宽：生效的是两个值中较小的那个。</p><p>这两个上限对故障的反应不一样。如果数据库没有响应，账户限额会多放过一条消息。而实例开销一旦未知，就会阻止，因为这一侧最坏的情况是整笔预算。拒绝时会说明发生了什么：实例暂停，以及恢复的时间。所以你不会以为自己的配额用完了。在后台，被拒绝的任务会记为跳过，这样就不会去找一个并不存在的故障。</p><h2>局限</h2><ul><li>更改对之后的操作生效：已经开始的操作可能会保留它启动时的配置。</li><li>目录中的价格只是参考。真正的账单仍以提供商为准，提供商有时会应用 LIA 无法表达的规则，比如请求超过一定大小后价格更高。</li><li>一些小决定，比如给邮件分类，可以交给一个专门的决策模型。每种用途都有自己的开关，默认关闭。有疑问时，LIA 会回到她通常的流程，而且这样的决定本身不会授权任何操作。</li></ul><p>延伸阅读：<a href=\"/zh/blog/llm-providers\">每项任务一个模型，提供商由你选</a>；<a href=\"/zh/blog/tabular-administration\">在电子表格里修改整个模型目录，没有风险</a>。</p>"
+        "body": "<h2>问题</h2><p>在一个 LIA 实例上，有几十项任务要调用语言模型：理解你的请求、制定计划、回答、总结会议、写你的日记、准备通知。管理员必须能够更换其中某一项的模型，因为某个提供商涨价了、出了一个更新的模型，或者某项任务回答得不好。</p><p>如果这个更换要通过配置文件和重启来完成，人们就会犹豫要不要去做。如果它通过一个什么都接受的表单来完成，最后就会保存一个提供商每次调用都会拒绝的组合。而如果没有任何东西限制开销，一个向多个账户开放的实例可能会花得远超预期。</p><h2>我想要的</h2><p>我想要一个统一存放这些设置的地方，改了立即生效，界面只提供行得通的选项。我还希望开销有两个清楚的上限：每个账户的上限和整个实例的上限。</p><h2>它是怎么运作的</h2><p>每项任务都有写在代码里、经过验证的<strong>默认值</strong>：它们就是本项目自己的生产环境所运行的配置。在「管理 › LLM 配置」中，管理员可以逐项任务地覆盖它们：提供商、模型、温度、回答预算、超时、思考深度。这个覆盖保存在数据库里，对之后的操作生效，无需重启。「重置」按钮会删除它，恢复为代码中的默认值。首次安装时，实例直接从这些默认值起步，不保存任何覆盖；已经存在的安装则保留它自己的选择。不存在隐藏的第三个来源：遗留在环境文件里的旧模型设置会被忽略。</p><p>这个界面本身也是一道防护：</p><ul><li>它只提供所选模型接受的思考级别，并隐藏这个模型无法接收的设置。</li><li>回答预算会被限制在该模型已知的输出上限之内。如果你换到一个限制更多的模型，LIA 会发送两个数字中较小的那个，并提示这一点。</li><li>深度思考配上过小的回答预算，会在保存时被拒绝：思考会占满全部空间，回答会是空的。</li></ul><p>每个模型能做什么（工具、图像、结构化输出、上限）来自一个根据公开注册表维护的<strong>目录</strong>，每一行都说明它的值从哪里来：没人核实过的默认值、导入的值，或经人工确认的值。只有当提供商宣布的停用日期已过，并且已经没有任何任务在使用它时，一个模型才会被停用。</p><h2>按任务计算的成本</h2><p>这种拆分让精细优化成为可能。比如，请求分类跑在一个经济的小模型上，规划器跑在一个更贵但更可靠的模型上，记忆提取跑在一个免费的本地模型上。价格存放在一个价目目录中，它也知道那些提供低谷时段的提供商的低谷时段：每次调用都按它发生那一刻的价格计算。每次调用都会记录实际使用的模型和发送的参数，仪表板可以让你比较各项任务。</p><h2>开销的两个上限</h2><p>每个账户可以有自己的限额：token、消息数和费用，按月度周期或按总量计算。但把各个账户加起来，并不能给实例设上限。所以运营者可以设定一个<strong>实例每日预算</strong>，管理员可以在界面中把它收紧，但不能放宽：生效的是两个值中较小的那个。</p><p>这两个上限对故障的反应不一样。如果数据库没有响应，账户限额会多放过一条消息。而实例开销一旦未知，就会阻止，因为这一侧最坏的情况是整笔预算。拒绝时会说明发生了什么：实例暂停，以及恢复的时间。所以你不会以为自己的配额用完了。在后台，被拒绝的任务会记为跳过，这样就不会去找一个并不存在的故障。</p><h2>局限</h2><ul><li>更改对之后的操作生效：已经开始的操作可能会保留它启动时的配置。</li><li>目录中的价格只是参考。真正的账单仍以提供商为准，提供商有时会应用 LIA 无法表达的规则，比如请求超过一定大小后价格更高。</li><li>一些小决定，比如给邮件分类，可以交给一个专门的决策模型。每种用途都有自己的开关，默认关闭。有疑问时，LIA 会回到她通常的流程，而且这样的决定本身不会授权任何操作。</li></ul><p>延伸阅读：<a href=\"/zh/blog/llm-providers\">每项任务一个模型，提供商由你选</a>；<a href=\"/zh/blog/tabular-administration\">在电子表格里修改整个模型目录，没有风险</a>。</p>"
       },
       "tabular-administration": {
         "title": "在电子表格里修改整个模型目录，没有风险",
@@ -20341,7 +21272,7 @@
   "story": {
     "meta": {
       "title": "故事 — 指挥一个会写代码的AI | LIA",
-      "description": "我如何构建 LIA：约 100% 的代码由 AI 在我的指导下编写，103,567 个测试，400 份架构决策记录，技术审计得分 7.9/10。完整的经验复盘。"
+      "description": "我如何构建 LIA：约 100% 的代码由 AI 在我的指导下编写，104,740 个测试，400 份架构决策记录，技术审计得分 7.9/10。完整的经验复盘。"
     },
     "breadcrumb": "经验报告",
     "hero": {
@@ -21294,7 +22225,8 @@
         "elevenlabs": "ElevenLabs Scribe",
         "openai": "OpenAI",
         "fishaudio": "Fish Audio",
-        "local": "本地引擎（在服务器上）"
+        "local": "本地引擎（在服务器上）",
+        "ollama": "Ollama（实例自己的服务器）"
       },
       "offline_long": "已离线较长时间：音频暂存在此设备上。网络恢复后请尽快停止并完成。",
       "format_label": "纪要格式",
@@ -22770,6 +23702,15 @@
       "duration": "{{seconds}} 秒",
       "credits_one": "{{count}} 积分",
       "credits_other": "{{count}} 积分"
+    },
+    "camera": {
+      "toggle": "向 LIA 显示我的摄像头",
+      "preview": "你的摄像头画面，即 LIA 看到的内容",
+      "on_notice": "LIA 正在看你的摄像头",
+      "switch": "切换摄像头",
+      "denied": "LIA 无法打开你的摄像头：请在浏览器或手机的设置中允许访问。",
+      "unavailable": "此设备上无法打开任何摄像头。",
+      "interrupted": "你的摄像头已关闭：连接中断了。会话恢复后可以重新打开。"
     }
   },
   "email_share": {
@@ -27287,8 +28228,8 @@
       "favourites_help": "“我的分类”视图会汇集归入这些分类的文章。",
       "curation": "排除广告",
       "curation_help": "被判定为广告或赞助内容的文章（优惠信息、导购推荐、合作内容）会从你的信息流、各个视图以及 LIA 读取的内容中移除。你仍可通过筛选条件查看它们。尚未判定的文章会继续显示。",
-      "labels_bound_one": "每天最多判定 {{total}} 篇文章。当“News 每日预算”设为“不花费”时，不会判定任何文章。",
-      "labels_bound_other": "每天最多判定 {{total}} 篇文章。当“News 每日预算”设为“不花费”时，不会判定任何文章。",
+      "labels_bound_one": "每篇判定的文章都与翻译一样从你的“News 每日预算”中支付，每天最多 {{total}} 篇。当它设为“不花费”时，不会判定任何文章。",
+      "labels_bound_other": "每篇判定的文章都与翻译一样从你的“News 每日预算”中支付，每天最多 {{total}} 篇。当它设为“不花费”时，不会判定任何文章。",
       "labels_admin": "你管理着这个实例：分类功能在“管理 › JEV”中开启，用途为“News 分类与广告”。",
       "labels_admin_open": "打开 JEV 设置"
     },
@@ -27472,7 +28413,7 @@
     "translation": {
       "ready": "可阅读",
       "pending": "正在为你准备该文章",
-      "unavailable": "该文章暂无你语言的版本"
+      "unavailable": "该文章的译文不可用"
     },
     "article": {
       "unavailable": "正文不可用",

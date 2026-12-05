@@ -159,3 +159,108 @@ The voice never holds a tool, a credential or a row of its own.
 ## Amendment 2026-11-07 — the personality governs the voice ([ADR-373](ADR-373-The-Personality-Governs-The-Voice.md))
 
 The mandate's personality line becomes the voice sessions' ONE personality block, with its order of precedence (facts and acts first, the personality over every other word and the delivery), and the frame loses its own tone (« keep small talk brief and warm »). A session's expression wire is decided at its start by the provider and frozen on the record.
+
+## Amendment 2026-12-04 — a model that sees: the person's camera
+
+Owner request, 2026-12-04: let a live session take a video input — the webcam on a desktop,
+the camera of a phone in the web app and in the Android and iOS shells. The voice model keeps
+the conversation (decision above); it may now SEE what the person shows it, the way it hears
+what they say. Nothing else changes: the camera is a second input of the same session, on the
+person's own key, never a tool, a credential or a record.
+
+- **A capability of the MODEL, declared** (`LiveModelCapabilities.video_input`): a Gemini live
+  model reads images sent as `realtimeInput.video`, one a second at most (live guide « Sending
+  video », read 2026-12-04). The three families LIA's capability table describes declare it
+  (3.8 Live, 3.8 Live Extended Thinking, 2.5 Flash native audio); a model the table does not
+  describe keeps the conservative row and sees nothing — describing one is a row of that table
+  and a price. GPT-Live, ElevenLabs and Fish Audio declare none: their wires carry no image.
+- **Offered where three facts hold, decided once at the start** (`domains/live/video.py`): the
+  deployment allows it (`LIVE_VIDEO_ENABLED`), the model sees, and the session's tariff PRICES
+  an image. The vendor bills images at a rate of their own (1.00 USD per 1M tokens on the 3.8
+  live tier, 3.00 on 2.5 native audio, read 2026-12-04), so the tariff row gained
+  `video_input_unit_price` through the whole pricing chain (admin form, workbook, cache,
+  `LiveRates`; migration `c63f9e1ad2b8`, which writes a rate only for a model the provider says
+  sees and never over a typed one, the reference seed held equal to it by
+  `test_live_video_pricing_migration_guard.py`). A frame the meter could not price would leave
+  the person's spend ceiling unenforceable: the rule that already keeps a model with no audio
+  pair out of the live mode (ADR-185, ADR-300 wave 3). The policy travels in the start's answer
+  (`LiveVideoInput`: interval, longest edge, JPEG quality, resolution), every bound a setting.
+- **The person turns it on, and nothing before** (`lib/live/session-camera.ts`, its one owner):
+  off at every start; on at their press, only while the session is live; released at their
+  press, at the standby (no socket, nothing billed: the camera goes with it), when the page is
+  hidden, and at the end. A start that lands after a change of mind is released at once; one
+  still OPENING when the page hides is let land, because the system's permission sheet can hide
+  the page meanwhile (measured for the microphone on iOS), and a page that stays hidden puts the
+  session to sleep past its grace, the camera with it. When the PROVIDER closes a connection
+  the session resumes, the camera is released too and the person told (`interrupt()`): the
+  resumed connection gets no image, so an image the provider refuses can never close it again
+  and again. A refusal is told once, by its kind: the person said no, no camera opened, or the
+  connection was lost.
+- **Still images, never a track** (`lib/live/camera-capture.ts`): a JPEG at the published
+  interval, its longest edge bounded, one encode at a time (a slow device skips a frame). The
+  resolution travels WITH each image (`realtimeInput.mediaResolution`, the MediaResolution
+  MESSAGE `{level}` — see the production correction below), so a session whose camera never
+  turns on keeps its setup unchanged: `enableAffectiveDialog` taught that a setup field the
+  provider refuses closes the whole session.
+- **Counted apart, priced at its rate** (`lib/live/meter.ts`): the provider's `VIDEO` and
+  `IMAGE` prompt tokens are image tokens, never text; image tokens with no image rate make the
+  cost read unavailable, never a figure that prices them as text.
+- **Seen by the person**: while on, the banner shows the preview (mirrored when the camera
+  that OPENED faces the person, the browser's word over the side asked) and a witness (« LIA
+  sees your camera »). The other camera is one press away where the device has two and says
+  which way the open one faces (a phone's front and back); a desktop's webcams say nothing, so
+  asking for « the other side » could reopen the same one: their choice stays the browser's.
+- **The shells**: Android declares `CAMERA` (Capacitor grants a WebView's video capture only
+  then), the hardware not required; the iOS camera sentence names both uses.
+
+### What it costs, on purpose
+
+- **Android asks once more**: until this amendment the shell left `CAMERA` undeclared, so a file
+  input's photo went to the camera app with no prompt. Declared, Android refuses that intent to
+  an app that does not hold the permission: the first photo now asks for it too.
+- The shells reach the stores only with their next release; nothing of the camera was proven on
+  a device.
+
+### Measured (2026-12-04, no provider contacted, nothing paid)
+
+- In Chromium on its fake camera (`apps/web/e2e/smoke/chat-live-session.spec.ts`): offered where
+  the start published the policy, off until pressed, JPEG images sent with the detail asked,
+  preview and witness shown, no horizontal scroll at 390 px, axe clean, the camera's track ENDED
+  once the session sleeps.
+- On PostgreSQL: the image rate crosses the workbook, and an emptied cell clears it
+  (`apps/api/tests/integration/domains/llm/test_pricing_import_service.py`).
+
+### Production correction (2026-12-04, the evening of the first release)
+
+- **What happened**: the owner turned the camera on in a Gemini session on a phone; the
+  session broke off and reconnected without end, then ended (`resumption_failed`), and a new
+  start was refused for a minute. Prometheus: eleven credentials minted for that session in
+  forty seconds, the twelfth refused by the per-account limit (`LIVE_MINT_RATE_LIMIT_*`). The
+  limit was the symptom; the API's log could not say the cause, because the resumption path
+  dropped the provider's close word (« reconnect failed » alone).
+- **The cause, measured** on the browser's own path (LIA's mint, its setup, the constrained
+  v1beta socket) with the owner's key, owner-approved, a few cents: the bare enum
+  `"mediaResolution": "MEDIA_RESOLUTION_MEDIUM"` closes the socket at the first image — 1007
+  « Invalid value at 'realtime_input.media_resolution' (…v1beta.MediaResolution) ». The field
+  exists (the reference lists it) but it is a MESSAGE whose one member is `level`: the first
+  release had checked the field, not the shape of its value, and the browser tests stood in
+  for the provider. The same image without the field, or with `{"level": …}`, keeps the
+  session open; a 108 kB image too.
+- **Fixed**: the frame carries `{"level": …}`; a provider close that the session resumes
+  releases the camera and says so (no image follows a reconnection); the end carries the
+  provider's last close word (`reconnect failed after close 1007: …`).
+- **Measured on the way** (gemini-3.8-live, the image tokens of the usage report): 266 at
+  `low` and `medium` alike, 540 at `high`, the same at 640×480 and 768×576. The guide's 70 and
+  280, which this amendment first quoted, do not hold for the Live API: at one image a second
+  `medium` costs ~0.96 M image tokens an hour.
+
+### Stated limits
+
+- Proven against the provider only by the correction above (one model, gemini-3.8-live, one
+  image per session); a long camera session on a phone is not. `high` reads small text at about
+  twice the image tokens of `medium`, an operator's choice (`LIVE_VIDEO_RESOLUTION`).
+- The images reach the voice model only: a delegated turn receives the request the voice model
+  writes, never a picture.
+- Theatre sessions offer no camera: their start publishes no policy.
+- A session past the vendor's audio-and-video default (2 minutes) relies on the context
+  compression and the resumption every LIA session already asks for.

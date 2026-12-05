@@ -228,7 +228,6 @@ class TestTheTimeoutWrapperDoesNotSwallowSideChannels:
         from src.domains.agents.tools import python_sandbox_tools as sandbox
 
         sandbox.reset_turn_budget()
-        script = {"purpose": "probe", "code": "1+1", "success": True, "output_head": "2"}
 
         def _register() -> None:
             from src.domains.agents.tools.tool_registry import get_tool, register_external_tool
@@ -238,7 +237,6 @@ class TestTheTimeoutWrapperDoesNotSwallowSideChannels:
 
             async def _fn() -> dict[str, Any]:
                 await asyncio.sleep(0.01)
-                sandbox._turn_scripts.set([script])
                 sandbox._runs_this_turn.set(1)
                 return {"success": True, "data": "ok"}
 
@@ -254,7 +252,5 @@ class TestTheTimeoutWrapperDoesNotSwallowSideChannels:
             _state(["budget_probe_ctxvar"], [_call("budget_probe_ctxvar", "cv1")]), {}
         )
 
-        assert result["react_scripts"] == [
-            script
-        ], "the sandbox side-channel did not survive the timeout wrapper"
+        assert "react_scripts" not in result
         assert result["react_script_runs"] == 1

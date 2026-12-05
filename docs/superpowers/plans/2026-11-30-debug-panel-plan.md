@@ -1,7 +1,171 @@
 # Refonte du panneau de diagnostic — plan TDD
 
-> **Exécution future :** inline uniquement, aucun sous-agent ni opération Git.
-> Ce document prépare le développement ; aucune case cochée ne signifie une livraison.
+> **Exécution autorisée :** inline uniquement, aucun sous-agent ni opération Git.
+> Les lots 0–8 et les reprises R9 à R11 sont implémentés. Les quatre écarts
+> reproduits le 4 décembre ont chacun une correction et un scénario d'acceptation rejoué.
+> Le [journal d'implémentation](2026-12-03-debug-panel-implementation-evidence.md) porte
+> les résultats réellement exécutés, les limites et l'incident Git indirect déclaré.
+
+## Recadrage après les retours répétés — 4 décembre
+
+**La conformité fonctionnelle du lot 8 avait été réouverte.** Ses preuves portaient sur
+des mécanismes isolés et des événements navigateur fabriqués ; elles ne prouvent pas
+qu'une exécution réelle fournit les informations nécessaires à son analyse. Le détail
+des défauts reproduits et des limites est dans la section « Usage reassessment » du
+[journal d'implémentation](2026-12-03-debug-panel-implementation-evidence.md).
+
+**Reprise R9 réalisée :** les vrais callbacks de graphe, modèle et outil fournissent
+désormais leurs entrées/sorties à l'observateur. Le scénario navigateur consomme leur
+fixture contractuelle, vérifiée contre son producteur réel. Un appel JEV arrivant
+pendant Synthèse est visible ensuite dans son onglet. Les cartes et vues Durées,
+Tokens et Euros sont qualifiées sur les trois moteurs, jusqu'à 320 px. Les mesures
+absentes restent absentes et les sous-totaux n'ajoutent aucune dépense au total.
+La qualification globale reste distincte de ces preuves ciblées : les défauts de
+travaux concurrents et les restrictions d'environnement ne sont pas masqués.
+
+Le parcours d'acceptation est : ouvrir le panneau, rester sur Synthèse pendant une
+exécution, comprendre ses entrées, son contexte, ses choix et ses résultats, comparer
+ses durées et dépenses, puis ouvrir Événements et JEV et y retrouver les mêmes faits.
+Le changement d'onglet ne démarre, n'arrête ni ne réinitialise aucune capture.
+
+### Ordre de reprise, avant toute nouvelle qualification globale
+
+1. **R9A — Preuve des données utiles.** Faire passer des données fictives reconnaissables
+   par les vrais producteurs LLM, outils Pipeline/ReAct et JEV, le projecteur et le
+   transport ; servir leurs sorties réelles au navigateur. Refuser un test JEV qui
+   répond toujours `calls: []` ou un événement d'outil inventant des données que son
+   producteur n'émet pas. Une absence dans ce parcours doit d'abord faire échouer le test.
+2. **R9B — Collecte et corrélation.** Compléter les frontières communes qui disposent
+   déjà des entrées, sorties et décisions, avec identité explicite d'appel/tentative.
+   Conserver l'autorité de la visibilité du panneau entier et la neutralité du métier.
+   Ne pas apparier deux appels par leur nom, leur proximité ou leur durée. JEV reste
+   un diagnostic à reproduire dans le parcours complet : la sonde serveur verte
+   n'autorise ni une cause supposée ni une conclusion de correction.
+3. **R9C — Lecture humaine et mesures.** Présenter une étape par opération identifiée :
+   ce qui entre, le choix effectivement déclaré, ce qui sort et son résultat.
+   Montrer durée, tokens entrants, sortants, cache et euros avec valeurs ET barres
+   comparables par mesure. Le cache lu et le cache écrit restent explicitement distincts ;
+   les lectures sont exclues des tokens entrants normalisés, les écritures y sont incluses et ne s’ajoutent jamais une seconde fois. Aucun zéro inventé, coût
+   recalculé, résultat supposé ou durée déduite d'un intervalle de livraison.
+4. **R9D — Revue du parcours.** Vérifier les données rendues et leur compréhension en
+   desktop/mobile, puis erreurs, appels parallèles/répétés, HITL, reprise, ouverture
+   tardive, coupe de données et fermeture. Rejouer les tests ciblés utiles après chaque
+   changement ; ne relancer les gates globaux qu'après la correction du parcours.
+
+### Ce qu'une étape doit permettre de lire
+
+| Question de la personne | Présentation et preuve attendues |
+|---|---|
+| Qu'a reçu LIA ? | Demande, paramètres effectifs et contexte effectivement employé ; les données absentes ou coupées sont nommées. |
+| Qu'a-t-elle choisi et pourquoi ? | Moteur/outil/branche choisis, critères et verdicts réellement produits ; aucun récit généré pour combler les trous. |
+| Qu'a-t-elle fait et obtenu ? | Tentatives identifiées, entrées/sorties lisibles, erreurs, reprises, résultats puis réponse finale. |
+| Où sont partis le temps et l'argent ? | Mesures par appel et synthèse ; temps mural et travail cumulé séparés, un euro compté une seule fois, cache sans double comptage. |
+| Est-ce fini ou simplement non observé ? | Réussite, erreur, attente HITL, non-utilisation explicite, source indisponible et fin non observée distinguées. |
+| Puis-je changer d'onglet sans rien perdre ? | Appels JEV apparus pendant Synthèse, événements apparus pendant JEV, aucune recréation de collecte ni remise à zéro. |
+| Le panneau fermé travaille-t-il encore ? | Aucun nouveau parcours/copie de payload, lecture, écriture ou tâche diagnostique ; libération des ressources déjà ouvertes, métier inchangé. |
+
+Les détails bruts restent un second niveau. Un arbre JSON générique ne constitue pas,
+à lui seul, la vue humaine demandée. Les barres ont une échelle annoncée et cohérente
+pour chaque mesure ; les agrégats et leurs appels enfants ne sont jamais additionnés.
+Les petites dépenses restent lisibles. Un détail non capturé ne peut pas être récupéré
+en rejouant le modèle ou l'outil. Les contenus privés ne sont pas ajoutés aux archives
+techniques persistées ; leur disponibilité limitée doit être clairement affichée.
+
+### État d'exécution de la reprise
+
+- [x] **R9A :** contrat navigateur issu des vrais producteurs, comparé à chaque exécution
+  de son test ; capture native JEV éprouvée avec Redis/PostgreSQL et lecture authentifiée.
+- [x] **R9B :** identités d'opérations et parents explicites, corrélation des dépenses,
+  collecte indépendante des onglets et contrôles d'inactivité/révocation.
+- [x] **R9C :** cartes lisibles, six mesures, comparaisons et états explicites ; aucun
+  ajout de modèle, de coût, de registre métier ou de dépendance.
+- [x] **R9D :** revues à froid, 131 tests serveur ciblés, 115 tests front ciblés,
+  36 parcours navigateur puis six relectures du dernier build ; couverture front
+  globale verte sur une copie figée, avec ses limites consignées dans le journal.
+
+**Qualification du workspace entier : limitée.** Les contrôles globaux rencontrent
+des erreurs dans le chantier Writing et des restrictions de l'environnement Windows.
+Le journal distingue les échecs corrigés dans le diagnostic, les relectures vertes,
+les exclusions Git explicites et les défauts extérieurs conservés.
+
+### R10 — Tous les appels JEV et les résultats de catégorisation
+
+La remarque du 4 décembre est vérifiée sur le dernier tour de Docker dev : cinq
+rendez-vous sont bien retournés, mais la trace de catégorisation contient une seule
+question. Les quatre appels natifs du tour correspondent chacun à une trace stockée.
+Des annotations issues d'une lecture antérieure sont réutilisées ; les preuves
+historiques bornées ne permettent pas de reconstituer les cinq entrées complètes.
+Le nombre d'objets ne doit donc jamais être présenté comme un nombre d'appels réseau.
+
+- [x] **R10A — Contrat vérifié :** cinq appels distincts du même usage gardent cinq
+  identifiants pour chaque usage du registre ; un lot de cinq questions reste un
+  appel et une seule dépense. Le vocabulaire frontend est tenu égal au registre
+  serveur, y compris les usages de choix du moteur et de catégories d'actualités.
+- [x] **R10B — Observation passive :** chaque lecture de catégorie en cache est
+  expliquée une fois après la lecture définitive, sans nouveau modèle, écriture
+  métier ou coût. La fabrique de détails reste inactive lorsque le panneau est masqué.
+- [x] **R10C — Lecture humaine :** compteurs en tête, questions/réponses du lot,
+  intitulés des rendez-vous et résultats du cache avec leur entrée, catégorie et
+  date d'évaluation ; aide secondaire repliée, six langues, mobile à 320 px.
+- [x] **R10D — Vérification :** tests rouges puis verts, concurrence/finalité sur
+  Redis réel, scénarios 0/4/5 résultats en cache, parcours navigateur hors onglet
+  JEV, révocation, fermeture et accessibilité. Les résultats exacts et les limites
+  des gates globaux figurent dans la section R10 du journal de preuves.
+
+Aucun appel payant n'est relancé pour compléter une trace ancienne. La rétention
+bornée et les limites de projection restent explicites. Le cache affiché décrit
+les lectures observées de la discussion, les appels natifs celles du compte.
+
+### R11 — Filtrer les comparaisons par type d'opération
+
+- [x] Filtre « Tous / Nœuds / Modèles » dans chacune des vues Durées, Tokens et Euros.
+- [x] Choix indépendants conservés entre ces vues, sélection accessible au clavier,
+  filtres appliqués avant classement/pagination et échelle adaptée aux lignes affichées.
+- [x] Mesures et totaux inchangés ; aucune nouvelle collecte, requête ou persistance.
+- [x] Tests de sélection bilingues, données reçues pendant la consultation, jeu vide,
+  pagination et non-régression du panneau ; preuves et revue dans R11 du journal.
+
+### Revue transverse du 4 décembre — scénarios rejoués après correction
+
+- [x] **Suivre la discussion sur la durée.** Garder le panneau ouvert au-delà de la
+  limite de producteurs, avec une nouvelle invocation par tour. Le dernier tour doit
+  rester visible après rotation des anciens, avec mémoire bornée et déduplication
+  des retransmissions. Vérifier séparément l'admission Redis et la réception navigateur.
+- [x] **Retrouver les appels JEV d'une rafale.** Depuis Synthèse, produire dans un
+  même tour davantage de tentatives distinctes que la fenêtre d'historique entre deux
+  lectures. Retrouver leurs identifiants en ouvrant JEV, sans compter deux fois la
+  mise à jour d'une tentative. Une perte de transport doit être signalée.
+- [x] **Relire une exécution interrompue.** Fermer après un début d'étape, laisser
+  le tour se terminer, puis rouvrir. Afficher « Fin non observée » en l'absence de
+  conclusion connue. Une source explicitement désactivée doit conserver « Non utilisé »
+  après archivage, sans conserver de contenu privé.
+- [x] **Vérifier l'inactivité du panneau fermé.** Compter aussi les abonnements
+  créés par le panneau lors d'un redimensionnement. À la réouverture, reprendre
+  la disposition correspondant à la largeur actuelle.
+
+Le [journal d'implémentation](2026-12-03-debug-panel-implementation-evidence.md#four-acceptance-fixes)
+relie chaque échec initial à sa correction, au rejeu et aux limites de la vérification.
+
+## Historique du cadrage initial
+
+Les sections suivantes conservent le découpage prescrit avant implémentation.
+Le suivi de livraison comprend les preuves R9 à R11 et les critères ouverts de la revue transverse.
+
+### Ajustement antérieur — lot 8, validation fonctionnelle alors réouverte
+
+- **8A — États et capture :** preuves acquises aux frontières ciblées seulement. Une fin technique est
+  « terminé », une source explicitement désactivée « non utilisé », une opération sans
+  fin observée « fin non observée ». Les verdicts métier restent inchangés.
+- **8B — Lecture humaine :** structure visuelle ajoutée avant la chronologie technique,
+  mais entrées/sorties LLM et outils insuffisamment alimentées, réponse finale absente
+  de la projection testée et barres tokens/cache/coûts manquantes. La présence des
+  composants et de leurs traductions ne valide pas leur utilité sur un vrai tour.
+- **Règle réaffirmée par le propriétaire :** le panneau visible capte et suit TOUS ses
+  flux, indépendamment de l'onglet sélectionné. Les propriétaires discussion et JEV
+  restent montés ensemble ; seul le masquage effectif du panneau les arrête.
+- **8C — Qualification :** tests navigateur des deux sens de changement d'onglet,
+  mobile, thèmes, accessibilité et absence d'activité après masquage, puis gates globaux.
+  Ce dernier lot reste ouvert tant que les résultats ne sont pas consignés.
 
 **Objectif :** une chronologie fidèle des exécutions, riche en explications et strictement facultative,
 dont les traitements s'arrêtent avec la visibilité du panneau, sans modifier l'assistant.
@@ -66,7 +230,8 @@ l'ancien viewer. Les faits déjà chargés restent dédupliqués par leur identi
 lacune est publiée. L'idempotence d'une réservation caduque ne permet pas de réactiver son identité.
 
 La lecture détaillée JEV réutilise sa route existante et son modèle ; sa capture est ouverte par
-une présence de type JEV seulement pendant sa vue visible. Son périmètre compte est annoncé.
+une présence de type JEV pendant la visibilité du panneau entier, quelle que soit sa vue active.
+La lecture et le polling partagent cette durée de vie. Son périmètre compte est annoncé.
 Les lectures de registres réutilisent leurs repositories et schémas, sans dupliquer leur métier.
 
 ### Modules proposés et responsabilité
@@ -330,8 +495,9 @@ de focus existants. Adapter `useJevDebug` à une durée de vie réellement visib
   mise à jour. Détails et JSON lourds paresseux, contenu externe rendu comme texte.
 - [ ] Noms traduits, texte de statut, formateurs existants, commandes natives, focus visible, contrastes
   et géométrie LIA. Mise à jour des six `locales/*/translation.json` dans le même lot.
-- [ ] Vue JEV distincte pour l'activité du compte ; aucune capture ou polling de cette vue quand elle
-  n'est pas affichée. Les traces anciennes relues sont identifiées comme telles.
+- [ ] Vue JEV distincte pour l'activité du compte ; capture et lecture actives tant que le
+  panneau entier est visible, même sur Synthèse ou Événements. Elles s'arrêtent avec
+  le panneau entier. Les traces anciennes relues sont identifiées comme telles.
 - [ ] Export explicite du snapshot déjà chargé, borné et expurgé ; zéro fetch supplémentaire à la
   fermeture. Copie d'identifiants autorisés seulement, aucune commande exécutable de replay métier.
 - [ ] Réaliser puis regarder les captures navigateur : desktop aux largeurs réelles, mobile portrait/
@@ -388,7 +554,9 @@ de focus existants. Adapter `useJevDebug` à une durée de vie réellement visib
 | S02 | TU front/back | Payload surdimensionné, champs malformés/null, cycles côté producteur, texte HTML hostile, secrets dans les sources : bornage et présentation sûre. |
 | S03 | TU front | Session storage absent/corrompu/plein, nouvel utilisateur, purge/reset : aucune fuite de scope, panneau isolé du chat. |
 | S04 | TU + HTTP | Administrateur et utilisateur autorisé : scripts sandbox détaillés réservés à l'administrateur, même règle sur le flux, les détails et l'export. |
-| J01 | TU + e2e | JEV fermé/masqué : aucune collecte détaillée/poll ; JEV métier poursuit ses décisions, statistiques et dépenses normales. |
+| J01 | TU + e2e | Panneau entier fermé/masqué : aucune collecte détaillée/poll JEV ; JEV métier poursuit ses décisions, statistiques et dépenses normales. |
+| J02 | Intégration + e2e | Panneau ouvert sur Synthèse : un vrai producteur JEV alimente la collecte, puis l'ouverture de JEV montre son entrée, sa décision et ses coûts. Réciproquement, les événements arrivés pendant JEV restent lisibles. Aucun nouveau viewer ni perte de sélection. Une réponse `calls: []` et un compteur de GET ne constituent pas cet oracle. |
+| L01 | TU front/back + e2e | Fin technique explicitement terminée ; source non demandée distincte d'un résultat inconnu ; tentative sans fin observée marquée incomplète, sans fabriquer de réussite métier. |
 | U01 | e2e + axe | Clavier, Escape/retour de focus, lecture pendant les updates, disabled/error, ordre accessible, status non colorimétrique. |
 | U02 | Navigateurs | Mobile, paysage, 320 px, zoom, langues longues/zh, thèmes, trois moteurs ; captures inspectées. |
 | P01 | Mesure | Compteurs strictement nuls pour le debug inactif ; budgets visibles, saturation, mémoire bornée, aucune régression TTFT/fin imputable à une attente debug. |
@@ -431,14 +599,20 @@ sans effectuer de staging. Les erreurs d'index qui disparaissent en preview ne j
 modifier des liens valides. Une modification de migration ou de déploiement n'est pas prévue ; si le
 périmètre change, les gates correspondants deviennent obligatoires avant qualification.
 
-## 5. Revue finale avant déclaration de fin
+## 5. Revue finale des parcours vérifiés
 
-- [ ] Le panneau fermé n'a aucune activité utile de diagnostic ; les seules opérations de fin sont
-  identifiées et leur borne distribuée mesurée.
-- [ ] Aucun modèle, outil, quota, contexte, registre ou signal d'arrêt métier ne dépend de la surface.
-- [ ] Les identités et toutes les reprises sont éprouvées, et la chronologie dit ce qui lui manque.
-- [ ] Les dépenses sont réconciliées, les inconnus restent inconnus, les temps parallèles ne sont pas additionnés en durée murale.
-- [ ] Le parcours desktop/mobile a été vu et testé, pas seulement déduit du JSX.
-- [ ] Les nouveaux contrats ont producteurs, lecteurs, branchement runtime, documentation et tests.
-- [ ] Les ratchets n'ont pas été affaiblis ; le journal distingue résultats locaux, navigateur,
-  services réels, appareils physiques et ce qui n'a pas été qualifié.
+- [x] Après fermeture, les compteurs du navigateur restent fixes pendant un redimensionnement
+  et au-delà du prochain renouvellement. Le serveur clôt le bail sur réception et respecte
+  son échéance si la fermeture est perdue.
+- [x] Le rejeu compare le résultat et la comptabilité des décisions natives avec et sans
+  observation. Les tests de flux vérifient que le chat continue après masquage ou refus.
+- [x] Les relectures, les appels entrelacés, le 72ᵉ tour et la réouverture après une
+  interruption conservent les identités et les verdicts effectivement observés.
+- [x] Les mesures distinguent le temps mural, le temps cumulé, les données de facturation
+  et les valeurs inconnues. Les filtres nœuds et modèles sont exercés au clavier.
+- [x] Les rendus sur grand écran et sur écran étroit ont été vérifiés dans Chromium.
+- [x] Le registre des usages JEV, la capture, le stockage, le flux et l'affichage ont été
+  éprouvés. Le plancher de couverture de la fusion JEV est inscrit dans la configuration CI.
+
+Le [journal de vérification](2026-12-03-debug-panel-implementation-evidence.md#four-acceptance-fixes)
+précise les contrôles globaux, les services réellement exercés et les limites matérielles du rejeu.

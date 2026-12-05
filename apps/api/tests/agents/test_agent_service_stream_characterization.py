@@ -288,6 +288,8 @@ class FakeVoiceCommentService:
 
     instances: list[FakeVoiceCommentService] = []
     fail_direct_tts: bool = False
+    # Read by the coordinator after an early end: this engine never went down.
+    engine_down: bool = False
 
     def __init__(self, tracker=None, run_id=None, lia_gender=None, user_id=None) -> None:
         self.lia_gender = lia_gender
@@ -304,7 +306,9 @@ class FakeVoiceCommentService:
         drain_task = asyncio.create_task(self.streamer.drain())
         return self.streamer, drain_task
 
-    async def stream_direct_tts(self, text, user_language, max_sentences):
+    async def stream_direct_tts(
+        self, text, user_language, max_sentences, *, stop_when_engine_down=False
+    ):
         if FakeVoiceCommentService.fail_direct_tts:
             raise RuntimeError("tts synthesis boom")
         yield _audio(0)
@@ -375,6 +379,7 @@ class Harness:
         *,
         voice_enabled: bool = False,
         original_run_id: str | None = None,
+        run_id: str | None = None,
         state: dict | None = None,
         tts_usage_script: list[dict | None] | None = None,
         fail_direct_tts: bool = False,
@@ -388,6 +393,7 @@ class Harness:
         self.stop_after = stop_after
         self.voice_enabled = voice_enabled
         self.original_run_id = original_run_id
+        self.run_id = run_id
         self.state = state if state is not None else {"messages": [], "metadata": {}}
         self.tts_usage_script = tts_usage_script or []
         self.fail_direct_tts = fail_direct_tts
@@ -613,7 +619,7 @@ class Harness:
                 user_language="fr",
                 user_timezone=DEFAULT_USER_DISPLAY_TIMEZONE,
                 target=conversation_target(USER_ID, CONVERSATION_ID, runtime_id=RUNTIME_ID),
-                run_id=self.original_run_id or str(uuid.uuid4()),
+                run_id=self.run_id or self.original_run_id or str(uuid.uuid4()),
                 original_run_id=self.original_run_id,
                 user_execution_mode=self.user_execution_mode,
             )

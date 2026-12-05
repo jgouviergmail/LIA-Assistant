@@ -7,8 +7,9 @@
  * debrief that opens a relationship card, one button
  * per kind of action on a person's page, a
  * relationship's rows dated like an e-mail, the number a place shares between
- * its list row and its pin, and the sandbox-network permissions a person
- * revokes in place. Timer-driven micro-demos; last phase = resting frame.
+ * its list row and its pin, the sandbox-network permissions a person
+ * revokes in place, and a Word version shown on its own page with its changes
+ * marked. Timer-driven micro-demos; last phase = resting frame.
  */
 
 'use client';
@@ -335,13 +336,14 @@ const HEADER_DOCK_STEPS: readonly TimelineStep<HeaderDockPhase>[] = [
   { at: 1500, state: 'mail' },
   { at: 2300, state: 'files' },
 ];
-const HEADER_DOCK_ICONS: readonly { icon: LucideIcon; phase?: Exclude<HeaderDockPhase, 'rest'> }[] = [
-  { icon: MessageSquare },
-  { icon: CalendarDays, phase: 'calendar' },
-  { icon: Mail, phase: 'mail' },
-  { icon: FileText, phase: 'files' },
-  { icon: Globe },
-];
+const HEADER_DOCK_ICONS: readonly { icon: LucideIcon; phase?: Exclude<HeaderDockPhase, 'rest'> }[] =
+  [
+    { icon: MessageSquare },
+    { icon: CalendarDays, phase: 'calendar' },
+    { icon: Mail, phase: 'mail' },
+    { icon: FileText, phase: 'files' },
+    { icon: Globe },
+  ];
 const HEADER_DOCK_CURSOR: Record<HeaderDockPhase, string> = {
   rest: 'left-[66%] top-[78%] opacity-0',
   calendar: 'left-[44%] top-[56%] opacity-100',
@@ -1516,7 +1518,95 @@ function MailMadeMarksScene({ active, labels }: SceneProps) {
   );
 }
 
+type VersionPagePhase = 'page' | 'marked' | 'outlined';
+const VERSION_PAGE_STEPS: readonly TimelineStep<VersionPagePhase>[] = [
+  { at: 0, state: 'page' },
+  { at: 900, state: 'marked' },
+  { at: 1900, state: 'outlined' },
+];
+
+/** The three marks the legend names, in the colours the history draws them. */
+const VERSION_PAGE_LEGEND = [
+  ['added', 'bg-success/60'],
+  ['removed', 'bg-destructive'],
+  ['formatting', 'bg-warning'],
+] as const;
+
+/**
+ * A Word version on its own page (ADR-398 amendment 2026-12-04 (b)): the
+ * formatted page opens first, then its changes are marked on it — an addition
+ * in green, a deletion struck through in red, changed formatting underlined in
+ * orange — and a paragraph whose change no revision can show takes an orange
+ * bar in the margin. Never the words beside the page. Resting frame: every
+ * mark shown.
+ */
+function VersionOnItsPageScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(VERSION_PAGE_STEPS, { active });
+  const marked = phase !== 'page';
+  const outlined = phase === 'outlined';
+  return (
+    <div className={cn(STAGE, 'gap-2')}>
+      <div className="w-full max-w-[210px] rounded-md border border-border bg-background px-3 py-2 shadow-sm">
+        <span className="mb-1.5 block truncate text-px-10 font-medium text-foreground/80">
+          {labels.version}
+        </span>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1">
+            <SkeletonLine w="w-2/5" />
+            <span
+              className={cn(
+                'h-2 w-1/4 rounded-full transition-colors duration-500',
+                marked ? 'bg-success/60' : 'bg-muted-foreground/15'
+              )}
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="relative h-2 w-1/3 rounded-full bg-muted-foreground/15">
+              <span
+                className={cn(
+                  'absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-destructive transition-opacity duration-500',
+                  marked ? 'opacity-100' : 'opacity-0'
+                )}
+              />
+            </span>
+            <SkeletonLine w="w-1/2" />
+          </div>
+          <div
+            className={cn(
+              'relative -mx-1 flex items-center gap-1 rounded-sm px-1 py-0.5 transition-colors duration-500',
+              outlined ? 'bg-warning/10' : 'bg-transparent'
+            )}
+          >
+            <span
+              className={cn(
+                'absolute -left-1 top-0 h-full w-0.5 rounded-full bg-warning transition-opacity duration-500',
+                outlined ? 'opacity-100' : 'opacity-0'
+              )}
+            />
+            <span
+              className={cn(
+                'h-2 w-1/2 rounded-full border-b-2 bg-muted-foreground/15 transition-colors duration-500',
+                marked ? 'border-warning' : 'border-transparent'
+              )}
+            />
+            <SkeletonLine w="w-1/4" />
+          </div>
+        </div>
+      </div>
+      <div className="flex w-full max-w-[220px] items-center justify-center gap-2 text-px-9 text-muted-foreground">
+        {VERSION_PAGE_LEGEND.map(([label, tone]) => (
+          <span key={label} className="flex min-w-0 items-center gap-1">
+            <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', tone)} />
+            <span className="truncate">{labels[label]}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const FIND_SCENES: Readonly<Record<string, SceneComponent>> = {
+  version_on_its_page: VersionOnItsPageScene,
   mail_made_marks: MailMadeMarksScene,
   known_servers: KnownServersScene,
   place_numbers: PlaceNumbersScene,

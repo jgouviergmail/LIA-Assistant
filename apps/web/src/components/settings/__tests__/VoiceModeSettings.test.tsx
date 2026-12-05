@@ -149,6 +149,28 @@ describe('VoiceModeSettings — who receives the audio', () => {
     ).toBeInTheDocument();
   });
 
+  it('never calls billed, or a cloud, an engine the instance runs itself', async () => {
+    // ADR-267 amendment 2026-12-04: the server says the remote engine bills nothing.
+    get.mockResolvedValue({
+      stt_remote_available: true,
+      stt_remote_provider: 'ollama',
+      stt_remote_billed: false,
+    });
+    useAuth.mockReturnValue(authed({ voice_stt_mode: 'remote' }));
+    renderWithProviders(<VoiceModeSettings lng="en" />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText('settings.voice_mode.stt_remote_privacy_notice_own_server|Ollama')
+      ).toBeInTheDocument()
+    );
+    expect(
+      screen.getByText('settings.voice_mode.stt_mode_remote_description_own_server|Ollama')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/stt_remote_privacy_notice\|/)).toBeNull();
+    expect(screen.queryByText(/stt_mode_remote_description\|/)).toBeNull();
+  });
+
   it('never names an engine it could not read', async () => {
     get.mockRejectedValue(new Error('offline'));
     useAuth.mockReturnValue(authed({ voice_stt_mode: 'remote' }));

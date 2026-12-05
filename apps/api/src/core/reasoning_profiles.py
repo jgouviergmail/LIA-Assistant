@@ -232,6 +232,10 @@ _RULES: list[tuple[str, tuple[str, ...], ReasoningProfile]] = [
     # live model matches no rule and resolves unknown: it reasons on its own
     # terms and nothing about it is configurable. Rendered into a Live API
     # ``setup`` by ``domains/live/providers/gemini.py``, never into a kwarg.
+    # Gemini 4 Live resolves unknown too, deliberately: its ``LOW``..``HIGH``
+    # levels switch it to another tool lifecycle (see the capability table of
+    # ``domains/live/providers/gemini.py``), so LIA keeps its fast default mode
+    # by sending no level.
     (
         "gemini_live",
         ("gemini-3.8-live-extended-thinking",),

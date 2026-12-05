@@ -32,12 +32,14 @@ how a Grafana row nests its children).
 from __future__ import annotations
 
 import ast
+import functools
 import importlib.util
 import json
 import re
 import sys
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -51,6 +53,22 @@ METRIC_FACTORIES = frozenset({"Counter", "Gauge", "Histogram", "Summary", "Info"
 
 #: Suffixes Prometheus exposes for histogram/summary families.
 EXPOSED_SUFFIXES = ("", "_bucket", "_count", "_sum")
+
+#: The ways a gauge is written. A use that is none of them cannot be named by the walk.
+GAUGE_METHODS = frozenset(
+    {"set", "inc", "dec", "set_to_current_time", "set_function", "track_inprogress"}
+)
+
+#: Gauges that count work in flight: raised when it starts and lowered when it ends, by
+#: the process doing it. The work dies with the process, so starting again from zero IS
+#: the truth. Anything else moved by ``inc()`` / ``dec()`` alone counts events under a
+#: name that states a quantity (``gauges_counting_events``).
+IN_FLIGHT_GAUGES: dict[str, str] = {
+    "browser_sessions_active": "browser sessions a worker holds open; they close with it",
+    "http_requests_in_progress": "requests being served; none outlives its process",
+    "subagent_active_count": "sub-agent runs in progress in the worker that started them",
+    "voice_websocket_connections_active": "open voice sockets; a restart closes them",
+}
 
 
 def _load_dashboard_walker() -> Any:
@@ -72,8 +90,197 @@ def _rel(path: Path) -> str:
         return path.name
 
 
-def metrics_defined_in_code(src_dir: Path | None = None) -> dict[str, str]:
-    """Return ``{metric_name: repo-relative defining file}`` for every code metric.
+class MetricDefinition(NamedTuple):
+    """One ``prometheus_client`` metric as the code declares it.
+
+    A named tuple, not a dataclass: the guards load this script by path without
+    registering it in ``sys.modules``, where a dataclass under postponed
+    annotations cannot resolve its own module.
+
+    Attributes:
+        name: The name given to the constructor.
+        kind: ``Counter``, ``Gauge``, ``Histogram``, ``Summary``, ``Info`` or ``Enum``.
+        labels: The label names, or None when one of them could not be read.
+        multiprocess_mode: A gauge's mode across workers, None when not declared.
+        variable: The module-level name the metric is bound to, None when unbound.
+        file: Repo-relative defining file.
+        line: Line of the constructor call.
+    """
+
+    name: str
+    kind: str
+    labels: tuple[str, ...] | None
+    multiprocess_mode: str | None
+    variable: str | None
+    file: str
+    line: int
+
+    @property
+    def series(self) -> tuple[str, ...]:
+        """The series names Prometheus exposes for this metric."""
+        if self.kind == "Counter":
+            return (self.name.removesuffix("_total") + "_total",)
+        if self.kind == "Histogram":
+            return tuple(self.name + suffix for suffix in ("_bucket", "_count", "_sum"))
+        if self.kind == "Summary":
+            return (self.name, self.name + "_count", self.name + "_sum")
+        if self.kind == "Info":
+            return (self.name + "_info",)
+        return (self.name,)
+
+
+def _string_constants(tree: ast.Module) -> dict[str, str]:
+    """Module-level ``NAME = "value"`` bindings, annotated or not."""
+    found: dict[str, str] = {}
+    for node in tree.body:
+        target: ast.expr | None = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target = node.targets[0]
+        elif isinstance(node, ast.AnnAssign):
+            target = node.target
+        value = getattr(node, "value", None)
+        if (
+            isinstance(target, ast.Name)
+            and isinstance(value, ast.Constant)
+            and isinstance(value.value, str)
+        ):
+            found[target.id] = value.value
+    return found
+
+
+def _label_names(node: ast.expr | None, constants: dict[str, str]) -> tuple[str, ...] | None:
+    """A metric's label names; None when an element is neither a literal nor a known constant."""
+    if node is None:
+        return ()
+    if not isinstance(node, ast.List | ast.Tuple):
+        return None
+    names: list[str] = []
+    for element in node.elts:
+        if isinstance(element, ast.Constant) and isinstance(element.value, str):
+            names.append(element.value)
+        elif isinstance(element, ast.Name) and element.id in constants:
+            names.append(constants[element.id])
+        else:
+            return None
+    return tuple(names)
+
+
+def _parse_source(path: Path) -> ast.Module:
+    """Parse one source file, refusing an interpreter that cannot read the tree.
+
+    The backend targets one Python version and uses its syntax. Skipping a file
+    the running interpreter cannot parse made the measurement lie in silence:
+    under a 3.13 interpreter 327 files of this tree were dropped, six metrics
+    with them, and every figure read as a success (measured 2026-12-03).
+    """
+    try:
+        return ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    except SyntaxError as error:
+        raise RuntimeError(
+            f"{_rel(path)} does not parse under Python {sys.version.split()[0]} "
+            f"(line {error.lineno}: {error.msg}). Run this script with the project's "
+            "interpreter (apps/api/.venv)."
+        ) from error
+
+
+def _definition(
+    node: ast.Call, constants: dict[str, str], bound: dict[int, str], path: Path
+) -> MetricDefinition | None:
+    """The metric a constructor call declares; None when the call is no metric."""
+    func = node.func
+    kind = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+    first = node.args[0] if node.args else None
+    if (
+        kind not in METRIC_FACTORIES
+        or not isinstance(first, ast.Constant)
+        or not isinstance(first.value, str)
+    ):
+        return None
+    keywords = {keyword.arg: keyword.value for keyword in node.keywords if keyword.arg}
+    labels = node.args[2] if len(node.args) > 2 else keywords.get("labelnames")
+    mode = keywords.get("multiprocess_mode")
+    return MetricDefinition(
+        name=first.value,
+        kind=str(kind),
+        labels=_label_names(labels, constants),
+        multiprocess_mode=mode.value if isinstance(mode, ast.Constant) else None,
+        variable=bound.get(id(node)),
+        file=_rel(path),
+        line=node.lineno,
+    )
+
+
+class _Scan(NamedTuple):
+    """What one walk of the source tree read.
+
+    Attributes:
+        definitions: The metrics declared, by name.
+        read: Every identifier and attribute name the tree reads.
+        references: How many times each identifier is read.
+        moves: Per identifier, the gauge methods called on it and how many of its reads
+            each one accounts for.
+    """
+
+    definitions: dict[str, MetricDefinition]
+    read: frozenset[str]
+    references: dict[str, int]
+    moves: dict[str, dict[str, int]]
+
+
+def _receivers(node: ast.expr) -> list[str]:
+    """The identifiers a method is called on: ``g``, ``g.labels(...)``, ``(a if c else b)``."""
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, ast.IfExp):
+        return _receivers(node.body) + _receivers(node.orelse)
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "labels"
+    ):
+        return _receivers(node.func.value)
+    return []
+
+
+@functools.lru_cache(maxsize=4)
+def _scan(root: Path) -> _Scan:
+    """One walk of the tree: the metrics it declares, and how every identifier is read."""
+    field_names = root / "core" / "field_names.py"
+    shared = _string_constants(_parse_source(field_names)) if field_names.exists() else {}
+    found: dict[str, MetricDefinition] = {}
+    read: set[str] = set()
+    references: dict[str, int] = {}
+    moves: dict[str, dict[str, int]] = {}
+    for path in sorted(root.rglob("*.py")):
+        tree = _parse_source(path)
+        constants = {**shared, **_string_constants(tree)}
+        nodes = list(ast.walk(tree))
+        bound = {
+            id(node.value): target.id
+            for node in nodes
+            if isinstance(node, ast.Assign | ast.AnnAssign)
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            if isinstance(target, ast.Name) and node.value is not None
+        }
+        for node in nodes:
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                read.add(node.id)
+                references[node.id] = references.get(node.id, 0) + 1
+            elif isinstance(node, ast.Attribute):
+                read.add(node.attr)
+                if node.attr in GAUGE_METHODS:
+                    for receiver in _receivers(node.value):
+                        methods = moves.setdefault(receiver, {})
+                        methods[node.attr] = methods.get(node.attr, 0) + 1
+            elif isinstance(node, ast.Call):
+                definition = _definition(node, constants, bound, path)
+                if definition is not None:
+                    found.setdefault(definition.name, definition)
+    return _Scan(found, frozenset(read), references, moves)
+
+
+def metric_definitions(src_dir: Path | None = None) -> dict[str, MetricDefinition]:
+    """Every metric the code declares, with its kind and its label names.
 
     Parsed with AST rather than a regex: the constructors span several lines
     and carry comments, and a regex over source text cannot tell a metric
@@ -81,30 +288,109 @@ def metrics_defined_in_code(src_dir: Path | None = None) -> dict[str, str]:
     2026-08-29 on this tree: 490 with AST against 491 with a regex, the extra
     entry being ``ZoneInfo("UTC")`` read as an ``Info`` metric.
 
+    A label written as a constant (``FIELD_NODE_NAME``) is resolved in the
+    defining module first, then in ``core/field_names.py``.
+
+    Args:
+        src_dir: Backend source root; defaults to ``apps/api/src``.
+
+    Returns:
+        Mapping of metric name to its definition, the first one met winning.
+    """
+    return dict(_scan(src_dir or SRC_DIR).definitions)
+
+
+def gauges_counting_events(
+    src_dir: Path | None = None, in_flight: Mapping[str, str] | None = None
+) -> list[str]:
+    """Gauges only ever moved by ``inc()`` / ``dec()`` that are not work in flight.
+
+    Such a gauge holds "raised minus lowered since this process started". That is the
+    truth for work in flight, which ends with the process. For rows that outlive it the
+    figure restarts from zero with every worker and goes below it on the deletion of an
+    older row: five gauges named "how many spaces, documents and sources exist" said that
+    on 2026-12-03, and their panels showed zero after every deployment (ADR-185).
+
+    Exact on what it reads: a gauge with one use this walk cannot name (handed to a
+    function, held in a tuple, bound to another name) is left out.
+
+    Args:
+        src_dir: Backend source root; defaults to ``apps/api/src``.
+        in_flight: The gauges declared as work in flight; defaults to
+            :data:`IN_FLIGHT_GAUGES`.
+
+    Returns:
+        The sorted names of the gauges to set from a reading, or to declare.
+    """
+    declared = IN_FLIGHT_GAUGES if in_flight is None else in_flight
+    return sorted(set(_event_moved_gauges(src_dir)) - set(declared))
+
+
+def stale_in_flight_gauges(
+    src_dir: Path | None = None, in_flight: Mapping[str, str] | None = None
+) -> list[str]:
+    """Declared in-flight gauges that no longer are gauges moved by ``inc()`` / ``dec()`` alone.
+
+    Args:
+        src_dir: Backend source root; defaults to ``apps/api/src``.
+        in_flight: The declaration to check; defaults to :data:`IN_FLIGHT_GAUGES`.
+
+    Returns:
+        The sorted names to remove from the declaration.
+    """
+    declared = IN_FLIGHT_GAUGES if in_flight is None else in_flight
+    return sorted(set(declared) - set(_event_moved_gauges(src_dir)))
+
+
+def _event_moved_gauges(src_dir: Path | None) -> list[str]:
+    scan = _scan(src_dir or SRC_DIR)
+    found: list[str] = []
+    for definition in scan.definitions.values():
+        if definition.kind != "Gauge" or definition.variable is None:
+            continue
+        methods = scan.moves.get(definition.variable, {})
+        every_use_named = sum(methods.values()) == scan.references.get(definition.variable, 0)
+        if methods and every_use_named and set(methods) <= {"inc", "dec"}:
+            found.append(definition.name)
+    return found
+
+
+def metrics_without_writer(src_dir: Path | None = None) -> list[str]:
+    """Metrics bound to a name that no code ever reads back: nothing can write them.
+
+    ``hitl_resumption_total = Counter(...)`` with no ``hitl_resumption_total``
+    anywhere else is a series that stays absent for ever, and a panel over it
+    reads as a healthy silence. Four were found on 2026-12-03, three of them on
+    a dashboard. A name listed in ``__all__`` is a string, not a read; an import
+    is not a read either.
+
+    This is the exact half of the question. A metric whose only writer is a
+    function nobody calls needs a reachability analysis this script does not do.
+
+    Args:
+        src_dir: Backend source root; defaults to ``apps/api/src``.
+
+    Returns:
+        The sorted metric names with no reader of their binding.
+    """
+    scan = _scan(src_dir or SRC_DIR)
+    return sorted(
+        definition.name
+        for definition in scan.definitions.values()
+        if definition.variable is not None and definition.variable not in scan.read
+    )
+
+
+def metrics_defined_in_code(src_dir: Path | None = None) -> dict[str, str]:
+    """Return ``{metric_name: repo-relative defining file}`` for every code metric.
+
     Args:
         src_dir: Backend source root; defaults to ``apps/api/src``.
 
     Returns:
         Mapping of metric name to the file that defines it.
     """
-    root = src_dir or SRC_DIR
-    found: dict[str, str] = {}
-    for path in sorted(root.rglob("*.py")):
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except SyntaxError:  # pragma: no cover - defensive
-            continue
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call) or not node.args:
-                continue
-            func = node.func
-            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-            if name not in METRIC_FACTORIES:
-                continue
-            first = node.args[0]
-            if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                found.setdefault(first.value, _rel(path))
-    return found
+    return {name: definition.file for name, definition in metric_definitions(src_dir).items()}
 
 
 def coverage_rule_files() -> list[Path]:
@@ -155,14 +441,37 @@ def observability_corpus() -> str:
 
 
 def uncovered_metrics(
-    defined: dict[str, str] | None = None, corpus: str | None = None
+    defined: dict[str, str] | None = None,
+    corpus: str | None = None,
+    definitions: dict[str, MetricDefinition] | None = None,
 ) -> list[str]:
-    """Metric names defined in code but referenced nowhere in observability."""
-    defined = defined if defined is not None else metrics_defined_in_code()
+    """Metric names defined in code but referenced nowhere in observability.
+
+    A counter declared without its ``_total`` suffix is exposed WITH it
+    (``prometheus_client`` adds it), so a panel reads ``foo_total`` while the
+    code says ``foo``: the kind is read from the definitions to match that
+    series too. Before, four such counters sat in the baseline as blind while
+    a dashboard drew them (measured 2026-12-03).
+
+    Args:
+        defined: ``{metric name: file}``; every metric of the tree by default.
+        corpus: The expressions to search; every dashboard and loaded rule by default.
+        definitions: The definitions the kinds are read from; those of the tree
+            when ``defined`` is left out, none otherwise.
+
+    Returns:
+        The sorted names no expression reads.
+    """
+    if definitions is None:
+        definitions = metric_definitions() if defined is None else {}
+    defined = defined if defined is not None else {n: d.file for n, d in definitions.items()}
     blob = corpus if corpus is not None else observability_corpus()
     missing = []
     for name in defined:
-        pattern = "|".join(re.escape(name + suffix) for suffix in EXPOSED_SUFFIXES)
+        names = {name + suffix for suffix in EXPOSED_SUFFIXES}
+        if name in definitions:
+            names.update(definitions[name].series)
+        pattern = "|".join(re.escape(candidate) for candidate in sorted(names))
         if not re.search(rf"\b(?:{pattern})\b", blob):
             missing.append(name)
     return sorted(missing)
@@ -199,8 +508,9 @@ EXTERNAL_PRODUCERS: dict[str, str] = {
     "traces_spanmetrics_": "remote_write:infrastructure/observability/tempo/tempo.yml",
 }
 
-#: Series Prometheus synthesizes for every target it scrapes.
-SYNTHETIC_SERIES = frozenset({"up"})
+#: Series Prometheus writes itself: `up` for every target it scrapes, `ALERTS` for
+#: every alerting rule whose condition holds (pending or firing).
+SYNTHETIC_SERIES = frozenset({"up", "ALERTS"})
 
 _PROMQL_NOISE = (
     re.compile(r"#[^\n]*"),  # comments of multi-line rule expressions
@@ -336,7 +646,9 @@ def _write_baseline(uncovered: list[str]) -> None:
         ),
         "uncovered": sorted(uncovered),
     }
-    BASELINE_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    # LF whatever the platform: the file is `eol=lf`, and a CRLF copy written on
+    # Windows reads as wholly changed until Git normalises it.
+    BASELINE_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def _update_baseline(defined: dict[str, str], missing: list[str]) -> int:
@@ -367,17 +679,27 @@ def _check_producers() -> int:
     """Refuse a series read with no producer, or a declared producer nothing configures."""
     orphans = series_without_producer()
     unconfigured = unconfigured_external_producers()
-    if not orphans and not unconfigured:
+    events = gauges_counting_events()
+    stale = stale_in_flight_gauges()
+    if not orphans and not unconfigured and not events and not stale:
         print("producers: every series a panel or a loaded rule reads has a producer.")
         return 0
     print(
         f"::error::{len(orphans)} series read with no producer, "
-        f"{len(unconfigured)} declared producer(s) not configured:"
+        f"{len(unconfigured)} declared producer(s) not configured, "
+        f"{len(events)} gauge(s) counting events, {len(stale)} stale in-flight declaration(s):"
     )
     for series, sources in sorted(orphans.items()):
         print(f"  {series}  <- {', '.join(sorted(sources))}")
     for problem in unconfigured:
         print(f"  {problem}")
+    for name in events:
+        print(
+            f"  {name} is only ever moved by inc()/dec(): set it from a reading, "
+            "or declare it in IN_FLIGHT_GAUGES with what makes it work in flight"
+        )
+    for name in stale:
+        print(f"  {name} is declared in IN_FLIGHT_GAUGES and is no longer such a gauge")
     return 1
 
 
@@ -386,8 +708,9 @@ def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     if "--producers" in args:
         return _check_producers()
-    defined = metrics_defined_in_code()
-    missing = uncovered_metrics(defined)
+    definitions = metric_definitions()
+    defined = {name: definition.file for name, definition in definitions.items()}
+    missing = uncovered_metrics(defined, definitions=definitions)
     covered = len(defined) - len(missing)
 
     if "--json" in args:

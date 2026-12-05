@@ -27,7 +27,7 @@ export type MeetingImportFormat = 'import_wav' | 'import_mp3' | 'import_m4a';
 /** Where a meeting's audio came from: a recording's stream or an imported file. */
 export type MeetingAudioFormat = MeetingLiveFormat | MeetingImportFormat;
 
-export type MeetingSttProvider = 'elevenlabs' | 'openai' | 'fishaudio' | 'local';
+export type MeetingSttProvider = 'elevenlabs' | 'openai' | 'fishaudio' | 'ollama' | 'local';
 
 export type MeetingSttEnginePreference = 'auto' | 'remote' | 'local';
 

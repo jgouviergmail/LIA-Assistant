@@ -325,8 +325,8 @@
     },
     "46": {
       "title": "Geplante Hintergrundaufgaben",
-      "summary": "Wechselkurse, Aufräumen des Gedächtnisses, Versand der Erinnerungen: Manche Aufgaben müssen von selbst laufen. Ein asynchroner Scheduler startet sie nach Cron-Ausdrücken, fährt sauber herunter und veröffentlicht seine Metriken.",
-      "src": "c380e75a9b5a"
+      "summary": "Wechselkurse, Aufräumen des Gedächtnisses, Versand der Erinnerungen: Manche Aufgaben müssen von selbst laufen. Ein asynchroner Scheduler startet sie nach Cron-Ausdrücken, fährt sauber herunter und veröffentlicht seine Metriken. Ein Aufgabenplan zeigt Administratoren jede Aufgabe, wie oft sie läuft und wann als Nächstes, so wie ihn der einzige Prozess veröffentlicht, der sie startet.",
+      "src": "de76320cb097"
     },
     "47": {
       "title": "Google Workspace, eine einzige Integration",
@@ -690,8 +690,8 @@
     },
     "119": {
       "title": "Alarme, die wirklich wecken",
-      "summary": "Das Alerting war ohne schriftliche Entscheidung abgeschaltet worden. Ein minimaler Kern lebenswichtiger Alarme läuft wieder an, von Prometheus ausgewertet und per E-Mail verschickt, jeder mit seiner Handlungsanleitung.",
-      "src": "cf0390f395b3"
+      "summary": "Das Alerting war ohne schriftliche Entscheidung abgeschaltet worden. Ein minimaler Kern lebenswichtiger Alarme läuft wieder an, von Prometheus ausgewertet und per E-Mail verschickt, jeder mit seiner Handlungsanleitung. Der Kern deckt auch fehlschlagende Durchläufe, Checkpoints, abgelehnte OAuth-Rückrufe und ausgelastete Verbindungen ab: Jeder Alarm kommt mit seinen Testfällen hinein, und jede Umgebung lädt ihre eigenen Schwellen.",
+      "src": "9c76d167303f"
     },
     "120": {
       "title": "„Zu meinem Bruder“ führt nicht mehr irgendwohin",
@@ -1140,8 +1140,8 @@
     },
     "209": {
       "title": "Ein chronologisches Debug-Panel",
-      "summary": "Das Debug-Panel zeigte die Schritte durcheinander. Jeder Aufruf trägt jetzt seinen Zeitpunkt, gemessen ab Beginn des Laufs, und das Panel folgt der echten Ausführungsreihenfolge.",
-      "src": "0dc2c461cf6c"
+      "summary": "Versuche und Aufrufe bleiben in der Reihenfolge der empfangenen Ereignisse getrennt. Beobachtung folgt der Sichtbarkeit, unbekannte Zeiten und Kosten bleiben unbekannt, und Register werden ausdrücklich gelesen, ohne die Arbeit des Assistenten zu verändern.",
+      "src": "7010311a9b91"
     },
     "210": {
       "title": "Eine Aktion wird nicht wiederholt",
@@ -1170,8 +1170,8 @@
     },
     "215": {
       "title": "LIA zu Hause installieren",
-      "summary": "Ein geführter Installer baut die Anwendung lokal oder nutzt per Prüfsumme verifizierte Images und liest ein Geheimnis nie anders als über die Standardeingabe.",
-      "src": "7634d82b6e82"
+      "summary": "Ein geführter Installer baut die Anwendung lokal oder nutzt per Prüfsumme verifizierte Images und liest ein Geheimnis nie anders als über die Standardeingabe. Eine Neuinstallation startet mit der Modellkonfiguration, die die Produktion nutzt: Die Standardwerte des Codes sind diese Konfiguration, und für sie wird keine Zeile geschrieben.",
+      "src": "1387152a94ba"
     },
     "216": {
       "title": "Eine Obergrenze für die ganze Instanz",
@@ -1430,8 +1430,8 @@
     },
     "267": {
       "title": "Ollama als nativer Anbieter",
-      "summary": "Ollama wird über seinen nativen Client bedient, und sein Server deklariert selbst, was seine Modelle können: Werkzeuge, Vision, Reasoning, Kontextgröße.",
-      "src": "2bbcee96c172"
+      "summary": "Ollama wird über seinen nativen Client bedient, und sein Server deklariert selbst, was seine Modelle können: Werkzeuge, Vision, Reasoning, Kontextgröße. Der eigene Server der Instanz kann Antworten auch vorlesen und Sprache transkribieren, mit den Stimmen seines Modells, ohne etwas zu berechnen.",
+      "src": "c6c6d244a021"
     },
     "268": {
       "title": "Eine Wiederholungs-Engine, eine wiederkehrende Erinnerung",
@@ -1590,8 +1590,8 @@
     },
     "299": {
       "title": "Der Live-Modus: in Echtzeit sprechen",
-      "summary": "Ein Sprachmodell hört zu und antwortet im selben Atemzug, mit deinem eigenen Schlüssel; jede Bitte um Daten oder eine Aktion wird an LIAs Engine delegiert, mit denselben Regeln wie im Chat.",
-      "src": "df0c01b409f7"
+      "summary": "Ein Sprachmodell hört zu und antwortet im selben Atemzug, mit deinem eigenen Schlüssel; jede Bitte um Daten oder eine Aktion wird an LIAs Engine delegiert, mit denselben Regeln wie im Chat. Mit einem Modell, das sehen kann, kann die Person ihm auch ihre Kamera zeigen: Standbilder, höchstens eines pro Sekunde, nur während der Sitzung und bei jedem Start aus.",
+      "src": "ab6c711cfeac"
     },
     "300": {
       "title": "Ein zweiter Live-Anbieter",
@@ -1705,8 +1705,8 @@
     },
     "322": {
       "title": "Eine Routine hat nur eine Uhr",
-      "summary": "Eine Routine folgt entweder einem Zeitplan oder einer Bedingung – nie beidem: Zuerst wählt man, wann sie läuft, und nur die Felder dieser Wahl werden angezeigt. Eine Routine, die auf etwas wartet, hat keine Uhrzeiten mehr: LIA prüft die Bedingung selbst, Tag und Nacht, bis zu einem optionalen letzten Tag. Sie läuft nur bei etwas Neuem, nie zweimal für dasselbe, innerhalb eines Tageslimits.",
-      "src": "6e761628bbd0"
+      "summary": "Eine Routine folgt entweder einem Zeitplan oder einer Bedingung – nie beidem: Zuerst wählt man, wann sie läuft, und nur die Felder dieser Wahl werden angezeigt. Eine Routine, die auf etwas wartet, hat keine Uhrzeiten mehr: LIA prüft die Bedingung selbst, Tag und Nacht, bis zu einem optionalen letzten Tag. Sie läuft nur bei etwas Neuem, nie zweimal für dasselbe, innerhalb eines Tageslimits. Eine Bedingung kann auch auf das achten, was LIA selbst aufbewahrt – einen News-Artikel, eine empfangene SMS, einen Gesundheitswert, ein Workboard-Ticket – oder auf den Geburtstag eines Kontakts.",
+      "src": "62c6a219587a"
     },
     "323": {
       "title": "Jeder Satz in deiner Sprache",
@@ -1730,8 +1730,8 @@
     },
     "327": {
       "title": "Ein Skill von anderswo wird als Daten gelesen, und die Bibliothek installiert, was gelesen wurde",
-      "summary": "Skills lassen sich auf skills.sh oder unter einer GitHub-Adresse suchen, vor der Installation einzeln lesen und aktuell halten; installiert wird genau der gelesene Commit, jede Datei geprüft. Ein anderswo geschriebener Skill läuft getrennt, nur mit seinen eigenen Dateien: nie mit den Konnektoren der Person, keine Bilder oder Webinhalte in seinen Antworten. Ein Skill kann eigene Befehle in einer Wegwerfkopie seines Ordners ausführen, Netzwerk nur zu erlaubten Hosts, und einer, den der Chat schreibt, kommt erst auf den Klick der Person hinzu.",
-      "src": "26f9206a5fb1"
+      "summary": "Skills lassen sich auf skills.sh oder unter einer GitHub-Adresse suchen, vor der Installation einzeln lesen und aktuell halten; installiert wird genau der gelesene Commit, jede Datei geprüft. Ein anderswo geschriebener Skill läuft getrennt, nur mit seinen eigenen Dateien: nie mit den Konnektoren der Person, keine Bilder oder Webinhalte in seinen Antworten. Ein Skill kann eigene Befehle in einer Wegwerfkopie seines Ordners ausführen, Netzwerk nur zu erlaubten Hosts, und einer, den der Chat schreibt, kommt erst auf den Klick der Person hinzu. Eine Person kann einem Skill oder allen Skills eines Plugins eigene API-Schlüssel geben: verschlüsselt, nie wieder angezeigt, jeder nur an einen Host gesendet.",
+      "src": "ec59ac290032"
     },
     "328": {
       "title": "Der Heartbeat hat kein Tageskontingent mehr: jeder Durchlauf erreicht die Entscheidung",
@@ -1760,8 +1760,8 @@
     },
     "333": {
       "title": "Logs, Traces und Metriken verweisen aufeinander, und die Beobachtungskette überwacht sich selbst",
-      "summary": "Eine Logzeile öffnet den Trace ihrer Anfrage, ein Trace öffnet seine Logs und Metriken, ein Latenzpunkt öffnet das Beispiel, das ihn erzeugt hat: In der Produktion als defekt gemessene Verknüpfungen funktionieren jetzt. Die Kette, die diese Signale transportiert, wird ihrerseits überwacht, mit einem Alarm, wenn Logs verloren gehen, und alle Dashboards folgen einer Konvention: eine Woche Verlauf und ein gemeinsames Menü.",
-      "src": "9180ad307663"
+      "summary": "Eine Logzeile öffnet den Trace ihrer Anfrage, ein Trace öffnet seine Logs und Metriken, ein Latenzpunkt öffnet das Beispiel, das ihn erzeugt hat: In der Produktion als defekt gemessene Verknüpfungen funktionieren jetzt. Die Kette, die diese Signale transportiert, wird ihrerseits überwacht, mit einem Alarm, wenn Logs verloren gehen, und alle Dashboards folgen einer Konvention: eine Woche Verlauf und ein gemeinsames Menü. Eine Prüfung liest, was jedes Panel abfragt, und lehnt eines ab, das behauptet, was seine Reihen nicht sagen; jede Metrik erreicht ein Panel.",
+      "src": "53c1fc8975ac"
     },
     "334": {
       "title": "Ein persönlicher sprechender Avatar mit einer hörbaren Ausgabe — vorgeschlagener Entwurf",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Die Hauptunterhaltung bleibt bestehen und jede Unterhaltung hat ihren eigenen Laufzeitkontext",
-      "summary": "Eine Schaltfläche öffnet die Hauptunterhaltung und benannte Unterhaltungen mit eigenem Verlauf und eigener Anzeige. Automatische Nachrichten landen in der Hauptunterhaltung. Einstellungen und Gelerntes gelten für das ganze Konto. Beim Zurücksetzen oder Löschen wird die gewählte Laufzeitgeneration stillgelegt und ihre Bereinigung nachverfolgt.",
-      "src": "3d0c881877ab"
+      "summary": "Eine Schaltfläche öffnet die Hauptunterhaltung und benannte Unterhaltungen mit eigenem Verlauf und eigener Anzeige. Automatische Nachrichten landen in der Hauptunterhaltung. Einstellungen und Gelerntes gelten für das ganze Konto. Beim Zurücksetzen oder Löschen wird die gewählte Laufzeitgeneration stillgelegt und ihre Bereinigung nachverfolgt. Ein mitten in der Arbeit beendeter Prozess blockiert nichts mehr: PostgreSQL bezeugt, dass er tot ist, und was er hielt, gibt der Nächste frei, der es braucht.",
+      "src": "9533597a7c92"
     },
     "379": {
       "title": "Eine aufgelistete E-Mail sagt, ob sie beantwortet wurde",
@@ -2080,8 +2080,8 @@
     },
     "398": {
       "title": "Schreibvorschläge beziehen sich auf eine Version",
-      "summary": "LIA arbeitet mit einer gespeicherten Version. Die Person prüft die Passage vor der Übernahme. Original und frühere Versionen bleiben verfügbar.",
-      "src": "759c7a5e1f42"
+      "summary": "LIA arbeitet mit einer gespeicherten Version. Die Person prüft die Passage vor der Übernahme. Original und frühere Versionen bleiben verfügbar. In einem Word-Dokument setzt LIA auch ein Bild oder ein Diagramm der ausgewählten Zahlen, und der Verlauf zeigt jede Version auf ihrer formatierten Seite.",
+      "src": "bea6b96f32a2"
     },
     "399": {
       "title": "Jede Mail nur einmal beurteilt",
@@ -2100,8 +2100,8 @@
     },
     "402": {
       "title": "News: gewählte Quellen und erfasste Kosten",
-      "summary": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt.",
-      "src": "b0028a73e975"
+      "summary": "News vereint deine Quellen, Themen und gespeicherten Kopien in einem Feed in deiner Sprache. Bereits passende Texte bleiben unverändert. Jede KI-Hilfe wird gewählt, ihre Zitate werden geprüft und ihre Kosten erfasst; ein unbekanntes Anbieterergebnis wird nie automatisch wiederholt. Das Budget des Kontos ist der einzige Hebel für alles, was News bezahlt, und die bezahlte Arbeit hält mit einem vollen Feed mit.",
+      "src": "310e99af5778"
     }
   }
 }

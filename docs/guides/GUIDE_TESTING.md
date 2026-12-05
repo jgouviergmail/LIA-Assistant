@@ -3288,6 +3288,25 @@ uniquement par une réponse fausse ou un widget absent.
 | `tests/unit/domains/connectors/clients/test_provider_parity_contract.py` | Une dérive de signature ou de contrat entre les providers d'une catégorie fonctionnelle (`protocols.py` n'était jamais importé à l'exécution : le contrat était décoratif). |
 | `tests/unit/domains/agents/display/test_component_rendering_contract.py` | Une carte qui n'échappe pas ses données, qui émet une URI `javascript:`, ou qui lève sur un payload dégradé. |
 
+### Un module suivi n'importe jamais un fichier que git ne tient pas
+
+Un fichier ignoré par `.gitignore` n'apparaît jamais dans `git status` : sur le poste qui
+l'a écrit, tout passe ; un clone neuf, et donc la CI, échoue. Le 2026-12-05, vingt-deux tests
+indexés importaient `tests/helpers/debug_observation.py` et `debug_execution.py`, cachés par la
+règle des scripts jetables `debug_*.py` (l'exception ne couvrait que `apps/api/src`). Deux
+gardes lisent l'INDEX, qui dit ce qu'un clone reçoit :
+
+- `apps/web/src/__tests__/tracked-imports.guard.test.ts` : chaque import relatif d'un module
+  JavaScript ou TypeScript suivi doit viser un fichier suivi ;
+- `apps/api/tests/unit/test_tracked_imports_resolve_guard.py` : un module Python suivi
+  n'importe aucun fichier présent sur le disque sans être indexé (non suivi ou ignoré), lu par
+  l'arbre syntaxique (`import`, `from … import`, imports relatifs), les candidats trouvés par
+  `git grep` pour rester rapide. Un nom calculé passé à `importlib.import_module` lui échappe,
+  et un test le dit.
+
+La réparation est d'indexer le fichier, ou d'ancrer la règle qui le cache
+(`git check-ignore -v <chemin>` la nomme).
+
 ### Leçons transférables
 
 - **Le périmètre d'un `try/except` décide de la gravité.** `response_node` enveloppe *tout* le rendu des cartes dans un `except (ValueError, KeyError, TypeError, AttributeError, RuntimeError)` qui se contente d'un `logger.warning`. Une seule carte qui lève ne dégrade donc pas *sa* carte : elle supprime **toutes** les cartes de la réponse. D'où l'invariant testé « un composant ne lève jamais », vérifié sur des payloads que les producteurs émettent réellement (champs `null`, scalaire à la place d'une liste, nombre en chaîne).

@@ -222,3 +222,40 @@ blocking postconditions, the bootstrap run with the two keys, the verifier
 green, then the workflow's own probes — login and a streamed chat — answered
 through the fake on both wire formats. The four-leg matrix itself runs on
 GitHub at the next release.
+
+## Amendment 2026-12-05 — the code defaults are the production configuration; the seed writes no slot row
+
+The owner asked that the LLM configuration production runs become both the
+default configuration (what « Reset » restores, what a slot without a row runs)
+and the configuration of a first installation. Two copies of one configuration
+drift — the 2026-11-11 extraction already differed from production on 47 slots
+three weeks later — so it now lives in ONE place:
+
+- `LLM_DEFAULTS` (`apps/api/src/domains/llm_config/constants.py`) is
+  production's effective configuration read on 2026-12-05 with a read-only
+  session (each row merged over the code default exactly as `merge_config`
+  does): every field of every slot, the voices of the speech slots excepted,
+  as in the 2026-11-11 extraction. Proven equal, field by field, before the
+  write (89 slots, no difference);
+- `llm_config_seed.sql` stays in the six-file bundle — its digest is part of
+  the bundle's identity — but writes no row, and
+  `test_llm_config_seed_references_guard.py` refuses one written again. A fresh
+  install has no override: every card says « Default » and « Reset » restores
+  what the install started from. No migration writes a slot row on an empty
+  database (each slot migration copies a row the instance already holds);
+- `verify_reference_seeds.sql` and its copy in `verify_installation.py` drop
+  the `llm_config_overrides` floor; the referential check stays, and the
+  provider coverage check reads the defaults under whatever rows the database
+  holds;
+- decision 6's derivation reads the defaults alone
+  (`install_contract.py`): the required keys stay **Anthropic + DeepSeek**, and
+  what stays degraded without a key shrinks to image generation (OpenAI),
+  remote dictation (ElevenLabs), speech synthesis and the radio's voices
+  (Fish Audio) and searches by meaning (Gemini) — the training, news and
+  writing slots now run on the required providers.
+
+An instance already installed keeps its rows; the slots it never configured
+move to the new defaults at its next upgrade. The public demonstrator points
+every chat slot at its single model but used to inherit the defaults' effort,
+which production's configuration raises: it now writes its own
+(`DEMO_INSTANCE_LLM_REASONING_LEVEL`, `low`).

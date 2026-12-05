@@ -3,15 +3,7 @@ Core validation utilities.
 Centralized validators for common data types.
 """
 
-import re
 from zoneinfo import ZoneInfo, available_timezones
-
-# Email validation regex - checks basic format:
-# - At least one char before @
-# - At least one char between @ and last dot
-# - At least one char after last dot (TLD)
-# Intentionally not overly strict to avoid rejecting valid edge cases
-EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def validate_email(email: str) -> bool:
@@ -19,9 +11,18 @@ def validate_email(email: str) -> bool:
     Validate email address format.
 
     Checks basic structure: local@domain.tld
-    - Must contain exactly one @
-    - Must have a domain with at least one dot (TLD required)
-    - No whitespace allowed
+    - Must contain exactly one @, with at least one character before it
+    - Must have a domain with a dot that has something on both sides (TLD required)
+    - No whitespace allowed (leading and trailing blanks are trimmed first)
+
+    Intentionally not stricter, to avoid rejecting valid edge cases.
+
+    The reading is linear in the length of the text. It runs on the event loop over
+    values a third party may have written (what a connected server returned, what a
+    model put in a tool call), and the pattern it replaces
+    (``^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$``) tried every dot of the domain again on a text
+    that could not match: 32 KB cost a worker about 2 s of CPU (py/polynomial-redos, ADR-326).
+    It decides exactly what that pattern decided (``test_validators.py``).
 
     Args:
         email: Email address to validate
@@ -41,7 +42,14 @@ def validate_email(email: str) -> bool:
     """
     if not email or not isinstance(email, str):
         return False
-    return bool(EMAIL_REGEX.match(email.strip()))
+    candidate = email.strip()
+    local, at, domain = candidate.partition("@")
+    if not local or not at or "@" in domain:
+        return False
+    if any(map(str.isspace, candidate)):
+        return False
+    # A dot that is neither the domain's first character nor its last.
+    return "." in domain[1:-1]
 
 
 def validate_timezone(timezone: str) -> bool:

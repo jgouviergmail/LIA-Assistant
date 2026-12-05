@@ -535,6 +535,13 @@ export const SETTINGS_SECTION_REGISTRY: Readonly<
       return <AdminDiagnosticsSection lng={lng} />;
     },
   },
+  'admin-scheduler': {
+    render: async lng => {
+      const { default: AdminSchedulerAgendaSection } =
+        await import('./AdminSchedulerAgendaSection');
+      return <AdminSchedulerAgendaSection lng={lng} />;
+    },
+  },
   'admin-public-demo-link': {
     render: async lng => {
       const { default: AdminPublicDemoLinkSection } = await import('./AdminPublicDemoLinkSection');

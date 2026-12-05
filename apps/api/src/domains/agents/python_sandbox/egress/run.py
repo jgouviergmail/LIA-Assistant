@@ -48,6 +48,7 @@ from src.domains.agents.python_sandbox.egress.hosts import (
     ConnectorHost,
     HostDecision,
     HostStatus,
+    RunKey,
     classify_hosts,
 )
 from src.domains.agents.python_sandbox.egress.registry import LiveRun, RunCredential
@@ -106,6 +107,7 @@ async def decide_hosts(
     gate: ConnectorGate,
     grants: Mapping[str, bool],
     with_connectors: bool = True,
+    skill_keys: tuple[RunKey, ...] = (),
 ) -> HostDecision:
     """Classify the declared hosts for this account.
 
@@ -119,6 +121,8 @@ async def decide_hosts(
             it never reaches the person's connectors, so such a host is only
             reachable as the operator's or the person's grant, and no token
             travels.
+        skill_keys: The keys the person typed for the skill whose command runs:
+            their hosts are permitted for this run.
 
     Returns:
         The decision, ``unknown`` naming what nobody permitted.
@@ -128,11 +132,17 @@ async def decide_hosts(
         connectors=await active_connector_hosts(gate, user_id) if with_connectors else {},
         operator_hosts={h.lower() for h in get_settings().python_sandbox_egress_hosts},
         grants=grants,
+        key_hosts=frozenset(key.host for key in skill_keys),
     )
 
 
 async def plan_network_run(
-    decision: HostDecision, *, run_id: str, user_id: UUID, gate: ConnectorGate
+    decision: HostDecision,
+    *,
+    run_id: str,
+    user_id: UUID,
+    gate: ConnectorGate,
+    skill_keys: tuple[RunKey, ...] = (),
 ) -> NetworkRunPlan:
     """Turn a decision with no unknown host into a runnable plan.
 
@@ -141,6 +151,9 @@ async def plan_network_run(
         run_id: The run's identity — its registry entry and its secrets directory.
         user_id: The account.
         gate: The tool's connector service, for the real keys.
+        skill_keys: The keys the person typed for the skill whose command runs.
+            One travels only when the command DECLARED its host: under its own
+            variable name, as a token the proxy swaps on that host alone.
 
     Returns:
         The plan.
@@ -154,6 +167,24 @@ async def plan_network_run(
         token = mint_token()
         credentials.append(_credential(spec, token, run_id))
         tokens[token_env_name(spec.connector)] = token
+    typed: dict[str, str] = {}
+    for key in skill_keys:
+        if key.host not in decision.statuses:
+            continue  # a host this command did not declare: nothing travels
+        token = mint_token()
+        label = skill_key_label(key.name)
+        credentials.append(
+            RunCredential(
+                connector=label,
+                host=key.host,
+                token=token,
+                auth_method="header_or_query",
+                auth_name=key.header_name,
+                secret_path=_secret_path(run_id, label),
+            )
+        )
+        tokens[key.name] = token
+        typed[label] = key.value
     settings = get_settings()
     run = LiveRun(
         run_id=run_id,
@@ -171,10 +202,33 @@ async def plan_network_run(
     )
     return NetworkRunPlan(
         run=run,
-        secrets={c: keys[c] for c in keys if any(cr.connector == c for cr in credentials)},
+        secrets={
+            **{c: keys[c] for c in keys if any(cr.connector == c for cr in credentials)},
+            **typed,
+        },
         spec=egress,
         decision=decision,
     )
+
+
+def skill_key_label(name: str) -> str:
+    """A skill key's identity in ONE run: its secret file and its proxy rule.
+
+    Never a connector's type (their credentials share the run): the prefix is
+    one no connector carries, and a variable's name is filesystem-safe.
+
+    Args:
+        name: The variable's name (``UPPER_SNAKE``, validated where it is stored).
+
+    Returns:
+        The label.
+    """
+    return f"skillkey__{name.lower()}"
+
+
+def _secret_path(run_id: str, label: str) -> str:
+    """Where the proxy reads one credential's real key, in the shared volume."""
+    return f"{PYTHON_SANDBOX_EGRESS_CONFIG_DIR}/{SECRETS_DIRNAME}/{run_id}/{label}.key"
 
 
 def _credential(spec: ConnectorHost, token: str, run_id: str) -> RunCredential:
@@ -184,7 +238,7 @@ def _credential(spec: ConnectorHost, token: str, run_id: str) -> RunCredential:
         token=token,
         auth_method=spec.auth_method,
         auth_name=spec.auth_name,
-        secret_path=f"{PYTHON_SANDBOX_EGRESS_CONFIG_DIR}/{SECRETS_DIRNAME}/{run_id}/{spec.connector}.key",
+        secret_path=_secret_path(run_id, spec.connector),
     )
 
 
@@ -269,5 +323,6 @@ __all__ = [
     "mint_token",
     "plan_network_run",
     "serving",
+    "skill_key_label",
     "token_env_name",
 ]

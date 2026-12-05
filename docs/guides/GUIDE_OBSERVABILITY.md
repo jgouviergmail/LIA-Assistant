@@ -5,7 +5,7 @@
 **Version**: 4.1 (2026-07-17)
 **Status**: Production-Ready
 **Architecture**: Prometheus + Grafana + Loki + Tempo + AlertManager
-**Total Metrics**: 714 definitions in the backend's metric modules
+**Total Metrics**: 690 definitions in the backend's metric modules
 **Dashboards**: one JSON per dashboard in `infrastructure/observability/grafana/dashboards/`, catalogued with their panels in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md)
 **Alert Rules**: the active core set, `alerts-core.yml` (ADR-119; legacy set pending recalibration)
 **Recording Rules**: 86 optimized rules
@@ -47,7 +47,7 @@ Observability is the ability to measure the internal states of a system by exami
 
 | Component | Purpose | Metrics | Retention | Port |
 |-----------|---------|---------|-----------|------|
-| **Prometheus** | Metrics collection & storage | 714 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
+| **Prometheus** | Metrics collection & storage | 690 custom metrics (scraped from :9091) | 15 days (dev), 7 (prod) | 9090 |
 | **Grafana** | Visualization & dashboards | catalogued in [GRAFANA_DASHBOARDS.md](../technical/GRAFANA_DASHBOARDS.md) | N/A (queries only) | 3000 |
 | **Loki** | Log aggregation & storage | N/A (logs, not metrics) | 7 days | 3100 |
 | **Tempo** | Distributed tracing | Trace spans | 7 days | 3200 |
@@ -380,10 +380,10 @@ environment's thresholds and tested rule by rule with `promtool` (`task test:ale
 links to its runbook under `docs/runbooks/alerts/`. Operational guide:
 [ALERTING.md](../technical/ALERTING.md).
 
-##### alerts.yml and alert_rules.yml (legacy, not loaded)
-
-The 2025-11 design, commented out in `prometheus.yml` until it is recalibrated (see
-the *Alerting* section below).
+There is no other alerting rule file. The 2025-11 design (`alerts.yml`,
+`alert_rules.yml`, `alerts/*.yml`: 121 alerts nothing loaded, thresholds rendered past
+100 %) was removed on 2026-12-04; what it watched that the core did not became three
+rules of the core (ADR-119, amendment 2026-12-04).
 
 #### Data Storage
 
@@ -915,15 +915,13 @@ name the label, the moment the producer does
 
 ## 🔔 Alerting
 
-> **Current state (ADR-119, 2026-07)**: Prometheus loads **only the core
-> alert set** (`alerts-core.yml`) and delivers by **email** through Alertmanager in
-> both dev and production — operational guide: [ALERTING.md](../technical/ALERTING.md).
-> The alert groups catalogued below are the **legacy 2025-11 design**: NOT
-> loaded, and their rendered thresholds are corrupted (recalibration required
-> before re-enabling any group — see
-> [PROMETHEUS_THRESHOLDS.md](../technical/PROMETHEUS_THRESHOLDS.md)).
-> Slack/PagerDuty channels mentioned below are optional and unset by default
-> (email-only mode).
+> **Current state (ADR-119)**: Prometheus loads **one** alerting rule file, the core
+> (`alerts-core.yml`), and delivers by **email** through Alertmanager in both dev and
+> production — operational guide: [ALERTING.md](../technical/ALERTING.md). Every alert
+> that can fire is listed, with its severity, its component and its runbook, in
+> [the runbook index](../runbooks/README.md), rendered from the rule file. The 2025-11
+> catalog this section used to describe was never loaded and was deleted on 2026-12-04.
+> Slack/PagerDuty channels are optional and unset by default (email-only mode).
 
 ### Alert Philosophy
 
@@ -937,86 +935,34 @@ Alerts should be:
 
 | Severity | Response Time | Channels | Examples |
 |----------|---------------|----------|----------|
-| **critical** | < 15min | Email + Slack + PagerDuty | Service down, >40% error rate, PKCE validation failures |
-| **warning** | < 2 hours | Email + Slack | High latency, elevated error rate, >20% rejection rate |
-| **info** | Best effort | Email | High token consumption, cache size growing |
+| **critical** | < 15min | Email (+ Slack, PagerDuty when configured) | `ServiceDown`, `ChatTurnsFailing`, `LLMAPIFailureRateHigh` |
+| **warning** | < 2 hours | Email (+ Slack when configured) | `HighMemoryUsage`, `CheckpointOperationsFailing`, `OAuthCallbacksRefused` |
 
-### Alert Groups
+No core alert is `info`: an alert is a page, and what nobody acts on belongs on a dashboard.
 
-#### 1. HITL Quality (10 alerts)
+### What the core watches
 
-**Purpose**: Monitor Human-in-the-Loop classifier and proposal quality
-
-**Critical Alerts**:
-- `HITLClarificationFallbackCritical`: Classifier fallback >40% for 5m
-- `HITLRejectionRateSpike`: Rejection rate >50% for 10m
-
-**Warning Alerts**:
-- `HITLClarificationFallbackHigh`: Classifier fallback >20% for 10m
-- `HITLFullRewritesHigh`: Full rewrites >30% for 30m
-- `HITLExplicitRejectionsHigh`: Explicit rejections >20% for 30m
-- `HITLUserResponseTimeSlow`: User response p95 >5min for 15m
-
-#### 2. Agents LangGraph (5 alerts)
-
-**Purpose**: Monitor agent SLA compliance
-
-**SLAs**:
-- TTFT (Time to First Token): < 1000ms
-- Tokens/sec: > 20 tokens/sec
-- Router latency: < 500ms
-- Streaming error rate: < 5%
-- Router confidence: > 0.6 (low confidence < 40%)
-
-**Alerts**:
-- `AgentsTTFTViolation` (warning): TTFT p95 >5s for 5m
-- `AgentsTokensPerSecondLow` (warning): <5 tokens/s for 5m
-- `AgentsRouterLatencyHigh` (critical): Router p95 >3s for 5m
-- `AgentsStreamingErrorRateHigh` (critical): >25% errors for 3m
-- `AgentsRouterLowConfidenceHigh` (warning): >40% low confidence for 10m
-
-#### 3. Tokens & Cost (8 alerts)
-
-**Purpose**: Monitor LLM API failures and cost budgets
-
-**Alerts**:
-- `LLMAPIFailureRateHigh` (critical): Error rate >30% for 5m
-- `DailyCostBudgetExceeded` (critical): Daily cost >5€ for 1m
-- `HourlyCostTrendingHigh` (warning): Hourly cost >1€ for 30m
-- `ModelCostBudgetExceeded` (critical): Per-model cost >3€ for 1m
-
-#### 4. OAuth Security (6 alerts)
-
-**Purpose**: Detect OAuth attacks and configuration issues
-
-**Critical Alerts**:
-- `PKCEValidationFailures`: PKCE failures >5/s for 2m (possible CSRF attack)
-- `StateTokenValidationFailures`: State failures >5/s for 2m
-
-**Warning Alerts**:
-- `HighOAuthFailureRate`: Callback failure >50% for 5m
-- `SlowOAuthCallback`: Callback p95 >30s for 5m
+The rule file is the list, rendered in [the runbook index](../runbooks/README.md) with each
+alert's runbook: availability, host and containers, the answer path (HTTP errors, time to
+first token, failed turns, model calls), spend, the conversations' state, the transparency
+registers, the account doors, the tunnel and the alerting chain itself. Where a threshold
+was set from a production measurement, the measurement is quoted in the comment above its
+value in `thresholds/production.env`: re-measure before moving it.
 
 ### Inhibition Rules
 
-Inhibition rules prevent alert spam by suppressing redundant alerts.
+Alertmanager silences a symptom while the cause that explains it fires, and only then
+(its template, `alertmanager.yml.template` in `infrastructure/observability/alertmanager/`):
 
-**Example**:
-```yaml
-# If ServiceDown fires, suppress HighErrorRate and HighLatency
-- source_match:
-    alertname: 'ServiceDown'
-  target_match_re:
-    alertname: '(HighErrorRate|HighLatency.*)'
-  equal: ['service']
-```
+1. `ServiceDown` → `HighErrorRate`
+2. `DatabaseDown` → `PostgresConnectionsNearLimit`, `CheckpointOperationsFailing`, `ChatTurnsFailing`
+3. `RedisDown` → `OAuthCallbacksRefused`
+4. `LLMAPIFailureRateHigh` → `ChatTurnsFailing`
+5. A critical alert → the warning of the same name and component
 
-**All Inhibition Rules**:
-1. ServiceDown → Suppress HighErrorRate/HighLatency
-2. RedisDown → Suppress RedisConnectionsHigh/MemoryHigh
-3. PostgreSQLDown → Suppress connection/query alerts
-4. DailyBudgetExceeded → Suppress Weekly/Monthly alerts
-5. Critical severity → Suppress Warning for same alert
+Every rule stays inside one environment and host, and every name it reads is a rule of the
+core (`test_alerts_core_guard.py`): until 2026-12-04 they named the legacy catalog, and none
+ever silenced anything.
 
 ---
 
@@ -1032,7 +978,7 @@ the metrics it reads for the metric coverage guard.
 
 **Naming**: a family, then what it computes and over which window, colon-separated —
 for example `sse_ttft:p95_5m`, `business:hitl:approval_rate:1h` or
-`api:slo:error_budget:remaining_30d`.
+`http_requests:errors:rate5m`.
 
 This guide quotes no rule: the file is the definition, and the copies kept here had
 drifted — most of the rules they quoted no longer existed, under a total the file had

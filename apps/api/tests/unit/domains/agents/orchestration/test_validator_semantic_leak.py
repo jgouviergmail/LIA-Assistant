@@ -329,7 +329,7 @@ class TestSemanticLeakRegressionMatrix:
         # documented behaviour of this autocorrect, which deliberately runs
         # after _validate_execution_step and is never re-validated.
         constraint_result = ValidationResult(is_valid=True)
-        validator._validate_parameters(
+        validator._validate_step_parameters(
             {"max_results": plan.steps[0].parameters["max_results"]},
             manifest,
             0,

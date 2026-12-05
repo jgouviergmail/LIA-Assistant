@@ -38,8 +38,10 @@ from src.infrastructure.tabular_io.spec import ColumnSpec, SheetSpec, WorkbookSp
 #: pair (ADR-300): two EDITABLE columns a v2 file lacks, which the reader
 #: refuses as ``COLUMN_MISSING`` — the version says why before it does. v4 gave
 #: every window its weekdays (ADR-223 amendment): a v3 file, read as "every
-#: day", would put every DeepSeek weekend back at peak on re-import.
-SCHEMA_VERSION = 4
+#: day", would put every DeepSeek weekend back at peak on re-import. v5 added a
+#: live model's image rate (ADR-299 amendment 2026-12-04): an EDITABLE column a
+#: v4 file lacks, refused by version before it is refused as missing.
+SCHEMA_VERSION = 5
 
 #: How a person types an ISO weekday in the workbook, Monday first: the
 #: database stores the ISO number (``pricing_time_slots``), the cell the code.
@@ -160,6 +162,16 @@ _MODEL_COLUMNS: tuple[ColumnSpec, ...] = (
         minimum=_ZERO,
         width=15,
     ),
+    # A live model's image rate (ADR-299 amendment 2026-12-04): token-billed
+    # only, independent of the audio pair; an emptied cell clears it.
+    _column(
+        "video_input_unit_price",
+        "decimal",
+        "pricing",
+        decimals=_PRICE_SCALE,
+        minimum=_ZERO,
+        width=15,
+    ),
     _column("effective_from", "text", "pricing", editable=False, width=22),
     # --- time slots -------------------------------------------------------
     _column("time_slots_mode", "enum", "slots", referential="SLOTMODE", width=14),
@@ -252,6 +264,7 @@ PRICING_SOURCE_COLUMNS: Mapping[str, str] = {
     "output_unit_price": "pricing",
     "audio_input_unit_price": "pricing",
     "audio_output_unit_price": "pricing",
+    "video_input_unit_price": "pricing",
     "effective_from": "effective_from (read-only)",
     "time_slots": "time_slots_mode + the time-slot sheet",
 }

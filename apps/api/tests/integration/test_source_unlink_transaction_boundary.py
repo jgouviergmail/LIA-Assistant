@@ -1,7 +1,5 @@
 """Retaining documents while unlinking joins the caller's approval transaction."""
 
-from unittest.mock import patch
-
 import pytest
 from sqlalchemy import select
 
@@ -38,7 +36,6 @@ async def test_source_unlink_deferred_retains_rows_and_file_and_can_roll_back(
         service = RAGDriveSyncService(async_session)
         unlink = service.unlink_folder
         reference = RAGDocument.drive_source_id
-        metric = "src.domains.rag_spaces.drive_sync.rag_drive_sources_total_count"
     else:
         source = RAGMailSource(
             space_id=space_id, user_id=owner, label_id="Label_1", label_name="Label"
@@ -46,7 +43,6 @@ async def test_source_unlink_deferred_retains_rows_and_file_and_can_roll_back(
         service = RAGMailSyncService(async_session)
         unlink = service.unlink_label
         reference = RAGDocument.mail_source_id
-        metric = "src.domains.rag_spaces.mail_source_service.rag_mail_sources_total_count"
     async_session.add(source)
     await async_session.flush()
     source_id = source.id
@@ -79,24 +75,20 @@ async def test_source_unlink_deferred_retains_rows_and_file_and_can_roll_back(
     file = stored_file_path(owner, space_id, "f.txt")
     file.parent.mkdir(parents=True)
     file.write_bytes(b"data")
-    with patch(metric) as gauge:
-        if destructive:
-            with pytest.raises(ValueError):
-                await unlink(space_id, source_id, owner, delete_documents=True, commit=False)
-        else:
-            await unlink(space_id, source_id, owner, delete_documents=False, commit=False)
-            assert (
-                await async_session.scalar(
-                    select(type(source).id).where(type(source).id == source_id)
-                )
-                is None
-            )
-            assert (
-                await async_session.scalar(select(reference).where(RAGDocument.id == document_id))
-                is None
-            )
-            await async_session.rollback()
-        gauge.dec.assert_not_called()
+    if destructive:
+        with pytest.raises(ValueError):
+            await unlink(space_id, source_id, owner, delete_documents=True, commit=False)
+    else:
+        await unlink(space_id, source_id, owner, delete_documents=False, commit=False)
+        assert (
+            await async_session.scalar(select(type(source).id).where(type(source).id == source_id))
+            is None
+        )
+        assert (
+            await async_session.scalar(select(reference).where(RAGDocument.id == document_id))
+            is None
+        )
+        await async_session.rollback()
     assert (
         await async_session.scalar(select(type(source).id).where(type(source).id == source_id))
         == source_id

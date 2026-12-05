@@ -42,7 +42,7 @@ Le socle ignore tout du domaine ; le domaine ignore tout du format.
 | Onglet | Contenu |
 |---|---|
 | **Notice** | Mode d'emploi traduit dans la langue de l'administrateur |
-| **Modeles** | 27 colonnes, une ligne par modèle |
+| **Modeles** | 31 colonnes, une ligne par modèle |
 | **Plages horaires** | Une ligne par fenêtre UTC (clé de regroupement, pas d'identité) : heures, trois prix, et les jours où elle s'applique (`weekdays`, codes `mon`…`sun`, vide = tous les jours — format v4) |
 | **Référentiels** | Masqué et verrouillé ; alimente les listes déroulantes |
 | **Métadonnées** | Version de schéma, auteur, horodatage |
@@ -54,7 +54,7 @@ Les colonnes sont résolues **par clé technique**, jamais par position :
 réordonner, masquer ou ajouter une colonne dans Excel est sans effet, et changer
 de langue entre l'export et l'import ne change rien.
 
-### Les 27 colonnes
+### Les 31 colonnes
 
 | Bloc | Colonnes | Modifiable |
 |---|---|---|
@@ -62,8 +62,8 @@ de langue entre l'export et l'import ne change rien.
 | État | `is_active` | oui — désactivation **et** réactivation |
 | Capacités | `max_input_tokens`, `max_output_tokens`, `supports_tools`, `supports_structured_output`, `supports_strict_mode`, `supports_streaming`, `supports_vision` | oui |
 | Sampling | `supports_temperature`, `supports_top_p`, `supports_frequency_penalty`, `supports_presence_penalty` | oui |
-| Raisonnement | `reasoning_template`, `reasoning_shape` (lecture seule), `reasoning_doc_i18n_key` | gabarit + clé d'aide |
-| Tarif | `pricing_unit`, `input_unit_price`, `cached_input_unit_price`, `output_unit_price`, `effective_from` | prix + unité |
+| Raisonnement | `is_reasoning_model`, `reasoning_enum_values`, `reasoning_shape` (lecture seule), `reasoning_doc_i18n_key` | modèle à raisonnement, échelle, clé d'aide (format v2) |
+| Tarif | `pricing_unit`, `input_unit_price`, `cached_input_unit_price`, `output_unit_price`, `audio_input_unit_price`, `audio_output_unit_price` (la paire audio d'un modèle live, ADR-300, format v3), `video_input_unit_price` (le prix image d'un modèle live qui voit, amendement 2026-12-04 de l'ADR-299, format v5), `effective_from` | prix + unité |
 | Plages | `time_slots_mode`, `time_slots_summary` | mode |
 | Diagnostic | `statut` | non |
 | *(masquée)* | `row_fingerprint` | non |
@@ -75,7 +75,9 @@ de langue entre l'export et l'import ne change rien.
 3. **`is_active = FAUX`** désactive ; **`VRAI`** sur un modèle inactif réactive.
 4. **Un tarif n'est écrit que s'il a réellement changé.** Sans cette règle, un
    import de 124 lignes créerait 124 versions inutiles.
-5. **Une cellule de prix de cache vidée signifie NULL**, exprimé explicitement.
+5. **Une cellule de prix de cache ou de prix image vidée signifie NULL**, exprimé
+   explicitement ; la paire audio s'efface quand ses DEUX cellules sont vidées (une seule
+   vidée est une demi-paire, que le service refuse).
 6. **Plages horaires** : `windows` (l'onglet fait autorité), `flat` (effacement),
    `inherit` (inchangé) — le contrat d'ADR-223 rendu lisible dans le fichier. Une
    réécriture des fenêtres est une ligne `time_slots` du plan (avant / après),

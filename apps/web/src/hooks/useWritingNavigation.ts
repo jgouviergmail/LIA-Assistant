@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { WritingDraft } from './useWritingDraft';
 
@@ -34,6 +34,9 @@ export function useWritingNavigation(
 ) {
   const router = useRouter();
   const pending = useRef<string | null>(null);
+  // The latest draft is saved, whatever render installed the listeners (a keystroke renders a
+  // new `save`, and must not take the listeners down and up again).
+  const checkpoint = useEffectEvent(() => void save());
 
   useEffect(() => {
     if (status !== 'saving' && status !== 'saved') pending.current = null;
@@ -53,7 +56,7 @@ export function useWritingNavigation(
       // Work held outside the draft (a modified proposal) is never saved by a link: asked.
       if (!held && (status === 'saved' || status === 'saving')) {
         pending.current = href;
-        if (status === 'saved') void save();
+        if (status === 'saved') checkpoint();
         return;
       }
       // The save failed: the link is neither followed over the draft nor silently dead.
@@ -63,7 +66,7 @@ export function useWritingNavigation(
       });
     };
     const background = () => {
-      if (document.visibilityState === 'hidden' && status === 'saved') void save();
+      if (document.visibilityState === 'hidden' && status === 'saved') checkpoint();
     };
     document.addEventListener('click', navigate, true);
     document.addEventListener('visibilitychange', background);
@@ -71,5 +74,5 @@ export function useWritingNavigation(
       document.removeEventListener('click', navigate, true);
       document.removeEventListener('visibilitychange', background);
     };
-  }, [dirty, status, save, confirmLeave, router, held]);
+  }, [dirty, status, confirmLeave, router, held]);
 }

@@ -106,18 +106,41 @@ Proven by POC (2026-07): without a drain, uvicorn worker recycling
 (`--limit-max-requests`) kills in-flight producers (1/30 chunks survived);
 with the lifespan drain, uvicorn waits (30/30). Wiring:
 
-1. Lifespan shutdown FIRST drains chat producers
-   (`BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS`), THEN generic
-   fire-and-forget tasks (`SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS`) —
-   before any infrastructure teardown (checkpointer, DB, Redis).
-2. Compose `stop_grace_period` on the api service of every compose file
+1. Lifespan shutdown FIRST drains the executions the worker holds — chat
+   producers, out-of-turn runs, channel turns — through ONE door,
+   `run_admission.drain_held_executions`
+   (`BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS`), THEN generic fire-and-forget
+   tasks (`SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS`) — before any
+   infrastructure teardown (checkpointer, DB, Redis).
+2. The drain waits its whole bound for the runs to end on their own, then
+   closes admissions (on its own loop only) and, within a further
+   `EXECUTION_STOP_JOIN_SECONDS`, cancels — as the person's Stop does, nothing
+   revoked ahead of the run's own unwinding — and joins every holder still
+   running: each run ends `killed`, its close declares it interrupted and
+   frees the account.
+   This step is not optional: uvicorn re-raises the stop signal once the
+   lifespan returns, and the process dies without running any pending task's
+   `finally` — a run left running there would keep its account occupied until
+   the [recovery runbook](../runbooks/CONVERSATION_EXECUTION_RECOVERY.md)
+   (ADR-117 amendment 2026-12-04).
+3. Compose `stop_grace_period` on the api service of every compose file
    that runs the API (dev, prod, the demonstrator): the docker default
    10 s would SIGKILL mid-drain. The connection wait, the drains and a
    margin are summed against it by `test_graceful_shutdown_budget_guard.py`
-   (production and the demonstrator, which runs the production image).
-3. Logs: `chat_producers_drain_started/finished`,
-   `chat_producers_drain_incomplete` (pending > 0 → those runs end
-   `killed`).
+   (production and the demonstrator, which run the production image, and
+   the dev API from its own compose command).
+4. Logs: `held_executions_drain_finished` (`held`, `stopped`, `unjoined`),
+   `held_executions_unjoined` (an owner that had not unwound in time), and
+   `held_executions_left_open` — the worker's still-open activities, read
+   from SQL just before its pools close, within
+   `EXECUTION_REPORT_TIMEOUT_SECONDS`: what the runbook takes over.
+5. Then the worker's liveness lock goes with its session. A worker killed
+   outright never reaches its shutdown; PostgreSQL ends its session instead,
+   and every claim it attested is freed by whoever next needs what it holds —
+   an execution by the next admission, reset or erasure of its account
+   (ADR-378 amendment 2026-12-04, `streaming/orphan_recovery.py`; the other
+   kinds in that amendment; event `orphan_work_recovered`, alert
+   `OrphanWorkRecovered`).
 
 ## Settings
 
@@ -133,8 +156,9 @@ and `.env.prod.example` set their own values.
 | `BACKGROUND_RUNS_STREAM_SAFETY_TTL_SECONDS` | `DEFAULT_BACKGROUND_RUNS_STREAM_SAFETY_TTL_SECONDS` | Mid-run EXPIRE NX armed at the first chunk (hard-kill leak bound); boot guard: ≥ `STREAM_TTL`; must exceed the longest run. Also the longest a channel turn holds the person's claim: a Telegram turn still running past it is stopped as wedged ([CHANNELS_INTEGRATION.md](CHANNELS_INTEGRATION.md)) |
 | `BACKGROUND_RUNS_ORPHAN_GRACE_SECONDS` | `DEFAULT_BACKGROUND_RUNS_ORPHAN_GRACE_SECONDS` | Subscriber orphan exit window (lock missing AND chunk-silent); boot guard: ≥ 2× `HEARTBEAT` |
 | `BACKGROUND_RUNS_XREAD_BLOCK_MS` | `DEFAULT_BACKGROUND_RUNS_XREAD_BLOCK_MS` | **Must stay well below `REDIS_SOCKET_TIMEOUT`×1000** — redis-py raises `TimeoutError` past it (POC-proven). Also the SSE keepalive cadence |
-| `BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | `DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | With the connection wait and the generic drain, must fit the compose `stop_grace_period` (guarded, see above) |
+| `BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | `DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | How long the runs a worker holds are left to end on their own; the stop and join of those still running take up to `EXECUTION_STOP_JOIN_SECONDS` more. With the connection wait and the generic drain, must fit the compose `stop_grace_period` (guarded, see above) |
 | `SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS` | `DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS` | Generic fire-and-forget drain (memory/interest extraction…) |
+| `ORPHAN_WORK_RECOVERY_ENABLED` | on | Free an attested claim — an execution, a Live contribution, a coaching or training slot, a file effect — whose worker's liveness session PostgreSQL ended, when someone next needs what it holds (ADR-378 amendment 2026-12-04). Off removes every recovery, never the lock or the attestations |
 
 ## Observability
 
@@ -150,6 +174,12 @@ and `.env.prod.example` set their own values.
 
 Delivered 2026-07-09 (same ADR). Everything below is flag-gated by the same
 `BACKGROUND_RUNS_ENABLED`.
+
+> Since the ADR-117 amendment of 2026-11-10, account occupancy is SQL
+> (`conversation_executions`, ADR-378), not the Redis lock described in the
+> first bullet: nothing frees an account on a TTL any more. A run is released
+> by its owner's close — a stopping worker stops and joins its own (amendment
+> 2026-12-04) — or by the recovery runbook after a worker killed outright.
 
 - **Active-run lock**: `chat:active_run:{conversation_id}` (SET NX EX
   `BACKGROUND_RUNS_ACTIVE_TTL_SECONDS`), value `{run_id, stream_id, relayed}`.

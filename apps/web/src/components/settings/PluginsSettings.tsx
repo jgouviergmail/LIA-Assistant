@@ -5,13 +5,15 @@ import { PluginImportReportDetails } from './PluginImportReportDetails';
 import { useRef } from 'react';
 import { useApplicationAccountState } from '@/hooks/useApplicationAccountState';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
-import { Puzzle, Trash2, Link2, Upload, Blocks, Server, Send } from '@/lib/icons';
+import { Puzzle, Trash2, Link2, Upload, Blocks, Server, Send, KeyRound } from '@/lib/icons';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
 import { CapabilityProvenance } from '@/components/peers/CapabilityProvenance';
 import { CapabilitySharingDialog } from '@/components/peers/CapabilitySharingDialog';
 import { useCapabilitySharing } from '@/hooks/useCapabilitySharing';
 import { blockedRecipients } from '@/lib/capability-sharing';
 import { useApplicationAccountToast } from '@/hooks/useApplicationAccountToast';
+import { useAppConfig } from '@/hooks/useAppConfig';
+import { capabilityAvailable } from '@/lib/capability-availability';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Button } from '@/components/ui/button';
 import { RetryButton } from '@/components/ui/retry-button';
@@ -37,6 +39,7 @@ import {
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
 import { SettingsSection } from '@/components/settings/SettingsSection';
+import { SkillKeysPanel } from '@/components/settings/skill-keys/SkillKeysPanel';
 import { usePlugins, type InstalledPlugin, type PluginImportReport } from '@/hooks/usePlugins';
 import type { TextTranslator } from '@/i18n/types';
 
@@ -53,6 +56,7 @@ function PluginRow({
   uninstalling,
   onUninstall,
   onShare,
+  onKeys,
   lng,
 }: {
   plugin: InstalledPlugin;
@@ -60,6 +64,8 @@ function PluginRow({
   uninstalling: boolean;
   onUninstall: (plugin: InstalledPlugin) => void;
   onShare?: (plugin: InstalledPlugin) => void;
+  /** Opens the keys every skill of the plugin reads (ADR-327 amendment 2026-12-04). */
+  onKeys: (plugin: InstalledPlugin) => void;
   lng: Language;
 }) {
   const actions: RowAction[] = [
@@ -78,6 +84,15 @@ function PluginRow({
       label: t('settings.capability_share.action', { name: plugin.name }),
       icon: Send,
       onSelect: () => onShare(plugin),
+    });
+  // A key is read by a skill's command: a plugin that installed none has no use for one.
+  if (plugin.skill_names.length > 0)
+    actions.unshift({
+      key: 'keys',
+      label: t('settings.skills.keys.open_aria', { name: plugin.name }),
+      menuText: t('settings.skills.keys.title'),
+      icon: KeyRound,
+      onSelect: () => onKeys(plugin),
     });
   const provenance = Boolean(plugin.shared_origin) || Boolean(plugin.shared_with?.length);
   return (
@@ -153,6 +168,44 @@ function ImportReportDialog({
   );
 }
 
+/** The keys every skill of one plugin reads, typed once (ADR-327 amendment 2026-12-04). */
+function PluginKeysDialog({
+  plugin,
+  offered,
+  t,
+  onClose,
+}: {
+  plugin: InstalledPlugin | null;
+  /** Whether the instance offers the skills now: keeping a key is their act (ADR-280). */
+  offered: boolean;
+  t: Translator;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={plugin !== null} onOpenChange={open => !open && onClose()}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {t('settings.skills.keys.plugin_dialog_title', { name: plugin?.name ?? '' })}
+          </DialogTitle>
+          <DialogDescription>
+            {t('settings.skills.keys.plugin_dialog_description')}
+          </DialogDescription>
+        </DialogHeader>
+        {/* The dialog names it: the panel draws no title of its own. */}
+        {plugin && (
+          <SkillKeysPanel
+            scope={{ kind: 'plugin', id: plugin.id }}
+            t={t}
+            offered={offered}
+            standalone
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Uninstall confirmation — a destructive group removal states its scope. */
 function UninstallConfirmDialog({
   plugin,
@@ -218,6 +271,10 @@ export function PluginsSettings({ lng }: PluginsSettingsProps) {
   } = usePlugins();
   const { isCurrent } = useApplicationAccountLifetime(ownerId);
   const sharing = useCapabilitySharing(ownerId);
+  // A plugin's keys are its skills' keys: their switch closes the act of keeping one,
+  // never the keys already kept (the door, read where the panel is mounted).
+  const { config } = useAppConfig();
+  const keysOffered = capabilityAvailable(config, 'skills');
   const sharingEnabled = sharing.enabled;
   const toast = useApplicationAccountToast(ownerId);
 
@@ -227,6 +284,10 @@ export function PluginsSettings({ lng }: PluginsSettingsProps) {
   const [report, setReport] = useApplicationAccountState<PluginImportReport | null>(ownerId, null);
   const [pluginToUninstall, setPluginToUninstall] =
     useApplicationAccountState<InstalledPlugin | null>(ownerId, null);
+  const [pluginForKeys, setPluginForKeys] = useApplicationAccountState<InstalledPlugin | null>(
+    ownerId,
+    null
+  );
 
   const handleReport = (result: PluginImportReport) => {
     if (!isCurrent()) return;
@@ -369,6 +430,7 @@ export function PluginsSettings({ lng }: PluginsSettingsProps) {
               t={t}
               uninstalling={uninstalling}
               onUninstall={setPluginToUninstall}
+              onKeys={setPluginForKeys}
               lng={lng}
               onShare={
                 sharingEnabled
@@ -387,6 +449,12 @@ export function PluginsSettings({ lng }: PluginsSettingsProps) {
       )}
 
       <ImportReportDialog report={report} t={t} onClose={() => setReport(null)} />
+      <PluginKeysDialog
+        plugin={pluginForKeys}
+        offered={keysOffered}
+        t={t}
+        onClose={() => setPluginForKeys(null)}
+      />
       <CapabilitySharingDialog sharing={sharing} ownerId={ownerId} enabled={sharingEnabled} />
       <UninstallConfirmDialog
         plugin={pluginToUninstall}

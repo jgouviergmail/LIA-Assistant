@@ -1,7 +1,7 @@
 'use client';
 
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-
+import { DebugPanelWorkspace, DebugPanelToggle } from '@/components/debug/visibility';
+import { DebugPanelSlot } from '@/components/debug/DebugPanelSlot';
 import { useAuth } from '@/hooks/useAuth';
 import { useConversation } from '@/hooks/useConversation';
 import { useDiscussionUsage } from '@/hooks/useDiscussionUsage';
@@ -18,9 +18,6 @@ import { useLiveTabTitle } from '@/hooks/useLiveTabTitle';
 import { ChatInput } from '@/components/chat/ChatInput';
 import { ChatSearchBar } from '@/components/chat/search/ChatSearchBar';
 import { useChatHistorySearch } from '@/hooks/useChatHistorySearch';
-import { DebugPanel } from '@/components/debug/DebugPanel';
-import { ResizableDebugPanel } from '@/components/debug/ResizableDebugPanel';
-import { useDebugMetrics } from '@/components/debug/hooks/useDebugMetrics';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { discussionReach } from '@/lib/discussion-leave';
 import { discussionTitleIn } from '@/lib/notification-discussion';
@@ -51,7 +48,6 @@ import { toast } from 'sonner';
 import { FeatureErrorBoundary } from '@/components/errors';
 import { stopAvatarCommentsForChatFailure } from '@/lib/avatars/runtime';
 
-import { useDebugPanelEnabled } from '@/hooks/useDebugPanelEnabled';
 import { useAppConfig } from '@/hooks/useAppConfig';
 import { capabilityAvailable } from '@/lib/capability-availability';
 import { composerFeatureFlags } from '@/lib/chat-composer-capabilities';
@@ -169,8 +165,6 @@ export function ChatWorkspace(props: { embedded?: boolean; openingDraft?: string
   const { user, isLoading } = useAuth();
   const { t } = useTranslation();
   const router = useLocalizedRouter();
-  const { isEnabled: debugPanelEnabled } = useDebugPanelEnabled();
-  const isDesktop = useMediaQuery('(min-width: 1024px)');
   const { config: appConfig, loading: configLoading } = useAppConfig(
     Boolean(user?.is_active) && !isLoading
   );
@@ -188,14 +182,20 @@ export function ChatWorkspace(props: { embedded?: boolean; openingDraft?: string
   }
   if (!user?.is_active) return null;
   return (
-    <ChatDiscussionHost
+    <DebugPanelWorkspace
       key={user.id}
-      ownerId={user.id}
-      {...props}
-      appConfig={appConfig}
-      showDebugPanel={debugPanelEnabled && isDesktop}
-      View={ChatWorkspaceView}
-    />
+      available={Boolean(user.is_superuser || user.debug_panel_enabled)}
+    >
+      {desktopOpen => (
+        <ChatDiscussionHost
+          ownerId={user.id}
+          {...props}
+          appConfig={appConfig}
+          showDebugPanel={desktopOpen}
+          View={ChatWorkspaceView}
+        />
+      )}
+    </DebugPanelWorkspace>
   );
 }
 
@@ -203,7 +203,6 @@ function ChatWorkspaceView({
   embedded,
   openingDraft,
   appConfig,
-  showDebugPanel,
   chat,
   target,
   selection,
@@ -267,8 +266,6 @@ function ChatWorkspaceView({
     setMessages,
     mergeServerPage,
     clearMessages,
-    currentDebugMetrics, // Debug Panel: Scoring metrics for current request
-    debugMetricsHistory, // Debug Panel: Cumulative history of all request metrics
     browserScreenshot, // Browser Screenshots: Current overlay data
     contextUsage, // Context-usage pill: tokens vs compaction threshold
     hydrateContextUsage, // Seeds the pill from /me/totals on page load
@@ -355,24 +352,6 @@ function ChatWorkspaceView({
   }, [registerBusyRefusal, onBusyRefusal]);
   const { onTextChange } = cardComposition;
   const [currentMessage, setCurrentMessage] = useState(() => initialComposerMessage ?? '');
-
-  // Debug Panel: Get validated metrics for current request
-  // SIMPLIFIED (v3.2): Direct storage without messageId indexing
-  // Eliminates synchronization issues between frontend/backend IDs
-  const {
-    metrics: latestDebugMetrics,
-    isValid: debugMetricsValid,
-    errors: debugMetricsErrors,
-  } = useDebugMetrics(currentDebugMetrics);
-
-  // Log diagnostics if issues detected
-  useEffect(() => {
-    if (showDebugPanel && !debugMetricsValid && debugMetricsErrors.length > 0) {
-      logger.warn('chat_page_debug_metrics_issues', {
-        errors: debugMetricsErrors,
-      });
-    }
-  }, [showDebugPanel, debugMetricsValid, debugMetricsErrors]);
 
   // Expressive eyes: per-turn signal wiring (new turn, post-response reaction,
   // typing activity, notification pings). Lives in its own hook — the page's
@@ -877,7 +856,7 @@ function ChatWorkspaceView({
             beneath them, as before. */}
         {/* The glass panel is a stacking context. A pending decision or browser
             transfer must lift that context above the floating companion. */}
-        <div className="relative has-[[data-application-action-priority=true]]:z-40 flex flex-col flex-1 min-w-0 rounded-surface border border-border/50 bg-background/35 shadow-lg backdrop-blur-md overflow-hidden">
+        <div className="lia-chat-viewport relative has-[[data-application-action-priority=true]]:z-40 flex flex-col flex-1 min-w-0 rounded-surface border border-border/50 bg-background/35 shadow-lg backdrop-blur-md overflow-hidden">
           {/* Messages area. The header + search + banner block is STICKY INSIDE
               this scroll container (2026-07-30): backdrop-blur only renders
               what actually passes behind the surface, and this chat shell is a
@@ -890,7 +869,7 @@ function ChatWorkspaceView({
               overflows, so two messages would leave it floating mid-card. The
               growing middle fills the gap instead. */}
           <div className="flex flex-1 flex-col overflow-y-auto chat-scrollbar">
-            <div className="sticky top-0 z-20">
+            <div className="lia-chat-heading sticky top-0 z-20">
               <ChatWorkspaceToolbar
                 apiAvailable={apiAvailable}
                 search={{
@@ -912,6 +891,7 @@ function ChatWorkspaceView({
                   enabled: user.tokens_display_enabled,
                   totals: badgeTotals,
                 }}
+                debugControl={<DebugPanelToggle />}
                 resetControl={
                   <DiscussionReset
                     target={target}
@@ -1109,20 +1089,7 @@ function ChatWorkspaceView({
 
         {cardComposition.confirmDialog}
 
-        {/* Debug Panel - Right side (only when enabled + desktop viewport ≥1024px),
-            at the width the person dragged it to — into the conversation, which
-            keeps its floor and takes whatever room is left (`min-w-0`). */}
-        {showDebugPanel && (
-          <ResizableDebugPanel>
-            <DebugPanel
-              lng={lng}
-              key={latestDebugMetrics ? 'has-metrics' : 'no-metrics'}
-              metrics={latestDebugMetrics}
-              history={debugMetricsHistory}
-              className="h-full"
-            />
-          </ResizableDebugPanel>
-        )}
+        <DebugPanelSlot ownerId={user.id} selection={selection} />
       </div>
     </FeatureErrorBoundary>
   );

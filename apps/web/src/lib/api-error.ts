@@ -149,6 +149,13 @@ export function getApiErrorFields(error: unknown): Readonly<Record<string, unkno
 }
 
 /**
+ * The code a route guard answers with (403) when the capability its act needs is switched off
+ * (`CAPABILITY_DISABLED_ERROR_CODE`, `feature_switches/guard.py`): read through
+ * `getApiCommandErrorCode`.
+ */
+export const CAPABILITY_DISABLED = 'capability_disabled';
+
+/**
  * The code of a service this instance has not set up (`raise_service_not_set_up`, held equal
  * to `SERVICE_NOT_SET_UP_ERROR_CODE` by `test_media_frontend_sync.py`): a retry cannot change
  * the answer, only the operator can, so a page says so and offers no Retry.

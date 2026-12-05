@@ -1,5 +1,9 @@
 # CriticalLatencyP99 - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04.
+
 **Severity**: critical
 **Component**: api
 **Impact**: UX sévèrement dégradée, timeouts utilisateurs, SLA breach, risque d'abandon
@@ -733,10 +737,10 @@ watch -n 60 'curl -s "http://localhost:9090/api/v1/query?query=histogram_quantil
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **API Performance**: `http://localhost:3000/d/api-performance`
+- **API Performance**: `http://localhost:3000/d/04-http-api`
   - Panel: "Latency Percentiles (P50/P95/P99)"
   - Panel: "Slow Requests by Endpoint"
-- **Database Performance**: `http://localhost:3000/d/postgres`
+- **Database Performance**: `http://localhost:3000/d/03-infra-resources`
   - Panel: "Slow Queries"
   - Panel: "Query Duration Distribution"
 

@@ -150,3 +150,33 @@ it('retires callbacks belonging to an adopted editor and refuses capture after u
   await expect(result.current.capture()).rejects.toThrow('writing_native_not_ready');
   expect(read).not.toHaveBeenCalled();
 });
+
+it('renders once when typing begins, never per change after it, and tells every change', () => {
+  let renders = 0;
+  const { result } = renderHook(() => {
+    renders++;
+    return useWritingNativeDraft(true);
+  });
+  const heard = vi.fn();
+  let stop!: () => void;
+  act(() => {
+    stop = result.current.onChange(heard);
+  });
+  const quiet = renders;
+
+  act(() => result.current.changed());
+  const typing = renders;
+  act(() => {
+    result.current.changed();
+    result.current.changed();
+  });
+
+  // The first change makes the draft unsaved: one render. The next ones change nothing shown.
+  expect(typing).toBe(quiet + 1);
+  expect(renders).toBe(typing);
+  expect(result.current.dirty).toBe(true);
+  expect(heard).toHaveBeenCalledTimes(3);
+  stop();
+  act(() => result.current.changed());
+  expect(heard).toHaveBeenCalledTimes(3);
+});

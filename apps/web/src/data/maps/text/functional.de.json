@@ -217,9 +217,9 @@
     },
     "f.skills": {
       "name": "Skills und Plugins",
-      "role": "Portable Agent Skills und Agent Plugins, in LIA erstellt, importiert oder aus einer Bibliothek gewählt. Gewöhnliche Drittanbieter-Skills laufen getrennt; eine Peer-Kopie kommt deaktiviert an und folgt nach Aktivierung der Richtlinie eigener Skills des Empfängers.",
+      "role": "Portable Agent Skills und Agent Plugins, in LIA erstellt, importiert oder aus einer Bibliothek gewählt. Gewöhnliche Drittanbieter-Skills laufen getrennt; eine Peer-Kopie kommt deaktiviert an und folgt nach Aktivierung der Richtlinie eigener Skills des Empfängers. Eine Kompetenz kann eigene API-Schlüssel aufbewahren, jeder nur an einen Host gesendet.",
       "goal": "LIA übertragbares Know-how geben.",
-      "src": "541ca8de6b3e"
+      "src": "12e981ac2a94"
     },
     "f.rag": {
       "name": "Wissensräume",
@@ -235,9 +235,9 @@
     },
     "f.writing": {
       "name": "Schreibwerkstatt",
-      "role": "Dokumente mit optionaler Hilfe von LIA verfassen und jeden Vorschlag prüfen.",
+      "role": "Dokumente mit optionaler Hilfe von LIA verfassen und jeden Vorschlag prüfen. In einem Word-Dokument setzt LIA auch ein Bild oder ein Diagramm der ausgewählten Zahlen.",
       "goal": "Den gespeicherten Text im Griff behalten und das Ziel einer Kopie wählen.",
-      "src": "d98c2bbb56fc"
+      "src": "85f6e31f681d"
     },
     "f.images": {
       "name": "Erzeugte Bilder",
@@ -283,9 +283,9 @@
     },
     "f.routines": {
       "name": "Routinen",
-      "role": "Geplante Aktionen, wiederkehrend oder an Bedingungen geknüpft — darunter die Beobachtung einer erwarteten E-Mail —, mit dem Verlauf der Woche.",
+      "role": "Geplante Aktionen, wiederkehrend oder an Bedingungen geknüpft — darunter die Beobachtung einer erwarteten E-Mail —, mit dem Verlauf der Woche. Eine Bedingung kann auch auf das warten, was LIA selbst aufbewahrt (News, SMS, Gesundheit, Tickets), oder auf den Geburtstag eines Kontakts.",
       "goal": "Abgeben, was immer wiederkommt, ohne daran zu denken.",
-      "src": "1049f8e8af13"
+      "src": "c8cc1f851da9"
     },
     "f.reminders": {
       "name": "Erinnerungen",
@@ -319,9 +319,9 @@
     },
     "f.live": {
       "name": "Live-Modus",
-      "role": "Echtzeitstimme mit deinem eigenen Schlüssel: Der direkte Modus liest Daten, ohne zu handeln; der delegierte Modus übergibt jede Anfrage an den Chat und seine Bestätigungen. Standby schließt die Anbieter-Verbindung.",
+      "role": "Echtzeitstimme mit deinem eigenen Schlüssel: Der direkte Modus liest Daten, ohne zu handeln; der delegierte Modus übergibt jede Anfrage an den Chat und seine Bestätigungen. Standby schließt die Anbieter-Verbindung. Ein Modell, das sehen kann, schaut auch durch deine Kamera, wenn du sie einschaltest.",
       "goal": "Natürlich sprechen, ohne Freigabe oder Nachvollziehbarkeit zu verlieren.",
-      "src": "30523d5b1ff6"
+      "src": "94c48c7ea456"
     },
     "f.telephony": {
       "name": "Telefon",
@@ -367,9 +367,9 @@
     },
     "f.admin": {
       "name": "Einstellungen und Verwaltung",
-      "role": "Persönliche Einstellungen und angeheftete Verknüpfungen; für den Administrator ein Schalter pro Fähigkeit, die Fähigkeitenkarte und die Suche in den Einstellungen.",
+      "role": "Persönliche Einstellungen und angeheftete Verknüpfungen; für den Administrator ein Schalter pro Fähigkeit, die Fähigkeitenkarte und die Suche in den Einstellungen. Der Aufgabenplan der Hintergrundaufgaben sagt, wann jede läuft.",
       "goal": "Alles an einem einzigen Ort einstellen.",
-      "src": "86812bccc672"
+      "src": "785a40715ee5"
     },
     "f.diagnostics": {
       "name": "Selbstdiagnose",

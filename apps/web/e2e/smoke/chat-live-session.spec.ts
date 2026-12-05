@@ -25,12 +25,28 @@
  * wakes it — and « Wake up » opens a NEW provider connection on the wake's
  * credential; the closing card counts the sleep.
  *
+ * A fourth plays the camera (ADR-299 amendment 2026-12-04) on Chromium's fake
+ * device: offered where the start published its policy, turned on by the
+ * person, its JPEG images sent with the detail asked, its preview and witness
+ * shown — and the camera itself released (its track ended) when the session
+ * sleeps.
+ *
  * No backend, LLM, or paid provider is contacted.
  */
 import { test, expect, waitForMockGate, type MockRoute } from '../fixtures';
 import { ANNEX_DISCUSSION_ID, discussionFixture } from '../fixtures/discussions';
 import { liveSessionDeadlines } from '../fixtures/live';
 import { avatarRoutes, installSimliPeer, spokenWave } from '../fixtures/simli';
+import { keepShot } from '../fixtures/evidence';
+import { scanPage } from '../a11y/scan';
+import { expectNoOverflow } from './overflow-report';
+
+declare global {
+  interface Window {
+    /** The video tracks the page's camera handed out, recorded for the camera journey. */
+    __liaCameraTracks?: MediaStreamTrack[];
+  }
+}
 
 test.use({
   launchOptions: {
@@ -915,5 +931,123 @@ test.describe('chat live session', () => {
     await expect.poll(() => endBodies.length).toBe(1);
     const card = page.getByTestId('live-session-summary');
     await expect(card).toContainText('mise en veille 1 fois');
+  });
+});
+
+test.describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
+  /** The policy the API publishes for a model that sees, under a tariff pricing its images. */
+  const VIDEO = {
+    frame_interval_ms: 1000,
+    max_edge_px: 768,
+    jpeg_quality: 0.7,
+    resolution: 'medium',
+  };
+
+  test('shows LIA the camera on the person press, sends its images, and lets it go asleep', async ({
+    page,
+    context,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await context.grantPermissions(['microphone', 'camera']);
+    // Every camera track the page receives, so its release can be read after the preview left.
+    await page.addInitScript(() => {
+      const devices = navigator.mediaDevices;
+      const open = devices.getUserMedia.bind(devices);
+      window.__liaCameraTracks = [];
+      devices.getUserMedia = async constraints => {
+        const stream = await open(constraints);
+        if (constraints?.video) window.__liaCameraTracks?.push(...stream.getVideoTracks());
+        return stream;
+      };
+    });
+    await authenticate();
+    await mockApi(routes([], []));
+    // Registered after the shared routes, so it answers the start: the camera's policy published.
+    await mockApi([
+      {
+        url: '**/api/v1/live/sessions',
+        method: 'POST',
+        handler: async route => {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ...START,
+              ...liveSessionDeadlines(
+                START.session_max_minutes,
+                LIVE_CONFIG.connect_window_seconds
+              ),
+              rates: { ...START.rates, video_input_unit_price: 1 },
+              video: VIDEO,
+            }),
+          });
+        },
+      },
+    ]);
+    const images: Array<Record<string, unknown>> = [];
+    await page.routeWebSocket(/generativelanguage\.googleapis\.com/, ws => {
+      ws.onMessage(message => {
+        const received = JSON.parse(String(message)) as Record<string, unknown>;
+        if (received.setup) ws.send(Buffer.from(JSON.stringify({ setupComplete: {} })));
+        const realtime = received.realtimeInput as Record<string, unknown> | undefined;
+        if (realtime?.video) images.push(realtime);
+      });
+    });
+
+    await page.goto('/fr/dashboard/chat');
+    await page.getByRole('button', { name: 'Voix et session live' }).click();
+    await page.getByRole('menuitem', { name: 'Session Live (Gemini)' }).click();
+    const banner = page.getByRole('region', { name: 'Session live' });
+    await expect(banner.getByRole('status')).toContainText('Tu parles avec LIA');
+
+    // Offered, and off until the person presses it: nothing captured, nothing sent.
+    const camera = banner.getByRole('button', { name: 'Montrer ma caméra à LIA' });
+    await expect(camera).toHaveAttribute('aria-pressed', 'false');
+    expect(images).toHaveLength(0);
+    await camera.click();
+    await expect(camera).toHaveAttribute('aria-pressed', 'true');
+    await expect(banner.getByLabel('Ta caméra, telle que LIA la voit')).toBeVisible();
+    await expect(banner.getByText('LIA voit ta caméra')).toBeVisible();
+
+    // JPEG images, with the detail asked — the first at once, then one a second.
+    await expect.poll(() => images.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+    const first = images[0] as {
+      video: { mimeType: string; data: string };
+      mediaResolution: unknown;
+    };
+    expect(first.video.mimeType).toBe('image/jpeg');
+    expect(first.video.data.startsWith('/9j/')).toBe(true);
+    // The MediaResolution message, never the bare enum: a real session closes on that (1007).
+    expect(first.mediaResolution).toEqual({ level: 'MEDIA_RESOLUTION_MEDIUM' });
+    await keepShot(page, 'live-camera-on-1280.png');
+
+    const scan = await scanPage(
+      page,
+      testInfo,
+      'chat (live camera on)',
+      '[data-testid="live-banner"]'
+    );
+    expect(
+      scan.blocking,
+      `axe violations, the live banner with its camera:\n${scan.summary}`
+    ).toHaveLength(0);
+
+    // On a phone the banner holds the preview without a horizontal scroll.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(banner.getByLabel('Ta caméra, telle que LIA la voit')).toBeVisible();
+    await expectNoOverflow(page, 'live banner with its camera @390px');
+    await keepShot(page, 'live-camera-on-390.png');
+
+    // Asleep, the camera goes with the socket: no preview, no control, its track ended.
+    await banner.getByRole('button', { name: 'Mettre la session en veille' }).click();
+    await expect(banner.getByRole('status')).toContainText('En veille');
+    await expect(banner.getByLabel('Ta caméra, telle que LIA la voit')).toHaveCount(0);
+    await expect(banner.getByRole('button', { name: 'Montrer ma caméra à LIA' })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window.__liaCameraTracks ?? []).map(track => track.readyState))
+      )
+      .toEqual(['ended']);
   });
 });

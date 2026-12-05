@@ -30,7 +30,6 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from prometheus_client import REGISTRY
 
-from src.core.turn_verdicts import verdict_collector
 from src.domains.agents.constants import NODE_REACT_FINALIZE
 from src.domains.agents.models import (
     MessagesState,
@@ -41,6 +40,7 @@ from src.domains.agents.nodes import react_nodes as rn
 from src.domains.agents.nodes.react_output_guard import model_call_update
 from src.domains.agents.nodes.routing import route_from_react_call_model
 from src.domains.agents.utils.react_budget import react_exit_reason, react_turn_reset
+from tests.helpers.debug_observation import observing
 
 pytestmark = [pytest.mark.unit]
 
@@ -117,11 +117,13 @@ class TestACutOutputNeverEntersTheThread:
     async def test_the_cut_is_counted_and_shown_on_the_turn_panel(self) -> None:
         before = _counted()
 
-        async with verdict_collector() as verdicts:
+        with observing() as observer:
             model_call_update(_cut(), iteration=0, elapsed_seconds=0.1)
 
         assert _counted() == before + 1
-        assert [(v.kind, v.detail) for v in verdicts] == [("output_truncated", "react_agent")]
+        assert [(v.phase, v.data["detail"]) for v in observer.events] == [
+            ("output_truncated", "react_agent")
+        ]
 
 
 class TestTheLoopStopsOnIt:

@@ -1,73 +1,72 @@
 {
-  "title": "13 - Proactive & Heartbeat",
-  "uid": "13-proactive-heartbeat",
-  "tags": [
-    "lia",
-    "proactive",
-    "heartbeat"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 2,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "What the assistant does on its own: heartbeat ticks and what they decide, notifications and their cost, push wakes, anticipated moments, learned habits, proactive discussions.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      },
-      {
-        "name": "task_type",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "$datasource"
-        },
-        "query": "label_values(proactive_task_processed_total, task_type)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Task Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -75,15 +74,33 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Task Overview",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "Tasks Processed (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total users processed by proactive tasks.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -91,50 +108,79 @@
         "x": 0,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum by (task_type) (increase(proactive_task_processed_total{task_type=~\"$task_type\"}[24h]))",
-          "legendFormat": "{{task_type}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 2,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total users processed by proactive tasks."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (task_type) (increase(proactive_task_processed_total{task_type=~\"$task_type\"}[24h]))",
+          "instant": true,
+          "legendFormat": "{{task_type}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Tasks Processed (24h)",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "type": "stat",
-      "title": "Success Rate",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total successful proactive notifications sent.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 70
+              },
+              {
+                "color": "green",
+                "value": 90
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -142,58 +188,59 @@
         "x": 5,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(proactive_task_success_total{task_type=~\"$task_type\"}[24h])) / sum(increase(proactive_task_processed_total{task_type=~\"$task_type\"}[24h])) * 100",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "red"
-              },
-              {
-                "value": 70,
-                "color": "yellow"
-              },
-              {
-                "value": 90,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total successful proactive notifications sent."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(proactive_task_success_total{task_type=~\"$task_type\"}[24h])) / sum(increase(proactive_task_processed_total{task_type=~\"$task_type\"}[24h])) * 100",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Success Rate",
+      "type": "stat"
     },
     {
-      "id": 4,
-      "type": "stat",
-      "title": "Skipped Tasks (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total skipped proactive tasks (not eligible, no target, etc.).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -201,51 +248,63 @@
         "x": 10,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(proactive_task_skipped_total{task_type=~\"$task_type\"}[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total skipped proactive tasks (not eligible, no target, etc.)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(proactive_task_skipped_total{task_type=~\"$task_type\"}[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Skipped Tasks (24h)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "Failed Tasks (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total failed proactive task executions.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -253,54 +312,57 @@
         "x": 15,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(proactive_task_failed_total{task_type=~\"$task_type\"}[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total failed proactive task executions."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(proactive_task_failed_total{task_type=~\"$task_type\"}[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Failed Tasks (24h)",
+      "type": "stat"
     },
     {
-      "id": 6,
-      "type": "stat",
-      "title": "Batch Duration P95",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Duration of proactive task batch execution. Shown: p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -308,47 +370,38 @@
         "x": 20,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(proactive_task_duration_seconds_bucket{task_type=~\"$task_type\"}[$__rate_interval])))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Duration of proactive task batch execution. Shown: p95 percentile."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(proactive_task_duration_seconds_bucket{task_type=~\"$task_type\"}[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Batch Duration P95",
+      "type": "stat"
     },
     {
-      "id": 7,
-      "type": "row",
-      "title": "Notifications & Cost",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -356,14 +409,33 @@
         "x": 0,
         "y": 9
       },
+      "id": 7,
       "panels": [
         {
-          "id": 8,
-          "type": "timeseries",
-          "title": "Notifications by Channel",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total proactive notifications sent per channel.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -371,16 +443,43 @@
             "x": 0,
             "y": 10
           },
+          "id": 8,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (channel) (rate(proactive_notification_channel_total{task_type=~\"$task_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{channel}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Notifications by Channel",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total tokens consumed by proactive tasks.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "stacking": {
                   "mode": "normal"
@@ -390,32 +489,14 @@
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total proactive notifications sent per channel."
-        },
-        {
-          "id": 9,
-          "type": "timeseries",
-          "title": "Token Usage",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -423,51 +504,55 @@
             "x": 6,
             "y": 10
           },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (token_type) (rate(proactive_tokens_total{task_type=~\"$task_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{token_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Token Usage",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total cost in EUR for proactive tasks.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
-              "custom": {
-                "stacking": {
-                  "mode": "normal"
-                }
-              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "currencyEUR"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total tokens consumed by proactive tasks."
-        },
-        {
-          "id": 10,
-          "type": "timeseries",
-          "title": "Cost (EUR)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -475,46 +560,55 @@
             "x": 12,
             "y": 10
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (task_type) (rate(proactive_cost_eur_total{task_type=~\"$task_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{task_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Cost (EUR)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total content generations by source.",
           "fieldConfig": {
             "defaults": {
-              "unit": "currencyEUR",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total cost in EUR for proactive tasks."
-        },
-        {
-          "id": 11,
-          "type": "piechart",
-          "title": "Content Sources",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -522,45 +616,47 @@
             "x": 18,
             "y": 10
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (source) (increase(proactive_content_source_total{task_type=~\"$task_type\"}[24h]))",
+              "instant": true,
               "legendFormat": "{{source}}",
+              "range": false,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total content generations by source."
+          "title": "Content Sources",
+          "type": "piechart"
         }
-      ]
+      ],
+      "title": "Notifications & Cost",
+      "type": "row"
     },
     {
-      "id": 12,
-      "type": "row",
-      "title": "Eligibility & Feedback",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -568,14 +664,28 @@
         "x": 0,
         "y": 18
       },
+      "id": 12,
       "panels": [
         {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Eligibility Check Results",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total eligibility checks by result.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -583,46 +693,55 @@
             "x": 0,
             "y": 19
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (result) (rate(proactive_eligibility_check_total{task_type=~\"$task_type\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{result}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Eligibility Check Results",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total user feedback on proactive notifications.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total eligibility checks by result."
-        },
-        {
-          "id": 14,
-          "type": "piechart",
-          "title": "User Feedback",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -630,46 +749,62 @@
             "x": 6,
             "y": 19
           },
+          "id": 14,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (feedback_type) (increase(proactive_feedback_total{task_type=~\"$task_type\"}[24h]))",
+              "instant": true,
               "legendFormat": "{{feedback_type}}",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "User Feedback",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total users processed by proactive tasks.",
           "fieldConfig": {
             "defaults": {
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total user feedback on proactive notifications."
-        },
-        {
-          "id": 15,
-          "type": "timeseries",
-          "title": "Tasks Processed Trend",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -677,46 +812,55 @@
             "x": 12,
             "y": 19
           },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (task_type) (rate(proactive_task_processed_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{task_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Tasks Processed Trend",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total successful proactive notifications sent.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total users processed by proactive tasks."
-        },
-        {
-          "id": 16,
-          "type": "timeseries",
-          "title": "Success/Failure Trend",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -724,50 +868,51 @@
             "x": 18,
             "y": 19
           },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(proactive_task_success_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Success",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(proactive_task_failed_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Failed",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total successful proactive notifications sent."
+          "title": "Success/Failure Trend",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Eligibility & Feedback",
+      "type": "row"
     },
     {
-      "id": 17,
-      "type": "row",
-      "title": "Initiative Phase",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -775,14 +920,19 @@
         "x": 0,
         "y": 27
       },
+      "id": 17,
       "panels": [
         {
-          "id": 18,
-          "type": "piechart",
-          "title": "Initiative Evaluation Decisions (1h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Initiative phase evaluations.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -790,44 +940,69 @@
             "x": 0,
             "y": 28
           },
-          "targets": [
-            {
-              "expr": "sum by (decision) (increase(initiative_evaluations_total[1h]))",
-              "legendFormat": "{{decision}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 18,
           "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "pieType": "donut",
             "displayLabels": [
               "percent"
             ],
             "legend": {
               "displayMode": "list",
-              "placement": "right"
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Initiative phase evaluations."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (decision) (increase(initiative_evaluations_total[1h]))",
+              "instant": true,
+              "legendFormat": "{{decision}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Initiative Evaluation Decisions (1h)",
+          "type": "piechart"
         },
         {
-          "id": 19,
-          "type": "timeseries",
-          "title": "Initiative Actions Executed (by tool)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Initiative actions executed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -835,16 +1010,43 @@
             "x": 6,
             "y": 28
           },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (tool_name) (rate(initiative_actions_executed_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{tool_name}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Initiative Actions Executed (by tool)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Initiative phase total duration. Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -857,28 +1059,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Initiative actions executed."
-        },
-        {
-          "id": 20,
-          "type": "timeseries",
-          "title": "Initiative Duration P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -886,16 +1070,43 @@
             "x": 12,
             "y": 28
           },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(initiative_duration_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Initiative Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Initiative phase evaluations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -908,28 +1119,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Initiative phase total duration. Shown: p95 percentile."
-        },
-        {
-          "id": 21,
-          "type": "timeseries",
-          "title": "Initiative Evaluations Rate",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -937,49 +1130,40 @@
             "x": 18,
             "y": 28
           },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(initiative_evaluations_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "evals/s",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Initiative phase evaluations."
+          "title": "Initiative Evaluations Rate",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Initiative Phase",
+      "type": "row"
     },
     {
-      "id": 22,
-      "type": "row",
-      "title": "Heartbeat — Location & Weather",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -987,14 +1171,19 @@
         "x": 0,
         "y": 36
       },
+      "id": 22,
       "panels": [
         {
-          "id": 23,
-          "type": "piechart",
-          "title": "Weather Location Source (24h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Which location source was used for a proactive weather notification.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -1002,44 +1191,56 @@
             "x": 0,
             "y": 37
           },
-          "targets": [
-            {
-              "expr": "sum by (source) (increase(heartbeat_weather_location_source_total[24h]))",
-              "legendFormat": "{{source}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 23,
           "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "pieType": "donut",
             "displayLabels": [
               "percent"
             ],
             "legend": {
               "displayMode": "list",
-              "placement": "right"
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Which location source was used for a proactive weather notification."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (source) (increase(heartbeat_weather_location_source_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{source}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Weather Location Source (24h)",
+          "type": "piechart"
         },
         {
-          "id": 24,
-          "type": "piechart",
-          "title": "User Location PUT Outcomes (24h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Outcomes of the PUT /auth/me/last-location endpoint.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -1047,44 +1248,56 @@
             "x": 8,
             "y": 37
           },
-          "targets": [
-            {
-              "expr": "sum by (result) (increase(user_location_put_total[24h]))",
-              "legendFormat": "{{result}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 24,
           "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "pieType": "donut",
             "displayLabels": [
               "percent"
             ],
             "legend": {
               "displayMode": "list",
-              "placement": "right"
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Outcomes of the PUT /auth/me/last-location endpoint."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (result) (increase(user_location_put_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{result}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "User Location PUT Outcomes (24h)",
+          "type": "piechart"
         },
         {
-          "id": 25,
-          "type": "piechart",
-          "title": "Reverse-Geocode Outcomes (24h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Reverse-geocoding outcomes for heartbeat notifications.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -1092,43 +1305,50 @@
             "x": 16,
             "y": 37
           },
-          "targets": [
-            {
-              "expr": "sum by (result) (increase(user_location_geocode_total[24h]))",
-              "legendFormat": "{{result}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 25,
           "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            },
-            "pieType": "donut",
             "displayLabels": [
               "percent"
             ],
             "legend": {
               "displayMode": "list",
-              "placement": "right"
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Reverse-geocoding outcomes for heartbeat notifications."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (result) (increase(user_location_geocode_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{result}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Reverse-Geocode Outcomes (24h)",
+          "type": "piechart"
         }
-      ]
+      ],
+      "title": "Heartbeat — Location & Weather",
+      "type": "row"
     },
     {
-      "id": 26,
-      "type": "row",
-      "title": "Heartbeat — Context Source Health",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -1136,14 +1356,34 @@
         "x": 0,
         "y": 45
       },
+      "id": 26,
       "panels": [
         {
-          "id": 27,
-          "type": "stat",
-          "title": "Context Sources Dropped (24h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Heartbeat context sources abandoned during aggregation (timeout or error). Sources fail open, so a drop leaves NO trace in the notification itself — health signals were dropped on 46.5% of ticks for a week before anyone noticed (ADR-148). Green 0 is the healthy state; any drop turns it red.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -1151,72 +1391,45 @@
             "x": 0,
             "y": 46
           },
-          "targets": [
-            {
-              "expr": "sum(increase(heartbeat_source_dropped_total[24h])) or vector(0)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  },
-                  {
-                    "value": 1,
-                    "color": "red"
-                  }
-                ]
-              },
-              "noValue": "0"
-            },
-            "overrides": []
-          },
+          "id": 27,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "none",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
-          },
-          "description": "Heartbeat context sources abandoned during aggregation (timeout or error). Sources fail open, so a drop leaves NO trace in the notification itself — health signals were dropped on 46.5% of ticks for a week before anyone noticed (ADR-148). Green 0 is the healthy state; any drop turns it red."
-        },
-        {
-          "id": 28,
-          "type": "timeseries",
-          "title": "Source Drops by Reason",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 16,
-            "x": 8,
-            "y": 46
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "expr": "sum by (source, reason) (rate(heartbeat_source_dropped_total[$__rate_interval]))",
-              "legendFormat": "{{source}} — {{reason}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(heartbeat_source_dropped_total[24h])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Context Sources Dropped (24h)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Which source was dropped and why (timeout = the wall-clock budget it shares with the other fetchers; error = an exception). Empty panel = zero drops in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1229,168 +1442,284 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 16,
+            "x": 8,
+            "y": 46
+          },
+          "id": 28,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Which source was dropped and why (timeout = the wall-clock budget it shares with the other fetchers; error = an exception). Empty panel = zero drops in the window (healthy)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (source, reason) (rate(heartbeat_source_dropped_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{source}} — {{reason}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Source Drops by Reason",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Heartbeat — Context Source Health",
+      "type": "row"
     },
     {
-      "id": 27,
-      "type": "row",
-      "title": "Reading presence & push wakes (ADR-214 amendment, ADR-261)",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 54
       },
-      "collapsed": false,
-      "panels": []
+      "id": 81,
+      "panels": [],
+      "title": "Reading presence & push wakes (ADR-214 amendment, ADR-261)",
+      "type": "row"
     },
     {
-      "id": 28,
-      "title": "Presence signals (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Reading-presence signals: app openings (visibility) and thumbs (feedback). 'banked' wrote an activity hour; a sent notification never counts.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 47
+        "y": 55
+      },
+      "id": 82,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (kind, outcome) (increase(habits_presence_recorded_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, outcome) (increase(habits_presence_recorded_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}} {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Presence signals (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Every queued wake ends in exactly one outcome. A sustained 'ineligible' share is the eligibility checker doing its job; a sustained 'error' share is a defect. 'queued' is what the webhook path put in the queue (ADR-304): wakes queued and none served is a sweep that does not run — PushWakeSweepStalled.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*queued\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Reading-presence signals: app openings (visibility) and thumbs (feedback). 'banked' wrote an activity hour; a sent notification never counts."
-    },
-    {
-      "id": 29,
-      "title": "Push wakes queued and served (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 47
+        "y": 55
+      },
+      "id": 29,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (provider, outcome) (increase(push_wakes_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (provider, outcome) (increase(push_wakes_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{provider}} {{outcome}}",
+          "range": true,
           "refId": "A"
         },
         {
-          "expr": "sum by (provider) (increase(push_wakes_enqueued_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (provider) (increase(push_wakes_enqueued_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{provider}} queued",
+          "range": true,
           "refId": "B"
         }
       ],
+      "title": "Push wakes queued and served (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Seconds between the push notification and the served decision.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
-          }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Every queued wake ends in exactly one outcome. A sustained 'ineligible' share is the eligibility checker doing its job; a sustained 'error' share is a defect. 'queued' is what the webhook path put in the queue (ADR-304): wakes queued and none served is a sweep that does not run — PushWakeSweepStalled."
-    },
-    {
-      "id": 30,
-      "title": "Push wake latency p95 (s)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 47
+        "y": 55
+      },
+      "id": 30,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(push_wake_latency_seconds_bucket[1h]))) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(push_wake_latency_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Seconds between the push notification and the served decision."
+      "title": "Push wake latency p95 (s)",
+      "type": "timeseries"
     },
     {
-      "id": 40,
-      "title": "Anticipated moments (ADR-281)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1398,172 +1727,271 @@
         "x": 0,
         "y": 63
       },
-      "panels": []
+      "id": 40,
+      "panels": [],
+      "title": "Anticipated moments (ADR-281)",
+      "type": "row"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What became of each anticipated moment. 'detected' against 'served' says whether the scoring is too strict; the skip reasons say which gate is the quiet one - 'every account is at its daily ceiling' and 'nothing qualified' look identical from outside and mean opposite things.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
       "id": 41,
-      "title": "Moments by outcome (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 64
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(proactive_moments_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(proactive_moments_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Moments by outcome (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Which kinds of instant the sweep is actually finding.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "What became of each anticipated moment. 'detected' against 'served' says whether the scoring is too strict; the skip reasons say which gate is the quiet one - 'every account is at its daily ceiling' and 'nothing qualified' look identical from outside and mean opposite things."
-    },
-    {
-      "id": 42,
-      "title": "Moments detected by kind (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 64
       },
+      "id": 42,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (kind) (increase(proactive_moments_total{outcome=\"detected\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind) (increase(proactive_moments_total{outcome=\"detected\"}[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Moments detected by kind (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Seconds between a moment falling due and the notification going out. A debrief served two hours after the meeting is not the feature: this is what proves the sweep cadence is right.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Which kinds of instant the sweep is actually finding."
-    },
-    {
-      "id": 43,
-      "title": "Moment latency P95 (due -> notified)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 72
       },
+      "id": 43,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(proactive_moment_latency_seconds_bucket[1h]))) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(proactive_moment_latency_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      },
-      "description": "Seconds between a moment falling due and the notification going out. A debrief served two hours after the meeting is not the feature: this is what proves the sweep cadence is right."
+      "title": "Moment latency P95 (due -> notified)",
+      "type": "timeseries"
     },
     {
-      "id": 44,
-      "title": "Ticks that stood aside (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Why a proactive tick said nothing: 'rhythm' defers toward a learned window (ADR-214), 'in_meeting' stands aside while a meeting is in progress (ADR-281). A sustained rhythm surge with no matching in-window deliveries would mean the anti-starvation rule is broken.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 72
       },
+      "id": 44,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (task_type, reason) (increase(heartbeat_ticks_deferred_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (task_type, reason) (increase(heartbeat_ticks_deferred_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{task_type}} · {{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Why a proactive tick said nothing: 'rhythm' defers toward a learned window (ADR-214), 'in_meeting' stands aside while a meeting is in progress (ADR-281). A sustained rhythm surge with no matching in-window deliveries would mean the anti-starvation rule is broken."
+      "title": "Ticks that stood aside (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 50,
-      "title": "Habits — what the nightly job learned (ADR-214)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1571,422 +1999,695 @@
         "x": 0,
         "y": 80
       },
-      "panels": []
+      "id": 50,
+      "panels": [],
+      "title": "Habits — what the nightly job learned (ADR-214)",
+      "type": "row"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Per-account outcome of the nightly rhythm recompute: computed, skipped_no_delta (nothing new, nothing to decay), skipped_no_activity, skipped_user_disabled, error. A night with only errors is a night nobody learned.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 81
+      },
       "id": 51,
-      "title": "Nightly recompute outcomes (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 81
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(habit_profile_users_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(habit_profile_users_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Nightly recompute outcomes (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Wall-clock of one full nightly pass over every enabled account (RPi5 budget: one aggregate + one upsert per account).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
-          }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 81
       },
-      "description": "Per-account outcome of the nightly rhythm recompute: computed, skipped_no_delta (nothing new, nothing to decay), skipped_no_activity, skipped_user_disabled, error. A night with only errors is a night nobody learned."
-    },
-    {
       "id": 52,
-      "title": "Nightly job duration P95 (s)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 81
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(habit_profile_job_seconds_bucket[1d]))) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(habit_profile_job_seconds_bucket[1d])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Nightly job duration P95 (s)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Why no window was claimed: the detector's gate census (presence, wilson, recent, halves, capture, selectivity). 'Why zero habits' is answered here, not by an offline ledger replay.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Wall-clock of one full nightly pass over every enabled account (RPi5 budget: one aggregate + one upsert per account)."
-    },
-    {
-      "id": 53,
-      "title": "Windows rejected by gate (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 81
       },
+      "id": 53,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (day_class, gate) (increase(habit_window_rejected_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (day_class, gate) (increase(habit_window_rejected_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{day_class}}/{{gate}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Windows rejected by gate (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Mirror rows of the learned windows: created, updated, blocked (the person's tombstone held), removed (the window decayed).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 89
       },
-      "description": "Why no window was claimed: the detector's gate census (presence, wilson, recent, halves, capture, selectivity). 'Why zero habits' is answered here, not by an offline ledger replay."
-    },
-    {
       "id": 54,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (action) (increase(user_habits_synced_total[24h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{action}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
       "title": "Window rows synced (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 89
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "targets": [
-        {
-          "expr": "sum by (action) (increase(user_habits_synced_total[24h])) or vector(0)",
-          "legendFormat": "{{action}}",
-          "refId": "A"
-        }
-      ],
+      "description": "The nightly sync owns the life of a recurring need (ADR-375): created, updated, demoted (the need lapsed), blocked (the person's tombstone kept it out), capped (the per-kind cap), skipped (ledger unreadable: nothing changed).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 89
       },
-      "description": "Mirror rows of the learned windows: created, updated, blocked (the person's tombstone held), removed (the window decayed)."
-    },
-    {
       "id": 55,
-      "title": "Recurring needs synced (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 89
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (action) (increase(recurring_habits_synced_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (action) (increase(recurring_habits_synced_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{action}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Recurring needs synced (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How often the conversation received the learned-rhythm block, by flow and cue (rhythm, unusual_hour, unusual_absence).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*/\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "The nightly sync owns the life of a recurring need (ADR-375): created, updated, demoted (the need lapsed), blocked (the person's tombstone kept it out), capped (the per-kind cap), skipped (ledger unreadable: nothing changed)."
-    },
-    {
-      "id": 56,
-      "title": "Ambient rhythm block served (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 89
       },
+      "id": 56,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (flow, kind) (increase(habit_ambient_block_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (flow, kind) (increase(habit_ambient_block_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{flow}}/{{kind}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Ambient rhythm block served (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Ticks the learned-rhythm deferral let through because an event of the person's starts inside the busy guard's window (the rhythm prioritises, it never hides an appointment).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "How often the conversation received the learned-rhythm block, by flow and cue (rhythm, unusual_hour, unusual_absence)."
-    },
-    {
-      "id": 57,
-      "title": "Rhythm deferral let through for the calendar (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 97
       },
+      "id": 57,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (task_type, reason) (increase(heartbeat_rhythm_escapes_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (task_type, reason) (increase(heartbeat_rhythm_escapes_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{task_type}} · {{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Rhythm deferral let through for the calendar (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Every move of each kind of proposal (ADR-375). The nightly sync's: opened, refreshed, reopened (a put-off proposal whose date passed), withdrawn (its rule stopped holding), held (an observation was missing: doubt never withdraws). The person's: accepted, dismissed (later), refused. And shown_in_chat: a proposal shown under a chat answer, at most one per HABITS_PROPOSAL_CHAT_GAP_HOURS. A kind that never opens on an instance with active users is a silent rule.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Ticks the learned-rhythm deferral let through because an event of the person's starts inside the busy guard's window (the rhythm prioritises, it never hides an appointment)."
-    },
-    {
-      "id": 58,
-      "title": "Habit proposals by kind and transition (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 97
       },
+      "id": 58,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (kind, transition) (increase(habit_proposals_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, transition) (increase(habit_proposals_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}} · {{transition}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Habit proposals by kind and transition (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Every run of the proactive discussions producer (ADR-358), an opening run or a rebuild the person asked for. completed published (or rebuilt); skipped abstained or deferred on a backoff; failed and error need a look; controls_over_budget means the person's rules or recent replies cannot be read whole, so the run defers (ADR-359) until the reply guards lapse or memory acknowledges them. A run that never started names why (ADR-358 amendment 2026-10-23 b): the first attention hold met (recent_turn, pending_opening — an opening still awaiting a reply —, recent_alert, recent_opening, reminder_due, turn_streaming, approval_pending), capability_disabled, claim_refused (window, pause, daily maximum, a deferral, a live lease), stale_claim, budget_exhausted or usage_limit_reached.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Every move of each kind of proposal (ADR-375). The nightly sync's: opened, refreshed, reopened (a put-off proposal whose date passed), withdrawn (its rule stopped holding), held (an observation was missing: doubt never withdraws). The person's: accepted, dismissed (later), refused. And shown_in_chat: a proposal shown under a chat answer, at most one per HABITS_PROPOSAL_CHAT_GAP_HOURS. A kind that never opens on an instance with active users is a silent rule."
-    },
-    {
-      "id": 59,
-      "title": "Proactive discussion runs by outcome (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 97
       },
+      "id": 59,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (kind, outcome) (increase(proactive_discussion_runs_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, outcome) (increase(proactive_discussion_runs_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}} · {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Proactive discussion runs by outcome (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "An accepted proposal whose act no longer matched what the person was shown (ADR-375): routine_limit (the routine cap reached), routine_gone, routine_changed, settings_changed. Nothing is written, the proposal stays open and the card says why. A sustained reason for one kind points at a handler or a rule out of step with the data.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Every run of the proactive discussions producer (ADR-358), an opening run or a rebuild the person asked for. completed published (or rebuilt); skipped abstained or deferred on a backoff; failed and error need a look; controls_over_budget means the person's rules or recent replies cannot be read whole, so the run defers (ADR-359) until the reply guards lapse or memory acknowledges them. A run that never started names why (ADR-358 amendment 2026-10-23 b): the first attention hold met (recent_turn, pending_opening — an opening still awaiting a reply —, recent_alert, recent_opening, reminder_due, turn_streaming, approval_pending), capability_disabled, claim_refused (window, pause, daily maximum, a deferral, a live lease), stale_claim, budget_exhausted or usage_limit_reached."
-    },
-    {
-      "id": 63,
-      "title": "Accepted habit proposals whose act was refused (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 105
       },
+      "id": 63,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (kind, reason) (increase(habit_proposal_action_failures_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, reason) (increase(habit_proposal_action_failures_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}} · {{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "An accepted proposal whose act no longer matched what the person was shown (ADR-375): routine_limit (the routine cap reached), routine_gone, routine_changed, settings_changed. Nothing is written, the proposal stays open and the card says why. A sustained reason for one kind points at a handler or a rule out of step with the data."
+      "title": "Accepted habit proposals whose act was refused (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 60,
-      "title": "Proactive discussions — execution tables (AC-034)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1994,84 +2695,108 @@
         "x": 0,
         "y": 113
       },
-      "panels": []
+      "id": 60,
+      "panels": [],
+      "title": "Proactive discussions — execution tables (AC-034)",
+      "type": "row"
     },
     {
-      "id": 61,
-      "title": "Execution tables — size",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What the proactive discussions' execution tables occupy (audit AC-034a): runs, openings, outbox, spend reservations and budget buckets, which leave only with the account. No retention ships; it is decided on this figure (AC-034b). Bytes per table, indexes included (pg_total_relation_size).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 114
       },
+      "id": 61,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "max by (table) (proactive_discussion_table_bytes)",
+          "instant": false,
           "legendFormat": "{{table}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Execution tables — size",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What the proactive discussions' execution tables occupy (audit AC-034a): runs, openings, outbox, spend reservations and budget buckets, which leave only with the account. No retention ships; it is decided on this figure (AC-034b). Rows per table: the planner's estimate, an exact count where it has none.",
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes",
-          "noValue": "0"
+          "noValue": "0",
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "What the proactive discussions' execution tables occupy (audit AC-034a): runs, openings, outbox, spend reservations and budget buckets, which leave only with the account. No retention ships; it is decided on this figure (AC-034b). Bytes per table, indexes included (pg_total_relation_size)."
-    },
-    {
-      "id": 62,
-      "title": "Execution tables — rows",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 114
       },
+      "id": 62,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "max by (table) (proactive_discussion_table_rows)",
+          "instant": false,
           "legendFormat": "{{table}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "What the proactive discussions' execution tables occupy (audit AC-034a): runs, openings, outbox, spend reservations and budget buckets, which leave only with the account. No retention ships; it is decided on this figure (AC-034b). Rows per table: the planner's estimate, an exact count where it has none."
+      "title": "Execution tables — rows",
+      "type": "timeseries"
     },
     {
-      "id": 70,
-      "title": "Routines started by a call (ADR-386)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -2079,58 +2804,93 @@
         "x": 0,
         "y": 122
       },
-      "panels": []
+      "id": 70,
+      "panels": [],
+      "title": "Routines started by a call (ADR-386)",
+      "type": "row"
     },
     {
-      "id": 71,
-      "title": "Calls to routine addresses (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What each call to a routine's address became, and how many accepted calls a run read and answered. 'unknown' is an address with no routine (a scanner, an old address); 'bad_signature' a sender with a wrong secret or a body changed on the way; 'full' a routine whose runs do not keep up. Accepted against served, over a day, is what still waits.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
         "y": 123
       },
+      "id": 71,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(routine_webhook_calls_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(routine_webhook_calls_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         },
         {
-          "expr": "sum(increase(routine_webhook_calls_served_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(routine_webhook_calls_served_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "served by a run",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "What each call to a routine's address became, and how many accepted calls a run read and answered. 'unknown' is an address with no routine (a scanner, an old address); 'bad_signature' a sender with a wrong secret or a body changed on the way; 'full' a routine whose runs do not keep up. Accepted against served, over a day, is what still waits."
+      "title": "Calls to routine addresses (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 72,
-      "title": "Reminders — postponed from their notification (ADR-268)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -2138,58 +2898,93 @@
         "x": 0,
         "y": 131
       },
-      "panels": []
+      "id": 72,
+      "panels": [],
+      "title": "Reminders — postponed from their notification (ADR-268)",
+      "type": "row"
     },
     {
-      "id": 73,
-      "title": "Presses on a fired reminder (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What the « later » and « stop » of a reminder that rang did, by surface (chat bubble or toast, web push action, Telegram button). 'collides' is a delay the series already covers (the person picks a shorter one); 'expired' a press after the window. Push presses near zero while chat presses are not says the browsers do not draw the actions. Any 'not recorded' means reminders rang without their buttons: the occurrence's write failed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\ \\ ·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
         "y": 132
       },
+      "id": 73,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (surface, action, outcome) (increase(reminder_firing_actions_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (surface, action, outcome) (increase(reminder_firing_actions_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{surface}} · {{action}} · {{outcome}}",
+          "range": true,
           "refId": "A"
         },
         {
-          "expr": "sum(increase(reminder_firings_unrecorded_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(reminder_firings_unrecorded_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "rang with nothing to press (occurrence not recorded)",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "What the « later » and « stop » of a reminder that rang did, by surface (chat bubble or toast, web push action, Telegram button). 'collides' is a delay the series already covers (the person picks a shorter one); 'expired' a press after the window. Push presses near zero while chat presses are not says the browsers do not draw the actions. Any 'not recorded' means reminders rang without their buttons: the occurrence's write failed."
+      "title": "Presses on a fired reminder (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 74,
-      "type": "row",
-      "title": "Weather alerts (2026-11-20)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -2197,94 +2992,152 @@
         "x": 0,
         "y": 140
       },
-      "panels": []
+      "id": 74,
+      "panels": [],
+      "title": "Weather alerts (2026-11-20)",
+      "type": "row"
     },
     {
-      "id": 75,
-      "title": "People served by the weather alerts sweep (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each person a sweep served, by what happened: evaluated, failed (a weather read that was asked failed), disabled, nothing_watched, no_place, weather_withheld (the instance does not serve Google Weather), inactive, error (a defect: read the sweep's logs).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 141
       },
+      "id": 75,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(weather_alerts_sweep_people_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(weather_alerts_sweep_people_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "description": "Each person a sweep served, by what happened: evaluated, failed (a weather read that was asked failed), disabled, nothing_watched, no_place, weather_withheld (the instance does not serve Google Weather), inactive, error (a defect: read the sweep's logs).",
+      "title": "People served by the weather alerts sweep (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each fact a sweep met (a person's rule, an authority's alert), by outcome: delivered (a channel the person finds later accepted it), failed (claimed, but no such channel did), already_notified (claimed by an earlier sweep), quiet_hours (held until the person's hours open). A failed rise with no delivered is the WeatherAlertsNotDelivered alert.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*—\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 76,
-      "title": "Weather alert facts met (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 141
       },
+      "id": 76,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (kind, outcome) (increase(weather_alert_notifications_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, outcome) (increase(weather_alert_notifications_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{kind}} — {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "description": "Each fact a sweep met (a person's rule, an authority's alert), by outcome: delivered (a channel the person finds later accepted it), failed (claimed, but no such channel did), already_notified (claimed by an earlier sweep), quiet_hours (held until the person's hours open). A failed rise with no delivered is the WeatherAlertsNotDelivered alert.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Weather alert facts met (24h)",
+      "type": "timeseries"
     },
     {
-      "id": 77,
-      "type": "row",
-      "title": "Inbox analysis (2026-11-24)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -2292,130 +3145,1034 @@
         "x": 0,
         "y": 149
       },
-      "panels": []
+      "id": 77,
+      "panels": [],
+      "title": "Inbox analysis (2026-11-24)",
+      "type": "row"
     },
     {
-      "id": 78,
-      "title": "People served by the inbox analysis sweep (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each person a sweep served, by what the run did: analysed (a mail sorted or briefed), read (new mail listed, nothing analysed), idle, paused (a spending ceiling refuses the person: their mails wait, untouched), mailbox (no connector, a reconnection, a throttle), switched_off, error (a defect: read the sweep's logs, mail_analysis_sweep_person_failed).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 150
       },
+      "id": 78,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(mail_analysis_runs_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(mail_analysis_runs_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "description": "Each person a sweep served, by what the run did: analysed (a mail sorted or briefed), read (new mail listed, nothing analysed), idle, paused (a spending ceiling refuses the person: their mails wait, untouched), mailbox (no connector, a reconnection, a throttle), switched_off, error (a defect: read the sweep's logs, mail_analysis_sweep_person_failed).",
+      "title": "People served by the inbox analysis sweep (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each step of a mail: sort and brief succeeded or failed (the model gave nothing the schema reads, or its call failed), read failed or gone (the provider no longer finds it), defect. Failures with no success is the MailAnalysisModelFailing alert.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*—\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 79,
-      "title": "Inbox analysis steps (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 150
       },
+      "id": 79,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (step, outcome) (increase(mail_analysis_steps_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (step, outcome) (increase(mail_analysis_steps_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{step}} — {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "description": "Each step of a mail: sort and brief succeeded or failed (the model gave nothing the schema reads, or its call failed), read failed or gone (the provider no longer finds it), defect. Failures with no success is the MailAnalysisModelFailing alert.",
+      "title": "Inbox analysis steps (24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Each read of a mailbox: read (new mail listed), nothing_new, or the connectors' refusal code (not_connected, reconnect_required, provider_unavailable…). A reconnect_required rise is a person to reconnect, never a defect.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 80,
-      "title": "Inbox analysis mailbox reads (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 150
       },
+      "id": 80,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(mail_analysis_reads_total[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(mail_analysis_reads_total[24h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "description": "Each read of a mailbox: read (new mail listed), nothing_new, or the connectors' refusal code (not_connected, reconnect_required, provider_unavailable…). A reconnect_required rise is a person to reconnect, never a defect.",
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
+      "title": "Inbox analysis mailbox reads (24h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 158
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+      "id": 83,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Selections of a subject for a proactive notification per interval, by selection mode and whether the selection failed open.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*·\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 159
+          },
+          "id": 84,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (mode, fail_open) (increase(interest_selection_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{mode}} · {{fail_open}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Interest selections, by mode",
+          "type": "timeseries"
         },
-        "tooltip": {
-          "mode": "multi"
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "How many subjects were eligible when one was selected, median and 95th percentile over one-hour windows. Empty = no selection in the range.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 159
+          },
+          "id": 85,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le) (rate(interest_selection_eligible_subjects_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "p50",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(interest_selection_eligible_subjects_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "p95",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Subjects eligible at a selection",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Runs that regroup interests into subjects per interval, by outcome.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 159
+          },
+          "id": 86,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(interest_subject_recluster_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Subject reclusterings, by outcome",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Interests merged into another as duplicates, per interval.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 167
+          },
+          "id": 87,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(interest_merge_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "events",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Interests merged",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Enrichments of a heartbeat's context per interval, by outcome.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 167
+          },
+          "id": 88,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(heartbeat_enrichment_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Heartbeat enrichments, by outcome",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Follow-ups the initiative node proposed after an answer, per interval.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 167
+          },
+          "id": 89,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(initiative_followups_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "events",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Initiative follow-ups",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Actions the initiative proposed that were refused before running, per interval, by reason.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 175
+          },
+          "id": 90,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (increase(initiative_actions_rejected_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{reason}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Initiative actions refused, by reason",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Open loops (something the assistant said it would come back to) closed per interval, by how they were closed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 175
+          },
+          "id": 91,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (action) (increase(open_loop_closures_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{action}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Open loops closed, by action",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Bounded adjustments of a per-account threshold per interval, by perimeter and by direction.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*·\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 175
+          },
+          "id": 92,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (perimeter, direction) (increase(adaptive_threshold_adjustments_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{perimeter}} · {{direction}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Adaptive threshold adjustments, by perimeter and direction",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Score of the best candidate where an adaptive threshold applies, median and 95th percentile over one-hour windows: the evidence a threshold is calibrated on.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "none"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 183
+          },
+          "id": 93,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le, perimeter) (rate(adaptive_candidate_top_score_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "p50 {{perimeter}}",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, perimeter) (rate(adaptive_candidate_top_score_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "p95 {{perimeter}}",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Best candidate score, by perimeter",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Writes to the recurrence ledger per interval. RecurrenceLedgerSilent fires when extractions are scheduled and nothing is written: the nightly habits job would then learn from nothing.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 183
+          },
+          "id": 94,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(recurrence_ledger_writes_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "ledger writes",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(post_response_extraction_scheduled_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "extractions scheduled",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Recurrence ledger writes against extractions scheduled",
+          "type": "timeseries"
         }
-      }
+      ],
+      "title": "Interests, initiative and adaptive thresholds",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "proactive",
+    "heartbeat"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(proactive_task_processed_total, task_type)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Task type",
+        "multi": true,
+        "name": "task_type",
+        "options": [],
+        "query": "label_values(proactive_task_processed_total, task_type)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "13 - Proactive & Heartbeat",
+  "uid": "13-proactive-heartbeat",
+  "version": 1,
+  "weekStart": ""
 }

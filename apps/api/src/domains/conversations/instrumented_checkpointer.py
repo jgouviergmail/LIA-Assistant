@@ -9,7 +9,9 @@ This enables monitoring of:
 - Checkpoint payload sizes (detect conversation bloat)
 - Checkpoint operation errors (database connectivity issues)
 - Operation success/failure rates by type (save/load)
-- Error categorization (db_connection/serialization/timeout/permission)
+- Error categorization (``CheckpointErrorType``: the store's failures, and the two
+  fences that refuse a write with no authority — ``CheckpointOperationsFailing``
+  reads the first kind only)
 
 The wrapper is transparent to LangGraph - it passes through all method calls
 while capturing metrics on the critical paths (aget_tuple, aput). Instrumenting
@@ -32,6 +34,7 @@ import pickle
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Literal, get_args
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import (
@@ -46,6 +49,7 @@ from psycopg.errors import InsufficientPrivilege
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from src.core.conversation_execution import ExecutionRevoked
 from src.domains.conversations.runtime_checkpointer import RuntimeAsyncPostgresSaver
 from src.domains.conversations.runtime_persistence import RetiredConversationRuntime
 from src.infrastructure.database.errors import classify_database_error, database_error_fields
@@ -57,14 +61,49 @@ from src.infrastructure.observability.metrics_agents import (
     checkpoint_save_duration_seconds,
     checkpoint_size_bytes,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = get_logger(__name__)
 
+#: Why a checkpoint operation failed. The first two are FENCES, not failures of
+#: the store: a write refused because its discussion was reset or deleted
+#: meanwhile, and a write refused because its run lost its authority (ADR-378).
+#: ``CheckpointOperationsFailing`` reads every other value.
+CheckpointErrorType = Literal[
+    "retired_runtime",
+    "execution_revoked",
+    "timeout",
+    "permission",
+    "db_connection",
+    "serialization",
+    "deserialization",
+    "unknown",
+]
+#: The operations the saver instruments.
+CheckpointOperation = Literal["save", "load"]
 
-def _checkpoint_error_type(error: Exception, *, loading: bool) -> str:
+
+def export_error_series() -> None:
+    """Export every (error type, operation) series at zero.
+
+    CheckpointOperationsFailing reads the first failure after a restart (ADR-119).
+    """
+    export_at_zero(
+        checkpoint_errors_total,
+        error_type=get_args(CheckpointErrorType),
+        operation=get_args(CheckpointOperation),
+    )
+
+
+export_error_series()
+
+
+def _checkpoint_error_type(error: Exception, *, loading: bool) -> CheckpointErrorType:
     """Classify facts and types; private exception wording is never a verdict."""
     if isinstance(error, RetiredConversationRuntime):
         return "retired_runtime"
+    if isinstance(error, ExecutionRevoked):
+        return "execution_revoked"
     database_kind = classify_database_error(error)
     if isinstance(error, TimeoutError) or database_kind == "timeout":
         return "timeout"

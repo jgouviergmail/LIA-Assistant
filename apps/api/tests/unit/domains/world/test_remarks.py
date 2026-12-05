@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Iterator
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -10,6 +11,7 @@ from uuid import uuid4
 import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
+from structlog.testing import capture_logs
 
 from src.core.config import settings
 from src.core.constants import WORLD_REMARK_MAX_CHARACTERS, WORLD_REMARKS_LOT_SIZE_MAX
@@ -33,6 +35,7 @@ from src.domains.world.remarks import (
     write_remarks,
 )
 from tests._repo_paths import repo_root_or_skip
+from tests.support.structlog_capture import fresh_module_logger
 
 pytestmark = pytest.mark.unit
 
@@ -212,6 +215,66 @@ async def test_a_lot_is_accounted_once_filed_as_remarks_and_never_repaired(
     assert filing.await_args.kwargs["route"] == "world_remarks"
     assert filing.await_args.kwargs["run_id"] == run_id
     Tracker.cleanup_run_records.assert_called_once_with(run_id)
+
+
+@pytest.fixture
+def door_logger() -> Iterator[None]:
+    """Keep ``capture_logs`` reliable under xdist: the door's logger, unfrozen."""
+    yield from fresh_module_logger(native)
+
+
+@pytest.mark.parametrize(
+    "raw,reason",
+    [
+        ('{"lines":[{"place":"stage","text":"Never asked."}]}', "world_remarks_places"),
+        (
+            '{"lines":[{"place":"pier","text":"' + "x" * 40 + '"}]}',
+            "world_remarks_line_length",
+        ),
+        ("The fish ignore me.", "schema"),
+    ],
+)
+async def test_a_refused_lot_says_which_check_refused_it_never_its_words(
+    monkeypatch: pytest.MonkeyPatch, door_logger: None, raw: str, reason: str
+) -> None:
+    """Production, 2026-11-18 to 11-22: five lots refused, and the log said ``ValueError``."""
+
+    class Tracker:
+        cleanup_run_records = MagicMock()
+
+        def __init__(self, *args: object) -> None:
+            pass
+
+        async def __aenter__(self) -> Tracker:
+            return self
+
+        async def __aexit__(self, *args: object) -> bool:
+            return False
+
+        def get_summary_dto(self) -> TokenSummaryDTO:
+            return TokenSummaryDTO(500, 40, 0, 0.0004, 0)
+
+    provider = SimpleNamespace(ainvoke=AsyncMock(return_value=AIMessage(content=raw)))
+    config = SimpleNamespace(max_tokens=1000, timeout_seconds=15)
+    monkeypatch.setattr(native, "enforce_usage_limit", AsyncMock())
+    monkeypatch.setattr(native, "short_answer_config", MagicMock(return_value=config))
+    monkeypatch.setattr(native, "get_effective_context_window_for_slot", lambda *args: 65536)
+    monkeypatch.setattr(native, "get_llm", lambda slot, **_kwargs: provider)
+    monkeypatch.setattr(native, "single_async_attempt", nullcontext)
+    monkeypatch.setattr(native, "TrackingContext", Tracker)
+    monkeypatch.setattr(native, "TokenTrackingCallback", lambda *args: object())
+    monkeypatch.setattr(native, "file_translation", AsyncMock())
+    monkeypatch.setattr(remarks, "_personality_of", AsyncMock(return_value="Dry wit."))
+    # A bound shorter than the line, as a wide script's is: the length check refuses it.
+    monkeypatch.setattr(remarks, "line_bound", lambda language_code: 20)
+
+    with capture_logs() as logs, pytest.raises(ValueError):
+        await write_remarks(_request("pier", "moles"), user_id=uuid4(), request_id=uuid4())
+
+    (failed,) = [log for log in logs if log["event"] == "world_call_failed"]
+    assert failed["call"] == "world_remarks"
+    assert failed["reason"] == reason
+    assert "fish" not in str(failed) and "Never asked" not in str(failed)
 
 
 async def test_the_route_refuses_what_it_must_and_hands_a_failure_over_as_one(

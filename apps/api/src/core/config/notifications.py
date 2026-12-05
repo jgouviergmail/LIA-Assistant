@@ -9,6 +9,8 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 
 from src.core.constants import (
+    FCM_MESSAGE_TTL_SECONDS_DEFAULT,
+    FCM_MESSAGE_TTL_SECONDS_MAX,
     INTEREST_NOTIFY_END_HOUR_DEFAULT,
     INTEREST_NOTIFY_START_HOUR_DEFAULT,
     MOMENTS_BUSY_GUARD_CACHE_SECONDS_DEFAULT,
@@ -82,15 +84,15 @@ class NotificationSettings(BaseSettings):
         default=True,
         description="Enable/disable FCM notifications globally",
     )
-    fcm_default_ttl: int = Field(
-        default=86400,
-        description="Default TTL for FCM messages in seconds (24 hours)",
-    )
-
-    # Token Cleanup
-    fcm_token_cleanup_days: int = Field(
-        default=30,
-        description="Delete inactive tokens older than this many days",
+    fcm_message_ttl_seconds: int = Field(
+        default=FCM_MESSAGE_TTL_SECONDS_DEFAULT,
+        ge=0,
+        le=FCM_MESSAGE_TTL_SECONDS_MAX,
+        description=(
+            "How long Firebase keeps a push for an offline device, in seconds (Android, "
+            "web push, APNs through FCM); past it Firebase drops the push, and what LIA "
+            "archived in the app stays. 0 delivers now or never; FCM's own maximum is four weeks."
+        ),
     )
 
     # ========================================================================

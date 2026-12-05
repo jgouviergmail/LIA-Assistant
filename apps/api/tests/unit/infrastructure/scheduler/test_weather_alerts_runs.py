@@ -9,6 +9,7 @@ sends nothing and says what it could read.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -268,6 +269,35 @@ class TestNotify:
         with pytest.raises(RuntimeError):
             await runs._notify(alerts, official_trigger("SEVERE"), run_id="r", now=NOW)
         assert list(boundaries.firings.settled.values()) == [FiringStatus.FAILED]
+
+    async def test_a_stop_that_lands_during_the_settlement_is_not_lost(
+        self, monkeypatch: pytest.MonkeyPatch, boundaries: DeliveryBoundaries
+    ) -> None:
+        """The claim is settled through the stop, and the stop still ends the sweep: answered
+        as an ordinary delivery, the sweep went on to the next fact and the next person."""
+        settling = asyncio.Event()
+        release = asyncio.Event()
+        settle = boundaries.firings.settle
+
+        async def slow_settle(firing_id: UUID, status: FiringStatus) -> bool:
+            settling.set()
+            await release.wait()
+            return await settle(firing_id, status)
+
+        monkeypatch.setattr(boundaries.firings, "settle", slow_settle)
+        alerts = person()
+        act = asyncio.create_task(
+            runs._notify(alerts, rule_trigger(alerts, AlertSeverity.WARNING), run_id="r", now=NOW)
+        )
+        await asyncio.wait_for(settling.wait(), timeout=10)
+
+        act.cancel()
+        await asyncio.sleep(0)  # delivered while the settlement is still being written
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await act
+
+        assert list(boundaries.firings.settled.values()) == [FiringStatus.DELIVERED]
 
     async def test_the_words_are_the_persons_and_the_rule_names_the_title(
         self, boundaries: DeliveryBoundaries

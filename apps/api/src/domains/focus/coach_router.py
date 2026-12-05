@@ -15,6 +15,7 @@ from src.domains.focus.coach_config import coach_config, http_wait_seconds
 from src.domains.focus.context import selected_ticket
 from src.domains.focus.errors import refuse
 from src.domains.focus.models import FocusCommandReceipt
+from src.domains.focus.recovery import release_dead_producers
 from src.domains.focus.runner import serve_coach
 from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
@@ -40,6 +41,8 @@ async def request_coach(
 ) -> AttemptView:
     """Own the committed producer until it closes; a replay never launches another."""
     snapshot = coach_config()
+    # A slot a dead worker left in the way is freed first, in its own transaction.
+    await release_dead_producers(user.id)
     async with get_db_context() as db:
         identity, reservation = await FocusAttempts(db).reserve(user.id, interval_id, payload)
         if reservation is not None:

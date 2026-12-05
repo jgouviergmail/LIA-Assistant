@@ -18,7 +18,6 @@ Fire-and-forget contract: :func:`extract_open_loops_background` never raises.
 
 from __future__ import annotations
 
-import time as _time
 from datetime import datetime, tzinfo
 from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
@@ -29,6 +28,7 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.config import settings
+from src.core.debug_observation import observe
 from src.core.time_utils import resolve_zone
 from src.domains.agents.context.extraction_revision import capture_run_extraction_revision
 from src.domains.users.extraction_consent import snapshot_extraction_revision
@@ -53,51 +53,6 @@ logger = structlog.get_logger(__name__)
 _EXTRACTION_MESSAGE_TAIL = 6
 # Truncation per message (token budget guard, mirrors memory extraction).
 _EXTRACTION_MESSAGE_MAX_CHARS = 500
-
-# ---------------------------------------------------------------------------
-# Debug-panel cache (pop-once per run_id — same pattern and rationale as
-# journals/extraction_service: the SSE generator pops the result after
-# await_run_id_tasks and emits it as a debug_metrics_update chunk; TTL
-# eviction bounds growth when a result is never consumed).
-# ---------------------------------------------------------------------------
-
-_EXTRACTION_DEBUG_TTL_SECONDS: int = 300
-
-_extraction_debug_results: dict[str, tuple[float, dict[str, Any]]] = {}
-
-
-def _evict_stale_debug_entries() -> None:
-    """Drop entries older than the TTL — called on BOTH store and pop.
-
-    Store-side eviction matters: when no client ever enables the debug
-    panel, nothing pops, and pop-only eviction would let the cache grow
-    for the whole process lifetime (one entry per turn).
-    """
-    now = _time.monotonic()
-    stale = [
-        k
-        for k, (ts, _) in _extraction_debug_results.items()
-        if now - ts > _EXTRACTION_DEBUG_TTL_SECONDS
-    ]
-    for k in stale:
-        del _extraction_debug_results[k]
-
-
-def _store_extraction_debug(run_id: str, data: dict[str, Any]) -> None:
-    """Store the extraction outcome for the debug panel, keyed by run_id."""
-    _evict_stale_debug_entries()
-    _extraction_debug_results[run_id] = (_time.monotonic(), data)
-
-
-def pop_extraction_debug(run_id: str) -> dict[str, Any] | None:
-    """Pop the extraction debug payload for a run (evicts stale entries).
-
-    Returns:
-        {items_parsed, opened, closed, skipped, items} or None.
-    """
-    _evict_stale_debug_entries()
-    entry = _extraction_debug_results.pop(run_id, None)
-    return entry[1] if entry is not None else None
 
 
 class OpenLoopItem(BaseModel):
@@ -426,15 +381,17 @@ async def _run_extraction(
         )
         await db.commit()
 
-    _store_extraction_debug(
-        run_id,
-        _build_debug_payload(
+    observe(
+        "extraction",
+        "open_loop_extraction",
+        lambda: _build_debug_payload(
             extraction,
             stats=stats,
             model_name=config.model,
             token_capture=token_capture,
             max_items=settings.open_loops_extraction_max_items,
         ),
+        run_id=run_id,
     )
     logger.info(
         "open_loop_extraction_completed",

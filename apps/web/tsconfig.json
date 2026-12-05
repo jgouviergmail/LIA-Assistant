@@ -45,7 +45,9 @@
   // accumulated dead `.next-e2e-md` / `.next-e2e-cap` entries pointing at
   // directories that no longer exist. Measured 2026-08-23: those dists cost
   // 10 min 32 s on the first dev page compile. Non-src TypeScript at this
-  // level is exactly three files, so name them.
+  // level is exactly three files, so name them. A dist dir other than `.next`
+  // is refused here by scripts/audit/tsconfig_dist_dirs.py (pre-commit hook,
+  // backend unit suite): delete what a local E2E build appended.
   "include": [
     "next-env.d.ts",
     "next.config.ts",

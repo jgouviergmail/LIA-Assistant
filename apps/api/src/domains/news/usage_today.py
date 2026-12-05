@@ -16,11 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.constants import NEWS_ARTICLE_SLOT, NEWS_CURATOR_SLOT, NEWS_TRANSLATION_SLOT
 from src.domains.chat.models import TokenUsageLog
-from src.domains.llm_config.jev_registry import JEV_USAGES
 from src.domains.news.consultations import NEWS_RUN_PREFIX
 from src.domains.news.job_models import NewsJob
 from src.domains.news.job_state import NewsWorkClass
-from src.domains.news.labels.verdict import USAGE
+from src.domains.news.labels.verdict import JUDGED_AS
 from src.domains.news.preferences import NewsPreferencesService
 from src.domains.shared.usage_today import (
     UsageLine,
@@ -34,8 +33,6 @@ from src.domains.shared.usage_today import (
 CATEGORIES_FEATURE = "categories"
 #: A paid call whose job record is gone: counted, since it was billed, under no function.
 OTHER_FEATURE = "other"
-#: Where a category judgement's row is filed: the usage's slot, never the usage's own name.
-_JUDGED_AS = JEV_USAGES[USAGE].llm_type
 
 _SLOTS = (NEWS_TRANSLATION_SLOT, NEWS_CURATOR_SLOT, NEWS_ARTICLE_SLOT)
 _SUMS = (
@@ -104,7 +101,7 @@ async def read_news_usage_today(db: AsyncSession, owner: UUID, *, now: datetime)
         for row in acts
     ]
     judged = (
-        await db.execute(select(*_SUMS).where(*in_day, TokenUsageLog.llm_type == _JUDGED_AS))
+        await db.execute(select(*_SUMS).where(*in_day, TokenUsageLog.llm_type == JUDGED_AS))
     ).one()
     if judged[0]:
         lines.append(

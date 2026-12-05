@@ -4,7 +4,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
-import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,12 +30,6 @@ from src.domains.rag_spaces.mail_source_service import RAGMailSyncService
 from src.domains.rag_spaces.models import RAGDocument, RAGDriveSource, RAGMailSource
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
-from src.infrastructure.observability.metrics_rag_spaces import (
-    rag_drive_sources_total_count,
-    rag_mail_sources_total_count,
-)
-
-logger = structlog.get_logger(__name__)
 
 
 async def _access(db: AsyncSession, actor_id: UUID) -> None:
@@ -101,7 +94,6 @@ async def execute_source_unlink(
         raise CommandRejected("COMPLETION_UNKNOWN") from error
     receipt.committed = True
     receipt.values = {"source_to_unlink": selected.public_scope(after=True)}
-    _publish_unlink_metric(request)
 
 
 async def _verify_source_unlink(db: AsyncSession, selected: SourceUnlinkSelection) -> None:
@@ -116,14 +108,3 @@ async def _verify_source_unlink(db: AsyncSession, selected: SourceUnlinkSelectio
         raise ValueError("Source did not release all document references")
     if await document_id_digest(db, request.space_id) != selected.documents_digest:
         raise ValueError("Source must retain all document identities")
-
-
-def _publish_unlink_metric(request: SourceUnlinkInput) -> None:
-    try:
-        (
-            rag_drive_sources_total_count
-            if request.kind == "drive"
-            else rag_mail_sources_total_count
-        ).dec()
-    except Exception as error:
-        logger.warning("source_unlink_telemetry_failed", error_type=type(error).__name__)

@@ -78,7 +78,13 @@ class TestRouteFromReactCallModel:
 
     @patch("src.core.config.settings")
     def test_compute_budget_exhausted_routes_to_finalize(self, mock_settings: object) -> None:
-        """Budget spent on actual compute → finalize."""
+        """Budget spent on actual compute → finalize.
+
+        The budget is the environment's, never below one whole call of the slot
+        (``react_compute_budget_seconds``): the turn is set one second past it.
+        """
+        from src.domains.agents.utils.react_budget import react_compute_budget_seconds
+
         mock_settings.react_agent_max_iterations = 15
         mock_settings.react_agent_timeout_seconds = 120
         ai_msg = AIMessage(
@@ -88,7 +94,7 @@ class TestRouteFromReactCallModel:
         state: dict = {
             "messages": [ai_msg],
             "react_iteration": 3,
-            "react_elapsed_seconds": 200.0,
+            "react_elapsed_seconds": react_compute_budget_seconds() + 1.0,
         }
         assert route_from_react_call_model(state) == NODE_REACT_FINALIZE
 

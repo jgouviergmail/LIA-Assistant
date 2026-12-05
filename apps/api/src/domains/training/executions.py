@@ -30,6 +30,7 @@ from src.domains.training.run_schemas import RunRequest
 from src.domains.training.schemas import AttemptContent, CommandResult
 from src.domains.training.types import TrainingFeature
 from src.infrastructure.account_exports import get_account_exports
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,9 @@ class TrainingExecutions:
                 run_id=producer.run_id,
                 owner_token=token,
                 worker_boot_id=WORKER_BOOT_ID,
+                # The server attests, in this very transaction, that this boot holds its
+                # liveness lock: only then is the slot freed once the boot is gone.
+                liveness_attested=await boot_holds_its_lock(self.db, WORKER_BOOT_ID),
                 revision=row.revision,
                 capability_revision=authority.capability_revision,
                 feature=row.feature,

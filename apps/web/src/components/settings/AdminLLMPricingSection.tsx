@@ -50,6 +50,7 @@ import {
 import {
   EMPTY_TIME_SLOT_ROW,
   buildAudioPricesPayload,
+  buildVideoPricePayload,
   buildCachedPriceUpdate,
   buildReasoningSamplingPayload,
   buildTimeSlotsPayload,
@@ -111,6 +112,13 @@ function defaultPricingUnitForKind(kind: LLMModelKindName): PricingUnitName {
   return 'per_1m_tokens';
 }
 
+/** The image rate as one cell (ADR-299 amendment 2026-12-04), or a dash when none is declared. */
+function formatVideoRate(model: LLMModelPricing): string {
+  return model.video_input_unit_price === null
+    ? '—'
+    : `$${parseFloat(model.video_input_unit_price).toFixed(6)}`;
+}
+
 /** The audio pair as one cell (ADR-300): both rates, or a dash when none is declared. */
 function formatAudioPair(model: LLMModelPricing): string {
   if (model.audio_input_unit_price === null || model.audio_output_unit_price === null) return '—';
@@ -169,6 +177,8 @@ export interface LLMModelPricing {
   /** The audio pair of a speech-to-speech model (ADR-300); null = none declared. */
   audio_input_unit_price: string | null;
   audio_output_unit_price: string | null;
+  /** A live model's image rate (ADR-299 amendment 2026-12-04); null = none declared. */
+  video_input_unit_price: string | null;
   /** UTC windowed tariff (ADR-223); null = flat pricing. */
   time_slots: TimeSlotPricePayload[] | null;
   effective_from: string;
@@ -400,6 +410,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
   const handleAddModel = (formData: ModelPricingFormData) => {
     startTransition(async () => {
       const audioPayload = buildAudioPricesPayload(formData, 'create');
+      const videoPayload = buildVideoPricePayload(formData, 'create');
       // Optimistic placeholder — the real reasoning + sampling block lands
       // when refreshModels() re-reads the grid. Default to neutral values here.
       const tempModel: LLMModelPricing = {
@@ -432,6 +443,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         output_unit_price: formData.output_unit_price,
         audio_input_unit_price: audioPayload.audio_input_unit_price ?? null,
         audio_output_unit_price: audioPayload.audio_output_unit_price ?? null,
+        video_input_unit_price: videoPayload.video_input_unit_price ?? null,
         time_slots: buildTimeSlotsPayload(formData, 'create') ?? null,
         effective_from: new Date().toISOString(),
         is_active: true,
@@ -459,6 +471,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
           cached_input_unit_price: formData.cached_input_unit_price,
           output_unit_price: formData.output_unit_price,
           ...audioPayload,
+          ...videoPayload,
           time_slots: buildTimeSlotsPayload(formData, 'create'),
           ...reasoningSampling,
         });
@@ -496,6 +509,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
       // The two prices whose emptying is a CLEARING on the wire (the backend
       // drops nulls from its change-set): sent as their own shape.
       const audioPayload = buildAudioPricesPayload(formData, 'update');
+      const videoPayload = buildVideoPricePayload(formData, 'update');
       const updatePayload: LLMPricingUpdateData = {
         model_name: formData.model_name,
         max_input_tokens: formData.max_input_tokens,
@@ -510,6 +524,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
         ...buildCachedPriceUpdate(formData),
         output_unit_price: formData.output_unit_price,
         ...audioPayload,
+        ...videoPayload,
         time_slots: slotsPayload,
         ...reasoningSampling,
       };
@@ -531,6 +546,7 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
           output_unit_price: formData.output_unit_price,
           audio_input_unit_price: audioPayload.audio_input_unit_price ?? null,
           audio_output_unit_price: audioPayload.audio_output_unit_price ?? null,
+          video_input_unit_price: videoPayload.video_input_unit_price ?? null,
           time_slots: slotsPayload && slotsPayload.length > 0 ? slotsPayload : null,
         },
       });
@@ -696,6 +712,12 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
                 className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
                 role="columnheader"
               >
+                {t('settings.admin.llm.table.video_price')}
+              </th>
+              <th
+                className="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider"
+                role="columnheader"
+              >
                 {t('settings.admin.llm.table.actions')}
               </th>
             </tr>
@@ -768,6 +790,9 @@ export default function AdminLLMPricingSection({ lng }: BaseSettingsProps) {
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
                   {formatAudioPair(model)}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
+                  {formatVideoRate(model)}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm">
                   <div className="flex gap-2">
@@ -1512,6 +1537,10 @@ function PricingFields({
       )}
 
       {formData.pricing_unit === 'per_1m_tokens' && (
+        <PricingVideoField formData={formData} setFormData={setFormData} t={t} />
+      )}
+
+      {formData.pricing_unit === 'per_1m_tokens' && (
         <PricingTimeSlotFields
           formData={formData}
           setFormData={setFormData}
@@ -1570,6 +1599,33 @@ function PricingAudioFields({
   );
 }
 
+/** A live model's image rate (ADR-299 amendment 2026-12-04): one optional cell,
+ * token-billed models only — what a camera's frames are billed at. */
+function PricingVideoField({ formData, setFormData, t }: PricingSectionProps) {
+  const unitShort = t('settings.admin.llm.modal.pricing_unit_short_per_1m_tokens');
+  return (
+    <div>
+      <label htmlFor="video-input-price" className="block text-sm font-medium text-foreground mb-3">
+        {t('settings.admin.llm.modal.video_input_label')}{' '}
+        <span className="text-xs text-muted-foreground font-normal">({unitShort})</span>
+      </label>
+      <Input
+        id="video-input-price"
+        type="number"
+        step="0.000001"
+        min="0"
+        value={formData.video_input_unit_price}
+        onChange={e => setFormData({ ...formData, video_input_unit_price: e.target.value })}
+        placeholder={t('settings.admin.llm.modal.video_placeholder')}
+        aria-describedby="video-rate-hint"
+      />
+      <p id="video-rate-hint" className="mt-2 text-xs text-muted-foreground">
+        {t('settings.admin.llm.modal.video_hint')}
+      </p>
+    </div>
+  );
+}
+
 /** Add-mode form defaults (extracted so the modal's initializer stays flat). */
 const DEFAULT_PRICING_FORM: ModelPricingFormData = {
   provider: 'openai',
@@ -1595,6 +1651,7 @@ const DEFAULT_PRICING_FORM: ModelPricingFormData = {
   output_unit_price: '',
   audio_input_unit_price: '',
   audio_output_unit_price: '',
+  video_input_unit_price: '',
   time_slots_enabled: false,
   time_slots: [],
 };
@@ -1628,6 +1685,7 @@ function pricingFormFromModel(model: LLMModelPricing): ModelPricingFormData {
     output_unit_price: model.output_unit_price,
     audio_input_unit_price: model.audio_input_unit_price ?? '',
     audio_output_unit_price: model.audio_output_unit_price ?? '',
+    video_input_unit_price: model.video_input_unit_price ?? '',
     time_slots_enabled: (model.time_slots?.length ?? 0) > 0,
     time_slots: slotRowsFromModel(model.time_slots),
   };

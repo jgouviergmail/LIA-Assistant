@@ -11,12 +11,22 @@ through ``card_payload`` and see the message whole.
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Any
+
+from pydantic import ValidationError
 
 from src.core.field_names import FIELD_DISPLAY_ONLY
 from src.domains.agents.data_registry.mcp_metadata import authoritative_mcp_source
+from src.domains.agents.data_registry.models import CardReading
 
-__all__ = ["card_payload", "display_fields", "restore_display_fields", "take_display_fields"]
+__all__ = [
+    "card_payload",
+    "card_reading_of",
+    "display_fields",
+    "restore_display_fields",
+    "take_display_fields",
+]
 
 
 def take_display_fields(payload: dict[str, Any]) -> dict[str, Any]:
@@ -67,8 +77,35 @@ def restore_display_fields(payload: dict[str, Any]) -> dict[str, Any]:
     return {**{k: v for k, v in payload.items() if k != FIELD_DISPLAY_ONLY}, **display}
 
 
+def card_reading_of(item: object) -> CardReading | None:
+    """The richer reading an item's card keeps drawing (``data_registry/merge.py``).
+
+    Args:
+        item: A registry item (object or JSON dump).
+
+    Returns:
+        The kept reading, or None when the card draws the item's own reading or
+        the stored one is malformed.
+    """
+    if isinstance(item, dict):
+        meta = item.get("meta")
+        reading = meta.get("card_reading") if isinstance(meta, dict) else None
+    else:
+        reading = getattr(getattr(item, "meta", None), "card_reading", None)
+    if isinstance(reading, CardReading):
+        return reading
+    if isinstance(reading, dict):
+        with suppress(ValidationError):
+            return CardReading.model_validate(reading)
+    return None
+
+
 def card_payload(item: object) -> dict[str, Any] | None:
     """The payload a card draws: the item's payload with its display fields.
+
+    When a narrower reading of the item followed a richer one in the same turn
+    and effect epoch, the card draws that richer reading whole instead
+    (``RegistryItemMeta.card_reading``, ADR-022 amendment 2026-12-04).
 
     Accepts a ``RegistryItem`` or its JSON dump (the checkpointed shape).
 
@@ -76,12 +113,15 @@ def card_payload(item: object) -> dict[str, Any] | None:
         item: A registry item.
 
     Returns:
-        A new dict when the item carries display fields, the payload itself
-        otherwise; ``None`` when the item has no payload.
+        A new dict when the item carries display fields or a kept reading, the
+        payload itself otherwise; ``None`` when the item has no payload.
     """
     payload = item.get("payload") if isinstance(item, dict) else getattr(item, "payload", None)
     if not isinstance(payload, dict):
         return None
+    kept = card_reading_of(item)
+    if kept is not None:
+        return dict(kept.view)
     display = display_fields(item)
     if source := authoritative_mcp_source(item, display):
         return {**payload, **display, "_mcp_source": source}

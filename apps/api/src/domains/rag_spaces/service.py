@@ -23,7 +23,7 @@ from src.core.config import settings
 from src.core.constants import RAG_SPACES_UPLOAD_READ_BYTES
 from src.core.exceptions import BaseAPIException, raise_not_found_or_unauthorized
 from src.domains.connectors.service import ConnectorService
-from src.domains.rag_spaces import space_creation, space_deletion
+from src.domains.rag_spaces import space_creation
 from src.domains.rag_spaces.document_access import (
     originals_present,
     owned_document,
@@ -58,13 +58,12 @@ from src.domains.rag_spaces.repository import (
 )
 from src.domains.rag_spaces.schemas import RAGSpaceListQuery, RAGSpaceResponse
 from src.domains.rag_spaces.space_creation import SpaceCreationScope
-from src.domains.rag_spaces.space_mutation import publish_activation, source_update_values
+from src.domains.rag_spaces.space_mutation import source_update_values
 from src.domains.rag_spaces.upload_storage import prepare_space_directory, write_uploaded_file
 from src.domains.users.file_writers import account_file_write
 from src.domains.users.repository import UserRepository
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_rag_spaces import rag_documents_total_count
 
 logger = get_logger(__name__)
 
@@ -292,7 +291,6 @@ class RAGSpaceService:
             if not commit:
                 return space
             await self.db.commit()
-            space_creation.publish_space_creation()
 
             logger.info(
                 "rag_space_created",
@@ -415,9 +413,6 @@ class RAGSpaceService:
         if space.kind is not None:
             raise_space_managed_by_domain(space_id, space.kind)
 
-        # Snapshot document statuses BEFORE cascade delete (for gauge updates)
-        documents = await self.doc_repo.get_all_for_space(space_id)
-        active, statuses = space.is_active, tuple(doc.status for doc in documents)
         retirement_id = await RAGFileRepository(self.db).retire_space(user_id, space_id)
 
         # DB operations in a single transaction: bulk-delete chunks, then cascade space → docs
@@ -430,7 +425,6 @@ class RAGSpaceService:
         # The journal resumes even when this caller loses the commit acknowledgement.
         if not await cleanup_retired_files(only_ids=(retirement_id,)):
             logger.warning("rag_space_file_cleanup_pending", space_id=str(space_id))
-        space_deletion.publish_space_deletion(active, statuses)
 
         logger.info(
             "rag_space_deleted",
@@ -457,8 +451,6 @@ class RAGSpaceService:
         if not commit:
             return space
         await self.db.commit()
-
-        publish_activation(space.is_active)
 
         logger.info(
             "rag_space_toggled",
@@ -553,8 +545,6 @@ class RAGSpaceService:
                 )
                 raise
 
-            rag_documents_total_count.labels(status="processing").inc()
-
             logger.info(
                 "rag_document_uploaded",
                 document_id=str(document.id),
@@ -592,8 +582,6 @@ class RAGSpaceService:
             return retirement
         await self.db.commit()
         await cleanup_retired_files(only_ids=(retirement,))
-
-        rag_documents_total_count.labels(status=document.status).dec()
 
         # Ids only: a display name is written by the person (or a third party).
         logger.info(

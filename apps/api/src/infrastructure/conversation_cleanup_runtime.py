@@ -10,6 +10,7 @@ from src.domains.skills.proposals import ProposalStore
 from src.infrastructure.browser.pool import forget_browser_sessions
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.streaming.live_binding import prepare_live_retirement
+from src.infrastructure.streaming.orphan_recovery import recover_orphaned_execution
 from src.infrastructure.streaming.runtime_cleanup import purge_runtime_inventory
 
 
@@ -17,8 +18,14 @@ class NativeRuntimeCleanup:
     """One immutable retired runtime per call; no account-substring deletion."""
 
     async def prepare_owner(self, owner: UUID) -> None:
-        """Establish Live's existing source before a reset or deletion resolves its target."""
+        """Bring what occupies the account to its truth before a reset or deletion.
+
+        Live's existing source is established, and a graph execution whose worker boot
+        PostgreSQL attests is gone is freed (ADR-378 amendment 2026-12-04): a reset is
+        refused only by a run that can still end.
+        """
         await prepare_live_retirement(owner)
+        await recover_orphaned_execution(owner)
 
     async def purge_checkpoint(self, target: ConversationRef) -> bool:
         """The native saver owns removal of checkpoints, blobs and pending writes."""

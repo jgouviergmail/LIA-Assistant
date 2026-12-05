@@ -1,54 +1,72 @@
 {
-  "title": "22 - Compaction",
-  "uid": "22-compaction",
-  "tags": [
-    "lia",
-    "compaction"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Context compaction: how often it runs, how it falls back, how long it takes, and the tokens it saves against those it spends.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Health",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -56,30 +74,19 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Health",
+      "type": "row"
     },
     {
-      "id": 10,
-      "title": "Compactions (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 1
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
       "description": "Total compaction executions by strategy over the last 24h. Zero is normal when no conversation crossed the compaction threshold.",
-      "targets": [
-        {
-          "expr": "sum(increase(compaction_executions_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -90,41 +97,56 @@
                 "value": null
               }
             ]
-          }
-        }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 11,
-      "title": "Truncation Fallbacks (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 6,
+        "x": 0,
         "y": 1
       },
-      "description": "Compaction runs that exceeded the global budget and fell back to truncation. Each one drops context quality and shows a user-visible notice — investigate if > 0.",
+      "id": 10,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "expr": "sum(increase(compaction_global_timeouts_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(compaction_executions_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Compactions (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Compaction runs that exceeded the global budget and fell back to truncation. Each one drops context quality and shows a user-visible notice — investigate if > 0.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -139,41 +161,56 @@
                 "value": 1
               }
             ]
-          }
-        }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 12,
-      "title": "Errors (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 12,
+        "x": 6,
         "y": 1
       },
-      "description": "Total compaction errors by type (retryable transient LLM errors, unexpected failures) over the last 24h.",
+      "id": 11,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "expr": "sum(increase(compaction_errors_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(compaction_global_timeouts_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Truncation Fallbacks (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total compaction errors by type (retryable transient LLM errors, unexpected failures) over the last 24h.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -188,41 +225,56 @@
                 "value": 1
               }
             ]
-          }
-        }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 13,
-      "title": "Writer Unavailable (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 18,
+        "x": 12,
         "y": 1
       },
-      "description": "Compaction node fallbacks to a no-op stream writer (start/done events dropped). The user gets no compaction feedback in the chat — investigate if > 0.",
+      "id": 12,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "expr": "sum(increase(compaction_writer_unavailable_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(compaction_errors_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Errors (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Compaction node fallbacks to a no-op stream writer (start/done events dropped). The user gets no compaction feedback in the chat — investigate if > 0.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -237,46 +289,62 @@
                 "value": 1
               }
             ]
-          }
-        }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "id": 13,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 1,
-      "title": "Strategy mix",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 5
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Per-strategy compaction rate. Watch for 'truncation' spikes — they indicate global-timeout fallbacks.",
       "targets": [
         {
-          "expr": "sum by (strategy) (rate(compaction_executions_total[$__rate_interval]))",
-          "legendFormat": "{{strategy}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(compaction_writer_unavailable_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Writer Unavailable (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Per-strategy compaction rate. Watch for 'truncation' spikes — they indicate global-timeout fallbacks.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "ops"
         },
         "overrides": [
           {
@@ -288,57 +356,61 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
+                  "fixedColor": "red",
+                  "mode": "fixed"
                 }
               }
             ]
           }
         ]
       },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 2,
-      "title": "End-to-end duration (p50 / p95 / p99)",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 12,
+        "x": 0,
         "y": 5
       },
-      "description": "Distribution of compact() wall-clock duration (1h window — compactions are sparse). p99 above 90s is a warning sign; above 120s means the global timeout is firing.",
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
-          "legendFormat": "p50",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (strategy) (rate(compaction_executions_total[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{strategy}}",
+          "range": true,
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
-          "legendFormat": "p95",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
-          "legendFormat": "p99",
-          "refId": "C"
         }
       ],
+      "title": "Strategy mix",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Distribution of compact() wall-clock duration (1h window — compactions are sparse). p99 above 90s is a warning sign; above 120s means the global timeout is firing.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 5
+            "fillOpacity": 5,
+            "lineInterpolation": "smooth"
           },
           "thresholds": {
             "mode": "absolute",
@@ -356,20 +428,69 @@
                 "value": 90
               }
             ]
-          }
-        }
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "id": 2,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "p50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(compaction_total_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "p99",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "End-to-end duration (p50 / p95 / p99)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Failure & retries",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -377,97 +498,157 @@
         "x": 0,
         "y": 13
       },
-      "panels": []
+      "id": 101,
+      "panels": [],
+      "title": "Failure & retries",
+      "type": "row"
     },
     {
-      "id": 3,
-      "title": "Per-chunk timeouts (rate)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rate of per-chunk asyncio.wait_for triggers. Raise the compaction slot's timeout in admin-llm-config if this stays > 0. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 14
       },
-      "description": "Rate of per-chunk asyncio.wait_for triggers. Raise the compaction slot's timeout in admin-llm-config if this stays > 0. Empty panel = zero events in the window (healthy).",
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(compaction_chunk_timeouts_total[$__rate_interval])",
+          "instant": false,
           "legendFormat": "chunk_timeouts",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        }
-      }
+      "title": "Per-chunk timeouts (rate)",
+      "type": "timeseries"
     },
     {
-      "id": 4,
-      "title": "Global timeouts → truncation (rate)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Rate of whole-compact() global timeouts. Each one triggers the truncation fallback and a user-visible notice. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "red",
+            "mode": "fixed"
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 14
       },
-      "description": "Rate of whole-compact() global timeouts. Each one triggers the truncation fallback and a user-visible notice. Empty panel = zero events in the window (healthy).",
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rate(compaction_global_timeouts_total[$__rate_interval])",
+          "instant": false,
           "legendFormat": "global_timeouts",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "red"
-          }
-        }
-      }
+      "title": "Global timeouts → truncation (rate)",
+      "type": "timeseries"
     },
     {
-      "id": 5,
-      "title": "Errors by type (rate)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "LLM errors (retryable transient errors, unexpected failures) seen during compaction. Cross-reference with the strategy mix panel. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 14
       },
-      "description": "LLM errors (retryable transient errors, unexpected failures) seen during compaction. Cross-reference with the strategy mix panel. Empty panel = zero events in the window (healthy).",
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (error_type) (rate(compaction_errors_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{error_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        }
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Errors by type (rate)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "Volume & savings",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -475,170 +656,324 @@
         "x": 0,
         "y": 22
       },
-      "panels": []
+      "id": 102,
+      "panels": [],
+      "title": "Volume & savings",
+      "type": "row"
     },
     {
-      "id": 6,
-      "title": "Skipped reasons (rate)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Why compaction was skipped (below_threshold / too_few_messages / hitl_pending_* / disabled). Useful to validate threshold tuning.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 0,
         "y": 23
       },
-      "description": "Why compaction was skipped (below_threshold / too_few_messages / hitl_pending_* / disabled). Useful to validate threshold tuning.",
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (reason) (rate(compaction_skipped_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        }
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom"
-        }
-      }
+      "title": "Skipped reasons (rate)",
+      "type": "timeseries"
     },
     {
-      "id": 7,
-      "title": "Tokens saved per compaction (p50/p95)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How many tokens the compaction frees up (1h window — compactions are sparse). Truncation fallbacks usually save a lot; multi_chunk LLM compactions save a moderate amount.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 8,
         "y": 23
       },
-      "description": "How many tokens the compaction frees up (1h window — compactions are sparse). Truncation fallbacks usually save a lot; multi_chunk LLM compactions save a moderate amount.",
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(compaction_tokens_saved_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(compaction_tokens_saved_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "B"
         }
       ],
+      "title": "Tokens saved per compaction (p50/p95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total tokens consumed by compaction LLM calls (prompt + completion). This is the price paid to shrink the context — compare with tokens saved.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
-        }
-      }
-    },
-    {
-      "id": 8,
-      "title": "Compaction cost (tokens consumed)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 16,
         "y": 23
       },
-      "description": "Total tokens consumed by compaction LLM calls (prompt + completion). This is the price paid to shrink the context — compare with tokens saved.",
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (token_type) (rate(compaction_cost_tokens_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{token_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        }
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Compaction cost (tokens consumed)",
+      "type": "timeseries"
     },
     {
-      "id": 103,
-      "title": "LLM call duration per chunk (p50/p95)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Duration of individual compaction LLM calls (one per chunk, 1h window). Compare with the per-chunk timeout setting.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 30
       },
+      "id": 103,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(compaction_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(compaction_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "LLM call duration per chunk (p50/p95)",
+      "type": "timeseries"
     },
     {
-      "id": 104,
-      "title": "Turns the window refused, by outcome (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "A turn the model's window refused (ContextOverflowError) is replayed once with its compaction forced, from the checkpoint it started from (lot 15). replayed = the replay ran; replay_overflowed = it was refused again; refused_* = no replay (compaction disabled, no checkpoint, nothing to compact, a question pending, or an act already claimed in the turn). A flat zero is the healthy state.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 30
       },
-      "description": "A turn the model's window refused (ContextOverflowError) is replayed once with its compaction forced, from the checkpoint it started from (lot 15). replayed = the replay ran; replay_overflowed = it was refused again; refused_* = no replay (compaction disabled, no checkpoint, nothing to compact, a question pending, or an act already claimed in the turn). A flat zero is the healthy state.",
+      "id": 104,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(compaction_overflow_replays_total[1h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(compaction_overflow_replays_total[1h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0"
-        }
-      }
+      "title": "Turns the window refused, by outcome (1h)",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "compaction"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "22 - Compaction",
+  "uid": "22-compaction",
+  "version": 1,
+  "weekStart": ""
 }

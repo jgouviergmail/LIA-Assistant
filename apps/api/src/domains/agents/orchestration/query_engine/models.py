@@ -25,6 +25,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from src.core.constants import LOCAL_QUERY_SIMILARITY_THRESHOLD_DEFAULT
 from src.domains.agents.data_registry.models import RegistryItemType
 
 
@@ -245,10 +246,10 @@ class LocalQuery(BaseModel):
         description="Field path to compare for similarity (SIMILARITY operation)",
     )
     similarity_threshold: float = Field(
-        default=0.85,
+        default=LOCAL_QUERY_SIMILARITY_THRESHOLD_DEFAULT,
         ge=0.0,
         le=1.0,
-        description="Minimum similarity ratio 0-1 (SIMILARITY operation). See QUERY_ENGINE_SIMILARITY_THRESHOLD in settings.",
+        description="Minimum similarity ratio 0-1 (SIMILARITY operation).",
     )
 
     # AGGREGATE operation

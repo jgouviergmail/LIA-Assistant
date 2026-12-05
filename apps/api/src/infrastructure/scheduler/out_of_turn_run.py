@@ -52,6 +52,7 @@ from src.core.constants import (
     USAGE_LIMIT_EXCEEDED_ERROR_CODE,
 )
 from src.core.conversation_execution import (
+    AdmissionsClosed,
     ConversationBusy,
     ExecutionRevoked,
     RunAdmission,
@@ -508,7 +509,8 @@ async def stream_instruction(
             shown_request_scope(request.prompt if request.trigger_note else None),
         ):
             return await _drive_admitted(request, before_run)
-    except ConversationBusy:
+    except ConversationBusy, AdmissionsClosed:
+        # A stopping worker admits nothing: like a busy account, the run is for later.
         return _settled(request, RunOutcome.BUSY, attempt=0)
     except Exception as exc:
         logger.warning(

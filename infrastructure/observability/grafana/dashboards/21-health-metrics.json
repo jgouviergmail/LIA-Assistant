@@ -1,56 +1,72 @@
 {
-  "title": "21 - Health Metrics",
-  "uid": "21-health-metrics",
-  "tags": [
-    "lia",
-    "health-metrics"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Health samples a phone sends (heart rate, steps): what arrives, what is refused, how long an ingestion takes, and the tokens that authorise it.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Ingestion",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -58,15 +74,24 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Ingestion",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "Upserted samples (5 min)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Per-sample upsert outcomes, labeled by kind (heart_rate|steps) and operation (insert|update). Insert = new row, update = idempotent re-ingestion of an existing (user_id, kind, date_start, date_end) tuple.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 6,
@@ -74,29 +99,47 @@
         "x": 0,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(increase(health_samples_upserted_total[5m]))",
+          "instant": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "options": {
-        "colorMode": "value"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        }
-      },
-      "description": "Per-sample upsert outcomes, labeled by kind (heart_rate|steps) and operation (insert|update). Insert = new row, update = idempotent re-ingestion of an existing (user_id, kind, date_start, date_end) tuple."
+      "title": "Upserted samples (5 min)",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Upsert rate by kind / operation (per minute)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Per-sample upsert outcomes, labeled by kind (heart_rate|steps) and operation (insert|update). Insert = new row, update = idempotent re-ingestion of an existing (user_id, kind, date_start, date_end) tuple.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -104,27 +147,48 @@
         "x": 6,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum by (kind, operation) (rate(health_samples_upserted_total[5m])) * 60",
-          "refId": "A",
-          "legendFormat": "{{kind}} / {{operation}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Per-sample upsert outcomes, labeled by kind (heart_rate|steps) and operation (insert|update). Insert = new row, update = idempotent re-ingestion of an existing (user_id, kind, date_start, date_end) tuple."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (kind, operation) (rate(health_samples_upserted_total[$__rate_interval])) * 60",
+          "instant": false,
+          "legendFormat": "{{kind}} / {{operation}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Upsert rate by kind / operation (per minute)",
+      "type": "timeseries"
     },
     {
-      "id": 4,
-      "type": "stat",
-      "title": "Active tokens (cumulative delta)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Tokens generated and tokens revoked over the dashboard's range. The number of tokens alive is in the database: a difference of two counters would forget every restart.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 6,
@@ -132,26 +196,59 @@
         "x": 18,
         "y": 1
       },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
       "targets": [
         {
-          "expr": "sum(health_metrics_tokens_generated_total) - sum(health_metrics_tokens_revoked_total)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(health_metrics_tokens_generated_total[$__range])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "Generated",
+          "range": false,
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(health_metrics_tokens_revoked_total[$__range])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "Revoked",
+          "range": false,
+          "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        }
-      },
-      "description": "Ingestion tokens issued via the Settings UI."
+      "title": "Ingestion tokens generated and revoked (over the range)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "type": "timeseries",
-      "title": "Ingestion latency (p50/p95)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Batch ingestion endpoint latency (seconds). Shown: p50/p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -159,32 +256,57 @@
         "x": 0,
         "y": 9
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.50, sum(rate(health_metrics_ingest_duration_seconds_bucket[5m])) by (le))",
-          "refId": "A",
-          "legendFormat": "p50"
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        {
-          "expr": "histogram_quantile(0.95, sum(rate(health_metrics_ingest_duration_seconds_bucket[5m])) by (le))",
-          "refId": "B",
-          "legendFormat": "p95"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Batch ingestion endpoint latency (seconds). Shown: p50/p95 percentile."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum(rate(health_metrics_ingest_duration_seconds_bucket[$__rate_interval])) by (le))",
+          "instant": false,
+          "legendFormat": "p50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum(rate(health_metrics_ingest_duration_seconds_bucket[$__rate_interval])) by (le))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Ingestion latency (p50/p95)",
+      "type": "timeseries"
     },
     {
-      "id": 6,
-      "type": "timeseries",
-      "title": "Validation rejections (per-field)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Per-sample validation rejections. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -192,24 +314,36 @@
         "x": 12,
         "y": 9
       },
-      "targets": [
-        {
-          "expr": "sum by (field, reason) (rate(health_metrics_validation_rejected_total[5m])) * 60",
-          "refId": "A",
-          "legendFormat": "{{field}} / {{reason}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Per-sample validation rejections. Empty panel = zero events in the window (healthy)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (field, reason) (rate(health_metrics_validation_rejected_total[$__rate_interval])) * 60",
+          "instant": false,
+          "legendFormat": "{{field}} / {{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Validation rejections (per-field)",
+      "type": "timeseries"
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "Security & errors",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -217,15 +351,22 @@
         "x": 0,
         "y": 17
       },
-      "panels": []
+      "id": 10,
+      "panels": [],
+      "title": "Security & errors",
+      "type": "row"
     },
     {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Auth failures",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Ingestion requests rejected for missing/invalid/revoked tokens. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -233,27 +374,46 @@
         "x": 0,
         "y": 18
       },
-      "targets": [
-        {
-          "expr": "sum by (reason) (rate(health_metrics_auth_failures_total[5m])) * 60",
-          "refId": "A",
-          "legendFormat": "{{reason}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Ingestion requests rejected for missing/invalid/revoked tokens. Empty panel = zero events in the window (healthy)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (rate(health_metrics_auth_failures_total[$__rate_interval])) * 60",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Auth failures",
+      "type": "timeseries"
     },
     {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Rate-limit rejections",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Ingestion requests rejected because the per-token rate limit was hit. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -261,24 +421,36 @@
         "x": 12,
         "y": 18
       },
-      "targets": [
-        {
-          "expr": "rate(health_metrics_rate_limit_hits_total[5m]) * 60",
-          "refId": "A",
-          "legendFormat": "per min"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Ingestion requests rejected because the per-token rate limit was hit. Empty panel = zero events in the window (healthy)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(health_metrics_rate_limit_hits_total[$__rate_interval]) * 60",
+          "instant": false,
+          "legendFormat": "per min",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Rate-limit rejections",
+      "type": "timeseries"
     },
     {
-      "id": 20,
-      "type": "row",
-      "title": "Data lifecycle",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -286,15 +458,22 @@
         "x": 0,
         "y": 26
       },
-      "panels": []
+      "id": 20,
+      "panels": [],
+      "title": "Data lifecycle",
+      "type": "row"
     },
     {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Tokens generated / revoked",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Ingestion tokens issued via the Settings UI.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -302,32 +481,57 @@
         "x": 0,
         "y": 27
       },
-      "targets": [
-        {
-          "expr": "rate(health_metrics_tokens_generated_total[5m]) * 60",
-          "refId": "A",
-          "legendFormat": "generated / min"
+      "id": 21,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
         },
-        {
-          "expr": "rate(health_metrics_tokens_revoked_total[5m]) * 60",
-          "refId": "B",
-          "legendFormat": "revoked / min"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Ingestion tokens issued via the Settings UI."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(health_metrics_tokens_generated_total[$__rate_interval]) * 60",
+          "instant": false,
+          "legendFormat": "generated / min",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rate(health_metrics_tokens_revoked_total[$__rate_interval]) * 60",
+          "instant": false,
+          "legendFormat": "revoked / min",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Tokens generated / revoked",
+      "type": "timeseries"
     },
     {
-      "id": 22,
-      "type": "timeseries",
-      "title": "Deletions by scope",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "User-initiated deletions, labeled by scope (all | kind).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opm"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -335,24 +539,36 @@
         "x": 12,
         "y": 27
       },
-      "targets": [
-        {
-          "expr": "sum by (scope) (rate(health_metrics_deleted_total[5m])) * 60",
-          "refId": "A",
-          "legendFormat": "{{scope}}"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "id": 22,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "User-initiated deletions, labeled by scope (all | kind)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (scope) (rate(health_metrics_deleted_total[$__rate_interval])) * 60",
+          "instant": false,
+          "legendFormat": "{{scope}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Deletions by scope",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 23,
-      "title": "Ingestion Quality",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -360,48 +576,97 @@
         "x": 0,
         "y": 35
       },
+      "id": 23,
       "panels": [
         {
-          "id": 24,
-          "title": "Batch duplicates dropped (by kind)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Duplicate samples dropped during batch ingestion (same user/kind/timestamp). Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 36
           },
+          "id": 24,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (kind) (rate(health_samples_batch_duplicates_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{kind}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Batch duplicates dropped (by kind)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Ingestion Quality",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "health-metrics"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "21 - Health Metrics",
+  "uid": "21-health-metrics",
+  "version": 1,
+  "weekStart": ""
 }

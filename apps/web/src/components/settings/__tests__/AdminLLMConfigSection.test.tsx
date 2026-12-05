@@ -24,7 +24,9 @@ import type {
   LLMModelKind,
   LLMTypeConfig,
   ModelCapabilities,
+  PowerTier,
   ProviderKeyStatus,
+  ProviderModelsMetadata,
 } from '@/types/llm-config';
 
 // --- mocks -----------------------------------------------------------------
@@ -42,8 +44,16 @@ vi.mock('@/hooks/useLLMConfig', () => ({
 // publish a payload for one URL (the live Ollama listing, ADR-267).
 const apiQueryState = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 
+// What each dialog query was asked with, by URL — its params and whether it ran.
+const apiQueryCalls = vi.hoisted(() => ({
+  current: {} as Record<string, { params?: Record<string, unknown>; enabled?: boolean }>,
+}));
+
 vi.mock('@/hooks/useApiQuery', () => ({
-  useApiQuery: (url: string) => apiQueryState.current[url] ?? { data: null, loading: false },
+  useApiQuery: (url: string, options?: { params?: Record<string, unknown>; enabled?: boolean }) => {
+    apiQueryCalls.current[url] = { params: options?.params, enabled: options?.enabled };
+    return apiQueryState.current[url] ?? { data: null, loading: false };
+  },
 }));
 
 vi.mock('@/i18n/client', () => ({
@@ -135,6 +145,7 @@ interface TypeConfigOptions {
   requiredKind?: LLMModelKind;
   requiredCapabilities?: string[];
   category?: string;
+  powerTier?: PowerTier | null;
 }
 
 function typeConfig(
@@ -147,6 +158,7 @@ function typeConfig(
     requiredKind = 'chat',
     requiredCapabilities = [],
     category = 'pipeline',
+    powerTier = null,
   }: TypeConfigOptions = {}
 ): LLMTypeConfig {
   return {
@@ -157,7 +169,7 @@ function typeConfig(
       category,
       description_key: `desc.${llmType}`,
       required_capabilities: requiredCapabilities,
-      power_tier: null,
+      power_tier: powerTier,
       required_kind: requiredKind,
     },
     effective: agentCfg(effective),
@@ -171,12 +183,13 @@ const PROVIDERS: ProviderKeyStatus[] = [];
 
 function setLLMConfigMock(
   configs: LLMTypeConfig[],
-  providers: Record<string, ModelCapabilities[]>
+  providers: Record<string, ModelCapabilities[]>,
+  liveCatalogues: ProviderModelsMetadata['live_catalogues'] = {}
 ) {
   llmConfigState.current = {
     configs,
     providers: PROVIDERS,
-    metadata: { providers },
+    metadata: { providers, live_catalogues: liveCatalogues },
     loading: false,
     updatingConfig: false,
     updatingKey: false,
@@ -209,6 +222,7 @@ beforeEach(() => {
   updateConfig.mockReset().mockResolvedValue(undefined);
   resetConfig.mockReset().mockResolvedValue(undefined);
   apiQueryState.current = {};
+  apiQueryCalls.current = {};
 });
 
 // --- cards -------------------------------------------------------------------
@@ -223,6 +237,21 @@ describe('type cards', () => {
     expect(screen.getByText('Planner')).toBeTruthy();
     expect(screen.getAllByText('settings.admin.llmConfig.types.default')).toHaveLength(1);
     expect(screen.getAllByText('settings.admin.llmConfig.types.overridden')).toHaveLength(1);
+  });
+
+  it('tints each card by the power its slot declares, and none where it declares none', () => {
+    renderSection([
+      typeConfig('planner', 'Planner', { powerTier: 'low' }),
+      typeConfig('briefing', 'Briefing', { powerTier: 'medium' }),
+      typeConfig('response', 'Response', { powerTier: 'high' }),
+      typeConfig('jev_execution_mode', 'Execution mode', { powerTier: null }),
+    ]);
+    const tint = (name: string) => screen.getByText(name).closest('[role="button"]')?.className;
+
+    expect(tint('Planner')).toContain('bg-success/5');
+    expect(tint('Briefing')).toContain('bg-primary/5');
+    expect(tint('Response')).toContain('bg-destructive/5');
+    expect(tint('Execution mode')).not.toMatch(/bg-(success|primary|destructive|warning)\//);
   });
 
   it('draws every category a type carries, one the page does not know last, never lost', () => {
@@ -731,6 +760,64 @@ describe('TTS provider config block', () => {
     expect(updateConfig).toHaveBeenCalledWith('voice_tts', {});
   });
 
+  it('offers a configured Ollama server before anything discovered its speech models', async () => {
+    // ADR-267 amendment 2026-12-04: no slot uses the server yet, so nothing listed
+    // its models — the form had no way in.
+    const user = userEvent.setup();
+    setLLMConfigMock([ttsConfig('edge', 'edge-tts')], METADATA, { ollama: ['audio', 'tts'] });
+    render(<AdminLLMConfigSection lng="en" />);
+    const dialog = await openDialog('Voice TTS');
+
+    const providerSelect = within(dialog)
+      .getAllByRole('combobox')
+      .find(combobox => combobox.textContent === 'edge');
+    await user.click(providerSelect as HTMLElement);
+    const offered = (await screen.findAllByRole('option')).map(option => option.textContent);
+    // Its own engines of the kind, then the server — never a chat-only provider.
+    expect(offered).toEqual(['edge', 'elevenlabs', 'ollama']);
+
+    await user.click(screen.getByRole('option', { name: 'ollama' }));
+    // The server is asked what it holds the moment it is chosen…
+    expect(apiQueryCalls.current['/admin/llm-config/providers/ollama/models']?.enabled).toBe(true);
+    // …and no voice is asked for while no model says whose voices are meant.
+    expect(apiQueryCalls.current['/admin/voice/voices']?.enabled).toBe(false);
+  });
+
+  it('lists the voices of the chosen Ollama model, and says what a voice is', async () => {
+    apiQueryState.current['/admin/voice/voices'] = {
+      data: {
+        provider: 'ollama',
+        source: 'live',
+        voices: [
+          { voice_id: 'default', label: 'default', gender: null, language: null },
+          { voice_id: 'Zoey', label: 'Zoey', gender: null, language: null },
+        ],
+      },
+      loading: false,
+    };
+    // The server lists the slot's model as one that speaks.
+    apiQueryState.current['/admin/llm-config/providers/ollama/models'] = {
+      data: {
+        models: [{ ...CAPS_TTS_EDGE, model_id: 'phonon' }],
+        source: 'live',
+        undescribed: [],
+      },
+      loading: false,
+    };
+    renderSection([ttsConfig('ollama', 'phonon', '{"voice_female":"Zoey"}')]);
+    const dialog = await openDialog('Voice TTS');
+
+    // A voice list is the MODEL's: the model travels with the request.
+    expect(apiQueryCalls.current['/admin/voice/voices']).toEqual({
+      params: { provider: 'ollama', model: 'phonon' },
+      enabled: true,
+    });
+    expect(within(dialog).getByText('settings.admin.llmConfig.voiceTts.ollamaVoices')).toBeTruthy();
+    // No control of another engine: the server refuses what it does not support.
+    expect(within(dialog).queryByText('settings.admin.llmConfig.voiceTts.rate')).toBeNull();
+    expect(within(dialog).queryByText('settings.admin.llmConfig.voiceTts.speed')).toBeNull();
+  });
+
   it('does not send provider_config when the tuning matches the default blob', async () => {
     renderSection([ttsConfig('edge', 'edge-tts', '{"rate":"+10%"}')]);
     await openDialog('Voice TTS');
@@ -748,6 +835,35 @@ describe('accessible names on dialog controls (audit F012)', () => {
       requiredKind: 'tts',
     });
   }
+
+  it('names every list by its visible label: a combobox takes no name from its content', async () => {
+    // Found in a real browser (axe `button-name`): provider, model, the two voices
+    // and the audio formats were lists with no programmatic name at all.
+    apiQueryState.current['/admin/voice/voices'] = {
+      data: {
+        provider: 'elevenlabs',
+        source: 'live',
+        voices: [{ voice_id: 'v1', label: 'Voice one', gender: null, language: null }],
+      },
+      loading: false,
+    };
+    renderSection([ttsConfig('elevenlabs', 'eleven_v3')]);
+    const dialog = await openDialog('Voice TTS');
+
+    for (const label of [
+      'settings.admin.llmConfig.fields.provider',
+      'settings.admin.llmConfig.fields.model',
+      'settings.admin.llmConfig.voiceTts.voiceMale',
+      'settings.admin.llmConfig.voiceTts.voiceFemale',
+      'settings.admin.llmConfig.voiceTts.outputFormat',
+    ]) {
+      expect(within(dialog).getByRole('combobox', { name: label })).toBeTruthy();
+    }
+    // None is left for a screen reader to announce as « list » and nothing else.
+    for (const list of within(dialog).getAllByRole('combobox')) {
+      expect(list).toHaveAccessibleName();
+    }
+  });
 
   it('sampling sliders are named by their visible labels and operable', async () => {
     renderSection([typeConfig('router', 'Router')]);

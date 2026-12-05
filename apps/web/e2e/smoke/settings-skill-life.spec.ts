@@ -13,62 +13,14 @@
  * class name.
  */
 import { test, expect, type MockRoute } from '../fixtures';
+import {
+  SKILLS_APP_CONFIG as APP_CONFIG,
+  skill,
+  skillKeysApi,
+  skillListing as listing,
+} from '../fixtures/skills';
 import { scanPage } from '../a11y/scan';
 import { awaitStyledPage, expectNoOverflow } from './overflow-report';
-
-/** Mirrors `AppConfig` with the skills switch ON. */
-const APP_CONFIG = {
-  sse: { heartbeat_interval_seconds: 30 },
-  rate_limits: { enabled: false, per_minute: 60, burst: 10 },
-  i18n: { supported_languages: ['en', 'fr', 'de', 'es', 'it', 'zh'], default_language: 'en' },
-  features: {
-    tool_approval_enabled: false,
-    attachments_enabled: true,
-    rag_spaces_enabled: true,
-    rag_spaces_embedding_model: 'text-embedding-3-small',
-    journals_enabled: false,
-    skills_enabled: true,
-    skill_library_enabled: false,
-  },
-  capabilities: { skills: { enabled: true, family: 'reach' } },
-  api_version: 'v1',
-};
-
-const COUNTED = '2026-11-13T09:00:00Z';
-
-/** Mirrors one item of `GET /skills` (skills/router.py::list_skills). */
-function skill(name: string, over: Record<string, unknown> = {}) {
-  return {
-    name,
-    description: `${name} for the journey.`,
-    descriptions: null,
-    scope: 'user',
-    category: null,
-    priority: 50,
-    always_loaded: false,
-    has_scripts: false,
-    has_plan_template: false,
-    enabled_for_user: true,
-    admin_enabled: true,
-    dialogue: false,
-    outputs: null,
-    skill_id: `id-${name}`,
-    provenance: 'authored',
-    is_third_party: false,
-    shared_origin: null,
-    shared_with: [],
-    use_count: 0,
-    last_used_at: null,
-    counted_since: COUNTED,
-    dormant: false,
-    previous_version_at: null,
-    ...over,
-  };
-}
-
-function listing(skills: unknown[]) {
-  return { skills, total: skills.length, dormant_after_days: 60 };
-}
 
 const TWO_ASLEEP = listing([
   skill('idle-one', { dormant: true }),
@@ -81,6 +33,8 @@ function base(list: unknown): MockRoute[] {
     { url: '**/api/v1/config', json: APP_CONFIG },
     { url: '**/api/v1/skills', method: 'GET', json: list },
     { url: '**/api/v1/plugins', method: 'GET', json: { plugins: [], total: 0 } },
+    // The detail sheet of `notes` reads the keys kept for it (settings-skill-keys.spec.ts).
+    ...skillKeysApi('skills/id-notes').routes,
   ];
 }
 
@@ -177,6 +131,7 @@ test.describe("a skill's life", () => {
         },
       },
       { url: '**/api/v1/plugins', method: 'GET', json: { plugins: [], total: 0 } },
+      ...skillKeysApi('skills/id-notes').routes,
       {
         url: '**/api/v1/skills/notes/restore-previous',
         method: 'POST',

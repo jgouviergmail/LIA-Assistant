@@ -197,6 +197,14 @@ class ExecutionRevoked(RuntimeError):
         super().__init__("Conversation execution authority is no longer current")
 
 
+class AdmissionsClosed(ExecutionRevoked):
+    """This worker is stopping: it reserves no new invocation (ADR-117 amendment 2026-12-04).
+
+    Raised once the shutdown drain has begun stopping what the worker holds. A caller
+    that can try later maps it to its own « busy »; the account itself may be free.
+    """
+
+
 class ConversationBusy(RuntimeError):
     """A caller maps occupied admission to its own HTTP or runner vocabulary."""
 

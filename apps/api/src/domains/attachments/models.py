@@ -30,7 +30,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 # --- Domain constants (str, not Enum — avoids _CHECKPOINT_ALLOWED_MODULES registration) ---
 from src.core.attachment_lifecycle import AttachmentStatus as AttachmentStatus
 from src.core.constants import ATTACHMENTS_FILENAME_MAX_CHARS
-from src.infrastructure.database.models import BaseModel
+from src.infrastructure.database.models import BaseModel, liveness_attested_column
 
 
 class AttachmentContentType:
@@ -208,6 +208,9 @@ class Attachment(BaseModel):
     io_owner_token: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     io_fence: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     io_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Whether the server saw the UPLOAD's writer boot holding its liveness lock when it
+    # claimed the file; read only while the file is UPLOADED (ADR-378 amendment 2026-12-04).
+    io_liveness_attested: Mapped[bool] = liveness_attested_column()
 
     # Native confirmed deletion keeps the exact file identity the person approved.
     # With check=True and digest=None, the file was absent: a later file is not it.

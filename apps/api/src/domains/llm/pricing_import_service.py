@@ -81,6 +81,7 @@ _PRICING_KEYS: tuple[str, ...] = (
     "output_unit_price",
     "audio_input_unit_price",
     "audio_output_unit_price",
+    "video_input_unit_price",
 )
 
 #: The audio pair is one declaration (ADR-300): both cells emptied means
@@ -271,6 +272,10 @@ def _build_update(
         values.get(key) is None for key in _AUDIO_KEYS
     ):
         payload["clear_audio_prices"] = True
+
+    # An emptied image rate is its clearing, as for the cached price.
+    if "video_input_unit_price" in changed and values.get("video_input_unit_price") is None:
+        payload["clear_video_price"] = True
 
     if change.slots_before != change.slots_after or (
         values.get("time_slots_mode") == "windows" and change.action is not ChangeAction.UNCHANGED

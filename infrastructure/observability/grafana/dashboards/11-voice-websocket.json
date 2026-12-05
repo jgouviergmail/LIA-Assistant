@@ -1,68 +1,72 @@
 {
-  "title": "11 - Voice & WebSocket",
-  "uid": "11-voice-websocket",
-  "tags": [
-    "lia",
-    "voice",
-    "tts",
-    "stt",
-    "websocket"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The voice the assistant speaks with and hears: speech synthesis, the spoken comment, dictation, and the audio WebSocket.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "voice_name",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(voice_tts_requests_total, voice_name)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "TTS (Text-to-Speech)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -70,366 +74,490 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "TTS (Text-to-Speech)",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "TTS Requests Rate",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total TTS API requests across providers (Edge, OpenAI, ElevenLabs).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 1
       },
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (status, voice_name) (rate(voice_tts_requests_total{voice_name=~\"$voice_name\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{voice_name}} ({{status}})",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "TTS Requests Rate",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "TTS API call latency across providers. Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
+            "lineInterpolation": "smooth",
             "lineWidth": 1
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total TTS API requests across providers (Edge, OpenAI, ElevenLabs)."
-    },
-    {
-      "id": 2,
-      "title": "TTS Latency P95",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 1
       },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (voice_name, le) (rate(voice_tts_latency_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "{{voice_name}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "TTS Latency P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total TTS API requests across providers (Edge, OpenAI, ElevenLabs).",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "lineWidth": 1
-          }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 5
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "TTS API call latency across providers. Shown: p95 percentile."
-    },
-    {
-      "id": 3,
-      "title": "TTS Error Rate",
-      "type": "stat",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 16,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(rate(voice_tts_requests_total{status=\"error\"}[$__rate_interval])) / sum(rate(voice_tts_requests_total[$__rate_interval])) * 100",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 5,
-                "color": "yellow"
-              },
-              {
-                "value": 10,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total TTS API requests across providers (Edge, OpenAI, ElevenLabs)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(voice_tts_requests_total{status=\"error\"}[$__rate_interval])) / sum(rate(voice_tts_requests_total[$__rate_interval])) * 100",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "TTS Error Rate",
+      "type": "stat"
     },
     {
-      "id": 4,
-      "title": "TTS Errors by Type",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total TTS API errors by type across providers. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 20,
         "y": 1
       },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (error_type) (rate(voice_tts_errors_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{error_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "TTS Errors by Type",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Tokens the spoken comment's model call consumed, by type (llm_tokens_consumed_total, node voice_comment).",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
-            "lineWidth": 1
-          }
+            "lineInterpolation": "smooth",
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total TTS API errors by type across providers. Empty panel = zero events in the window (healthy)."
-    },
-    {
-      "id": 5,
-      "title": "Voice Comment Tokens",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
         "y": 9
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (token_type) (rate(llm_tokens_consumed_total{node_name=\"voice_comment\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{token_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Voice Comment Tokens",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Duration of voice comment LLM generation. Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
             "fillOpacity": 10,
-            "lineWidth": 1,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
+            "lineInterpolation": "smooth",
+            "lineWidth": 1
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Tokens the spoken comment's model call consumed, by type (llm_tokens_consumed_total, node voice_comment)."
-    },
-    {
-      "id": 6,
-      "title": "Comment Generation Duration P95",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
         "y": 9
       },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(voice_comment_generation_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "Duration P95",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Comment Generation Duration P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Sentences of the spoken comments over the comments generated, over the dashboard's range. Both sides are summed: the sentence counter carries no label and the duration histogram is labelled by model, so the bare division this panel made never paired. « n/a » = no spoken comment in the range.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "lineWidth": 1
-          }
+          "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Duration of voice comment LLM generation. Shown: p95 percentile."
-    },
-    {
-      "id": 7,
-      "title": "Sentences per Comment",
-      "type": "stat",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
         "y": 9
       },
-      "targets": [
-        {
-          "expr": "rate(voice_comment_sentences_total[$__rate_interval]) / rate(voice_comment_generation_duration_seconds_count[$__rate_interval])",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 7,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total sentences generated in voice comments."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(voice_comment_sentences_total[$__range])) / sum(increase(voice_comment_generation_duration_seconds_count[$__range]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Sentences per spoken comment (over the range)",
+      "type": "stat"
     },
     {
-      "id": 25,
-      "title": "TTS socket sessions answered over HTTP",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "A voice slot set to the WebSocket transport (ADR-345) whose session failed in transit (network, timeout, malformed answer) was answered over HTTP. A quota or a refusal is never retried. 0 = every socket session held, or no slot uses the socket.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1
+          },
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 17
       },
+      "id": 25,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (provider, reason) (increase(voice_tts_transport_fallbacks_total[1h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (provider, reason) (increase(voice_tts_transport_fallbacks_total[1h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{provider}} {{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "A voice slot set to the WebSocket transport (ADR-345) whose session failed in transit (network, timeout, malformed answer) was answered over HTTP. A quota or a refusal is never retried. 0 = every socket session held, or no slot uses the socket."
+      "title": "TTS socket sessions answered over HTTP",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Audio Streaming",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -437,341 +565,437 @@
         "x": 0,
         "y": 25
       },
+      "id": 101,
       "panels": [
         {
-          "id": 8,
-          "title": "Audio Bytes Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total audio bytes generated and streamed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "Bps"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 18
+            "y": 26
+          },
+          "id": 8,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(voice_audio_bytes_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Audio Bytes",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Audio Bytes Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Time to first audio chunk (perceived latency). Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "Bps",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total audio bytes generated and streamed."
-        },
-        {
-          "id": 9,
-          "title": "Time to First Audio P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 18
+            "y": 26
+          },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(voice_time_to_first_audio_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "TTFA P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Time to First Audio P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total voice streaming duration (LLM + TTS). Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time to first audio chunk (perceived latency). Shown: p95 percentile."
-        },
-        {
-          "id": 10,
-          "title": "Streaming Duration P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 18
+            "y": 26
+          },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(voice_streaming_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "Duration P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Streaming Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total audio chunks streamed to clients.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total voice streaming duration (LLM + TTS). Shown: p95 percentile."
-        },
-        {
-          "id": 11,
-          "title": "Audio Chunks Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 26
+            "y": 34
+          },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(voice_audio_chunks_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Chunks/s",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Audio Chunks Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total voice preference toggle operations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total audio chunks streamed to clients."
-        },
-        {
-          "id": 12,
-          "title": "Voice Preference Toggles",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 26
+            "y": 34
+          },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (action) (rate(voice_preference_toggles_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{action}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Voice Preference Toggles",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total chat sessions with voice enabled.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total voice preference toggle operations."
-        },
-        {
-          "id": 13,
-          "title": "Voice Sessions by Gender",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 26
+            "y": 34
+          },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (lia_gender) (rate(voice_sessions_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{lia_gender}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Voice Sessions by Gender",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total voice feature fallbacks (graceful degradation). Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total chat sessions with voice enabled."
-        },
-        {
-          "id": 14,
-          "title": "Fallbacks",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 3,
             "x": 18,
-            "y": 26
+            "y": 34
+          },
+          "id": 14,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (reason) (rate(voice_fallback_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Fallbacks",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total voice playback interruptions.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total voice feature fallbacks (graceful degradation). Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 15,
-          "title": "Interruptions",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 3,
             "x": 21,
-            "y": 26
+            "y": 34
+          },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (trigger) (rate(voice_interruptions_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{trigger}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total voice playback interruptions."
+          "title": "Interruptions",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Audio Streaming",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "STT (Speech-to-Text)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -779,177 +1003,225 @@
         "x": 0,
         "y": 42
       },
+      "id": 102,
       "panels": [
         {
-          "id": 16,
-          "title": "Transcription Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total STT transcription attempts.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 35
+            "y": 43
+          },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(voice_stt_transcriptions_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Transcription Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "STT processing time (CPU time, not audio duration). Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total STT transcription attempts."
-        },
-        {
-          "id": 17,
-          "title": "Transcription Duration P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 35
+            "y": 43
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(voice_stt_transcription_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "Duration P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Transcription Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Audio duration received for transcription. Shown: p50 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "STT processing time (CPU time, not audio duration). Shown: p95 percentile."
-        },
-        {
-          "id": 18,
-          "title": "Audio Duration (input)",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 35
+            "y": 43
+          },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.5, sum by (le) (rate(voice_stt_audio_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "Audio P50",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Audio Duration (input)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total STT errors by type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Audio duration received for transcription. Shown: p50 percentile."
-        },
-        {
-          "id": 19,
-          "title": "STT Errors",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 35
+            "y": 43
+          },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (error_type) (rate(voice_stt_errors_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total STT errors by type. Empty panel = zero events in the window (healthy)."
+          "title": "STT Errors",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "STT (Speech-to-Text)",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 103,
-      "title": "WebSocket",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -957,218 +1229,353 @@
         "x": 0,
         "y": 51
       },
+      "id": 103,
       "panels": [
         {
-          "id": 20,
-          "title": "Active Connections",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Current active WebSocket audio connections.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 44
+            "y": 52
+          },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "voice_websocket_connections_active",
+              "instant": false,
               "legendFormat": "Active",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Active Connections",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total WebSocket audio connections.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Current active WebSocket audio connections."
-        },
-        {
-          "id": 21,
-          "title": "Total Connections Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 44
+            "y": 52
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(voice_websocket_connections_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Total Connections Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total audio bytes received via WebSocket.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "Bps"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total WebSocket audio connections."
-        },
-        {
-          "id": 22,
-          "title": "Bytes Received Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 44
+            "y": 52
+          },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(voice_websocket_audio_bytes_received_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Bytes/s",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Bytes Received Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "WebSocket connection duration from open to close. Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "Bps",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total audio bytes received via WebSocket."
-        },
-        {
-          "id": 23,
-          "title": "Connection Duration P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 44
+            "y": 52
+          },
+          "id": 23,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(voice_websocket_connection_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "Duration P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Connection Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total WebSocket auth tickets issued.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "WebSocket connection duration from open to close. Shown: p95 percentile."
-        },
-        {
-          "id": 24,
-          "title": "Ticket Issued vs Validated",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 52
+            "y": 60
+          },
+          "id": 24,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(voice_websocket_tickets_issued_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Issued",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(voice_websocket_tickets_validated_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Validated ({{status}})",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total WebSocket auth tickets issued."
+          "title": "Ticket Issued vs Validated",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "WebSocket",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "voice",
+    "tts",
+    "stt",
+    "websocket"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(voice_tts_requests_total, voice_name)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Voice name",
+        "multi": true,
+        "name": "voice_name",
+        "options": [],
+        "query": "label_values(voice_tts_requests_total, voice_name)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "11 - Voice & WebSocket",
+  "uid": "11-voice-websocket",
+  "version": 1,
+  "weekStart": ""
 }

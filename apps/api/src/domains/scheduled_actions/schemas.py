@@ -22,8 +22,7 @@ from pydantic import (
 from src.core.config import settings
 from src.core.constants import (
     OUT_OF_TURN_EXECUTION_MODE_DEFAULT,
-    PAGE_WATCH_CONTAINS_MAX_CHARS,
-    PAGE_WATCH_URL_MAX_CHARS,
+    ROUTINE_BIRTHDAY_MAX_DAYS,
     ROUTINE_MCP_PREAPPROVAL_MAX_SERVERS,
     ROUTINE_MCP_SERVER_KEY_MAX_LENGTH,
     SCHEDULED_ACTION_OCCURRENCES_PREVIEW,
@@ -34,18 +33,15 @@ from src.core.recurrence import RecurrenceSpec, occurrences, week_slots
 from src.core.time_utils import now_utc
 from src.domains.connectors.models import ConnectorType
 from src.domains.scheduled_actions.condition_ledger import ConditionCheckError, ConditionLedger
+from src.domains.scheduled_actions.condition_schemas import (
+    HEALTH_CONDITION_METRICS,
+    ConditionConfig,
+    routine_control,
+)
 from src.domains.scheduled_actions.models import (
-    CONDITION_TYPE_CALENDAR_EVENT,
-    CONDITION_TYPE_DOCUMENT_ADDED,
-    CONDITION_TYPE_MAIL_MATCH,
-    CONDITION_TYPE_PAGE_CHANGE,
-    CONDITION_TYPE_TASK_OVERDUE,
-    CONDITION_TYPE_WEATHER_CHANGE,
-    CONDITION_TYPES,
     ScheduledRunOutcome,
     TriggerKind,
 )
-from src.domains.scheduled_actions.page_watch import page_url_refusal
 from src.domains.scheduled_actions.recurrence_limits import routine_recurrence_limits
 from src.domains.scheduled_actions.trigger import (
     TriggerPlan,
@@ -55,175 +51,6 @@ from src.domains.scheduled_actions.trigger import (
 )
 from src.domains.scheduled_actions.webhooks import routine_webhook_url
 from src.domains.shared.mcp_preapproval import stored_server_keys
-
-# Weather-change kinds accepted by the condition (mirror of the briefing
-# ForecastAlertKind values — a wrong kind would silently never fire).
-WEATHER_CONDITION_KINDS: frozenset[str] = frozenset({"rain", "thunderstorm", "snow", "drizzle"})
-
-#: The parameters each condition type actually READS (``until`` aside, which
-#: every type reads). A parameter absent from its type's set is not « unused »:
-#: it would be accepted, stored, shown and DROPPED — the trap ADR-268 closed
-#: for recurrence selectors, closed here the same way (ADR-322).
-CONDITION_PARAMS_READ_BY: dict[str, frozenset[str]] = {
-    CONDITION_TYPE_TASK_OVERDUE: frozenset(),
-    CONDITION_TYPE_WEATHER_CHANGE: frozenset({"kinds"}),
-    CONDITION_TYPE_MAIL_MATCH: frozenset({"query"}),
-    CONDITION_TYPE_DOCUMENT_ADDED: frozenset(),
-    CONDITION_TYPE_CALENDAR_EVENT: frozenset({"query", "within_hours"}),
-    CONDITION_TYPE_PAGE_CHANGE: frozenset({"url", "contains"}),
-}
-if set(CONDITION_PARAMS_READ_BY) != set(CONDITION_TYPES):  # pragma: no cover - boot guard
-    raise RuntimeError("CONDITION_PARAMS_READ_BY must cover exactly CONDITION_TYPES")
-
-#: Every per-type parameter of a condition, ``until`` aside (read by every type).
-_CONDITION_PARAMS: tuple[str, ...] = ("kinds", "query", "within_hours", "url", "contains")
-
-
-class ConditionConfig(BaseModel):
-    """Condition of a CONDITION-kind routine (N-07, ADR-322).
-
-    Per-type params, all bounded, each refused on a type that does not read it:
-    - ``task_overdue``: no params — fires on a NEW overdue task;
-    - ``weather_change``: ``kinds`` ⊆ WEATHER_CONDITION_KINDS (default: all);
-    - ``mail_match``: ``query`` (2–120 chars) matched against the unread
-      inbox's subjects and senders;
-    - ``document_added``: no params — fires on a Drive file newly in the
-      recent list;
-    - ``calendar_event``: ``within_hours`` (1–48, default 4) and optional
-      ``query`` matched against event titles;
-    - ``page_change`` (ADR-387): ``url`` (required), a public page's address,
-      refused at the door when its spelling rules a public page out; optional
-      ``contains``, only the page's lines holding that text are watched.
-
-    ``until`` — the last local day watched, that day included — applies to
-    every type: a condition routine has no schedule, so this is its only end.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    type: str = Field(..., description="One of CONDITION_TYPES.")
-    kinds: list[str] | None = Field(
-        default=None, description="weather_change only: alert kinds to react to."
-    )
-    query: str | None = Field(
-        default=None,
-        min_length=2,
-        max_length=120,
-        description="mail_match (required) / calendar_event (optional) text filter.",
-    )
-    within_hours: int | None = Field(
-        default=None, ge=1, le=48, description="calendar_event only: look-ahead window."
-    )
-    url: str | None = Field(
-        default=None,
-        max_length=PAGE_WATCH_URL_MAX_CHARS,
-        description=(
-            "page_change only (required): the public web page to watch, http(s). "
-            "Read by the system with no model; a run starts only for lines new on it."
-        ),
-    )
-    contains: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=PAGE_WATCH_CONTAINS_MAX_CHARS,
-        description=(
-            "page_change only (optional): only the page's lines containing this text "
-            "are watched, case-insensitive — e.g. a currency sign for a price."
-        ),
-    )
-    until: calendar_date | None = Field(
-        default=None,
-        description="Last local day watched, included; absent = no end.",
-    )
-
-    @field_validator("kinds")
-    @classmethod
-    def one_order_for_the_kinds(cls, kinds: list[str] | None) -> list[str] | None:
-        """The kinds as a SET, in one order: another order is not another condition.
-
-        Stored as sent, ticking « snow » then « rain » made a condition the
-        service read as new, whose ledger started over (ADR-322).
-
-        Args:
-            kinds: The kinds as sent.
-
-        Returns:
-            The same kinds, sorted, each once; ``None`` stays ``None``.
-        """
-        return sorted(set(kinds)) if kinds is not None else None
-
-    @field_validator("url")
-    @classmethod
-    def a_public_page_address(cls, url: str | None) -> str | None:
-        """The address trimmed, refused when its spelling rules a public page out.
-
-        No network call here (an API boundary): where the name resolves is
-        judged by every read, at every hop (ADR-387).
-
-        Args:
-            url: The address as sent.
-
-        Returns:
-            The address, trimmed; ``None`` stays ``None``.
-
-        Raises:
-            ValueError: ``url refused: <why>``.
-        """
-        if url is None:
-            return None
-        refusal = page_url_refusal(url)
-        if refusal is not None:
-            raise ValueError(f"url refused: {refusal}")
-        return url.strip()
-
-    @field_validator("contains")
-    @classmethod
-    def a_filter_that_says_something(cls, contains: str | None) -> str | None:
-        """The filter trimmed: a filter of blanks would watch every line, silently.
-
-        Args:
-            contains: The filter as sent.
-
-        Returns:
-            The filter, trimmed; ``None`` stays ``None``.
-
-        Raises:
-            ValueError: When it holds nothing but blanks.
-        """
-        if contains is None:
-            return None
-        if not contains.strip():
-            raise ValueError("contains is blank")
-        return contains.strip()
-
-    @model_validator(mode="after")
-    def validate_per_type(self) -> ConditionConfig:
-        """Refuse unknown types and per-type nonsense at the API boundary."""
-        if self.type not in CONDITION_TYPES:
-            raise ValueError(f"Unknown condition type: {self.type}")
-        stray = [
-            name
-            for name in _CONDITION_PARAMS
-            if getattr(self, name) is not None and name not in CONDITION_PARAMS_READ_BY[self.type]
-        ]
-        if stray:
-            raise ValueError(f"{', '.join(stray)} does not apply to {self.type}")
-        unknown = [k for k in self.kinds or [] if k not in WEATHER_CONDITION_KINDS]
-        if unknown:
-            raise ValueError(f"Unknown weather kinds: {unknown}")
-        if self.type == CONDITION_TYPE_MAIL_MATCH and not (self.query and self.query.strip()):
-            raise ValueError("mail_match requires a query")
-        if self.type == CONDITION_TYPE_PAGE_CHANGE and not self.url:
-            raise ValueError("page_change requires a url")
-        return self
-
-    def stored(self) -> dict[str, object]:
-        """The JSONB value: a NEW dict, JSON-typed (a date is its ISO string).
-
-        Returns:
-            The condition as the column stores it, absent parameters omitted.
-        """
-        return self.model_dump(mode="json", exclude_none=True)
 
 
 class ScheduledActionWeekSlot(BaseModel):
@@ -775,6 +602,15 @@ class RoutineWebhookSecretResponse(BaseModel):
     )
 
 
+#: One way a health measure may be watched, and the ways of one measure: the
+#: positions inside the published table, each classified (a disposition does not
+#: classify a descendant).
+_HEALTH_WAY = Field(json_schema_extra=routine_control("A way a health measure may be watched"))
+_HEALTH_WAYS = Field(
+    json_schema_extra=routine_control("The ways one health measure may be watched")
+)
+
+
 class ScheduledActionListResponse(BaseModel):
     """Schema for listing scheduled actions.
 
@@ -800,6 +636,20 @@ class ScheduledActionListResponse(BaseModel):
     weather_condition_rule: WeatherConditionRule = Field(
         default_factory=published_weather_rule,
         description="When a weather-change routine fires: horizon, probability floor, source.",
+    )
+    health_condition_metrics: dict[
+        str, Annotated[list[Annotated[str, _HEALTH_WAY]], _HEALTH_WAYS]
+    ] = Field(
+        default_factory=lambda: {
+            metric: sorted(ways) for metric, ways in HEALTH_CONDITION_METRICS.items()
+        },
+        json_schema_extra=routine_control("The health measures a routine may watch"),
+        description="The health measures a routine may watch, and the ways each may be watched.",
+    )
+    birthday_condition_max_days: int = Field(
+        default=ROUTINE_BIRTHDAY_MAX_DAYS,
+        json_schema_extra=routine_control("The farthest ahead a birthday routine may look"),
+        description="Most days ahead a birthday routine may announce a contact's birthday.",
     )
 
 

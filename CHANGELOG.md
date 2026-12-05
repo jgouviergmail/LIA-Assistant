@@ -5,6 +5,266 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.0] - 2026-12-05
+
+**Eyes for Live, figures for Writing, and routines that wait on what LIA keeps.**
+In a Live session, LIA can now see what your camera shows it, on your own key and only while you
+talk. In Writing, it draws an image where your cursor stands or a chart of exactly the figures you
+selected, and a Word version's history is its formatted page with every change marked. A routine can
+wait on an article of your News, an SMS, a health measure, a ticket waiting on you or a contact's
+birthday; a skill or a plugin can carry an API key you typed for it, bound to its service; the
+instance's own Ollama server can speak and listen. Administrators get the jobs' agenda and an
+execution diagnostics panel that observes a turn live while it is open, alerts are calibrated on
+production, a worker killed mid-turn no longer leaves an account busy because PostgreSQL attests its
+death, and a fresh installation starts from the model configuration production runs.
+
+### Added
+
+- 👁️ **A camera in Live** (ADR-299 amendment 2026-12-04): **Show my camera to LIA**, beside the
+  microphone, sends still JPEG images — one a second at most, their longest edge and quality bounded —
+  to a live model that sees (Gemini 3.8 Live, its Extended Thinking variant, 2.5 Flash native audio and
+  Gemini 4 Live), on the person's own key. Off at every start, on at their press and only while the
+  session is live; released at the standby, when the page hides, when the provider closes a connection
+  the session resumes (the person is told, one press turns it back on) and at the end. A preview and a
+  witness show that it is on, and a phone switches to its other camera. Images are billed at the
+  vendor's image rate: the tariff gains `video_input_unit_price` through the whole pricing chain (admin
+  form, workbook schema v5 — a v4 workbook is refused by its version —, cache, the session's meter;
+  migration `c63f9e1ad2b8`), and the camera is offered only for a model whose image rate is known.
+  `LIVE_VIDEO_ENABLED`, `LIVE_VIDEO_FRAME_INTERVAL_MS`, `LIVE_VIDEO_MAX_EDGE_PX`,
+  `LIVE_VIDEO_JPEG_QUALITY`, `LIVE_VIDEO_RESOLUTION`. The Android shell declares the camera, which
+  arrives there with the app's next store update.
+- 🖼️ **Images and charts in a Word document** (ADR-398 and ADR-274 amendments 2026-12-04): **Generate
+  an image** draws a description with the instance's image model, at the person's quality and size, and
+  places it at the cursor; **Chart from the selection** reads the selected table cells or figures and
+  draws the chart from those exact values. The model says what the data IS (labels, series, kind, unit)
+  and supplies no number; three structural rules refuse the whole chart rather than guess: every value
+  is stated by the selection, the values of one point stand in one row or one column, every word of a
+  label is a word of the selection. A figure is a durable job (`writing_figure_jobs`, migration
+  `a41d7c9e52b6`) under the assists' admission and both usage ceilings, replayed rather than redone when
+  an answer is lost, billed once, filed in the registers and kept as a generated file: an image that
+  could not be placed is inserted again from the panel. A chart standing alone draws its own title
+  (`draw_chart(headed=True)`); every generated document draws exactly what it drew.
+- ⏰ **Routines that wait on what LIA keeps** (ADR-322 amendment 2026-12-04): four conditions read the
+  records LIA holds, with no model — **an article of my News matches**, **an SMS is received** (an
+  optional filter on the sender or the whole text), **a health measure reaches a level** (once a local
+  day) and **a Workboard ticket is waiting on me** (it waits on the person or it is late, read as a
+  snapshot so that a need that comes back is told again) — and a fifth, **a contact's birthday is
+  coming**, reads the contact book a few times a day. Each reads through its own feature's door, so a switch off or a missing consent reads « not configured »,
+  never « nothing new »; the studio offers only the types the server publishes a check interval for.
+  `SCHEDULED_ACTIONS_BIRTHDAY_CHECK_MINUTES`.
+- 🔑 **Keys for a skill or a plugin** (ADR-327 and ADR-298 amendments 2026-12-04): a skill's screen and
+  a plugin's row keep the API keys its commands read — the variable's name, the host, the header and
+  the key, encrypted and never shown again (`skill_keys`, migration `b52e8dafc3c7`: one account and one
+  skill or one plugin, cascades proven on PostgreSQL). A run holds a per-run token under that name; the
+  egress proxy swaps it for the key on that host alone, in a header or the query, never in a body. A
+  fifth host status, `skill_key`, permits that host for the run without a question and without the
+  turn's data. A third-party skill can use the key typed for it and still never reaches a connector;
+  replacing its files with someone else's forgets its keys. `SKILL_KEYS_MAX_PER_SCOPE` (`0` keeps no key
+  at all: the demonstrator), `SKILL_KEY_VALUE_MAX_CHARS`.
+- 🗣️ **The instance's Ollama server speaks and listens** (ADR-267 amendment 2026-12-04): a sixth speech
+  engine (`/v1/audio/speech`, raw PCM that LIA wraps, a long text spoken piece by piece) and a fourth
+  remote transcription engine (`/v1/audio/transcriptions`, a recording sent in blocks), for the voice
+  mode and the meetings. A model's voices are that model's own list, and a name it does not list is
+  never sent; nothing is billed, and the settings stop saying « billed » or « cloud » of a server the
+  instance runs. A configured server is offered before anything discovered it, a speech slot is checked
+  against the server before it is saved, and `scripts/llm/ollama_speech_probe.py` plays the whole round
+  trip wherever such a model runs.
+- 🗓️ **The jobs' agenda** (ADR-046 amendment 2026-12-04): **Settings › Administration › Job agenda**
+  lists every background job with its cadence in words and its next run in the reader's timezone,
+  soonest first, a paused job last. The scheduler's leader publishes it to Redis (`scheduler:agenda`,
+  job `scheduler_agenda_publish`, every `SCHEDULER_AGENDA_PUBLISH_INTERVAL_SECONDS`), read by
+  `GET /admin/scheduler/agenda`; an agenda nobody publishes says that no job runs. A guard holds every
+  `add_job` to its label in six languages.
+- 🔬 **Execution diagnostics** (ADR-209 rewritten, amendments 2026-12-03 and 2026-12-04; ADR-063 and
+  ADR-325 amendments): the chat's debug panel becomes a live observation of the turn, owned by its
+  visibility — leased on the server (`/debug/observations`, where account, role and conversation
+  revision are checked), streamed on its own transport, and wholly inactive while hidden: no capture,
+  no copy, no poll. Steps, Durations, Tokens, Euros and Events views; one chronology per invocation,
+  repeated attempts kept apart; **Read recorded facts** reads the run's billing and registers on demand,
+  each family with its exact total; a **JEV calls** view; an export of a bounded technical snapshot.
+  Each fact is copied whole up to 256 KiB, every text given the same share and a long prompt cut in its
+  middle, the cut marked where it happened; a credential is always masked and a script shown to
+  administrators alone; the agents' state keys read in the interface language.
+  `DEBUG_OBSERVATION_LEASE_MS`, `DEBUG_OBSERVATION_RENEW_MS`, `DEBUG_OBSERVATION_MAX_VIEWERS`,
+  `DEBUG_OBSERVATION_MAX_PER_ACCOUNT`.
+- 🛟 **A dead worker's work is freed** (ADR-378 amendment 2026-12-04): each worker boot holds a
+  PostgreSQL session lock for its life (`database/worker_liveness.py`, try-acquisitions only, in a key
+  space of its own), every durable claim records whether the server saw its boot holding it, and
+  whoever next needs a claim whose boot's session is gone frees it through the operator's own
+  transition: a turn (the reset answers again instead of 409), a Live contribution and its awake slot, a
+  coaching or training slot, an upload or a file write an erasure waits for. Never inferred from a
+  delay, never by the judge's own boot, only once its holder has settled. Migrations `e8d1c4a7b902` and
+  `2185e268af17`; `ORPHAN_WORK_RECOVERY_ENABLED` (on); the counter
+  `lia_orphan_work_recovered_total{work}`, a panel and the alert `OrphanWorkRecovered`.
+- 🚨 **Alerts that can fire, and why** (ADR-119 amendments 2026-12-04): eight rules enter the core at
+  its standard — thresholds per environment, `promtool` cases that fire and stay silent, runbook,
+  evidence recipe, series at zero: `LLMAPIFailureRateHigh`, `PostgresConnectionsNearLimit`,
+  `InstanceSpendCeilingReached`, then, calibrated on seven days of production metrics and ninety days
+  of the decision register read-only, `HighMemoryUsage`, `ChatTurnsFailing`,
+  `CheckpointOperationsFailing`, `OAuthCallbacksRefused` and `OutOfTurnRunsFailing`, per surface on
+  `lia_out_of_turn_runs_total{surface,outcome}`.
+- 🤖 **New models in the seeds** (migration `d4f7a2c9e1b3`): Gemini 4 Live (the 3.8 Live rules, camera
+  included; fast mode only, thinking not offered), Qwen4 Max and Qwen4 35B-A3B; a fresh install also
+  knows the context windows of Qwen 3.8 Max and Qwen 3.7 Plus.
+
+### Changed
+
+- 📄 **A Word version's history is its formatted page** (ADR-398 amendment 2026-12-04 (b)), never its
+  words beside it. Where the engine writes revisions, the page carries them; where it cannot (a heading,
+  a list, a picture, a table, a link), the paragraphs that changed are outlined — orange when changed,
+  green when added — as read from the two packages by their `w14:paraId` (`version-outline.ts`, not
+  one false positive measured), and what a page cannot show is said beside it: paragraphs removed, a
+  layout or styles changed. Formatting changes read in orange in the history and in a proposal alike.
+  A version shows as it opens (15.1 s → 3.1 to 4.6 s on a 550-paragraph document), and the last
+  versions opened stay laid out (54 to 110 ms to go back, instead of 14.6 s).
+- ⌨️ **Writing keeps up with the keyboard**: the workspace no longer renders again on every keystroke
+  (39 renders instead of 88 for 39 keystrokes in Word, 40 instead of 79 in a long note, 2 slow
+  keystrokes instead of 31), and the autosave's idle delay listens to the changes, not to the renders.
+- 📰 **News: the account's budget is the one lever** (ADR-402 amendment 2026-12-04 (n)): category
+  judgements draw on the daily budget like translations (`NEWS_LABELLING_DAILY_MAX` stays a runaway
+  guard, its default raised to 10,000); foreign titles are admitted by the window, up to
+  `NEWS_TRANSLATION_QUEUE_MAX` waiting per account, instead of one per pass (about 51 an hour); a
+  figure is compared by its value, so « 10 000 » answers « 10,000 » while « 1.5 % » written « 15 % » is
+  still refused; a source's archive older than its subscribers' horizon is not collected; a refused
+  translation says that it is unavailable.
+- ⚙️ **A fresh install starts from production's model configuration** (ADR-215 amendment 2026-12-05):
+  `LLM_DEFAULTS` is production's effective configuration read on 2026-12-05 (89 slots proven equal
+  field by field, the speech voices excepted) — what « Reset » restores and what a slot without a row
+  runs. The reference seed writes no slot row (guarded), the install contract is derived from the
+  defaults (the required keys stay Anthropic and DeepSeek), an installed instance keeps its rows, and
+  the demonstrator pins its own effort (`DEMO_INSTANCE_LLM_REASONING_LEVEL`, `low`).
+- 🗂️ **One door for registry merges** (ADR-022 amendment 2026-12-04): every merge of registry items goes
+  through `data_registry/merge.py`; the newest reading stays the item (what the model reads, what the
+  proofs describe), and its card keeps a richer reading of the same turn and clean effect epoch when
+  the newer one's declared coverage is strictly narrower. An AST guard refuses a raw merge.
+- 🛑 **A stopping worker closes what it holds** (ADR-117 amendment 2026-12-04): admissions keep a
+  register of their holders; the shutdown waits as before, then closes admissions, cancels each holder
+  as a Stop would and joins it within `EXECUTION_STOP_JOIN_SECONDS`. A run it stops closes interrupted,
+  its partial answer archived, and the account is free; `stop_grace_period` grows to 125 s in
+  production, on the demonstrator and in dev, summed by a guard.
+- 🔇 **No sentence for a speech engine that is down** (ADR-082 amendment 2026-12-04): once a sentence
+  sent after a known failure fails too, the turn's voice stops, and its direct path no longer asks the
+  same sentences again; a single failure or a stall keeps its second attempt.
+- 📊 **Dashboards held to what they state** (ADR-333 amendment 2026-12-03): `dashboard_lint.py`, with a
+  PromQL reader of its own and the label sets the code declares, refuses a label a series lacks, two
+  sides that cannot pair, a window shorter than its step, an age read from a stamp nothing wrote, a
+  unit that misreads its value; `task dashboards:fix` writes what a machine decides. Every metric now
+  reaches a panel (39 → 0), three dashboards join (33 News, 34 phone ingestion and SMS, 35 accounts and
+  security), the RAG gauges are set from the rows (`rag_spaces/census.py`), and three recording rules
+  whose label set changed take new names.
+- 🔕 **Each stack loads its own alert thresholds** (ADR-119 amendment (b)): the development stack mounts
+  `alerts-core.development.yml`, the runbook index is rendered from the rule file, and Alertmanager's
+  inhibitions pair a real cause with the symptoms it explains.
+- 🧾 **« Nothing of the kind » is an answer** (ADR-263 amendment 2026-12-04): a tool assist that finds
+  nothing to extract is filed `answered`, not `failed` (`REFUSALS_THAT_ANSWER`), and every run outside the
+  graph is counted under its surface.
+- 📲 **A push expires after a day** (ADR-107 amendment (b)): `FCM_MESSAGE_TTL_SECONDS` (24 h) on every
+  push, the administrator's broadcast included, so a phone switched on after a weekend no longer shows
+  reminders of moments already past.
+- 🎞️ **The public pages follow**: the landing's cards, the Why page, the FAQ, the help corpus, five
+  blog articles, the living maps and the README describe the camera, the figures, the new conditions,
+  the keys and the six speech engines;
+  the « More » page gains two small attentions with their animated scenes — a Word version on its own
+  page, and a Live camera that says it is on.
+
+### Removed
+
+- 🧹 **About 2,000 lines of unreachable code** (ADR-107 amendments 2026-12-04): the agent registry's
+  catalogue exports, `PlanValidator.validate_plan`, `DraftService.process_draft_action` with
+  `drafts/action_models.py`, `OrchestrationService.execute_graph`, the token counter's progressive
+  fallback, `RedisRateLimiter.get_current_usage`, `EvaluationPipeline` and its `evaluator` model slot,
+  `MCPClientManager.health_check`, and two scripts that deployed a rule file that no longer existed.
+- ⚙️ **Fifty-nine settings no code read**, each traced through the repository first — six that only the
+  removed exports read, forty-five verified one by one, the evaluator's eight — with their defaults and
+  their keys in the templates and the live files (every live value equalled the default). Four read by
+  a computed name stay.
+- 📁 **Nine alert rule files** Prometheus never loaded (121 alerts, 22 on series nothing writes), 25
+  metrics nothing wrote with their helpers, and the panel that read the removed evaluator.
+- 🔬 **The former debug panel's aggregation**: the stream's debug metrics builders, the deferred and
+  extraction debug copies, the journal extraction debug store, and the forty-odd frontend sections they
+  fed.
+- 🖼️ `WordPreview`, the history's word-by-word fallback for a Word version.
+
+### Fixed
+
+- 📸 **Place cards keep their photo** (ADR-022 amendment): the details batch built a reduced dict of its
+  own, without the photos, the hours or the summary its field mask had paid for; one details door now
+  serves a place and a batch alike.
+- 🔐 **A read listed after an effect in a parallel ReAct batch** no longer writes the pre-effect revision
+  back (ADR-335 amendment 2026-12-04): the batch leaves its latest effect's revision and cutoff as one
+  pair, so a value read before an act can no longer pass as current.
+- 👥 **The Google contacts listing's cache** is keyed by its request (fields and page size): a page read
+  with fewer fields no longer answers a request for more.
+- 📷 **The Live camera on Gemini, the evening it shipped**: `realtimeInput.mediaResolution` is a message
+  (`{level}`), and the bare value closed the session at its first image, which then reconnected without
+  end. A provider's close now releases the camera and says so, the session's end carries the provider's
+  last close word, and image tokens are counted as measured on the Live API (266 at low and medium, 540
+  at high).
+- 🗣️ **A Chinese account's language reached no remote transcription engine** (ADR-267 amendment): one
+  reading, `iso_639_1_hint`, hands every engine the canonical language's two letters.
+- 📰 **News**: 88 title translations had been refused for a figure written in the reader's typography;
+  a cancellation landing before a call left (`NewsCallCancelledBeforeStart`) now releases its hold and
+  waits for another attempt instead of settling the job failed; budget refusals of automatic work and a
+  refusal inside a freshness check log as information; the picture door allows 250 requests a minute.
+- ⏹️ **A stop that lands during the last write is no longer lost** in the weather alerts and the writing
+  assists, which now read `write_through_cancellation`'s answer.
+- 🔔 **Alertmanager's inhibitions silenced nothing**: they named the legacy catalogue and a label one
+  alert never carried; they name real alerts now, held by a guard.
+- 📉 **The RAG gauges went negative** after a deletion and restarted from zero with every worker; they
+  are set from an aggregate.
+- 🧪 **Two test helpers were hidden by `.gitignore`**: `tests/helpers/debug_observation.py` and
+  `debug_execution.py`, imported by twenty-two tests, matched the scratch-script rule `debug_*.py`, so
+  every local gate passed where a fresh clone would have failed. The rule is anchored, and
+  `test_tracked_imports_resolve_guard.py`, the backend twin of the web's tracked-imports guard, refuses
+  a tracked module that imports a file git does not hold.
+
+### Security
+
+- 🛡️ **Twenty-two code-scanning alerts read one by one** (ADR-326 and ADR-331 amendments 2026-12-03):
+  nine fixed in the code — among them a linear e-mail validator replacing a backtracking pattern,
+  Jinja's `autoescape`, and two handlers that read what their own `try` assigned — and thirteen
+  dismissed on GitHub with their written reason. CodeQL now analyses the Android shell's Java and
+  Kotlin sources, and the dependency watch reads the open code-scanning alerts as findings no
+  acceptance can carry.
+- 📦 **`tar` 8.1.2** for the mobile toolchain (Capacitor's archives land identically under 7.5.24 and
+  8.1.2, measured file by file on Linux and Windows): twenty-seven acceptances leave the register and
+  `pnpm.auditConfig` is gone; GHSA-276f-qhr9-5cp8, which names no patched release, is accepted against
+  the 8.1.2 pin, which refuses the link it describes. Caddy 2.11.9, the sandbox's Node 26.13.1, and
+  Dependabot groups that can merge.
+- 🔒 **The release's dependency watch, settled**: SQLAlchemy 2.0.59 (GHSA-r8f3-r58r-x62g, high: compiler
+  placeholder tokens replaced inside quoted identifiers), httpx2 2.18.0 (three advisories), undici 7.30.5
+  (thirteen advisories its repository published the day before, seven high; tests only, through jsdom),
+  tar 8.1.3 (GHSA-9pfw-68pj-348w) and flatted 3.6.1 — each found in the projects' own advisories while
+  `pnpm audit` and pip-audit read none. The acceptance of GHSA-276f-qhr9-5cp8 follows the new pin,
+  measured again: 7.5.24 lays a chained link that resolves outside its directory, 8.1.3 lays none.
+
+### Tests and operations
+
+- 🏗️ 6 migrations: writing figure jobs, skill keys, Live image pricing, execution liveness,
+  orphan-work liveness on five tables, the Gemini 4 Live and Qwen4 seed.
+- 🧪 Real-service proofs: a worker killed outright mid-turn and its account freed by the next admission
+  (`test_orphan_recovery_process.py`), a real uvicorn stopped by a real signal with a negative control
+  (`test_held_execution_drain_process.py`), each orphan kind on PostgreSQL and Redis, a paid image's road
+  from admission to the document's usage, the skill keys' cascades, each new routine condition through
+  the condition ledger.
+- 🛂 New guards: tracked imports (backend), worker liveness (one door, try-acquisitions only), orphan
+  work (every kind produced), the registry merge door, the scheduler agenda's labels, the agents' state
+  labels, the dashboard lint and its PromQL reader, the runbook index, alert inhibitions, the graceful
+  shutdown budget, and the `.next-e2e` dist directories in `apps/web/tsconfig.json` (pre-commit step
+  6.5).
+- 🌐 Browser journeys: figures and the history's single page in Writing, the jobs' agenda, the routine
+  studio's conditions on a phone, the Live camera's policy, preview and release, the skill keys panel
+  with the keyboard after each press, and Execution diagnostics.
+- 🧰 The E2E package keeps up with the contracts it stands in for: a capture fixture gains the writing
+  job's `kind` (its type check had stopped compiling), and the transport test waits for the server's
+  own close instead of reading it before the platform delivers it.
+- 🧱 Migrations replayed from an empty database, the head's parent cycled down and up, no structural
+  drift between the models and the schema.
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides): 104,740 inventoried tests (78,477 backend and 26,263
+  frontend), 1,471,973 source lines across 72 backend domain packages, 42 agents and
+  370 tools.
+
 ## [6.1.0] - 2026-12-03
 
 **The news in your language, and streaming at a glance.**

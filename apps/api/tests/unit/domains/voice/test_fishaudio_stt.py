@@ -100,7 +100,9 @@ class TestTheVoiceModeClip:
 
         await stt.transcribe_pcm_int16_async(b"\x00\x01" * 800, language="en-US")
 
-        assert fields(sent[0]) == {"ignore_timestamps": "true"}
+        # A stored spelling reaches the vendor as its two letters, never as it is
+        # kept (``zh-CN``, compared raw, was never a hint on any engine).
+        assert fields(sent[0]) == {"ignore_timestamps": "true", "language": "en"}
 
     async def test_nothing_to_transcribe_calls_nobody(self) -> None:
         sent: list[httpx.Request] = []

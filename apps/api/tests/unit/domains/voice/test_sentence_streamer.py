@@ -4,8 +4,8 @@ Covers the invariants of :class:`ProgressiveSentenceStreamer`:
 
 - happy-path (in-order delivery, multiple chunks)
 - ``max_sentences`` cap enforced
-- TTS failure on a sentence is skipped silently and the rest of the stream
-  keeps flowing
+- TTS failure on a sentence is skipped silently and the sentences already
+  in flight keep flowing; none is sent after it
 - out-of-order task completion is reordered before emission
 - ``cancel_pending()`` releases tasks and emits the sentinel exactly once
 - ``close_input()`` with no buffered text + zero dispatched sentences
@@ -168,6 +168,64 @@ async def test_failed_sentence_is_skipped_stream_continues() -> None:
     # Only 2 chunks land — the failed slot is skipped without blocking.
     assert [c.phrase_index for c in chunks] == [0, 2]
     assert [c.phrase_text for c in chunks] == ["Un.", "Trois."]
+    assert not streamer.engine_down
+
+
+async def _in_flight_settled(streamer: ProgressiveSentenceStreamer) -> None:
+    """Wait for every sentence sent so far to have been answered."""
+    async with asyncio.timeout(5):
+        await asyncio.gather(*streamer._tasks)
+
+
+def _refusing(refused: set[str], sent: list[str]) -> Callable[[str], Awaitable[str]]:
+    async def synth(sentence: str) -> str:
+        sent.append(sentence)
+        if sentence in refused:
+            raise TTSProviderError("provider_http_error", details={"status_code": 500})
+        return f"ok:{sentence}"
+
+    return synth
+
+
+@pytest.mark.unit
+async def test_no_sentence_is_sent_once_the_engine_is_down() -> None:
+    """A sentence sent once a failure was known fails too: nothing more is sent
+    (2026-12-04: an engine answering 500 to every sentence was asked each one)."""
+    sent: list[str] = []
+    every = {"Première.", "Deuxième.", "Troisième.", "Quatrième."}
+    streamer = ProgressiveSentenceStreamer(
+        synth=_refusing(every, sent), max_sentences=10, audio_format="mp3"
+    )
+
+    streamer.feed("Première. ")
+    await _in_flight_settled(streamer)
+    streamer.feed("Deuxième. ")
+    await _in_flight_settled(streamer)
+    streamer.feed("Troisième. Quatrième. ")
+    streamer.close_input()
+    chunks = await _collect(streamer)
+
+    assert chunks == []
+    assert sent == ["Première.", "Deuxième."]
+    assert streamer.engine_down
+
+
+@pytest.mark.unit
+async def test_sentences_failing_together_in_flight_are_one_blip() -> None:
+    """A glitch fails every sentence in flight at once: the next one is still sent."""
+    sent: list[str] = []
+    streamer = ProgressiveSentenceStreamer(
+        synth=_refusing({"Un.", "Deux."}, sent), max_sentences=10, audio_format="mp3"
+    )
+
+    streamer.feed("Un. Deux. ")
+    await _in_flight_settled(streamer)
+    streamer.feed("Trois. Quatre. ")
+    streamer.close_input()
+    chunks = await _collect(streamer)
+
+    assert [c.phrase_text for c in chunks] == ["Trois.", "Quatre."]
+    assert not streamer.engine_down
 
 
 # ---------------------------------------------------------------------------

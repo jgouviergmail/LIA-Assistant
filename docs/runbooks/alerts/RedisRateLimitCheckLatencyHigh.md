@@ -1,5 +1,9 @@
 # Runbook: RedisRateLimitCheckLatencyHigh
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04.
+
 **Alert Name**: `RedisRateLimitCheckLatencyHigh`
 **Severity**: Critical
 **Component**: Redis Rate Limiting
@@ -196,14 +200,10 @@ redis-cli SCRIPT FLUSH
 ### 5. Large Sliding Windows
 
 **Symptoms:**
-- `redis_sliding_window_requests_current` very high (>1000)
 - Large ZCARD values
 
 **Diagnosis:**
 ```promql
-# Check window sizes
-redis_sliding_window_requests_current
-
 # Check specific keys
 kubectl exec -it redis-0 -- redis-cli
 > ZCARD user:123:contacts_search
@@ -420,7 +420,7 @@ sum(rate(redis_rate_limit_errors_total[5m]))
 - **Metrics**: `apps/api/src/infrastructure/observability/metrics_redis.py`
 - **Redis Config**: pas de fichier `.conf` — Redis est configuré en ligne de commande dans `docker-compose.prod.yml` (`command: redis-server --appendonly yes --requirepass …`)
 - **Dashboard**: Grafana → 10 - Redis Rate Limiting
-- **Alerts**: `infrastructure/observability/prometheus/alerts.yml` (line 303)
+- **Alerts**: none — the rule file that defined it was removed on 2026-12-04
 
 ---
 

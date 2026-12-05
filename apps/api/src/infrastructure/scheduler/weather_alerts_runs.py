@@ -18,10 +18,11 @@ domain importing ``agents`` back would close a cycle.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
-from collections.abc import Awaitable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -357,13 +358,12 @@ async def _notify(
         status = FiringStatus.DELIVERED if delivered else FiringStatus.FAILED
     finally:
         # Through a cancellation too: a claim left « claimed » would keep its fact
-        # from ever being said, and say nothing of why.
-        settle_status = status
-
-        def make_settle() -> Awaitable[None]:
-            return _settle(firing_id, settle_status)
-
-        await write_through_cancellation(make_settle, attempts=3, label="weather_alert_settle")
+        # from ever being said, and say nothing of why. And a stop that lands during
+        # the write stays a stop: the sweep it ends does not go on to the next person.
+        if await write_through_cancellation(
+            partial(_settle, firing_id, status), attempts=3, label="weather_alert_settle"
+        ):
+            raise asyncio.CancelledError
     weather_alert_notifications_total.labels(
         kind=kind, outcome=ALERT_DELIVERED if delivered else ALERT_FAILED
     ).inc()

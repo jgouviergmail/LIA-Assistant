@@ -379,6 +379,7 @@ sequenceDiagram
     },
     "android": {
       "priority": "high",
+      "ttl": "<FCM_MESSAGE_TTL_SECONDS>s",
       "notification": {
         "click_action": "OPEN_CHAT",
         "channel_id": "reminders"
@@ -396,6 +397,9 @@ sequenceDiagram
   "message": {
     "token": "device_token",
     "apns": {
+      "headers": {
+        "apns-expiration": "<now + FCM_MESSAGE_TTL_SECONDS, epoch seconds>"
+      },
       "payload": {
         "aps": {
           "alert": {
@@ -415,16 +419,27 @@ sequenceDiagram
   "message": {
     "token": "device_token",
     "webpush": {
+      "headers": {
+        "TTL": "<FCM_MESSAGE_TTL_SECONDS>"
+      },
       "notification": {
         "title": "Rappel",
         "body": "N'oublie pas d'appeler le médecin !",
-        "icon": "/icon-192x192.png",
+        "icon": "/icon-192.png",
         "requireInteraction": true
       }
     }
   }
 }
 ```
+
+**Every push carries one lifetime** (`FCM_MESSAGE_TTL_SECONDS`, `delivery_payload.push_lifetime`),
+in the form each platform reads: a duration for Android, a `TTL` header for web push, an
+absolute expiry for APNs (`0` = deliver now or never). Without one, Firebase keeps a push four
+weeks for an offline device, and a phone switched on after a weekend shows reminders of
+moments already past. Past the lifetime Firebase drops the push; what LIA archived in the
+app (the thread, the broadcasts) stays there. The administrator's broadcast
+(`build_broadcast_message`) carries the same lifetime.
 
 ---
 

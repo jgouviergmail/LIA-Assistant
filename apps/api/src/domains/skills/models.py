@@ -1,8 +1,10 @@
 """
-Skills domain models — normalized 2-table design.
+Skills domain models — the registry, the per-user state, and the keys.
 
 Table ``skills`` is the skill registry (synced from disk).
 Table ``user_skill_states`` stores per-user activation state.
+Table ``skill_keys`` stores the keys a person typed for a skill, or for a
+plugin's skills (ADR-327 amendment 2026-12-04).
 
 Disk remains the source of truth for skill content (instructions, scripts,
 resources, technical metadata). The DB is the source of truth for display
@@ -24,11 +26,14 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from src.core.constants import SKILL_KEY_HEADER_MAX_CHARS, SKILL_KEY_NAME_MAX_CHARS
+from src.domains.agents.python_sandbox.egress.hosts import MAX_HOST_LENGTH
 from src.infrastructure.database.models import BaseModel
 
 if TYPE_CHECKING:
@@ -298,3 +303,86 @@ class UserSkillState(BaseModel):
             f"<UserSkillState(user_id={self.user_id}, "
             f"skill_id={self.skill_id}, is_active={self.is_active})>"
         )
+
+
+class SkillKey(BaseModel):
+    """A key a person typed for ONE skill, or for the skills of ONE plugin.
+
+    An environment variable a command reads (``name``), the host the key may
+    travel to and the header it travels in. The key itself is Fernet-encrypted
+    and never leaves the API as it is: a command holds a per-run token the
+    egress proxy swaps on ``host`` alone (ADR-298, ADR-327 amendment 2026-12-04).
+
+    The comments are the migration's, word for word.
+    """
+
+    __tablename__ = "skill_keys"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        doc="Whose key. Every read filters on it — also for a system skill, shared by all.",
+    )
+    skill_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("skills.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        doc="The skill the key is for; NULL when it is a plugin's.",
+    )
+    plugin_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user_plugins.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        doc="The plugin whose skills all read the key; NULL when it is one skill's.",
+    )
+    name: Mapped[str] = mapped_column(
+        String(SKILL_KEY_NAME_MAX_CHARS),
+        nullable=False,
+        comment="The environment variable a command reads (uppercase letters, digits, underscores).",
+    )
+    host: Mapped[str] = mapped_column(
+        String(MAX_HOST_LENGTH),
+        nullable=False,
+        comment="The exact lowercase hostname the key may travel to — the proxy swaps it there alone.",
+    )
+    header_name: Mapped[str] = mapped_column(
+        String(SKILL_KEY_HEADER_MAX_CHARS),
+        nullable=False,
+        comment="The header the key may travel in; the address's query is always covered.",
+    )
+    encrypted_value: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        comment="The key, Fernet-encrypted. Never returned by the API, never handed to a sandbox.",
+    )
+
+    __table_args__ = (
+        # One scope per row. Both scope foreign keys CASCADE (the row goes with
+        # its skill or its plugin), so no foreign-key action ever leaves a row
+        # between the two states this checks (ADR-276).
+        CheckConstraint(
+            "(skill_id IS NULL) <> (plugin_id IS NULL)", name="ck_skill_keys_one_scope"
+        ),
+        # A name is unique per account and scope: writing it again replaces the key.
+        Index(
+            "uq_skill_keys_skill_name",
+            "user_id",
+            "skill_id",
+            "name",
+            unique=True,
+            postgresql_where="skill_id IS NOT NULL",
+        ),
+        Index(
+            "uq_skill_keys_plugin_name",
+            "user_id",
+            "plugin_id",
+            "name",
+            unique=True,
+            postgresql_where="plugin_id IS NOT NULL",
+        ),
+    )
+
+    def __repr__(self) -> str:
+        # Never the value, nor anything derived from it.
+        return f"<SkillKey(id={self.id}, skill_id={self.skill_id}, plugin_id={self.plugin_id})>"

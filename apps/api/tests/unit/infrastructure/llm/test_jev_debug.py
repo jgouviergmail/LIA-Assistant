@@ -4,15 +4,71 @@ import importlib
 import json
 from datetime import UTC, datetime
 from fnmatch import fnmatch
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from src.infrastructure.llm.typesafe_client import ChoiceAnswer, ChoiceQuestion, NoulQuestion
+from tests.helpers.debug_observation import observing
 
 pytestmark = pytest.mark.unit
+
+
+async def test_a_batch_keeps_its_exact_question_count_before_any_preview_cut() -> None:
+    from src.domains.llm_config.jev_registry import JevUsage
+    from src.infrastructure.llm.jev_debug_models import TRACE_BATCH_LIMIT, JevCallTrace
+    from src.infrastructure.llm.jev_debug_store import begin_trace
+
+    count = TRACE_BATCH_LIMIT + 5
+    question = ChoiceQuestion(instructions="Select", criteria={"a": "A", "b": "B"})
+    with observing() as probe:
+        await begin_trace(
+            user_id=uuid4(),
+            usage=JevUsage.EVENT_CLASSIFICATION,
+            run_id="run",
+            model="synthetic",
+            state={},
+            question={str(i): question for i in range(count)},
+        )
+    restored = JevCallTrace.model_validate_json(probe.bodies[-1])
+    assert restored.question_count == count
+
+
+async def test_batch_preview_survives_its_storage_contract_and_states_its_cut() -> None:
+    from src.infrastructure.llm.jev_debug_models import JevCallTrace, context_preview
+    from src.infrastructure.llm.jev_debug_store import finish_trace
+
+    question = ChoiceQuestion(instructions="Select", criteria={"a": "A", "b": "B"})
+    answer = ChoiceAnswer(type="choice", choice="a", confidence=1, probabilities={"a": 1, "b": 0})
+    trace = JevCallTrace(
+        id=uuid4(),
+        run_id="run",
+        caller="synthetic",
+        usage="synthetic",
+        started_at=datetime.now(UTC),
+        requested_model="synthetic",
+        context=context_preview("synthetic"),
+    )
+    with observing() as probe:
+        await finish_trace(
+            uuid4(),
+            trace,
+            answer={str(i): answer for i in range(30)},
+            question={str(i): question for i in range(30)},
+            reported_model="synthetic",
+            duration_ms=1,
+            outcome="success",
+            action="observed",
+            status_code=None,
+            counters=None,
+            cost_eur=None,
+        )
+    restored = JevCallTrace.model_validate_json(probe.bodies[-1])
+    assert len(restored.responses) + restored.omitted_responses == 30
+    assert restored.omitted_responses > 0
 
 
 def test_account_diagnostics_survive_a_targeted_discussion_reset() -> None:
@@ -32,11 +88,21 @@ def test_account_diagnostics_survive_a_targeted_discussion_reset() -> None:
 
 def test_context_is_bounded_and_reports_omitted_characters() -> None:
     module = importlib.import_module("src.infrastructure.llm.jev_debug_models")
+    # Within the projection's budget the whole source is read: only the display is cut.
     preview = module.context_preview({"transcript": "界" * 20_000})
     assert len(preview.text) <= 6000
-    assert preview.original_characters > 20_000
+    assert not preview.source_limited
     assert preview.omitted_characters == preview.original_characters - len(preview.text)
     assert "界" in preview.text
+    # Beyond it the projection itself cuts, and says so.
+    limited = module.context_preview({"transcript": "界" * 200_000})
+    assert limited.source_limited  # Length describes the bounded projection, not the unread source.
+    assert limited.omitted_characters == limited.original_characters - len(limited.text)
+
+    raw = module.context_preview("x" * 20_000)
+    assert raw.original_characters == 20_000
+    assert raw.omitted_characters == 14_000
+    assert not raw.source_limited
 
 
 def test_response_explains_opaque_candidates_and_states_the_cut() -> None:
@@ -111,7 +177,9 @@ async def test_a_trace_an_earlier_version_wrote_is_skipped_not_a_failed_page(
     async def _redis() -> _Redis:
         return _Redis()
 
-    monkeypatch.setattr(store, "get_redis_cache", _redis)
+    client = _Redis()
+    client.aclose = AsyncMock()
+    monkeypatch.setattr(store, "new_store", lambda: SimpleNamespace(client=client))
     page = await store.read_traces(uuid4())
     assert [call.id for call in page.calls] == [current.id]
 
@@ -171,7 +239,7 @@ async def test_batch_debug_keeps_every_answer_under_its_own_question() -> None:
             probabilities={"match": 0.001, "unknown": 0.999},
         ),
     }
-    with patch("src.infrastructure.llm.jev_debug_store.save_trace", AsyncMock()):
+    with observing():
         result = await finish_trace(
             uuid4(),
             trace,

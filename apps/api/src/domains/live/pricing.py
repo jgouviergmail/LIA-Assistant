@@ -65,6 +65,7 @@ def rates_for(model: str) -> LiveRates | None:
         output_unit_price=price.output_unit_price,
         audio_input_unit_price=price.audio_input_unit_price,
         audio_output_unit_price=price.audio_output_unit_price,
+        video_input_unit_price=price.video_input_unit_price,
         usd_eur_rate=get_cached_usd_eur_rate(),
     )
 

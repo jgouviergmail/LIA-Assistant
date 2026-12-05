@@ -228,9 +228,12 @@ services:
     # -- `/auth/features` returning nothing takes the Google button and the
     # passkeys off the sign-in screen, which reads like a feature bug.
     restart: unless-stopped
-    # ADR-117: parity with prod — lifespan shutdown drains in-flight chat
-    # runs + background tasks before exit (see docker-compose.prod.yml).
-    stop_grace_period: 90s
+    # ADR-117: parity with prod — the lifespan shutdown drains the executions
+    # this worker holds (stopping and joining what still runs) and the
+    # background tasks before exit (see docker-compose.prod.yml). The phases
+    # add up, after the --timeout-graceful-shutdown of the command below: their
+    # sum is held under this period by test_graceful_shutdown_budget_guard.py.
+    stop_grace_period: 125s
     security_opt:
       - no-new-privileges:true
     env_file:
@@ -526,7 +529,10 @@ services:
       - "${DEV_BIND_HOST:-127.0.0.1}:${PROMETHEUS_HOST_PORT:-9090}:9090"
     volumes:
       - ./infrastructure/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
-      - ./infrastructure/observability/prometheus/alerts-core.yml:/etc/prometheus/alerts-core.yml
+      # The DEVELOPMENT render of the core, where prometheus.yml reads the core: a
+      # Docker Desktop machine is not production's host, and its thresholds say so
+      # (./prepare_config.sh development, ADR-119 amendment 2026-12-04 (b)).
+      - ./infrastructure/observability/prometheus/alerts-core.development.yml:/etc/prometheus/alerts-core.yml
       - ./infrastructure/observability/prometheus/recording_rules.yml:/etc/prometheus/recording_rules.yml
       - prometheus_data:/prometheus
     depends_on:

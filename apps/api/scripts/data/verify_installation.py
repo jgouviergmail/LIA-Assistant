@@ -14,7 +14,9 @@ verifier proves the INSTALL is functional:
 - the requested admin is active, verified, and superuser;
 - every derived required provider key row exists and decrypts;
 - every core LLM slot resolves inside the derived provider set on the
-  POST-SEED effective configuration read from the real database rows.
+  effective configuration: the code defaults (production's configuration since
+  2026-12-05; the reference seed writes no slot row) under any row the database
+  holds.
 
 All checks run even after one fails so the operator gets ONE complete
 report. Output is stable non-secret JSON; no decrypted value is ever
@@ -51,7 +53,6 @@ _REFERENCE_COUNTS: tuple[tuple[str, int, bool], ...] = (
     ("google_api_pricing", 18, False),
     ("image_generation_pricing", 27, False),
     ("llm_model_pricing", 139, False),
-    ("llm_config_overrides", 39, False),
     ("llm_models", 124, False),
 )
 
@@ -62,7 +63,6 @@ _REFERENCE_COUNTS_SQL = text(
     " (SELECT COUNT(*) FROM google_api_pricing) AS google_api_pricing,"
     " (SELECT COUNT(*) FROM image_generation_pricing) AS image_generation_pricing,"
     " (SELECT COUNT(*) FROM llm_model_pricing) AS llm_model_pricing,"
-    " (SELECT COUNT(*) FROM llm_config_overrides) AS llm_config_overrides,"
     " (SELECT COUNT(*) FROM llm_models) AS llm_models"
 )
 

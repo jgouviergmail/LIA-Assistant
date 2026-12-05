@@ -109,8 +109,10 @@ PROM_CHECKS: tuple[PromCheck, ...] = (
         params={"window_minutes": 15},
         warn_setting="diagnostics_check_api_latency_p95_warn",
         crit_setting="diagnostics_check_api_latency_p95_crit",
-        # Deliberately uncorrelated: the core alert measures p99, this check
-        # p95 — folding them into one incident would claim an identity the
+        # Deliberately uncorrelated: no core alert watches HTTP latency (the p99
+        # rule that claimed to lived in a file Prometheus never loaded, removed
+        # on 2026-12-04), and SSELatencyP95High measures a turn's time to first
+        # token — folding them into one incident would claim an identity the
         # measures do not have.
         alertname=None,
         unit="seconds",

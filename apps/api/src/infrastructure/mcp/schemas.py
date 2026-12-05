@@ -1,7 +1,7 @@
 """
 MCP Schema Definitions.
 
-Data models for MCP server configuration, tool discovery, and health status.
+Data models for MCP server configuration and tool discovery.
 
 Phase: evolution F2 — MCP Support
 Created: 2026-02-28
@@ -160,13 +160,3 @@ class MCPDiscoveredTool(BaseModel):
                     f"Invalid visibility values {invalid}, must be subset of {allowed}"
                 )
         return v
-
-
-class MCPServerStatus(BaseModel):
-    """Health status of an MCP server connection."""
-
-    server_name: str
-    connected: bool
-    tool_count: int = 0
-    last_health_check: str | None = None
-    error: str | None = None

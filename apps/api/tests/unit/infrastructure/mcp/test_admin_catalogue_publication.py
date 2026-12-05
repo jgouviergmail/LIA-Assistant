@@ -88,7 +88,9 @@ def _rpc_names(names: set[str]) -> set[str]:
 def _assert_agent_tools(
     registry: AgentRegistry, agent_name: str, expected_rpcs: set[str], *, iterative: bool
 ) -> None:
-    agent = registry.get_agent_manifest(agent_name)
+    agent = next(
+        manifest for manifest in registry.list_agent_manifests() if manifest.name == agent_name
+    )
     manifests = registry.list_tool_manifests(agent=agent_name)
     names = {manifest.name for manifest in manifests}
     assert set(agent.tools) == names

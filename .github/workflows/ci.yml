@@ -822,16 +822,17 @@ jobs:
           echo "$PWD/prometheus-${VER}.linux-amd64" >> "$GITHUB_PATH"
 
       - name: promtool check live rules (deep PromQL, F025)
-        # Every rule file loaded by prometheus.yml is deep-checked, not just the
-        # recording rules: recording_rules.yml (86 recording rules) AND
-        # alerts-core.yml (the live core alerts — pure Prometheus templating
-        # {{ $value }}/{{ $labels }}, no Jinja, so promtool parses it directly).
-        # The legacy alerts.yml.template (Jinja, DISABLED in prometheus.yml) is
-        # rendered at deploy time and stays covered structurally above.
+        # Every rule file a stack loads is deep-checked, not just the recording
+        # rules: recording_rules.yml AND the core alerts — alerts-core.yml (the
+        # production render) and alerts-core.development.yml (the dev stack's),
+        # pure Prometheus templating {{ $value }}/{{ $labels }}, no Jinja, so
+        # promtool parses them directly. There is no other rule file:
+        # test_alerts_core_guard refuses one that no stack loads.
         run: |
           promtool check rules \
             infrastructure/observability/prometheus/recording_rules.yml \
-            infrastructure/observability/prometheus/alerts-core.yml
+            infrastructure/observability/prometheus/alerts-core.yml \
+            infrastructure/observability/prometheus/alerts-core.development.yml
 
       - name: promtool test alert rules (functional, F025)
         # Unit-tests the core alerts against synthetic series: firing/not-firing,

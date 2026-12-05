@@ -52,6 +52,7 @@ import type {
   ModelCapabilities,
   OllamaModelCapabilities,
   OllamaModelsResponse,
+  PowerTier,
   ProviderKeyStatus,
   ReasoningEffortValue,
   VoicesResponse,
@@ -81,9 +82,12 @@ import {
   formFromConfig,
   isAnthropicThinkingActive,
   isFieldModified,
+  offeredProviders,
   parseProviderConfig,
   resolveTtsProvider,
   samplingVisibility,
+  ttsConfigAfterModelChange,
+  voiceCatalogueRequest,
   type SamplingVisibility,
   type SetTtsKey,
   type TTSProviderConfig,
@@ -230,12 +234,12 @@ function ProviderKeyRow({
 
 /**
  * Background style per power tier — a pale tint for at-a-glance identification, in the
- * theme's tokens (owner rule 2026-11-24): the four tiers keep their order of hues
- * (alarm, caution, accent, calm) and follow the theme, light, dark and OLED.
+ * theme's tokens (owner rules 2026-11-24 and 2026-12-05): the tier is the weight of the
+ * model a slot NEEDS, declared per slot by the API (high red, medium blue, low green),
+ * whatever model it is pointed at; a slot with none keeps the neutral card.
  */
-const POWER_TIER_STYLES: Record<string, string> = {
-  critical: 'bg-destructive/5 border-destructive/30',
-  high: 'bg-warning/5 border-warning/30',
+const POWER_TIER_STYLES: Record<PowerTier, string> = {
+  high: 'bg-destructive/5 border-destructive/30',
   medium: 'bg-primary/5 border-primary/20',
   low: 'bg-success/5 border-success/30',
 };
@@ -264,7 +268,7 @@ function LLMTypeCard({
   // A budget chosen for the previous model survives a model switch: the
   // request is held to the cap, and the card says the stored figure is stale.
   const outputCap = exceededOutputCap(config.effective.max_tokens, modelCapabilities);
-  const tierClass = config.info.power_tier ? (POWER_TIER_STYLES[config.info.power_tier] ?? '') : '';
+  const tierClass = config.info.power_tier ? POWER_TIER_STYLES[config.info.power_tier] : '';
   return (
     // Real button semantics (audit F012/F013): the whole card opens the edit
     // modal, so it must be reachable and operable with the keyboard. It has
@@ -506,7 +510,7 @@ function TtsVoicePicker({
         </div>
       ) : options.length > 0 ? (
         <Select value={value} onValueChange={onChange}>
-          <SelectTrigger>
+          <SelectTrigger aria-labelledby={labelId}>
             <SelectValue placeholder={t('settings.admin.llmConfig.voiceTts.pickVoice')} />
           </SelectTrigger>
           <SelectContent>
@@ -611,8 +615,10 @@ function OpenAITuning({
   setKey: SetTtsKey;
   t: (key: string) => string;
 }) {
-  // Accessible name for the speed slider = its visible label (F012).
+  // Accessible name for the speed slider = its visible label (F012); the
+  // format list is named the same way (a combobox takes no name from its content).
   const speedLabelId = useId();
+  const formatLabelId = useId();
   return (
     <>
       <div className="space-y-3">
@@ -634,12 +640,12 @@ function OpenAITuning({
         </div>
       </div>
       <div className="space-y-3">
-        <Label>{t('settings.admin.llmConfig.voiceTts.responseFormat')}</Label>
+        <Label id={formatLabelId}>{t('settings.admin.llmConfig.voiceTts.responseFormat')}</Label>
         <Select
           value={providerConfig.response_format ?? 'mp3'}
           onValueChange={v => setKey('response_format', v)}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-labelledby={formatLabelId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -710,15 +716,16 @@ function ElevenLabsTuning({
   // gives native label-click toggling as a bonus.
   const boostLabelId = useId();
   const boostInputId = useId();
+  const formatLabelId = useId();
   return (
     <>
       <div className="space-y-3">
-        <Label>{t('settings.admin.llmConfig.voiceTts.outputFormat')}</Label>
+        <Label id={formatLabelId}>{t('settings.admin.llmConfig.voiceTts.outputFormat')}</Label>
         <Select
           value={providerConfig.output_format ?? 'mp3_44100_128'}
           onValueChange={v => setKey('output_format', v)}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-labelledby={formatLabelId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -902,53 +909,54 @@ function TTSProviderConfigBlock({
           {t('settings.admin.llmConfig.voiceTts.liveCatalogueFish')}
         </p>
       )}
+      {provider === 'ollama' && (
+        <p className="text-px-11 text-muted-foreground">
+          {t('settings.admin.llmConfig.voiceTts.ollamaVoices')}
+        </p>
+      )}
     </div>
   );
 }
 
 // --- Edit Dialog ---
 
-/** Provider selector: only providers exposing at least one model matching the
- * LLM type's required_kind are proposed. Switching wipes model +
+/** Provider selector: only the providers that can fill a slot of the LLM type's
+ * required_kind are proposed (`offeredProviders`). Switching wipes model +
  * reasoning_effort (+ the TTS tuning, which is provider-scoped). */
 function ProviderField({
   form,
-  metadataProviders,
-  requiredKind,
+  offered,
   modified,
   onProviderChange,
   t,
 }: {
   form: LLMTypeConfigUpdate;
-  metadataProviders: Record<string, ModelCapabilities[]>;
-  requiredKind: LLMTypeConfig['info']['required_kind'];
+  /** The providers the slot may choose, in the catalogue's order. */
+  offered: string[];
   modified: boolean;
   onProviderChange: (provider: string) => void;
   t: (key: string) => string;
 }) {
+  // Accessible name = the visible label (F012): a combobox takes none from its content.
+  const labelId = useId();
   return (
     <div className="space-y-1.5">
       <OverridableFieldLabel
         labelKey="settings.admin.llmConfig.fields.provider"
         modified={modified}
         t={t}
+        labelId={labelId}
       />
       <Select value={form.provider ?? ''} onValueChange={onProviderChange}>
-        <SelectTrigger>
+        <SelectTrigger aria-labelledby={labelId}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {Object.entries(metadataProviders)
-            // Only show providers that actually expose at least one
-            // model matching the LLM type's required_kind. Avoids
-            // proposing ``openai`` for voice_transcription when the
-            // catalogue has no kind=audio model under it (and inversely).
-            .filter(([, models]) => models.some(m => m.kind === requiredKind))
-            .map(([p]) => (
-              <SelectItem key={p} value={p}>
-                {p}
-              </SelectItem>
-            ))}
+          {offered.map(p => (
+            <SelectItem key={p} value={p}>
+              {p}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>
@@ -997,7 +1005,7 @@ function ModelField({
         </div>
       ) : availableModels.length > 0 ? (
         <Select value={form.model ?? ''} onValueChange={onModelChange}>
-          <SelectTrigger>
+          <SelectTrigger aria-labelledby={labelId}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1157,15 +1165,21 @@ function useLlmDialogQueries(
   // (ADR-345), which the server reads itself.
   const isTts = config?.info.required_kind === 'tts';
   const ttsProvider = resolveTtsProvider(isTts, form.provider);
+  // An Ollama voice list is the MODEL's (the server is asked what it names):
+  // nothing is listed until a speech model the server holds is chosen.
+  const serverSpeechModels = (ollamaData?.models ?? [])
+    .filter(model => model.kind === 'tts')
+    .map(model => model.model_id);
+  const voicesOf = voiceCatalogueRequest(ttsProvider, form.model, serverSpeechModels);
   const {
     data: voicesData,
     loading: voicesLoading,
     refetch: refetchVoices,
   } = useApiQuery<VoicesResponse>('/admin/voice/voices', {
     componentName: 'LLMConfigDialog',
-    params: { provider: ttsProvider ?? 'edge' },
-    enabled: !!ttsProvider && open,
-    deps: [ttsProvider, open],
+    params: voicesOf ?? { provider: 'edge' },
+    enabled: voicesOf !== null && open,
+    deps: [voicesOf?.provider, voicesOf?.model, open],
   });
 
   return {
@@ -1508,6 +1522,8 @@ function LLMConfigDialog({
   const handleModelChange = (modelId: string) => {
     const newCaps = findModelCapabilities(metadata.providers, ollamaModels, form.provider, modelId);
     setForm(formAfterModelChange(form, modelId, newCaps));
+    // On Ollama the voices are the MODEL's: those of the former one are forgotten.
+    if (isTts) setProviderConfig(prev => ttsConfigAfterModelChange(ttsProvider, prev));
   };
 
   const handleReasoningChange = (next: ReasoningEffortValue) => {
@@ -1541,8 +1557,7 @@ function LLMConfigDialog({
         <div className="space-y-4 py-2 max-h-[60dvh] overflow-y-auto pr-1">
           <ProviderField
             form={form}
-            metadataProviders={metadata.providers}
-            requiredKind={requiredKind}
+            offered={offeredProviders(metadata, requiredKind)}
             modified={isModified('provider')}
             onProviderChange={handleProviderChange}
             t={t}

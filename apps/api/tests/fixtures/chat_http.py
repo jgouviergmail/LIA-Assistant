@@ -19,13 +19,13 @@ from src.core.session_dependencies import (
     get_current_active_session_for_stream,
 )
 from src.domains.agents.api import router, stream_gates, waiting_router
-from src.domains.agents.api.background_runner import drain_chat_producers
 from src.domains.agents.api.schemas import ChatStreamChunk
 from src.domains.agents.api.service import AgentService
 from src.domains.usage_limits.schemas import UsageLimitStatus
 from src.domains.usage_limits.service import UsageLimitCheckResult, UsageLimitService
 from src.domains.users.models import User
 from src.infrastructure.database import session
+from src.infrastructure.streaming.run_admission import await_held_executions
 
 
 @dataclass
@@ -98,5 +98,6 @@ async def http(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         harness = HttpHarness(client, reserved)
         yield harness
-        _, pending = await drain_chat_producers(timeout=5)
-        assert pending == 0, "An HTTP fixture cannot retire SQL while its producer still owns it"
+        assert await await_held_executions(
+            timeout=5
+        ), "An HTTP fixture cannot retire SQL while its producer still owns it"

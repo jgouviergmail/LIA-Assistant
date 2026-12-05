@@ -42,6 +42,8 @@ _FONT = "Helvetica, Arial, sans-serif"
 _PAPER = "FFFFFF"
 _TEXT_PT = 8.0
 _LEGEND_PT = 8.5
+#: A figure that stands alone (no caption beside it) carries its title, in this size.
+_HEADING_PT = 11.0
 _LINE_SPACING = 1.6
 _GAP = 4.0
 #: From a plot's bottom edge to the top of a row of words under it.
@@ -163,6 +165,26 @@ class _Svg:
             f'<text x="{_n(x)}" y="{_n(y)}" font-family="{_FONT}" font-size="{_n(size)}" '
             f'fill="#{color}" text-anchor="{anchor}"{rotation}>{escape(content)}</text>'
         )
+
+    def head(self, title: str) -> None:
+        """Set the title above the marks, for a figure that no caption accompanies.
+
+        The marks move down as a whole by the band the title takes and the figure grows by
+        it; the title is cut to the figure's width, like every other word of a chart.
+
+        Args:
+            title: The figure's name.
+        """
+        band = _HEADING_PT * _LINE_SPACING
+        shown = escape(shortened(title, _HEADING_PT, self.width))
+        self.parts = [
+            f'<text x="0" y="{_n(_HEADING_PT)}" font-family="{_FONT}" '
+            f'font-size="{_n(_HEADING_PT)}" fill="#{typography.INK}">{shown}</text>',
+            f'<g transform="translate(0 {_n(band)})">',
+            *self.parts,
+            "</g>",
+        ]
+        self.height += band
 
     def render(self, title: str, description: str) -> str:
         heading = f"<title>{escape(title)}</title>" if title else ""
@@ -667,17 +689,21 @@ def describe(data: ChartData, language: str) -> str:
     return ". ".join(parts)
 
 
-def draw_chart(data: ChartData, width_pt: float, language: str) -> Figure:
+def draw_chart(data: ChartData, width_pt: float, language: str, *, headed: bool = False) -> Figure:
     """The chart as an SVG figure at a report's text width.
 
     Args:
         data: What to draw (``charts.chart_data``).
         width_pt: The width it is laid out at.
         language: The reader's backend-canonical language.
+        headed: Draw the title inside the figure. A report sets its caption beside the
+            figure and leaves this off; a picture that travels alone turns it on.
 
     Returns:
-        The figure; its height follows from its form.
+        The figure; its height follows from its form (and its title's band when headed).
     """
     svg = _FORMS[data.form](data, width_pt, language)
+    if headed and data.title:
+        svg.head(data.title)
     description = describe(data, language)
     return Figure(svg.render(data.title, description), svg.width, svg.height, description)

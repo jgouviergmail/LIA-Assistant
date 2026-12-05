@@ -18,13 +18,19 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Select, func, literal, select, union_all
+from sqlalchemy import Select, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, load_only, raiseload
 
 from src.domains.shared.display_queries import display_name_key, read_display_page
 from src.domains.shared.display_query import DisplayQuery
-from src.domains.workboard.board_queries import BoardFilters, needs_me_stmt
+from src.domains.workboard.board_queries import (
+    BoardFilters,
+    is_late,
+    needs_me_stmt,
+    visible_predicate,
+    waits_on,
+)
 from src.domains.workboard.constants import OPEN_STATUSES
 from src.domains.workboard.models import WorkboardTicket
 
@@ -94,6 +100,26 @@ class AttentionFigures:
     open_total: int
     needs_me_first: list[WorkboardTicket]
     previews: dict[str, list[WorkboardTicket]]
+
+
+@dataclass(frozen=True, slots=True)
+class TicketNeed:
+    """A ticket that needs its reader, and WHY.
+
+    Attributes:
+        ticket_id: The ticket.
+        title: Its title.
+        due_at: Its due instant, if it has one.
+        waiting: A run stopped and waits for the reader — a question, or an
+            action to confirm.
+        late: The ticket is open past its due date.
+    """
+
+    ticket_id: UUID
+    title: str
+    due_at: datetime | None
+    waiting: bool
+    late: bool
 
 
 async def read_attention(
@@ -311,3 +337,51 @@ async def read_needs_me(
             (lambda row: display_name_key(row.title, row.id)) if criteria.sort == "name" else None
         ),
     )
+
+
+async def read_needs(
+    db: AsyncSession, user_id: UUID, now: datetime, *, limit: int
+) -> list[TicketNeed]:
+    """Every ticket needing the account and why, those waiting on it first.
+
+    The « needs me » set with its two reasons told apart, each by the clause
+    the set itself is made of (``waits_on``, ``is_late``): a ticket late on the
+    board and waiting on a PEER is late, never « waiting on me ».
+
+    Args:
+        db: Query session, never held across external work.
+        user_id: The reader.
+        now: Instant against which lateness is judged.
+        limit: How many tickets are read at most.
+
+    Returns:
+        The tickets: those waiting on the account, then the earliest due.
+    """
+    waiting, late = waits_on(user_id), is_late(now)
+    stmt = (
+        select(
+            WorkboardTicket.id,
+            WorkboardTicket.title,
+            WorkboardTicket.due_at,
+            waiting.label("waiting"),
+            late.label("late"),
+        )
+        .where(visible_predicate(user_id), or_(waiting, late))
+        .order_by(
+            waiting.desc().nulls_last(),
+            WorkboardTicket.due_at.asc().nulls_last(),
+            WorkboardTicket.id.asc(),
+        )
+        .limit(limit)
+    )
+    return [
+        # A reason SQL leaves unknown (no due date) is one that does not hold.
+        TicketNeed(
+            ticket_id=ticket_id,
+            title=title,
+            due_at=due_at,
+            waiting=bool(is_waiting),
+            late=bool(is_overdue),
+        )
+        for ticket_id, title, due_at, is_waiting, is_overdue in (await db.execute(stmt)).all()
+    ]

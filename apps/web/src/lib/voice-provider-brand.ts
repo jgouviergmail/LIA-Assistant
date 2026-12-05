@@ -10,6 +10,7 @@ export const VOICE_PROVIDER_BRANDS: ReadonlyMap<string, string> = new Map([
   ['elevenlabs', 'ElevenLabs'],
   ['fishaudio', 'Fish Audio'],
   ['gemini', 'Google Gemini'],
+  ['ollama', 'Ollama'],
   ['openai', 'OpenAI'],
 ]);
 

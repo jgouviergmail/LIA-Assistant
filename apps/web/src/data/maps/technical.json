@@ -968,9 +968,14 @@
       "paths": [
         "apps/api/src/infrastructure/observability/tracing.py",
         "apps/api/src/infrastructure/llm/callback_factory.py",
-        "infrastructure/observability/tempo"
+        "infrastructure/observability/tempo",
+        "apps/api/src/infrastructure/debug_observation",
+        "apps/web/src/components/debug"
       ],
-      "deps": []
+      "deps": [],
+      "infra": [
+        "debug_observation"
+      ]
     },
     {
       "id": "t.docker",

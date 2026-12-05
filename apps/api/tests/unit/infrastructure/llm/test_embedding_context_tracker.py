@@ -11,18 +11,25 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.infrastructure.llm.embedding_context import persist_embedding_tokens
+from src.infrastructure.observability.debug_model import ObservedModel
+from tests.helpers.debug_observation import observing
 
 
 @pytest.mark.asyncio
 class TestPersistEmbeddingTokensConversationTracker:
     """Tests for Strategy 1: using conversation's TrackingContext."""
 
-    async def test_uses_conversation_tracker_when_available(self) -> None:
+    @pytest.mark.parametrize("visible", [False, True])
+    async def test_uses_conversation_tracker_when_available(self, visible: bool) -> None:
         """Records embedding tokens into conversation tracker via current_tracker."""
         mock_tracker = AsyncMock()
         mock_tracker.run_id = "conv-run-123"
 
-        with patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var:
+        with (
+            observing() as probe,
+            patch("src.infrastructure.llm.embedding_context.current_tracker") as mock_ctx_var,
+        ):
+            probe.visible = visible
             mock_ctx_var.get.return_value = mock_tracker
 
             await persist_embedding_tokens(
@@ -30,6 +37,7 @@ class TestPersistEmbeddingTokensConversationTracker:
                 token_count=150,
                 cost_usd=0.000003,
                 operation="embed_query",
+                provider="openai",
                 duration_ms=120.5,
             )
 
@@ -43,6 +51,7 @@ class TestPersistEmbeddingTokensConversationTracker:
             duration_ms=120.5,
             call_type="embedding",
             started_at=None,
+            observed_model=ObservedModel("openai", "text-embedding-3-small") if visible else None,
         )
 
     async def test_passes_duration_ms(self) -> None:

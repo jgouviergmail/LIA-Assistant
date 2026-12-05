@@ -308,9 +308,9 @@
     },
     "t.scheduler": {
       "name": "Scheduler a leader unico",
-      "role": "Un solo processo avvia i job; ogni job periodico porta un jitter per non partire nello stesso secondo; le ricorrenze passano da un solo motore.",
+      "role": "Un solo processo avvia i job; ogni job periodico porta un jitter per non partire nello stesso secondo; le ricorrenze passano da un solo motore. Il leader pubblica l’agenda delle attività: ogni cadenza e la sua prossima esecuzione.",
       "stack": ["APScheduler", "Elezione del leader", "Jitter", "Motore di ricorrenza"],
-      "src": "f72fdfd86abf"
+      "src": "ef00fb2f110e"
     },
     "t.proactive": {
       "name": "Motore proattivo",
@@ -320,9 +320,9 @@
     },
     "t.jobs": {
       "name": "Job durevoli",
-      "role": "Riunioni, inoltri vocali, proiezioni: ogni lavoro lungo è una riga rivendicata, ripresa dopo un arresto, liquidata in base a un risultato esplicito.",
+      "role": "Riunioni, inoltri vocali, proiezioni: ogni lavoro lungo è una riga rivendicata, ripresa dopo un arresto, liquidata in base a un risultato esplicito. Quando PostgreSQL attesta la morte del processo che la teneva, la riga viene liberata dal primo che ne ha bisogno, senza operatore.",
       "stack": ["Righe rivendicate", "FOR UPDATE SKIP LOCKED", "Ripresa dopo un arresto"],
-      "src": "27460ffcbe48"
+      "src": "8982ca0aab8e"
     },
     "t.selfdiag": {
       "name": "Autodiagnosi",
@@ -386,9 +386,9 @@
     },
     "t.alerts": {
       "name": "Allarmi",
-      "role": "Allarmi che svegliano per un motivo, ciascuno con il suo runbook, validati come una matrice di configurazioni.",
+      "role": "Allarmi che svegliano per un motivo, ciascuno con il suo runbook, validati come una matrice di configurazioni. Ogni allarme entra con casi in cui deve scattare e tacere, e ogni stack carica le soglie del proprio ambiente.",
       "stack": ["Alertmanager", "Soglie per ambiente", "Runbook"],
-      "src": "cb76c097ebae"
+      "src": "f5301d271e8d"
     },
     "t.logs": {
       "name": "Log",
@@ -398,9 +398,9 @@
     },
     "t.tracing": {
       "name": "Tracce",
-      "role": "Seguire una richiesta attraverso i livelli, e ogni chiamata di modello con i suoi token; una traccia porta il modello del percorso, mai l'indirizzo concreto.",
+      "role": "Seguire una richiesta attraverso i livelli, e ogni chiamata di modello con i suoi token; una traccia porta il modello del percorso, mai l'indirizzo concreto. Il pannello di esecuzione osserva solo quando è visibile, tramite un flusso separato; segnala le lacune e legge i fatti registrati su richiesta.",
       "stack": ["Tempo", "OpenTelemetry", "Langfuse (opzionale)"],
-      "src": "ece7456bef46"
+      "src": "c99ad7f552fb"
     },
     "t.docker": {
       "name": "Immagini e composizione",

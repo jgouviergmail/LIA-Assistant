@@ -16,7 +16,6 @@
 import {
   Message,
   RegistryItem,
-  DebugMetrics,
   BrowserScreenshotData,
   GeneratedImage,
   GeneratedDocument,
@@ -94,23 +93,6 @@ export interface StreamingMetadata {
   phase: StreamPhase;
 }
 
-/**
- * Debug metrics entry for cumulative history display.
- *
- * Each entry represents a single request's debug metrics,
- * allowing the debug panel to show a collapsible history of all requests.
- */
-export interface DebugMetricsEntry {
-  /** Unique ID for React key */
-  id: string;
-  /** Timestamp when the request was made */
-  timestamp: Date;
-  /** User's original query (for display in collapsed header) */
-  query: string;
-  /** Full debug metrics for this request */
-  metrics: DebugMetrics;
-}
-
 export interface ChatState {
   // Messages
   messages: Message[];
@@ -134,15 +116,6 @@ export interface ChatState {
   // Items are received via SSE registry_update events BEFORE tokens
   // Frontend resolves DSL tags (<View id="..."/>, <Ref id="..."/>) to these items
   registry: Record<string, RegistryItem>;
-
-  // Debug Panel: Current request metrics (for real-time display during streaming)
-  // Set when debug_metrics chunk arrives, cleared on new request
-  currentDebugMetrics: DebugMetrics | null;
-
-  // Debug Panel: Cumulative history of all request metrics (v3.2)
-  // Allows collapsible display of past requests for comparison and debugging
-  // Most recent entry is displayed first and expanded by default
-  debugMetricsHistory: DebugMetricsEntry[];
 
   // Browser Screenshots: Current overlay data (progressive screenshots during browsing)
   browserScreenshot: BrowserScreenshotData | null;
@@ -319,18 +292,6 @@ export type ChatAction =
   // LARS: Clear registry (on conversation clear)
   | { type: 'REGISTRY_CLEAR' }
 
-  // Debug Panel: Set debug metrics for current request (real-time during streaming)
-  | { type: 'DEBUG_METRICS_SET'; payload: { metrics: DebugMetrics } }
-
-  // Debug Panel: Add metrics to cumulative history (on request completion)
-  | { type: 'DEBUG_METRICS_ADD_TO_HISTORY'; payload: { entry: DebugMetricsEntry } }
-
-  // Debug Panel: Merge supplementary metrics into current + latest history entry
-  | { type: 'DEBUG_METRICS_UPDATE'; payload: { metrics: Partial<DebugMetrics> } }
-
-  // Debug Panel: Clear all debug metrics (current + history)
-  | { type: 'DEBUG_METRICS_CLEAR' }
-
   // Browser Screenshots: Progressive screenshot overlay
   | { type: 'BROWSER_SCREENSHOT'; payload: BrowserScreenshotData }
   | { type: 'BROWSER_SCREENSHOT_CLEAR' }
@@ -411,8 +372,6 @@ export const initialChatState: ChatState = {
   apiAvailable: false,
   isLoadingHistory: false,
   registry: {}, // LARS: Empty registry at start
-  currentDebugMetrics: null, // Debug Panel: No current metrics at start
-  debugMetricsHistory: [], // Debug Panel: Empty history at start
   browserScreenshot: null, // Browser Screenshots: No overlay at start
   compaction: null, // Compaction v2: no compaction in flight or recorded
   contextUsage: null, // Context pill: no measurement yet (first turn not done)

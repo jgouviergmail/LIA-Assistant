@@ -9,6 +9,7 @@
 
 import type {
   ConditionConfig,
+  ConditionType,
   ScheduledAction,
   ScheduledActionWeekCell,
   ScheduledActionWeekResponse,
@@ -101,6 +102,88 @@ export function weatherRuleSentence(
 /** Longest address a page watch keeps — the API's own bound (ADR-387). */
 export const PAGE_URL_MAX_CHARS = 2048;
 
+/** Every condition the studio knows how to edit, in the order it lists them. */
+export const STUDIO_CONDITION_TYPES: readonly ConditionType[] = [
+  'task_overdue',
+  'weather_change',
+  'mail_match',
+  'document_added',
+  'calendar_event',
+  'page_change',
+  'news_match',
+  'sms_received',
+  'health_threshold',
+  'ticket_needs_me',
+  'birthday_upcoming',
+];
+
+/** The conditions whose form shows the one text filter. */
+export const QUERY_CONDITION_TYPES: readonly ConditionType[] = [
+  'mail_match',
+  'calendar_event',
+  'page_change',
+  'news_match',
+  'sms_received',
+];
+
+/** The conditions that watch nothing without their text filter. */
+export const QUERY_REQUIRED_CONDITION_TYPES: readonly ConditionType[] = [
+  'mail_match',
+  'news_match',
+];
+
+/** The conditions read from LIA's own records: the studio says what each reads. */
+export const SOURCE_HINT_CONDITION_TYPES: readonly ConditionType[] = [
+  'news_match',
+  'sms_received',
+  'health_threshold',
+  'ticket_needs_me',
+  'birthday_upcoming',
+];
+
+/**
+ * The conditions this server can check: it publishes a check interval for each type it
+ * knows, so a type it predates is not offered. Until it has answered, every type the
+ * studio knows is listed.
+ *
+ * @param checkMinutes - The published check interval per condition type.
+ */
+export function offeredConditionTypes(
+  checkMinutes: Partial<Record<ConditionType, number>> | undefined
+): readonly ConditionType[] {
+  if (!checkMinutes) return STUDIO_CONDITION_TYPES;
+  return STUDIO_CONDITION_TYPES.filter(type => checkMinutes[type] !== undefined);
+}
+
+/** What stops a health level before it is sent: none, or one that is not above zero. */
+export function healthLevelProblem(level: string): 'value_required' | null {
+  const value = Number(level);
+  return level.trim() !== '' && Number.isFinite(value) && value > 0 ? null : 'value_required';
+}
+
+/**
+ * What stops a birthday window before it is sent: not a whole number of days from zero
+ * to the server's bound. None reads as the day itself.
+ *
+ * @param days - The days typed.
+ * @param max - The server's bound; unknown until it said, and then unchecked here.
+ */
+export function birthdayDaysProblem(days: string, max: number | undefined): 'days_invalid' | null {
+  if (days.trim() === '') return null;
+  const value = Number(days);
+  const whole = Number.isInteger(value) && value >= 0;
+  return whole && (max === undefined || value <= max) ? null : 'days_invalid';
+}
+
+/**
+ * A check interval in whole hours, or null when it is said in minutes: two hours at
+ * least and nothing left over — « every 360 min » is a sum left to the reader. The
+ * server's own sentence follows the same rule (`core/i18n_routine_triggers`).
+ */
+export function cadenceHours(minutes: number): number | null {
+  return minutes >= 120 && minutes % 60 === 0 ? minutes / 60 : null;
+}
+
 /**
  * What stops a watched page's address before it is sent (ADR-387): none, or
  * one that is not an http(s) address with a host and no credentials. Where it
@@ -133,6 +216,11 @@ export function sameCondition(a: ConditionConfig | null, b: ConditionConfig | nu
     c.within_hours ?? null,
     c.url ?? '',
     c.contains ?? '',
+    c.metric ?? '',
+    c.direction ?? '',
+    c.value ?? null,
+    // No window is the day itself: the same watch, however it was spelled.
+    c.within_days ?? 0,
     // A set: the server stores the kinds sorted, each once.
     [...new Set(c.kinds ?? [])].sort().join(','),
   ];

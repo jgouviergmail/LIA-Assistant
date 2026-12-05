@@ -74,14 +74,11 @@ from src.domains.agents.services.smart_planner_service import (
     get_smart_planner_service,
 )
 from src.domains.agents.services.token_counter_service import (
-    FallbackLevel,
     TokenCounterService,
     get_token_counter,
 )
 from src.domains.agents.services.tool_selector import (
-    DEFAULT_HARD_THRESHOLD,
     DEFAULT_MAX_TOOLS,
-    DEFAULT_SOFT_THRESHOLD,
     SemanticToolSelector,
     ToolMatch,
     ToolSelectionResult,
@@ -123,9 +120,7 @@ __all__ = [
     "reset_semantic_pivot_service",
     "translate_to_english",
     # Semantic services (SemanticToolSelector still in use)
-    "DEFAULT_HARD_THRESHOLD",
     "DEFAULT_MAX_TOOLS",
-    "DEFAULT_SOFT_THRESHOLD",
     "SemanticToolSelector",
     "ToolMatch",
     "ToolSelectionResult",
@@ -135,7 +130,6 @@ __all__ = [
     # Reference services
     "ExtractedReference",
     "ExtractedReferences",
-    "FallbackLevel",
     "get_context_resolution_service",
     "get_memory_reference_resolution_service",
     "get_reference_resolver",

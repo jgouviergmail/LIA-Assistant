@@ -70,7 +70,10 @@ class LLMTypeInfo(BaseModel):
     required_capabilities: list[str]
     power_tier: str | None = Field(
         None,
-        description="Visual power tier indicator: critical, high, medium, low, or null",
+        description=(
+            "The weight of the model the slot needs, declared per slot and drawn as the "
+            "card's tint: low, medium, high, or null for none"
+        ),
     )
     required_kind: Literal["chat", "image", "audio", "realtime", "tts", "embedding", "decision"] = (
         Field(
@@ -210,6 +213,14 @@ class ModelCapabilities(BaseModel):
     supports_tools: bool
     supports_structured_output: bool
     supports_vision: bool
+    supports_audio_input: bool = Field(
+        default=False,
+        description=(
+            "The model's own server says it takes audio in (Ollama's ``audio`` "
+            "capability): a chat model that does may fill a transcription slot, "
+            "whose required kind is ``audio`` (``model_profiles.serves_kind``)."
+        ),
+    )
     is_reasoning_model: bool
 
     # Sampling parameter acceptance — drives the Configuration LLM admin UI
@@ -258,6 +269,17 @@ class ProviderModelsMetadata(BaseModel):
     """Available models grouped by provider."""
 
     providers: dict[str, list[ModelCapabilities]]
+    live_catalogues: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=(
+            "Providers whose catalogue is their own server's (Ollama), when configured, "
+            "each with the kinds — among those asked for — a model it holds could be "
+            "of. The form offers such a provider to a slot of one of those kinds even "
+            "when ``providers`` lists none of its models: what the server holds is "
+            "asked when it is chosen — the listing that discovers it, which nothing "
+            "else starts while no slot uses that server."
+        ),
+    )
 
 
 # --- Ollama dynamic discovery ---

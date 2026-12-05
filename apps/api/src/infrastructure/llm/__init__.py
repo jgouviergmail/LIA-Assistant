@@ -7,15 +7,11 @@ Phase 6 - LLM Observability:
     - invoke_helpers: Generic utilities for instrumented LLM calls
     - instrumentation: Config-based Langfuse integration
 
-Note: instrument_node/instrument_tool decorators removed (unused, 2025-11-07)
+Note: instrument_node/instrument_tool decorators removed (unused, 2025-11-07); the
+LLM-as-judge evaluation pipeline removed with its slot (no caller, ADR-107 amendment
+2026-12-04 (b)).
 """
 
-# Phase 3.1.3 - Evaluation Pipeline
-from src.infrastructure.llm.evaluation_pipeline import (
-    EvaluationPipeline,
-    EvaluationResult,
-    evaluation_pipeline,
-)
 from src.infrastructure.llm.factory import get_llm
 
 # Phase 6 - LLM Observability exports
@@ -40,8 +36,4 @@ __all__ = [
     "create_instrumented_config_from_node",
     "invoke_with_instrumentation",
     "invoke_sync_with_instrumentation",
-    # Phase 3.1.3 - Evaluation
-    "EvaluationPipeline",
-    "EvaluationResult",
-    "evaluation_pipeline",
 ]

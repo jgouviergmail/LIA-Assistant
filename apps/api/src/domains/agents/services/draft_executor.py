@@ -28,7 +28,6 @@ References:
     - calendar_tools.py: execute_event_draft()
     - email_draft_execution.py: execute_email_draft()
     - contacts_draft_executors.py: execute_contact_draft()
-    - command_api.py: DraftService.process_draft_action()
     - dependencies.py: ToolDependencies container
 
 Created: 2025-11-26

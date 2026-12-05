@@ -78,6 +78,8 @@ interface VoiceModePreferenceResponse {
   voice_stt_mode: SttMode;
   stt_remote_available: boolean;
   stt_remote_provider?: string;
+  /** False when the remote engine is a server the instance runs itself (Ollama). */
+  stt_remote_billed?: boolean;
   message?: string;
 }
 
@@ -88,6 +90,9 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
   const [updating, setUpdating] = useState(false);
   const [sttRemoteAvailable, setSttRemoteAvailable] = useState<boolean | null>(null);
   const [sttRemoteProvider, setSttRemoteProvider] = useState<string | null>(null);
+  // Billed, and sent to a vendor's cloud, unless the server says the instance
+  // runs the engine itself: the description and the notice follow that fact.
+  const [sttRemoteBilled, setSttRemoteBilled] = useState(true);
   const wake = wakeWordCopy(t, lng);
   // The two sub-block titles name their controls: the engine picker is a
   // group labelled by its title, the hands-free switch is labelled by its own.
@@ -120,6 +125,7 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
         if (!cancelled) {
           setSttRemoteAvailable(response.stt_remote_available);
           setSttRemoteProvider(response.stt_remote_provider ?? null);
+          setSttRemoteBilled(response.stt_remote_billed ?? true);
         }
       } catch {
         if (!cancelled) {
@@ -211,9 +217,12 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
           <SttModeOption
             icon={<Cloud className="h-4 w-4" />}
             label={remote.label}
-            description={t('settings.voice_mode.stt_mode_remote_description', {
-              provider: remote.name,
-            })}
+            description={t(
+              sttRemoteBilled
+                ? 'settings.voice_mode.stt_mode_remote_description'
+                : 'settings.voice_mode.stt_mode_remote_description_own_server',
+              { provider: remote.name }
+            )}
             selected={serverSttMode === 'remote'}
             busy={updating}
             disabled={remoteDisabled}
@@ -231,7 +240,12 @@ export function VoiceModeSettings({ lng }: BaseSettingsProps) {
         {serverSttMode === 'remote' && !remoteDisabled && (
           <InfoBox className="bg-card">
             <p className="text-xs text-muted-foreground">
-              {t('settings.voice_mode.stt_remote_privacy_notice', { provider: remote.name })}
+              {t(
+                sttRemoteBilled
+                  ? 'settings.voice_mode.stt_remote_privacy_notice'
+                  : 'settings.voice_mode.stt_remote_privacy_notice_own_server',
+                { provider: remote.name }
+              )}
             </p>
           </InfoBox>
         )}

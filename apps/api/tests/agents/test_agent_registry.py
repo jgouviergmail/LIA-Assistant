@@ -26,6 +26,11 @@ from src.domains.agents.registry import (
 )
 
 
+def _built(registry: AgentRegistry) -> list[str]:
+    """The agents the registry has built so far, as its own statistics report them."""
+    return registry.get_stats()["agents"]["built"]
+
+
 class TestAgentRegistryBasics:
     """Test basic registry operations."""
 
@@ -51,21 +56,6 @@ class TestAgentRegistryBasics:
         registry = AgentRegistry()
         assert registry.list_agents() == []
 
-    def test_is_registered_false(self):
-        """Test is_registered returns False for unregistered agent."""
-        registry = AgentRegistry()
-        assert registry.is_registered("nonexistent") is False
-
-    def test_is_built_false(self):
-        """Test is_built returns False for agent not yet built."""
-        registry = AgentRegistry()
-
-        def mock_builder():
-            return Mock()
-
-        registry.register_agent("test_agent", mock_builder)
-        assert registry.is_built("test_agent") is False
-
 
 class TestAgentRegistration:
     """Test agent registration."""
@@ -79,7 +69,6 @@ class TestAgentRegistration:
 
         registry.register_agent("test_agent", mock_builder)
 
-        assert registry.is_registered("test_agent")
         assert "test_agent" in registry.list_agents()
 
     def test_register_multiple_agents(self):
@@ -167,7 +156,7 @@ class TestAgentRetrieval:
         agent = registry.get_agent("test_agent")
 
         assert agent == mock_agent
-        assert registry.is_built("test_agent")
+        assert "test_agent" in _built(registry)
 
     def test_get_agent_not_found(self):
         """Test retrieval fails for unregistered agent."""
@@ -189,13 +178,13 @@ class TestAgentRetrieval:
         registry.register_agent("test_agent", counting_builder)
 
         # Not built yet
-        assert registry.is_built("test_agent") is False
+        assert "test_agent" not in _built(registry)
         assert build_count["count"] == 0
 
         # First access - triggers build
         agent1 = registry.get_agent("test_agent")
         assert build_count["count"] == 1
-        assert registry.is_built("test_agent") is True
+        assert "test_agent" in _built(registry)
 
         # Second access - uses cache
         agent2 = registry.get_agent("test_agent")
@@ -215,75 +204,7 @@ class TestAgentRetrieval:
             registry.get_agent("test_agent")
 
         # Agent should not be cached after failure
-        assert registry.is_built("test_agent") is False
-
-
-class TestAgentRebuild:
-    """Test agent rebuild functionality."""
-
-    def test_rebuild_agent(self):
-        """Test rebuilding an agent clears cache."""
-        registry = AgentRegistry()
-
-        build_count = {"count": 0}
-
-        def counting_builder():
-            build_count["count"] += 1
-            return Mock(name=f"Agent{build_count['count']}")
-
-        registry.register_agent("test_agent", counting_builder)
-
-        # First build
-        agent1 = registry.get_agent("test_agent")
-        assert build_count["count"] == 1
-
-        # Rebuild
-        agent2 = registry.rebuild_agent("test_agent")
-        assert build_count["count"] == 2  # Built again
-        assert agent1 != agent2  # Different instance
-
-    def test_rebuild_unregistered_agent(self):
-        """Test rebuilding unregistered agent fails."""
-        registry = AgentRegistry()
-
-        with pytest.raises(AgentNotFoundError):
-            registry.rebuild_agent("nonexistent")
-
-
-class TestCacheManagement:
-    """Test cache management operations."""
-
-    def test_clear_cache(self):
-        """Test clearing entire cache."""
-        registry = AgentRegistry()
-
-        def mock_builder():
-            return Mock()
-
-        registry.register_agent("agent1", mock_builder)
-        registry.register_agent("agent2", mock_builder)
-
-        # Build both
-        registry.get_agent("agent1")
-        registry.get_agent("agent2")
-
-        assert registry.is_built("agent1")
-        assert registry.is_built("agent2")
-
-        # Clear cache
-        registry.clear_cache()
-
-        assert not registry.is_built("agent1")
-        assert not registry.is_built("agent2")
-
-        # But still registered
-        assert registry.is_registered("agent1")
-        assert registry.is_registered("agent2")
-
-    def test_clear_cache_empty(self):
-        """Test clearing empty cache."""
-        registry = AgentRegistry()
-        registry.clear_cache()  # Should not raise
+        assert "test_agent" not in _built(registry)
 
 
 class TestRegistryStats:
@@ -354,7 +275,7 @@ class TestGlobalRegistry:
         retrieved_registry = get_global_registry()
 
         assert retrieved_registry is custom_registry
-        assert retrieved_registry.is_registered("test_agent")
+        assert "test_agent" in retrieved_registry.list_agents()
 
     def test_reset_global_registry(self):
         """Test resetting global registry."""
@@ -486,44 +407,6 @@ class TestIntegration:
         stats = registry.get_stats()
         assert stats["registered"] == 3
         assert stats["built"] == 3
-
-
-class TestExportPlannerLimits:
-    """Regression tests for planner limits in catalogue exports (2026-07 audit, wave 1).
-
-    Both export paths must reflect the live settings values (.env -> Settings
-    field -> constants chain), never hardcoded fallbacks. The filtered export
-    used to call getattr() on the settings VALUE (a float), silently serving
-    50.0/50 regardless of configuration.
-    """
-
-    def test_export_for_prompt_filtered_reflects_settings(self, monkeypatch):
-        """Filtered export must serve the configured planner limits."""
-        from src.core.config import get_settings
-
-        settings = get_settings()
-        monkeypatch.setattr(settings, "planner_max_cost_usd", 7.5)
-        monkeypatch.setattr(settings, "planner_max_steps", 33)
-
-        registry = AgentRegistry()
-        result = registry.export_for_prompt_filtered(domains=["email"])
-
-        assert result["max_plan_cost_usd"] == 7.5
-        assert result["max_plan_steps"] == 33
-
-    def test_export_for_prompt_reflects_settings(self, monkeypatch):
-        """Full export must serve the configured planner limits."""
-        from src.core.config import get_settings
-
-        settings = get_settings()
-        monkeypatch.setattr(settings, "planner_max_cost_usd", 7.5)
-        monkeypatch.setattr(settings, "planner_max_steps", 33)
-
-        registry = AgentRegistry()
-        result = registry.export_for_prompt()
-
-        assert result["max_plan_cost_usd"] == 7.5
-        assert result["max_plan_steps"] == 33
 
 
 if __name__ == "__main__":

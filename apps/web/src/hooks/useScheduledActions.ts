@@ -39,14 +39,22 @@ export type ConditionType =
   | 'mail_match'
   | 'document_added'
   | 'calendar_event'
-  | 'page_change';
+  | 'page_change'
+  | 'news_match'
+  | 'sms_received'
+  | 'health_threshold'
+  | 'ticket_needs_me'
+  | 'birthday_upcoming';
+
+/** The way a health measure is watched: at or above a level, or at or below it. */
+export type HealthDirection = 'above' | 'below';
 
 /** N-07 condition of a CONDITION-kind routine. */
 export interface ConditionConfig {
   type: ConditionType;
   /** weather_change only (omitted = all kinds). */
   kinds?: string[];
-  /** mail_match (required) / calendar_event (optional) text filter. */
+  /** Text filter: mail_match and news_match (required), calendar_event and sms_received (optional). */
   query?: string;
   /** calendar_event only: look-ahead window in hours. */
   within_hours?: number;
@@ -54,6 +62,14 @@ export interface ConditionConfig {
   url?: string;
   /** page_change only: watch only the page's lines containing this text. */
   contains?: string;
+  /** health_threshold only (required): the measure watched. */
+  metric?: string;
+  /** health_threshold only (required): the way the level is watched. */
+  direction?: HealthDirection;
+  /** health_threshold only (required): the level, in the measure's own unit. */
+  value?: number;
+  /** birthday_upcoming only: days ahead a birthday is announced (absent = the day itself). */
+  within_days?: number;
   /** The last local day watched, `YYYY-MM-DD`, included; absent = no end. */
   until?: string;
 }
@@ -273,6 +289,10 @@ export interface ScheduledActionListResponse {
   condition_max_fires_per_day?: number;
   /** When a weather-change routine fires, as the server applies it. */
   weather_condition_rule?: WeatherConditionRule;
+  /** The health measures a routine may watch, and the ways each may be watched. */
+  health_condition_metrics?: Record<string, HealthDirection[]>;
+  /** Most days ahead a birthday routine may announce a birthday. */
+  birthday_condition_max_days?: number;
   /** What a time routine's schedule may ask, as every routine door enforces it. */
   recurrence_limits?: RoutineRecurrenceLimits;
 }
@@ -350,6 +370,8 @@ export function useScheduledActions() {
   const conditionCheckMinutes = listData?.condition_check_minutes;
   const conditionMaxFiresPerDay = listData?.condition_max_fires_per_day;
   const weatherConditionRule = listData?.weather_condition_rule;
+  const healthConditionMetrics = listData?.health_condition_metrics;
+  const birthdayConditionMaxDays = listData?.birthday_condition_max_days;
   const recurrenceLimits = listData?.recurrence_limits;
   const week = isWeekResponse(weekData) ? weekData : null;
   // The FIRST load only: swapping the section for a spinner on a re-read (a
@@ -519,6 +541,10 @@ export function useScheduledActions() {
     conditionMaxFiresPerDay,
     /** When a weather-change routine fires, as the server applies it. */
     weatherConditionRule,
+    /** The health measures a routine may watch and how; undefined until the server said. */
+    healthConditionMetrics,
+    /** Most days ahead a birthday routine may announce; undefined until the server said. */
+    birthdayConditionMaxDays,
     /** What a time routine's schedule may ask; undefined until the server said. */
     recurrenceLimits,
     // Any read in flight, a re-read of the shown routines included (`aria-busy`).

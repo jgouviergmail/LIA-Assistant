@@ -297,12 +297,11 @@ classDiagram
         -_agent_manifests: dict[str, AgentManifest]
         +register_agent(name, builder)
         +get_agent(name)
-        +rebuild_agent(name)
         +list_agents()
         +register_tool_manifest(manifest)
         +register_agent_manifest(manifest)
-        +export_for_prompt()
-        +export_for_prompt_filtered(domains)
+        +list_tool_manifests(agent)
+        +get_tool_manifest(name)
     }
 
     class AgentBuilder {
@@ -361,11 +360,6 @@ class AgentRegistry:
         self._tool_manifests: dict[str, ToolManifest] = {}
         self._agent_manifests: dict[str, AgentManifest] = {}
         self._catalogue_lock = threading.RLock()
-
-        # Cache for export_for_prompt() (Performance optimization)
-        self._prompt_export_cache: dict[str, Any] | None = None
-        self._cache_timestamp: float | None = None
-        self._cache_ttl_seconds: float = 3600.0  # 1 hour TTL
 
         # Domain indexing (Phase 3 - Multi-Domain Architecture)
         self._domain_to_agents: dict[str, list[str]] = {}
@@ -467,8 +461,7 @@ def get_agent(self, name: str) -> Any:
         >>> result = await agent.ainvoke(state, config)
 
     Note:
-        The agent is built once and cached. If you need to rebuild
-        (e.g., after config change), use rebuild_agent().
+        The agent is built once and cached for the life of the process.
     """
     with self._lock:
         # Check if already built (cache hit)
@@ -525,47 +518,6 @@ def get_agent(self, name: str) -> Any:
 **Performance** :
 - First access: ~100-300ms (agent build)
 - Subsequent access: ~1ms (cache hit)
-
-#### 4. Rebuild Agent
-
-```python
-def rebuild_agent(self, name: str) -> Any:
-    """
-    Force rebuild of an agent (clears cache and rebuilds).
-
-    Use this when:
-    - Agent configuration has changed
-    - Need to refresh agent after code changes
-    - Troubleshooting agent issues
-
-    Args:
-        name: Agent identifier (must be registered).
-
-    Returns:
-        Newly built agent.
-
-    Raises:
-        AgentNotFoundError: If agent not registered.
-
-    Example:
-        >>> # After changing agent config
-        >>> agent = registry.rebuild_agent("query_agent")
-    """
-    with self._lock:
-        # Clear cache
-        if name in self._agents:
-            del self._agents[name]
-            logger.info("agent_cache_cleared", agent_name=name, reason="rebuild")
-
-        # Rebuild via get_agent (lazy init)
-        return self.get_agent(name)
-```
-
-**Use cases** :
-- Settings change (ex: temperature, model)
-- Tool list update
-- Prompt update
-- Testing
 
 ---
 
@@ -1185,96 +1137,24 @@ get_emails_catalogue_manifest = ToolManifest(
 
 **Voir** : [SEMANTIC_ROUTER.md](SEMANTIC_ROUTER.md) | [ADR-048](../architecture/ADR-048-Semantic-Tool-Router.md)
 
-### Export pour Planner Prompt
+### Le catalogue que lit le planner
 
-```python
-def export_for_prompt(self) -> dict[str, Any]:
-    """
-    Export catalogue optimized for LLM planner prompt.
+Le registre ne sérialise aucun catalogue pour le planner : il **garde** les manifestes
+(`list_tool_manifests`, `get_tool_manifest`, `list_agent_manifests`). Ce que le planner lit
+est construit, à chaque tour, par `SmartCatalogueService`
+(`src/domains/agents/services/smart_catalogue_service.py`) :
 
-    Returns concise format suitable for prompt injection.
-    Includes only essential info for plan generation.
+- `filter_for_intelligence(intelligence, panic_mode=...)` ne retient que les outils des
+  domaines détectés, dans le catalogue du tour (`services/turn_catalogue.build_turn_catalogue`,
+  ADR-280) ; le mode « panic » élargit une seule fois si le planner a échoué sur le catalogue
+  filtré ;
+- `_manifest_to_dict(manifest)` écrit chaque outil sous sa forme compacte : nom, description,
+  paramètres (avec leurs bornes `min` / `max`, leur `enum` et leur `pattern` quand le validateur
+  les applique, ADR-184), `result_key` et sorties `chemin:type[:type sémantique]`.
 
-    Performance: Cached for 1 hour to avoid rebuilding on every planner invocation.
-
-    Returns:
-        Dictionary optimized for planner LLM
-
-    Example:
-        >>> prompt_data = registry.export_for_prompt()
-        >>> # Use in planner prompt:
-        >>> prompt = f"Available tools: {json.dumps(prompt_data)}"
-    """
-    # Check cache first
-    current_time = time.time()
-    if (
-        self._prompt_export_cache is not None
-        and self._cache_timestamp is not None
-        and (current_time - self._cache_timestamp) < self._cache_ttl_seconds
-    ):
-        logger.debug("catalogue_export_cache_hit")
-        return self._prompt_export_cache
-
-    # Cache miss - rebuild catalogue export
-    with self._catalogue_lock:
-        agents_data = []
-
-        for agent_manifest in self._agent_manifests.values():
-            tools_data = []
-
-            for tool_name in agent_manifest.tools:
-                if tool_name in self._tool_manifests:
-                    tm = self._tool_manifests[tool_name]
-
-                    # Format parameters for prompt
-                    params_data = [
-                        {
-                            "name": p.name,
-                            "type": p.type,
-                            "required": p.required,
-                            "description": p.description,
-                        }
-                        for p in tm.parameters
-                    ]
-
-                    tool_data = {
-                        "name": tm.name,
-                        "description": tm.description,
-                        "parameters": params_data,
-                        "cost_estimate": {
-                            "tokens": tm.cost.est_tokens_in + tm.cost.est_tokens_out,
-                            "latency_ms": tm.cost.est_latency_ms,
-                        },
-                        "requires_approval": tm.permissions.hitl_required,
-                    }
-
-                    tools_data.append(tool_data)
-
-            agents_data.append(
-                {
-                    "agent": agent_manifest.name,
-                    "description": agent_manifest.description,
-                    "tools": tools_data,
-                }
-            )
-
-        result = {
-            "agents": agents_data,
-            "max_plan_cost_usd": settings.planner_max_cost_usd,
-            "max_plan_steps": settings.planner_max_steps,
-        }
-
-        # Update cache
-        self._prompt_export_cache = result
-        self._cache_timestamp = current_time
-
-        return result
-```
-
-**Performance** :
-- Cache HIT: ~1ms (dict lookup)
-- Cache MISS: ~50-100ms (rebuild catalogue)
-- TTL: 1 hour (invalidated on manifest registration)
+Les deux exports que le registre portait (`export_for_prompt`, `export_for_prompt_filtered`) et
+leurs caches n'avaient plus d'appelant ; ils ont été retirés le 2026-12-04 (ADR-107, amendement
+du même jour).
 
 ---
 
@@ -1440,161 +1320,13 @@ def _build_domain_index(self) -> None:
         )
 ```
 
-### Filtered Catalogue Export
+### Ce que l'index sert encore
 
-```python
-def export_for_prompt_filtered(
-    self,
-    domains: list[str] | None = None,
-    max_tools_per_domain: int = 10,
-) -> dict[str, Any]:
-    """
-    Export catalogue optimized for LLM planner prompt with domain filtering.
-
-    This method enables dynamic loading of manifests based on detected domains,
-    preventing prompt explosion in multi-domain systems (10+ domains).
-
-    Token reduction: 90% (40K → 4K tokens for single-domain queries)
-
-    Args:
-        domains: List of domain identifiers (e.g., ["contacts", "email"]).
-                If None, returns full catalogue (backward compatible).
-        max_tools_per_domain: Maximum tools per domain (default: 10).
-
-    Returns:
-        Dictionary optimized for planner LLM with filtered catalogue.
-
-    Example:
-        >>> # Single domain (contacts)
-        >>> filtered = registry.export_for_prompt_filtered(domains=["contacts"])
-        >>> # Result: ~4K tokens (3 tools from contacts)
-    """
-    # Backward compatible: domains=None → full catalogue
-    if domains is None:
-        logger.debug("catalogue_export_filtered_none_fallback")
-        return self.export_for_prompt()
-
-    # Check filtered cache
-    cache_key = "_".join(sorted(domains))
-    current_time = time.time()
-
-    if cache_key in self._filtered_cache:
-        cached_entry = self._filtered_cache[cache_key]
-        cache_time = cached_entry.get("_cache_timestamp", 0)
-
-        if (current_time - cache_time) < self._filtered_cache_ttl:
-            logger.debug("catalogue_filtered_cache_hit", domains=domains)
-            result = {k: v for k, v in cached_entry.items() if not k.startswith("_")}
-            return result
-
-    logger.debug("catalogue_filtered_cache_miss", domains=domains)
-
-    # Cache miss - build filtered catalogue
-    with self._catalogue_lock:
-        agents_data = []
-        total_tools = 0
-
-        # CRITICAL: Always include 'context' domain (cross-domain utilities)
-        domains_to_load = list(domains)
-        if "context" not in domains_to_load:
-            domains_to_load.append("context")
-            logger.debug(
-                "catalogue_filtered_context_auto_included",
-                requested_domains=domains,
-                loaded_domains=domains_to_load,
-            )
-
-        for domain in domains_to_load:
-            # Get agents for this domain
-            agent_names = self._domain_to_agents.get(domain, [])
-
-            if not agent_names:
-                logger.warning(
-                    "catalogue_filtered_domain_not_found",
-                    domain=domain,
-                    available_domains=list(self._domain_to_agents.keys()),
-                )
-                continue
-
-            for agent_name in agent_names:
-                if agent_name not in self._agent_manifests:
-                    logger.warning("catalogue_filtered_agent_manifest_missing", agent=agent_name)
-                    continue
-
-                agent_manifest = self._agent_manifests[agent_name]
-                tools_data = []
-
-                # Get tools for this agent (with limit)
-                tool_names = agent_manifest.tools[:max_tools_per_domain]
-
-                for tool_name in tool_names:
-                    if tool_name not in self._tool_manifests:
-                        logger.warning("catalogue_filtered_tool_manifest_missing", tool=tool_name)
-                        continue
-
-                    tm = self._tool_manifests[tool_name]
-
-                    # Format parameters for prompt
-                    params_data = [
-                        {
-                            "name": p.name,
-                            "type": p.type,
-                            "required": p.required,
-                            "description": p.description,
-                        }
-                        for p in tm.parameters
-                    ]
-
-                    tool_data = {
-                        "name": tm.name,
-                        "description": tm.description,
-                        "parameters": params_data,
-                        "cost_estimate": {
-                            "tokens": tm.cost.est_tokens_in + tm.cost.est_tokens_out,
-                            "latency_ms": tm.cost.est_latency_ms,
-                        },
-                        "requires_approval": tm.permissions.hitl_required,
-                    }
-
-                    tools_data.append(tool_data)
-                    total_tools += 1
-
-                agents_data.append(
-                    {
-                        "agent": agent_manifest.name,
-                        "domain": domain,
-                        "description": agent_manifest.description,
-                        "tools": tools_data,
-                    }
-                )
-
-        result = {
-            "agents": agents_data,
-            "domains_loaded": domains_to_load,
-            "total_tools": total_tools,
-            "filtering_applied": True,
-            "max_plan_cost_usd": settings.planner_max_cost_usd,
-            "max_plan_steps": settings.planner_max_steps,
-        }
-
-        # Cache result
-        cache_entry = {**result, "_cache_timestamp": current_time}
-        self._filtered_cache[cache_key] = cache_entry
-
-        logger.info(
-            "catalogue_filtered_built",
-            domains=domains,
-            agents_count=len(agents_data),
-            tools_count=total_tools,
-        )
-
-        return result
-```
-
-**Token Savings** :
-- Full catalogue: ~40,000 tokens (30+ tools)
-- Filtered (1 domain): ~4,000 tokens (3-5 tools)
-- **Reduction**: 90%
+Depuis le retrait de l'export filtré (2026-12-04), plus rien ne lit les deux tables
+`_domain_to_agents` / `_domain_to_tools` : le filtrage par domaine du planner passe par
+`SmartCatalogueService` (voir « Le catalogue que lit le planner »). La passe reste appelée au
+démarrage pour son avertissement `domain_index_agent_unknown_domain`, qui nomme un agent dont le
+domaine manque à `DOMAIN_REGISTRY`.
 
 ---
 
@@ -1762,9 +1494,9 @@ python
 >>> agent = registry.get_agent("query_agent")
 >>> # ... agent built ...
 >>>
->>> # Check if built
->>> registry.is_built("query_agent")
-True
+>>> # Check what is built
+>>> registry.get_stats()["agents"]["built"]
+['query_agent']
 ```
 
 ### Vérifier les Manifests
@@ -1784,12 +1516,10 @@ query_agent v1.0.0 - 1 tools
 >>> print(f"Cost: {manifest.cost.est_tokens_in} in, {manifest.cost.est_tokens_out} out")
 Cost: 150 in, 800 out
 >>>
->>> # Export catalogue for planner
->>> catalogue = registry.export_for_prompt()
->>> print(f"Agents: {len(catalogue['agents'])}")
-Agents: ...
->>> print(f"Tools: {sum(len(a['tools']) for a in catalogue['agents'])}")
-Tools: ...
+>>> # Count what the catalogue holds
+>>> stats = registry.get_stats()["catalogue"]
+>>> print(f"Agents: {stats['agent_manifests']}, tools: {stats['tool_manifests']}")
+Agents: ..., tools: ...
 ```
 
 ### Troubleshooting "Agent Not Found"
@@ -1866,52 +1596,27 @@ curl -X POST http://localhost:8000/api/v1/agents/chat \
 
 ### Exemple 2 : Domain Filtering
 
-**Scénario** : User query touches 2 domains (contacts + email).
+**Scénario** : la requête touche deux domaines (contacts + e-mail).
 
 ```python
-# Router detects domains
-router_output = RouterOutput(
-    intention="action",
-    confidence=0.92,
-    next_node="planner",
-    domains=["contacts", "email"],  # ✅ Detected domains
-)
+from src.domains.agents.services import get_smart_catalogue_service
 
-# Planner loads filtered catalogue
-detected_domains = router_output.domains
-if detected_domains:
-    catalogue = registry.export_for_prompt_filtered(
-        domains=detected_domains
-    )
-else:
-    catalogue = registry.export_for_prompt()  # Fallback
+# `intelligence` est le résultat de l'analyse de la requête : il porte les
+# domaines détectés. Le service ne retient que leurs outils, dans le catalogue
+# du tour.
+filtered = get_smart_catalogue_service().filter_for_intelligence(intelligence)
 
-# Result: ~8K tokens instead of 40K
-# catalogue = {
-#     "agents": [
-#         {
-#             "agent": "contact_agent",
-#             "domain": "contacts",
-#             "tools": [search_contacts, list_contacts, get_contact_details]
-#         },
-#         {
-#             "agent": "email_agent",
-#             "domain": "email",
-#             "tools": [send_email, search_emails]
-#         },
-#         {
-#             "agent": "context_agent",
-#             "domain": "context",
-#             "tools": [resolve_reference, ...]  # ✅ Always included
-#         }
-#     ],
-#     "domains_loaded": ["contacts", "email", "context"],
-#     "total_tools": 8,
-#     "filtering_applied": True
-# }
+filtered.domains_included   # les domaines dont des outils sont offerts
+filtered.get_tool_names()   # les outils que le planner peut citer
+filtered.token_estimate     # ce que le catalogue coûte au prompt
+filtered.to_prompt_string() # le JSON compact injecté dans le prompt du planner
+
+# Si le planner échoue sur ce catalogue, une seule seconde tentative l'élargit :
+expanded = get_smart_catalogue_service().filter_for_intelligence(intelligence, panic_mode=True)
 ```
 
-**Token savings** : 40K → 8K (**80% reduction**).
+Le catalogue filtré ne porte que les outils utiles à la requête : c'est ce qui tient le prompt
+du planner à une fraction du catalogue complet.
 
 ---
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -112,6 +112,8 @@ def test_setup_renders_a_thinking_level_only_when_given() -> None:
     [
         ("gemini-3.8-live-extended-thinking", True, False, True, True),
         ("gemini-3.8-live", True, True, False, False),
+        # Its fast default mode (no level sent): 3.8 Live's lifecycle.
+        ("gemini-4-live", True, True, False, False),
         ("gemini-3.1-flash-live-preview", False, False, False, False),
         ("gemini-2.5-flash-native-audio-latest", True, True, False, False),
         ("gemini-99-live-unknown", False, False, False, False),
@@ -138,8 +140,21 @@ def test_capabilities_follow_the_documented_rules_per_model(
 
 def test_thinking_capability_is_the_profiles_ladder_not_a_second_table() -> None:
     provider = GeminiLiveProvider()
-    for model in ("gemini-3.8-live-extended-thinking", "gemini-3.8-live"):
+    for model in ("gemini-3.8-live-extended-thinking", "gemini-3.8-live", "gemini-4-live"):
         assert provider.capabilities_of(model).thinking is bool(provider.thinking_levels_of(model))
+
+
+def test_gemini_4_live_is_set_up_in_its_fast_default_mode() -> None:
+    """Read 2026-12-04: a ``thinkingLevel`` switches Gemini 4 Live to another tool
+    lifecycle (NON_BLOCKING only, no scheduling, ``interactionStatus``), which its
+    capability row does not describe -- so its setup never carries one, and the
+    camera it reads stays offered."""
+    provider = GeminiLiveProvider()
+    setup = provider.build_setup(_inputs(model="gemini-4-live"))
+    assert setup["model"] == "models/gemini-4-live"
+    assert "thinkingConfig" not in setup["generationConfig"]
+    assert provider.thinking_levels_of("gemini-4-live") == ()
+    assert provider.capabilities_of("gemini-4-live").video_input is True
 
 
 async def test_voices_are_the_published_list_with_their_provenance() -> None:
@@ -193,7 +208,7 @@ async def test_models_carry_the_thinking_ladder_and_the_capabilities() -> None:
         name="models/gemini-3.8-live-extended-thinking", supported_actions=["bidiGenerateContent"]
     )
 
-    async def _aiter():
+    async def _aiter() -> AsyncIterator[SimpleNamespace]:
         yield listing
 
     with patch(f"{LISTING}._models_of", AsyncMock(return_value=_aiter())):

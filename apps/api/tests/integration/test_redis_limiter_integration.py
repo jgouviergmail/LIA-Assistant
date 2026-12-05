@@ -58,6 +58,17 @@ async def test_key():
     return f"test:rate_limit:{int(time.time() * 1000000)}"
 
 
+async def _usage(limiter: RedisRateLimiter, key: str, window_seconds: int) -> int:
+    """The requests the limiter's window holds for ``key`` right now, read from Redis itself.
+
+    The oracle of this suite: what ``acquire`` wrote is counted where it lives, by no
+    code of the limiter. (The limiter carried this reading as ``get_current_usage``; no
+    production code called it, and it left on 2026-12-04.)
+    """
+    await limiter.redis.zremrangebyscore(key, "-inf", time.time() - window_seconds)
+    return int(await limiter.redis.zcard(key))
+
+
 class TestRedisRateLimiterIntegration:
     """Integration tests with real Redis."""
 
@@ -101,7 +112,7 @@ class TestRedisRateLimiterIntegration:
             assert result is True, f"Request {i + 1}/{max_calls} should be allowed"
 
         # Verify current usage
-        usage = await limiter.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter, test_key, window_seconds)
         assert usage == max_calls
 
     @pytest.mark.asyncio
@@ -206,17 +217,15 @@ class TestRedisRateLimiterIntegration:
 
     @pytest.mark.asyncio
     @pytest.mark.integration
-    async def test_get_current_usage_accuracy(self, limiter, test_key):
+    async def test_the_window_holds_each_admitted_request(self, limiter, test_key):
         """
-        Test that get_current_usage() returns accurate count.
-
-        Usage should reflect actual number of requests in window.
+        The window counts exactly the requests ``acquire`` admitted.
         """
         max_calls = 10
         window_seconds = 60
 
         # Initial usage should be 0
-        usage = await limiter.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter, test_key, window_seconds)
         assert usage == 0
 
         # Make 5 requests
@@ -224,7 +233,7 @@ class TestRedisRateLimiterIntegration:
             await limiter.acquire(test_key, max_calls, window_seconds)
 
         # Usage should be 5
-        usage = await limiter.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter, test_key, window_seconds)
         assert usage == 5
 
         # Make 3 more requests
@@ -232,7 +241,7 @@ class TestRedisRateLimiterIntegration:
             await limiter.acquire(test_key, max_calls, window_seconds)
 
         # Usage should be 8
-        usage = await limiter.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter, test_key, window_seconds)
         assert usage == 8
 
     @pytest.mark.asyncio
@@ -255,7 +264,7 @@ class TestRedisRateLimiterIntegration:
         assert allowed_count == max_calls
 
         # Verify usage matches
-        usage = await limiter.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter, test_key, window_seconds)
         assert usage == max_calls
 
     @pytest.mark.asyncio
@@ -322,7 +331,7 @@ class TestRedisRateLimiterMultiInstance:
         assert result2 is False
 
         # Verify total usage
-        usage = await limiter1.get_current_usage(test_key, window_seconds)
+        usage = await _usage(limiter1, test_key, window_seconds)
         assert usage == max_calls
 
         # Cleanup

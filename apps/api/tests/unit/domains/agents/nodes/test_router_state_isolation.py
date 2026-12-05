@@ -251,7 +251,6 @@ class TestRouterResetsTheReactTurn:
                     "usable": True,
                 }
             },
-            "react_scripts": [{"purpose": "last turn's script", "code": "print(1)"}],
             # ADR-310: a pass of the previous turn would forbid this turn's own.
             "react_recovery_passes": [{"anchor_id": "t9", "draft": "old", "unresolved": ["A"]}],
             # ADR-275: a cut output of the previous turn would end this one at once.

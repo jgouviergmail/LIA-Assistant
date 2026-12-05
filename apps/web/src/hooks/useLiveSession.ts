@@ -46,6 +46,10 @@ export interface UseLiveSessionReturn {
   startTraining: (destination: TrainingLiveDestination) => Promise<void>;
   end: (outcome?: LiveOutcome) => Promise<void>;
   toggleMute: () => void;
+  /** The person's camera on or off, where the session offers it (ADR-299 amendment 2026-12-04). */
+  toggleCamera: () => Promise<void>;
+  /** The device's other camera. */
+  switchCamera: () => Promise<void>;
   /** Prolong the session on the person's explicit word; false when the API refused. */
   extend: () => Promise<boolean>;
   /** The person let the extension dialog go. */
@@ -131,6 +135,8 @@ export function useLiveSession(
   );
   const stopAll = useCallback(() => controller.stopAll(), [controller]);
   const toggleMute = useCallback(() => controller.toggleMute(), [controller]);
+  const toggleCamera = useCallback(() => controller.toggleCamera(), [controller]);
+  const switchCamera = useCallback(() => controller.switchCamera(), [controller]);
   const extend = useCallback(() => controller.extend(), [controller]);
   const declineExtension = useCallback(() => controller.declineExtension(), [controller]);
   const standby = useCallback(() => controller.standby('manual'), [controller]);
@@ -142,6 +148,8 @@ export function useLiveSession(
     end,
     stopAll,
     toggleMute,
+    toggleCamera,
+    switchCamera,
     extend,
     declineExtension,
     standby,

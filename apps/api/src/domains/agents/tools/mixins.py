@@ -22,7 +22,7 @@ Usage:
             )
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from copy import deepcopy
 from datetime import datetime
 from typing import Any
@@ -49,6 +49,7 @@ from src.domains.agents.constants import (
 from src.domains.agents.context.runtime_context import LiaRuntimeContext
 from src.domains.agents.data_registry.cache_provenance import RegistryCacheProvenance
 from src.domains.agents.data_registry.card_payload import take_display_fields
+from src.domains.agents.data_registry.merge import declared_coverage
 from src.domains.agents.data_registry.models import (
     RegistryItem,
     RegistryItemMeta,
@@ -124,6 +125,7 @@ class ToolOutputMixin:
         source: str,
         domain: str | None = None,
         step_id: str | None = None,
+        coverage: Collection[str] | None = None,
     ) -> tuple[str, RegistryItem]:
         """
         Create a registry item with auto-generated ID.
@@ -136,6 +138,11 @@ class ToolOutputMixin:
             source: Source system name
             domain: Optional domain context
             step_id: Optional execution step ID
+            coverage: The provider fields this reading fetched — exactly the
+                projection the request sent. Declared, the item's card keeps a
+                richer reading of the same turn when this one is narrower
+                (``data_registry/merge.py``); omitted, a later reading replaces
+                it whole.
 
         Returns:
             Tuple of (item_id, RegistryItem)
@@ -154,6 +161,7 @@ class ToolOutputMixin:
                 # Out of the payload BEFORE any copy is taken (structured data,
                 # context store, $steps): the model never reads meta.
                 display=take_display_fields(payload),
+                coverage=declared_coverage(coverage),
             ),
         )
 
@@ -314,6 +322,7 @@ class ToolOutputMixin:
         center: dict[str, float] | None = None,
         radius: int | None = None,
         cache_flags: Mapping[str, bool | None] | None = None,
+        coverage: Collection[str] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for places results.
@@ -329,6 +338,7 @@ class ToolOutputMixin:
             center: Optional center coordinates for nearby search
             radius: Optional radius for nearby search
             cache_flags: Explicit source-id cache provenance for a mixed batch
+            coverage: The Places field mask the request sent (``create_registry_item``)
 
         Returns:
             UnifiedToolOutput with places in registry and minimal summary for debug
@@ -345,8 +355,7 @@ class ToolOutputMixin:
 
             # Add place_id alias for consistency with get_place_details_tool parameter
             # (same pattern as contacts with resource_name)
-            if "place_id" not in place:
-                place["place_id"] = place_id
+            place.setdefault("place_id", place_id)
 
             # Add 1-based index for ordinal reference resolution
             place["index"] = idx
@@ -357,6 +366,7 @@ class ToolOutputMixin:
                 payload=place,
                 source="google_places",
                 domain=CONTEXT_DOMAIN_PLACES,
+                coverage=coverage,
             )
             registry_updates[item_id] = registry_item
             cache_provenance.add(place_id, item_id)
@@ -442,6 +452,7 @@ class ToolOutputMixin:
         from_cache: bool = False,
         operation: str | None = None,
         cache_flags: Mapping[str, bool | None] | None = None,
+        coverage: Collection[str] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for contact results.
@@ -455,6 +466,7 @@ class ToolOutputMixin:
             from_cache: Whether results came from cache
             operation: Operation type ('search', 'list', 'details')
             cache_flags: Explicit source-id cache provenance for a mixed batch
+            coverage: The person fields the request read (``create_registry_item``)
 
         Returns:
             UnifiedToolOutput with contacts in registry and minimal summary for debug
@@ -470,8 +482,7 @@ class ToolOutputMixin:
                 continue
 
             # Add resource_name alias for backwards compatibility with Jinja templates
-            if "resource_name" not in contact:
-                contact["resource_name"] = resource_name
+            contact.setdefault("resource_name", resource_name)
 
             # Add 1-based index for ordinal reference resolution
             contact["index"] = idx
@@ -504,6 +515,7 @@ class ToolOutputMixin:
                 payload=contact,
                 source="google_contacts",
                 domain=CONTEXT_DOMAIN_CONTACTS,
+                coverage=coverage,
             )
             registry_updates[item_id] = registry_item
             cache_provenance.add(resource_name, item_id)
@@ -647,6 +659,7 @@ class ToolOutputMixin:
         locale: str | None = None,
         calendar_id: str | None = None,
         truncated: bool = False,
+        coverage: Collection[str] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for calendar event search results.
@@ -665,6 +678,8 @@ class ToolOutputMixin:
             user_timezone: User's IANA timezone (e.g., "Europe/Paris")
             locale: User's locale for date formatting (e.g., "fr", "en")
             calendar_id: Calendar ID where events were found (for update/delete operations)
+            truncated: Whether the provider had more events than were read
+            coverage: The event fields the request read (``create_registry_item``)
 
         Returns:
             UnifiedToolOutput with events in registry and minimal summary for debug
@@ -731,8 +746,7 @@ class ToolOutputMixin:
 
             # Add event_id alias for consistency with get_event_details_tool parameter
             # (same pattern as contacts with resource_name)
-            if "event_id" not in event:
-                event["event_id"] = event_id
+            event.setdefault("event_id", event_id)
 
             # CRITICAL: Add calendar_id to each event for update/delete operations
             # Without this, update_event_tool won't know which calendar contains the event
@@ -771,6 +785,7 @@ class ToolOutputMixin:
                 payload=event,
                 source="google_calendar",
                 domain=CONTEXT_DOMAIN_EVENTS,  # "events" - matches result_key in domain_taxonomy
+                coverage=coverage,
             )
             registry_updates[item_id] = registry_item
             item_names.append(event.get("summary") or item_id)
@@ -905,6 +920,7 @@ class ToolOutputMixin:
         from_cache: bool = False,
         user_timezone: str = "UTC",
         locale: str | None = None,
+        coverage: Collection[str] | None = None,
     ) -> UnifiedToolOutput:
         """
         Build UnifiedToolOutput for Drive file results.
@@ -918,6 +934,7 @@ class ToolOutputMixin:
             from_cache: Whether results came from cache
             user_timezone: User's IANA timezone (e.g., "Europe/Paris")
             locale: User's locale for date formatting (e.g., "fr", "en")
+            coverage: The file fields the request read (``create_registry_item``)
 
         Returns:
             UnifiedToolOutput with files in registry and minimal summary for debug
@@ -932,8 +949,7 @@ class ToolOutputMixin:
 
             # Add file_id alias for consistency with get_file_details_tool parameter
             # (same pattern as contacts with resource_name - see line 315)
-            if "file_id" not in file:
-                file["file_id"] = file_id
+            file.setdefault("file_id", file_id)
 
             # Add 1-based index for ordinal reference resolution
             # (e.g., "the second one" → index=2)
@@ -948,6 +964,7 @@ class ToolOutputMixin:
                 payload=file,
                 source="google_drive",
                 domain=CONTEXT_DOMAIN_FILES,  # "files" - matches result_key in domain_taxonomy
+                coverage=coverage,
             )
             registry_updates[item_id] = registry_item
             item_names.append(file.get("name") or item_id)

@@ -325,8 +325,8 @@
     },
     "46": {
       "title": "Tareas programadas en segundo plano",
-      "summary": "Tipos de cambio, limpieza de recuerdos, envío de recordatorios: algunas tareas deben ejecutarse solas. Un programador de tareas asíncrono las lanza según expresiones cron, se detiene limpiamente y publica sus métricas.",
-      "src": "c380e75a9b5a"
+      "summary": "Tipos de cambio, limpieza de recuerdos, envío de recordatorios: algunas tareas deben ejecutarse solas. Un programador de tareas asíncrono las lanza según expresiones cron, se detiene limpiamente y publica sus métricas. Una agenda muestra a los administradores cada tarea, con qué frecuencia se ejecuta y cuándo lo hará la próxima vez, tal como la publica el único proceso que las lanza.",
+      "src": "de76320cb097"
     },
     "47": {
       "title": "Google Workspace, una sola integración",
@@ -690,8 +690,8 @@
     },
     "119": {
       "title": "Alertas que despiertan de verdad",
-      "summary": "Las alertas se habían desactivado sin una decisión escrita. Vuelve un núcleo mínimo de alertas vitales, evaluadas por Prometheus y enviadas por correo electrónico, cada una con su procedimiento.",
-      "src": "cf0390f395b3"
+      "summary": "Las alertas se habían desactivado sin una decisión escrita. Vuelve un núcleo mínimo de alertas vitales, evaluadas por Prometheus y enviadas por correo electrónico, cada una con su procedimiento. El núcleo cubre también los turnos que fallan, los puntos de control, las devoluciones OAuth rechazadas y las conexiones saturadas: cada alerta entra con sus casos de prueba, y cada entorno carga sus propios umbrales.",
+      "src": "9c76d167303f"
     },
     "120": {
       "title": "«A casa de mi hermano» ya no lleva a cualquier sitio",
@@ -1140,8 +1140,8 @@
     },
     "209": {
       "title": "Un panel de depuración cronológico",
-      "summary": "El panel de depuración mostraba los pasos desordenados. Cada llamada lleva ahora su instante, medido desde el inicio de la ejecución, y el panel respeta el orden real en que se ejecutó.",
-      "src": "0dc2c461cf6c"
+      "summary": "Los intentos e invocaciones se mantienen separados en el orden de los eventos recibidos. La observación depende de la visibilidad, los tiempos y costes desconocidos siguen siendo desconocidos y los registros se leen explícitamente sin alterar el trabajo del asistente.",
+      "src": "7010311a9b91"
     },
     "210": {
       "title": "Una acción no se repite",
@@ -1170,8 +1170,8 @@
     },
     "215": {
       "title": "Instalar LIA en casa",
-      "summary": "Un instalador guiado construye la aplicación en local o usa imágenes verificadas por su huella, y nunca lee un secreto en otro sitio que no sea la entrada estándar.",
-      "src": "7634d82b6e82"
+      "summary": "Un instalador guiado construye la aplicación en local o usa imágenes verificadas por su huella, y nunca lee un secreto en otro sitio que no sea la entrada estándar. Una instalación nueva parte de la configuración de modelos que usa la producción: los valores por defecto del código son esa configuración, y no se escribe ninguna fila para ellos.",
+      "src": "1387152a94ba"
     },
     "216": {
       "title": "Un tope para toda la instancia",
@@ -1430,8 +1430,8 @@
     },
     "267": {
       "title": "Ollama como proveedor nativo",
-      "summary": "Ollama se usa a través de su cliente nativo, y su servidor declara él mismo lo que saben hacer sus modelos: herramientas, visión, razonamiento, tamaño de contexto.",
-      "src": "2bbcee96c172"
+      "summary": "Ollama se usa a través de su cliente nativo, y su servidor declara él mismo lo que saben hacer sus modelos: herramientas, visión, razonamiento, tamaño de contexto. El servidor propio de la instancia también puede leer las respuestas en voz alta y transcribir la voz, con las voces de su modelo, sin facturar nada.",
+      "src": "c6c6d244a021"
     },
     "268": {
       "title": "Un motor de recurrencia, un recordatorio que se repite",
@@ -1590,8 +1590,8 @@
     },
     "299": {
       "title": "El modo Live: hablar en tiempo real",
-      "summary": "Un modelo de voz escucha y responde en un mismo aliento, con tu propia clave; cada petición de datos o de acción se delega en el motor de LIA, con las mismas reglas que el chat.",
-      "src": "df0c01b409f7"
+      "summary": "Un modelo de voz escucha y responde en un mismo aliento, con tu propia clave; cada petición de datos o de acción se delega en el motor de LIA, con las mismas reglas que el chat. Con un modelo que ve, la persona también puede mostrarle su cámara: imágenes fijas, una por segundo como máximo, solo durante la sesión y apagada en cada inicio.",
+      "src": "ab6c711cfeac"
     },
     "300": {
       "title": "Un segundo proveedor Live",
@@ -1705,8 +1705,8 @@
     },
     "322": {
       "title": "Una rutina tiene un solo reloj",
-      "summary": "Una rutina sigue o bien una programación o bien una condición — nunca las dos: primero se elige cuándo se ejecuta, y solo se muestran los campos de esa elección. Una rutina que espera algo ya no tiene horario: LIA comprueba la condición por su cuenta, de día y de noche, hasta un último día opcional. Solo se ejecuta ante algo nuevo, nunca dos veces por lo mismo, dentro de un límite diario.",
-      "src": "6e761628bbd0"
+      "summary": "Una rutina sigue o bien una programación o bien una condición — nunca las dos: primero se elige cuándo se ejecuta, y solo se muestran los campos de esa elección. Una rutina que espera algo ya no tiene horario: LIA comprueba la condición por su cuenta, de día y de noche, hasta un último día opcional. Solo se ejecuta ante algo nuevo, nunca dos veces por lo mismo, dentro de un límite diario. Una condición también puede vigilar lo que LIA guarda por sí misma — un artículo de News, un SMS recibido, una medida de salud, un ticket del Workboard — o el cumpleaños de un contacto.",
+      "src": "62c6a219587a"
     },
     "323": {
       "title": "Cada frase en tu idioma",
@@ -1730,8 +1730,8 @@
     },
     "327": {
       "title": "Una skill de fuera se lee como un dato, y la biblioteca instala lo que se leyó",
-      "summary": "Se pueden buscar skills en skills.sh o en una dirección de GitHub, leer cada una antes de instalarla y mantenerla al día; la instalación toma exactamente el commit leído, cada archivo verificado. Una skill escrita fuera de LIA se ejecuta aparte, solo con sus propios archivos: nunca los conectores de la persona, ni imágenes ni contenido web en sus respuestas. Una skill puede ejecutar sus propios comandos en una copia desechable de su carpeta, con red solo hacia los hosts permitidos, y la que escribe el chat solo entra con el clic de la persona.",
-      "src": "26f9206a5fb1"
+      "summary": "Se pueden buscar skills en skills.sh o en una dirección de GitHub, leer cada una antes de instalarla y mantenerla al día; la instalación toma exactamente el commit leído, cada archivo verificado. Una skill escrita fuera de LIA se ejecuta aparte, solo con sus propios archivos: nunca los conectores de la persona, ni imágenes ni contenido web en sus respuestas. Una skill puede ejecutar sus propios comandos en una copia desechable de su carpeta, con red solo hacia los hosts permitidos, y la que escribe el chat solo entra con el clic de la persona. Una persona puede dar a una skill, o a todas las de un plugin, sus propias claves de API: cifradas, nunca vueltas a mostrar, cada una enviada a un solo host.",
+      "src": "ec59ac290032"
     },
     "328": {
       "title": "El heartbeat ya no tiene cupo diario: cada pasada llega a la decisión",
@@ -1760,8 +1760,8 @@
     },
     "333": {
       "title": "Registros, trazas y métricas se responden, y la cadena de observación se vigila a sí misma",
-      "summary": "Una línea de registro abre la traza de su petición, una traza abre sus registros y métricas, un punto de latencia abre el ejemplo que lo produjo: enlaces medidos como rotos en producción ahora funcionan. La cadena que transporta estas señales se vigila a su vez, con una alerta cuando se pierden registros, y todos los paneles siguen una misma convención: una semana de historial y un menú común.",
-      "src": "9180ad307663"
+      "summary": "Una línea de registro abre la traza de su petición, una traza abre sus registros y métricas, un punto de latencia abre el ejemplo que lo produjo: enlaces medidos como rotos en producción ahora funcionan. La cadena que transporta estas señales se vigila a su vez, con una alerta cuando se pierden registros, y todos los paneles siguen una misma convención: una semana de historial y un menú común. Una verificación lee lo que consulta cada panel y rechaza el que afirma lo que sus series no dicen; cada métrica llega a un panel.",
+      "src": "53c1fc8975ac"
     },
     "334": {
       "title": "Un avatar parlante personal con una sola salida audible — diseño propuesto",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Principal es permanente y cada conversación tiene su propio contexto de ejecución",
-      "summary": "Un botón abre Principal y las conversaciones con título, cada una con su historial y su indicador. Los mensajes automáticos llegan a Principal. Las preferencias y el aprendizaje se comparten en la cuenta. Restablecer o eliminar retira la generación elegida y deja un registro para seguir su limpieza.",
-      "src": "3d0c881877ab"
+      "summary": "Un botón abre Principal y las conversaciones con título, cada una con su historial y su indicador. Los mensajes automáticos llegan a Principal. Las preferencias y el aprendizaje se comparten en la cuenta. Restablecer o eliminar retira la generación elegida y deja un registro para seguir su limpieza. Un proceso detenido en plena tarea ya no bloquea nada: PostgreSQL atestigua que ha muerto, y lo que tenía lo libera el siguiente que lo necesita.",
+      "src": "9533597a7c92"
     },
     "379": {
       "title": "Un correo listado dice si ya fue respondido",
@@ -2080,8 +2080,8 @@
     },
     "398": {
       "title": "Cada propuesta de redacción se vincula a una versión",
-      "summary": "LIA trabaja sobre una versión guardada. La persona revisa el fragmento antes de aceptar el cambio. El original y las versiones anteriores siguen disponibles.",
-      "src": "759c7a5e1f42"
+      "summary": "LIA trabaja sobre una versión guardada. La persona revisa el fragmento antes de aceptar el cambio. El original y las versiones anteriores siguen disponibles. En un documento Word, LIA también coloca una imagen o un gráfico de las cifras seleccionadas, y el historial muestra cada versión en su página con formato.",
+      "src": "bea6b96f32a2"
     },
     "399": {
       "title": "Cada correo juzgado una sola vez",
@@ -2100,8 +2100,8 @@
     },
     "402": {
       "title": "News: fuentes elegidas y costes registrados",
-      "summary": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente.",
-      "src": "b0028a73e975"
+      "summary": "News reúne tus fuentes, temas y copias guardadas en un flujo en tu idioma. Los textos ya escritos en él no cambian. Cada ayuda de IA se elige, sus citas se comprueban y su coste se registra; un resultado desconocido del proveedor nunca se repite automáticamente. El presupuesto de la cuenta es la única palanca de todo lo que paga News, y el trabajo pagado sigue el ritmo de un flujo intenso.",
+      "src": "310e99af5778"
     }
   }
 }

@@ -21,7 +21,7 @@ from uuid import UUID
 import structlog
 
 from src.core.constants import WAITING_DEPARTURE_ROUNDS
-from src.core.conversation_execution import RunAdmission, RunBusy, RunEnd
+from src.core.conversation_execution import AdmissionsClosed, RunAdmission, RunBusy, RunEnd
 from src.core.conversation_selection import ConversationSelection
 from src.core.conversation_target import ConversationRef
 from src.core.exceptions import ResourceConflictError, ResourceNotFoundError
@@ -149,9 +149,13 @@ async def depart(owner_id: UUID, candidate: Candidate) -> DepartureResult:
     # channel turn no browser joins; otherwise in the app (Telegram lot 34).
     route = await reply_route(owner_id, candidate.reply_channel)
     stream_id = generate_run_id()
-    reserved = await reserve_execution(
-        target, run_id=stream_id, stream_id=stream_id, relayed=route is None, cancellable=True
-    )
+    try:
+        reserved = await reserve_execution(
+            target, run_id=stream_id, stream_id=stream_id, relayed=route is None, cancellable=True
+        )
+    except AdmissionsClosed:
+        # This worker is stopping: nothing was claimed, the message keeps waiting.
+        return DepartureResult(Departure.BUSY)
     if isinstance(reserved, RunBusy):
         return DepartureResult(Departure.BUSY)
     transferred = False

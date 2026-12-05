@@ -15,12 +15,13 @@ Key design decisions:
 from __future__ import annotations
 
 from contextlib import suppress
-from typing import Any
 from uuid import UUID
 
 from langchain_core.messages import BaseMessage
 
 from src.core.config import settings
+from src.core.constants import DEBUG_OBSERVATION_PROJECTION_NODES
+from src.core.debug_observation import observe
 from src.core.i18n import get_language_name, resolve_language
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
@@ -64,10 +65,6 @@ from src.domains.journals.extraction_context import (
 from src.domains.journals.extraction_context import (
     _maybe_build_inner_state_section as _maybe_build_inner_state_section,
 )
-from src.domains.journals.extraction_debug_store import (
-    pop_extraction_debug,
-    store_extraction_debug,
-)
 from src.domains.journals.extraction_output import (
     parse_extraction_output as _parse_extraction_output,
 )
@@ -99,6 +96,7 @@ from src.infrastructure.llm.usage_metadata import (
     model_name_of,
     model_name_of_response,
 )
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_journals import (
     journal_extraction_duration_seconds,
@@ -465,6 +463,7 @@ async def extract_journal_entry_background(
 
         requested_model = get_llm_config_for_agent(settings, "journal_extraction").model
         llm = get_llm("journal_extraction")
+        observed_model = ObservedModel.from_client(llm)
         configured_model = model_name_of(llm) or requested_model
         _llm_start = _time.time()
         from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
@@ -508,6 +507,7 @@ async def extract_journal_entry_background(
                     started_at=_llm_start,
                     requested_model=requested_model,
                     capture=capture,
+                    observed_model=observed_model,
                     failed=result is None,
                 )
             )
@@ -538,13 +538,15 @@ async def extract_journal_entry_background(
         if not actions:
             logger.debug("journal_extraction_no_actions", user_id=user_id)
             if parent_run_id:
-                store_extraction_debug(
-                    parent_run_id,
-                    {
+                observe(
+                    "extraction",
+                    "journal_extraction",
+                    lambda: {
                         "actions_parsed": 0,
                         "actions_applied": 0,
                         "entries": [],
                     },
+                    run_id=parent_run_id,
                 )
             return 0
 
@@ -659,59 +661,42 @@ async def extract_journal_entry_background(
             actions_applied=applied_count,
         )
 
-        # Store debug results for the debug panel (consumed by streaming service).
-        # For update/delete actions, the LLM often omits unchanged fields (title,
-        # content, theme, mood). Fall back to the existing entry's values so the
-        # debug panel renders something readable, not just the UUID prefix.
-        if parent_run_id:
-            existing_by_id = {str(e.id): e for e in existing_entries}
-            debug_entries: list[dict[str, Any]] = []
-            for a in actions:
-                fb_title: str | None = None
-                fb_content: str | None = None
-                fb_theme: str | None = None
-                fb_mood: str | None = None
-                if a.action in ("update", "delete") and a.entry_id:
-                    existing = existing_by_id.get(a.entry_id)
-                    if existing is not None:
-                        fb_title = existing.title
-                        fb_content = existing.content
-                        fb_theme = existing.theme
-                        fb_mood = existing.mood
-
-                title = a.title if a.title else fb_title
-                content = a.content if a.content else fb_content
-                theme_value = (a.theme.value if a.theme else None) or fb_theme
-                mood_value = (a.mood.value if a.mood else None) or fb_mood
-
-                debug_entries.append(
+        observe(
+            "extraction",
+            "journal_extraction",
+            lambda: {
+                "actions_parsed": len(actions),
+                "actions_applied": applied_count,
+                "proposals": [
                     {
                         "action": a.action,
-                        "theme": theme_value,
-                        "title": ((title[:30] + "…") if title and len(title) > 30 else title),
-                        "full_title": title,
-                        "content": content,
-                        "mood": mood_value,
                         "entry_id": a.entry_id,
+                        "title": a.title,
+                        "content": a.content,
+                        "theme": a.theme.value if a.theme else None,
+                        "mood": a.mood.value if a.mood else None,
                     }
-                )
-
-            store_extraction_debug(
-                parent_run_id,
-                {
-                    "actions_parsed": len(actions),
-                    "actions_applied": applied_count,
-                    "entries": debug_entries,
-                },
-            )
+                    for a in actions[:DEBUG_OBSERVATION_PROJECTION_NODES]
+                ],
+                "truncated": len(actions) > DEBUG_OBSERVATION_PROJECTION_NODES,
+            },
+            run_id=parent_run_id,
+        )
 
         return applied_count
 
     except Exception as e:
         # Graceful degradation — extraction failure must never break the response
-        # Clean up debug entry to avoid orphaned data in the registry
-        if parent_run_id:
-            pop_extraction_debug(parent_run_id)
+        def failure_facts(error: Exception = e) -> dict[str, object]:
+            return {"error_type": type(error).__name__}
+
+        observe(
+            "extraction",
+            "journal_extraction",
+            failure_facts,
+            run_id=parent_run_id,
+            status="error",
+        )
         logger.error(
             "journal_extraction_failed",
             user_id=user_id,

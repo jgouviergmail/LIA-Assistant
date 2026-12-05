@@ -31,7 +31,6 @@ from src.domains.rag_spaces.models import RAGDocument
 from src.domains.rag_spaces.processing import process_document
 from src.domains.users.preference_cas import PreferenceWriteReceipt
 from src.infrastructure.async_utils import safe_fire_and_forget
-from src.infrastructure.observability.metrics_rag_spaces import rag_documents_total_count
 
 
 async def launch_uploaded_document(db: AsyncSession, actor_id: UUID, document_id: UUID) -> None:
@@ -107,7 +106,6 @@ async def serve_document_upload_command(
         await finish_application_continuation(ticket, _download_failure(failure, receipt))
         publish_preference_change(draft, receipt)
         raise
-    rag_documents_total_count.labels(status="pending").inc()
     await finish_application_continuation(ticket, outcome)
     publish_preference_change(draft, receipt)
     await launch_uploaded_document(db, actor_id, command_id)

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 import structlog
 
@@ -24,18 +24,29 @@ from src.core.constants import REDIS_KEY_SANDBOX_EGRESS_PREFIX
 
 logger = structlog.get_logger(__name__)
 
-AuthMethod = Literal["header", "query"]
+#: Where a token is swapped. A connector's client class says ONE carrier; a
+#: key the person typed for a skill is swapped in its declared header AND in
+#: the query, since nobody but the skill's author knows which one it uses
+#: (one rule covers both — measured on the proxy, 2026-12-04).
+AuthMethod = Literal["header", "query", "header_or_query"]
+_AUTH_METHODS: Final[dict[str, AuthMethod]] = {
+    "header": "header",
+    "query": "query",
+    "header_or_query": "header_or_query",
+}
 
 
 @dataclass(frozen=True)
 class RunCredential:
-    """One of the person's API keys, reachable from the run through a token.
+    """One of the person's keys, reachable from the run through a token.
 
     Attributes:
-        connector: The ``ConnectorType`` value the key belongs to.
+        connector: The credential's identity in the run — a ``ConnectorType``
+            value, or a skill key's label. It names the secret file.
         host: The upstream host the proxy swaps the token on — that one only.
-        token: The opaque value the sandbox holds (``LIA_KEY_<CONNECTOR>``).
-        auth_method: Where the client class says the key travels.
+        token: The opaque value the sandbox holds (``LIA_KEY_<CONNECTOR>``, or
+            the variable a skill key is read under).
+        auth_method: Where the token is swapped.
         auth_name: The header name or the query parameter name.
         secret_path: Where the proxy reads the real key, in the shared volume.
     """
@@ -91,9 +102,9 @@ class LiveRun:
 def _credential_from(payload: dict[str, Any]) -> RunCredential:
     """One credential from its stored shape, the auth method validated."""
     method = str(payload["auth_method"])
-    if method not in ("header", "query"):
+    auth_method = _AUTH_METHODS.get(method)
+    if auth_method is None:
         raise ValueError(f"unknown auth method in egress registry: {method!r}")
-    auth_method: AuthMethod = "header" if method == "header" else "query"
     return RunCredential(
         connector=str(payload["connector"]),
         host=str(payload["host"]),

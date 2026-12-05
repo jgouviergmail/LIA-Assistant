@@ -1,5 +1,9 @@
 # HighCPUUsage - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04.
+
 **Severity**: Warning
 **Component**: Infrastructure (Compute)
 **Impact**: Performance degradation, increased latency, potential service instability
@@ -606,12 +610,12 @@ docker stats --no-stream lia_api_1
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **Infrastructure Overview** - `http://localhost:3000/d/infrastructure-resources`
+- **Infrastructure Overview** - `http://localhost:3000/d/03-infra-resources`
   - Panel: "CPU Usage %" - Real-time CPU per container
   - Panel: "CPU Usage Heatmap" - Historical CPU distribution
   - Panel: "Load Average" - System load trend
 
-- **App Performance** - `http://localhost:3000/d/app-performance`
+- **App Performance** - `http://localhost:3000/d/01-app-overview`
   - Panel: "Request Rate" - Traffic volume
   - Panel: "P95/P99 Latency" - Correlated with CPU spikes
   - Panel: "Top Endpoints by Duration" - Identify slow endpoints
@@ -826,7 +830,7 @@ Escalation Reason:
 - Mitigation ineffective / Sustained >15min / Unknown cause
 
 Dashboards:
-- Infrastructure: http://localhost:3000/d/infrastructure-resources
+- Infrastructure: http://localhost:3000/d/03-infra-resources
 - Prometheus: http://localhost:9090/graph?g0.expr=node_cpu
 
 Request:
@@ -940,8 +944,8 @@ Request:
 
 ## References
 - Runbook: [HighCPUUsage.md](./HighCPUUsage.md)
-- Alert definition: `infrastructure/observability/prometheus/alerts.yml#HighCPUUsage`
-- Grafana dashboard: http://localhost:3000/d/infrastructure-resources
+- Alert definition: none — the rule file that defined it was removed on 2026-12-04
+- Grafana dashboard: http://localhost:3000/d/03-infra-resources
 - GitHub issue: #[number]
 ```
 

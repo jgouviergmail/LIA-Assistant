@@ -68,6 +68,7 @@ interface ChatWorkspaceToolbarProps {
   voice: ComponentProps<typeof VoiceModeBadge>;
   context: ComponentProps<typeof ChatContextUsage>;
   resetControl: ReactNode;
+  debugControl?: ReactNode;
 }
 
 /**
@@ -101,6 +102,7 @@ export function ChatWorkspaceToolbar({
   voice,
   context,
   resetControl,
+  debugControl,
 }: ChatWorkspaceToolbarProps) {
   const { t } = useTranslation();
   const blocked = leavingCancelsTurn(typing, switcher?.rules);
@@ -140,7 +142,8 @@ export function ChatWorkspaceToolbar({
           <ChatContextUsage {...context} />
           <ActiveSpacesIndicator />
         </div>
-        <div className="flex shrink-0 items-center justify-end @min-[19rem]:ml-auto @min-[35rem]:ml-0 @min-[35rem]:min-w-0 @min-[35rem]:shrink">
+        <div className="flex shrink-0 items-center justify-end gap-1 @min-[19rem]:ml-auto @min-[35rem]:ml-0 @min-[35rem]:min-w-0 @min-[35rem]:shrink">
+          {debugControl}
           {resetControl}
         </div>
       </div>

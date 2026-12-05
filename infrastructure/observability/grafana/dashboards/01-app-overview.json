@@ -1,57 +1,72 @@
 {
-  "title": "01 - Application Overview",
-  "uid": "01-app-overview",
-  "tags": [
-    "lia",
-    "overview",
-    "health"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The entry point: is everything up, is an alert firing, how is the API answering, what did the models cost today. Every figure links to the dashboard that explains it through the « LIA dashboards » menu.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Health Summary",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -59,33 +74,543 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 37,
+      "panels": [],
+      "title": "Platform state",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "API Availability (30d)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Alerts Prometheus holds as firing right now (`ALERTS{alertstate=\"firing\"}`). 0 is the healthy state; the table beside names each one. The same alerts reach Alertmanager.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 4,
         "x": 0,
         "y": 1
       },
+      "id": 38,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "expr": "api:slo:availability:ratio_5m * 100",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Alerts firing",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Targets Prometheus failed to scrape at its last attempt (`up == 0`): the API, a database exporter, the log or trace pipeline. 0 is the healthy state. A target down for ten minutes fires ServiceDown or ObservabilityScrapeTargetMissing.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "decimals": 2,
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "id": 39,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "count(up == 0) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Scrape targets down",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Times the API container started in the last 24 hours (changes of its start time). A deployment counts one; several with no deployment is a crash loop. Every counter of the API restarts from zero at each of them.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 6
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "id": 40,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(changes(container_start_time_seconds{name=~\"lia-api-(dev|prod)\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "API restarts (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "When the running API container started. Counters and rates read before this instant belong to another process.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "unknown",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "id": 41,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(container_start_time_seconds{name=~\"lia-api-(dev|prod)\"}) * 1000",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "API up since",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "HTTP responses with a 5xx status in the last 24 hours. 0 is the healthy state.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 42,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(http_requests_total{status=~\"5..\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "5xx responses (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "HTTP requests the API answered in the last 24 hours, every route and status together. Empty = the API exposed no request counter in 24 hours, which is itself a signal.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "id": 43,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(http_requests_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Requests (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Every alert that is firing, or pending (its condition holds but not yet for its `for:` duration). Empty = no alert: the healthy state. The runbook of each alert is under docs/runbooks/alerts/.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          },
+          "noValue": "No alert"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alertstate"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "firing": {
+                        "color": "red",
+                        "index": 0,
+                        "text": "firing"
+                      },
+                      "pending": {
+                        "color": "orange",
+                        "index": 1,
+                        "text": "pending"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": 44,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "alertstate"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "ALERTS",
+          "format": "table",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Firing and pending alerts",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true,
+              "app": true,
+              "instance": true,
+              "job": true,
+              "service": true,
+              "tier": true
+            },
+            "indexByName": {
+              "alertname": 2,
+              "alertstate": 0,
+              "component": 3,
+              "severity": 1
+            },
+            "renameByName": {
+              "alertname": "Alert",
+              "alertstate": "State",
+              "component": "Component",
+              "severity": "Severity"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 11
+      },
+      "id": 1,
+      "panels": [],
+      "title": "Service level and activity",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Share of HTTP requests answered without a 5xx over the last seven days, weighted by traffic. Seven days is what production keeps. « n/a » = no request in seven days. Dashboard 02 gives the same figure over a chosen window.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -95,10 +620,6 @@
               },
               {
                 "color": "orange",
-                "value": 98
-              },
-              {
-                "color": "yellow",
                 "value": 99
               },
               {
@@ -106,46 +627,71 @@
                 "value": 99.9
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 12
+      },
+      "id": 2,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "AVAILABILITY SLOs API availability (success rate) SLO target = 99.9% (3 nines)."
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Error Budget Remaining",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 4,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "api:slo:error_budget:remaining_30d * 100",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(1 - sum_over_time(http_requests:errors:rate5m[7d]) / sum_over_time(http_requests:rate5m[7d])) * 100",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "API availability (7d, target 99.9%)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "What is left of the 0.1 % of requests the 99.9 % objective allows to fail, over seven days. 100 % = no 5xx; below 0 % = the objective is broken. « n/a » = no request.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
           "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -154,54 +700,66 @@
                 "value": null
               },
               {
-                "color": "yellow",
-                "value": 20
+                "color": "orange",
+                "value": 0
               },
               {
                 "color": "green",
-                "value": 50
+                "value": 25
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 12
+      },
+      "id": 3,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "Error budget remaining (30-day rolling window) 99.9% SLO = 0.1% error budget (43.2 min/month)."
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Error Budget Burn Rate (1h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 8,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "api:slo:error_budget:burn_rate_1h",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(1 - (sum_over_time(http_requests:errors:rate5m[7d]) / sum_over_time(http_requests:rate5m[7d])) / 0.001) * 100",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Error budget remaining (7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The last hour's 5xx ratio over the 0.1 % the objective allows. 1 = exactly the tolerated pace; above 1 the budget is spent faster than it is earned; 0 = no 5xx in the hour.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 2,
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -210,242 +768,293 @@
                 "value": null
               },
               {
-                "color": "yellow",
-                "value": 5
+                "color": "orange",
+                "value": 1
               },
               {
                 "color": "red",
                 "value": 10
               }
             ]
-          }
+          },
+          "unit": "none"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 12
+      },
+      "id": 4,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Error budget burn rate (1h window) Alerting on fast error budget consumption Critical: >10% budget consumed in 1h."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "api:slo:error_budget:burn_rate_1h",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Error budget burn rate (1h)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "Active Users (DAU)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Accounts with activity in the last 24 hours, read from the database by a periodic job. The graph under the figure is its history over the range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 4,
         "x": 12,
-        "y": 1
+        "y": 12
       },
-      "targets": [
-        {
-          "expr": "user_active_daily_gauge",
-          "legendFormat": "DAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          }
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Number of daily active users (DAU) - users with activity in last 24h."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_daily_gauge",
+          "instant": false,
+          "legendFormat": "DAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Active accounts (24h)",
+      "type": "stat"
     },
     {
-      "id": 6,
-      "type": "stat",
-      "title": "Active Users (WAU)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Accounts with activity in the last seven days, read from the database by a periodic job. The graph under the figure is its history over the range.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 4,
         "x": 16,
-        "y": 1
+        "y": 12
       },
-      "targets": [
-        {
-          "expr": "user_active_weekly_gauge",
-          "legendFormat": "WAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Number of weekly active users (WAU) - users with activity in last 7 days."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_weekly_gauge",
+          "instant": false,
+          "legendFormat": "WAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Active accounts (7d)",
+      "type": "stat"
     },
     {
-      "id": 7,
-      "type": "stat",
-      "title": "Conversations Today",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 20,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "conversations_created_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Conversations created in the last 24 hours, read from the database by a periodic job (so the figure survives a restart). 0 right after a restart means the job has not run yet.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "decimals": 0,
           "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          }
+            "fixedColor": "blue",
+            "mode": "fixed"
+          },
+          "decimals": 0,
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 12
+      },
+      "id": 7,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Conversations created in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "conversations_created_last_24h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Conversations created (24h)",
+      "type": "stat"
     },
     {
-      "id": 8,
-      "type": "row",
-      "title": "Request Performance",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 16
       },
+      "id": 8,
       "panels": [
         {
-          "id": 9,
-          "type": "timeseries",
-          "title": "Request Rate",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "HTTP requests per second, every route together, averaged over each interval.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "reqps"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 10
+            "y": 17
+          },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "http_requests:rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(http_requests:rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Requests/s",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "reqps",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HTTP request rate (total req/sec) Traffic monitoring."
+          "title": "Request Rate",
+          "type": "timeseries"
         },
         {
-          "id": 10,
-          "type": "timeseries",
-          "title": "HTTP Error Rate (5xx)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 10
-          },
-          "targets": [
-            {
-              "expr": "http_error_rate:5m * 100",
-              "legendFormat": "Error Rate %",
-              "refId": "A"
-            }
-          ],
+          "description": "Share of HTTP requests answered with a 5xx, averaged over each interval. 0 % is the healthy state; empty = no request in the range.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "showPoints": "auto",
                 "thresholdsStyle": {
                   "mode": "dashed"
@@ -463,279 +1072,375 @@
                     "value": 0.1
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 17
+          },
+          "id": 10,
           "options": {
-            "tooltip": {
-              "mode": "single"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "HTTP error rate (5xx errors) SLI for availability numerator selector matches no series and the ratio would be empty."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(http_error_rate:5m[$__rate_interval]) * 100",
+              "instant": false,
+              "legendFormat": "Error Rate %",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "HTTP Error Rate (5xx)",
+          "type": "timeseries"
         },
         {
-          "id": 11,
-          "type": "timeseries",
-          "title": "P95 Latency (top 10)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of the request duration per endpoint; each point is the highest five-minute value of its interval, the ten highest endpoints shown. A streaming endpoint (the chat) is expected at the top.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 10
+            "y": 17
+          },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "topk(10, http_request_duration:p95_5m)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "topk(10, max_over_time(http_request_duration:p95_5m[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{endpoint}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "HTTP P95 latency (by endpoint) Performance monitoring."
+          "title": "P95 latency, the 10 slowest endpoints",
+          "type": "timeseries"
         },
         {
-          "id": 12,
-          "type": "stat",
-          "title": "Requests In Progress",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 18
-          },
-          "targets": [
-            {
-              "expr": "sum(http_requests_in_progress)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "HTTP requests the API is handling at this instant, every worker together. A figure that stays high with no traffic is a request that never returned.",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 25
+          },
+          "id": 12,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Number of HTTP requests in progress."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(http_requests_in_progress)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Requests in progress",
+          "type": "stat"
         },
         {
-          "id": 31,
-          "type": "timeseries",
-          "title": "Chat wait before the graph, by phase (p95)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Where a chat turn a person waits for spends its time BEFORE the graph starts: conversation setup, state load with attachments, archived request, MCP server preparation (bounded by its ceiling) and the turn's catalogue. The SSE first-token latency starts after all of them.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 16,
             "x": 8,
-            "y": 18
+            "y": 25
+          },
+          "id": 31,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum by (le, phase) (rate(chat_pre_graph_phase_seconds_bucket[5m])))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, phase) (rate(chat_pre_graph_phase_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "{{phase}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Where a chat turn a person waits for spends its time BEFORE the graph starts: conversation setup, state load with attachments, archived request, MCP server preparation (bounded by its ceiling) and the turn's catalogue. The SSE first-token latency starts after all of them."
+          "title": "Chat wait before the graph, by phase (p95)",
+          "type": "timeseries"
         },
         {
-          "id": 32,
-          "type": "timeseries",
-          "title": "Chat journey: request to first answer token (p50 / p95)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "The wait a person has from sending a chat message to its first answer token, INCLUDING the pre-graph preparation (conversation setup, state, archive, MCP servers, catalogue). Runs in parallel with the TTFT SLI, which starts at the graph; routines and other runs nobody waits for are excluded.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 26
+            "y": 33
+          },
+          "id": 32,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "histogram_quantile(0.5, sum by (le) (rate(chat_journey_first_token_seconds_bucket[5m])))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (le) (rate(chat_journey_first_token_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "p50",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(chat_journey_first_token_seconds_bucket[5m])))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(chat_journey_first_token_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "p95",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "The wait a person has from sending a chat message to its first answer token, INCLUDING the pre-graph preparation (conversation setup, state, archive, MCP servers, catalogue). Runs in parallel with the TTFT SLI, which starts at the graph; routines and other runs nobody waits for are excluded."
+          "title": "Chat journey: request to first answer token (p50 / p95)",
+          "type": "timeseries"
         },
         {
-          "id": 33,
-          "type": "timeseries",
-          "title": "Chat turns ended without an answer, by outcome",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Chat turns a person waited for that ended before any answer token, per hour: cancelled (the person left), error (the turn failed), interrupted (it asked a question instead of answering). These never reach the TTFT histogram.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "showPoints": "auto"
+              },
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 26
+            "y": 33
+          },
+          "id": 33,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (outcome) (increase(chat_journey_unanswered_seconds_count[1h])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(chat_journey_unanswered_seconds_count[1h])) or on() vector(0)",
+              "instant": false,
               "legendFormat": "{{outcome}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "showPoints": "auto"
-              },
-              "noValue": "0"
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Chat turns a person waited for that ended before any answer token, per hour: cancelled (the person left), error (the turn failed), interrupted (it asked a question instead of answering). These never reach the TTFT histogram."
+          "title": "Chat turns ended without an answer, by outcome",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Request Performance",
+      "type": "row"
     },
     {
-      "id": 13,
-      "type": "row",
-      "title": "Agent Pipeline Health",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 41
       },
+      "id": 13,
       "panels": [
         {
-          "id": 14,
-          "type": "bargauge",
-          "title": "Node Success Rate",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "agent_node_success_rate:5m * 100",
-              "legendFormat": "{{node_name}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Share of each graph node's executions that ended in success over the dashboard's range (`agent_node_executions_total{status=\"success\"}` over every status). A node that did not run in the range is absent.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "decimals": 1,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -756,180 +1461,335 @@
                     "value": 99
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          },
-          "description": "Agent node success rate (5m rolling window) Track reliability of each agent node."
-        },
-        {
-          "id": 15,
-          "type": "piechart",
-          "title": "Router Distribution (1h)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 8,
-            "y": 27
+            "x": 0,
+            "y": 42
+          },
+          "id": 14,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
           },
           "targets": [
             {
-              "expr": "router_decisions_by_intention:1h",
-              "legendFormat": "{{intention}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (node_name) (increase(agent_node_executions_total{status=\"success\"}[$__range])) / sum by (node_name) (increase(agent_node_executions_total[$__range])) * 100",
+              "instant": true,
+              "legendFormat": "{{node_name}}",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Node success rate (over the range)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "How the router classified the turns of the dashboard's range, by intention. Empty = no turn in the range.",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 42
+          },
+          "id": 15,
           "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
             "pieType": "donut",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
             },
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Router decision distribution (1h aggregate) Understand intention patterns and routing quality."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (intention) (increase(router_decisions_total[$__range]))",
+              "instant": true,
+              "legendFormat": "{{intention}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Router decisions by intention (over the range)",
+          "type": "piechart"
         },
         {
-          "id": 16,
-          "type": "stat",
-          "title": "E2E Duration P95",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of a request's whole duration — router, agents, answer — over the dashboard's range. « n/a » = no turn in the range.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 2,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 16,
-            "y": 27
+            "y": 42
           },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(e2e_request_duration_seconds_bucket[$__rate_interval])))",
-              "legendFormat": "P95",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "decimals": 2
-            },
-            "overrides": []
-          },
+          "id": 16,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "End-to-end request duration (router → agents → response) with agents complexity tracking. Shown: p95 percentile."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(e2e_request_duration_seconds_bucket[$__range])))",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Turn duration P95 (over the range)",
+          "type": "stat"
         },
         {
-          "id": 17,
-          "type": "stat",
-          "title": "TTFT P95",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of the wait before the first streamed token, measured by the server, over the dashboard's range. « n/a » = no streamed turn in the range.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 2,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 20,
-            "y": 27
+            "y": 42
           },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(sse_time_to_first_token_seconds_bucket[$__rate_interval])))",
-              "legendFormat": "P95",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "decimals": 2
-            },
-            "overrides": []
-          },
+          "id": 17,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Time to first token (TTFT) in SSE streaming. Shown: p95 percentile."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(sse_time_to_first_token_seconds_bucket[$__range])))",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Time to first token P95 (over the range)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Agent Pipeline Health",
+      "type": "row"
     },
     {
-      "id": 18,
-      "type": "row",
-      "title": "Infrastructure Quick Glance",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 50
       },
+      "id": 18,
       "panels": [
         {
-          "id": 19,
-          "type": "gauge",
-          "title": "CPU Usage Total",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Share of the host's CPU time not idle over the last five minutes, every core together (node-exporter).",
+          "fieldConfig": {
+            "defaults": {
+              "max": 100,
+              "min": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 60
+                  },
+                  {
+                    "color": "orange",
+                    "value": 80
+                  },
+                  {
+                    "color": "red",
+                    "value": 90
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 5,
             "x": 0,
-            "y": 36
+            "y": 51
+          },
+          "id": 19,
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdLabels": false,
+            "showThresholdMarkers": true
           },
           "targets": [
             {
-              "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval])) * 100)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+              "instant": true,
               "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Host CPU in use (5m)",
+          "type": "gauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Share of the host's memory that is not available to a new process (1 − MemAvailable / MemTotal), node-exporter.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
-              "min": 0,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
               "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -950,44 +1810,69 @@
                     "value": 90
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          }
-        },
-        {
-          "id": 20,
-          "type": "gauge",
-          "title": "Memory Usage",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 5,
             "x": 5,
-            "y": 36
+            "y": 51
+          },
+          "id": 20,
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdLabels": false,
+            "showThresholdMarkers": true
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
+              "instant": true,
               "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Host memory in use",
+          "type": "gauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Connections checked out of the API's SQLAlchemy pool over the pool's size, every worker together. Near 100 % a request waits for a connection.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
-              "min": 0,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
               "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1008,102 +1893,68 @@
                     "value": 90
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
-          },
-          "options": {
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          }
-        },
-        {
-          "id": 21,
-          "type": "gauge",
-          "title": "DB Pool Utilization",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 5,
             "x": 10,
-            "y": 36
+            "y": 51
           },
-          "targets": [
-            {
-              "expr": "db_connection_pool_checkedout / db_connection_pool_size * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "min": 0,
-              "max": 100,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  },
-                  {
-                    "color": "yellow",
-                    "value": 60
-                  },
-                  {
-                    "color": "orange",
-                    "value": 80
-                  },
-                  {
-                    "color": "red",
-                    "value": 90
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 21,
           "options": {
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
-          },
-          "description": "Number of connections currently checked out from pool."
-        },
-        {
-          "id": 22,
-          "type": "stat",
-          "title": "Cache Hit Rate",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 5,
-            "x": 15,
-            "y": 36
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showThresholdLabels": false,
+            "showThresholdMarkers": true
           },
           "targets": [
             {
-              "expr": "cache_hit_rate:5m * 100",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(db_connection_pool_checkedout) / sum(db_connection_pool_size) * 100",
+              "instant": true,
               "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Database pool in use",
+          "type": "gauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Hits over hits plus misses of the application caches that count them, over the dashboard's range. « n/a » = no cache lookup in the range.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
               "decimals": 1,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1124,97 +1975,120 @@
                     "value": 80
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 5,
+            "x": 15,
+            "y": 51
+          },
+          "id": 22,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Cache hit rate (global) Cache efficiency."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(cache_hit_total[$__range])) / (sum(increase(cache_hit_total[$__range])) + sum(increase(cache_miss_total[$__range]))) * 100",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Cache hit rate (over the range)",
+          "type": "stat"
         },
         {
-          "id": 23,
-          "type": "stat",
-          "title": "Redis Memory",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Memory Redis reports as used by its data (`redis_memory_used_bytes`, redis-exporter).",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "unit": "bytes"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 20,
-            "y": 36
+            "y": 51
           },
-          "targets": [
-            {
-              "expr": "redis_memory_used_bytes",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "decimals": 0
-            },
-            "overrides": []
-          },
+          "id": 23,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "redis_memory_used_bytes",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Redis memory in use",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Infrastructure Quick Glance",
+      "type": "row"
     },
     {
-      "id": 24,
-      "type": "row",
-      "title": "LLM Cost Summary",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 44
+        "y": 59
       },
+      "id": 24,
       "panels": [
         {
-          "id": 25,
-          "type": "stat",
-          "title": "Cost Today",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 45
-          },
-          "targets": [
-            {
-              "expr": "llm_cost_last_24h",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "What the model calls of the last 24 hours cost, in euros, read from the database (`token_usage_logs`) by a periodic job: the figure survives a restart.",
           "fieldConfig": {
             "defaults": {
-              "unit": "currencyEUR",
               "decimals": 2,
               "thresholds": {
                 "mode": "absolute",
@@ -1236,299 +2110,427 @@
                     "value": 50
                   }
                 ]
-              }
+              },
+              "unit": "currencyEUR"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 60
+          },
+          "id": 25,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "LLM cost in last 24 hours from database."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "llm_cost_last_24h",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Model spend (24h)",
+          "type": "stat"
         },
         {
-          "id": 26,
-          "type": "stat",
-          "title": "Cost Lifetime (DB)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Every model call ever recorded, in euros, read from the database by a periodic job. Empty right after a restart = the job has not run yet.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 2,
+              "unit": "currencyEUR"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 45
+            "y": 60
           },
-          "targets": [
-            {
-              "expr": "sum(llm_cost_lifetime)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR",
-              "decimals": 2
-            },
-            "overrides": []
-          },
+          "id": 26,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Lifetime LLM cost from database (restart-safe)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(llm_cost_lifetime)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Model spend since the first call",
+          "type": "stat"
         },
         {
-          "id": 27,
-          "type": "stat",
-          "title": "Tokens Today",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Tokens of the model calls of the last 24 hours, every kind together, read from the database by a periodic job.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 45
+            "y": 60
           },
-          "targets": [
-            {
-              "expr": "sum(llm_tokens_consumed_last_24h)",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0
-            },
-            "overrides": []
-          },
+          "id": 27,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "LLM token consumption in last 24 hours from database."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(llm_tokens_consumed_last_24h)",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Tokens consumed (24h)",
+          "type": "stat"
         },
         {
-          "id": 28,
-          "type": "stat",
-          "title": "Cost/Request (1h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Average cost of a model call over the last hour, in euros. « n/a » = no model call in the hour.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 4,
+              "noValue": "n/a",
+              "unit": "currencyEUR"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 45
+            "y": 60
           },
-          "targets": [
-            {
-              "expr": "llm_cost_per_request:1h",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR",
-              "decimals": 4
-            },
-            "overrides": []
-          },
+          "id": 28,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "LLM cost per request (hourly average) Cost optimization and budget tracking."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "llm_cost_per_request:1h",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Model spend per model call (1h)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "LLM Cost Summary",
+      "type": "row"
     },
     {
-      "id": 29,
-      "type": "row",
-      "title": "Features",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 53
+        "y": 68
       },
+      "id": 29,
       "panels": [
         {
-          "id": 30,
-          "type": "stat",
-          "title": "Attachments (24h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Files a person attached to a message in the last 24 hours, successfully stored. 0 = none.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "fixedColor": "blue",
+                "mode": "fixed"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 0,
-            "y": 54
+            "y": 69
           },
-          "targets": [
-            {
-              "expr": "sum(increase(attachments_uploaded_total{status=\"success\"}[24h]))",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "color": {
-                "mode": "fixed",
-                "fixedColor": "blue"
-              }
-            },
-            "overrides": []
-          },
+          "id": 30,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Total file attachments uploaded."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(attachments_uploaded_total{status=\"success\"}[24h])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Files attached (24h)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Feature activity",
+      "type": "row"
     },
     {
-      "id": 34,
-      "type": "row",
-      "title": "Journey timings (browser)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 62
+        "y": 77
       },
-      "panels": []
+      "id": 34,
+      "panels": [],
+      "title": "Journey timings (browser)",
+      "type": "row"
     },
     {
-      "id": 35,
-      "type": "timeseries",
-      "title": "Chat first token p95 (browser)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "From the person's send to the first rendered answer token, measured in the browser (spec 2026-10-21 O2). A progress step is never a first token.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "showPoints": "auto"
+          },
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 63
+        "y": 78
+      },
+      "id": 35,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(product_client_timing_seconds_bucket{metric=\"chat_first_token\"}[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "p95 (s)",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "auto"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "From the person's send to the first rendered answer token, measured in the browser (spec 2026-10-21 O2). A progress step is never a first token."
+      "title": "Chat first token p95 (browser)",
+      "type": "timeseries"
     },
     {
-      "id": 36,
-      "type": "timeseries",
-      "title": "Dashboard all cards p95 (browser)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "From the dashboard's load to its last settled card, measured in the browser (spec 2026-10-21 O2).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "showPoints": "auto"
+          },
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 63
+        "y": 78
+      },
+      "id": 36,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(product_client_timing_seconds_bucket{metric=\"dashboard_all_cards\"}[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "p95 (s)",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "auto"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "From the dashboard's load to its last settled card, measured in the browser (spec 2026-10-21 O2)."
+      "title": "Dashboard all cards p95 (browser)",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "overview",
+    "health"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "01 - Application Overview",
+  "uid": "01-app-overview",
+  "version": 1,
+  "weekStart": ""
 }

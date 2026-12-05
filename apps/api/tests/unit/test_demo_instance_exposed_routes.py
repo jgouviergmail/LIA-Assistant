@@ -591,6 +591,10 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
 #: "closed by decision", it is closed by omission, and that is how the gallery
 #: and the kept answers shipped to the demonstrator as empty screens.
 HIDDEN_BY_DECISION: dict[str, str] = {
+    "/api/v1/debug/observations*": (
+        "Execution diagnostics remain private to enabled accounts on ordinary instances; "
+        "the public demonstrator does not expose observation leases or recorded execution facts"
+    ),
     "/api/v1/media/*": (
         "Media is not offered by the demonstrator; its instance-key provider reads and paid AI "
         "stay closed at the edge, including the record routes now mounted independently of its switch"

@@ -105,11 +105,6 @@ MUTATION_POLICIES: frozenset[str] = frozenset(
 #: tool changes nothing.
 ACTING_POLICIES: frozenset[str] = MUTATION_POLICIES - {"read"}
 
-#: Policies under which the user is ASKED before the effect happens. ``draft``
-#: builds what they confirm; ``confirm`` asks for the call itself. Published to
-#: the planner, so a plan never presents as silent an action a card interrupts.
-ASKING_POLICIES: frozenset[str] = frozenset({"draft", "confirm"})
-
 #: Policies that EXEMPT an acting tool from a confirmation. ``draft`` and
 #: ``confirm`` ask the user, so they justify themselves; the other three must
 #: say in writing why the user is not asked. Direct communication is an explicit
@@ -617,7 +612,7 @@ class ToolManifest:
     - Behavior (iterations, dry-run, context)
 
     This manifest is used by:
-    - Planner: plan generation (via export_for_prompt)
+    - Planner: plan generation (via ``SmartCatalogueService._manifest_to_dict``)
     - Validator: parameter, permission, and cost validation
     - Orchestrator: execution and context management
     - Documentation: automatic docs generation
@@ -1184,29 +1179,6 @@ def _policy_declaration_problems(name: str, policy: Any, reason: Any, category: 
     return problems
 
 
-def requires_user_approval(manifest: Any) -> bool:
-    """Will the user be asked before this tool acts? (ADR-263)
-
-    The planner is told this, so it must be the TRUTH the system enforces, not
-    a permission flag that happens to sit nearby: ``permissions.hitl_required``
-    is ``False`` for the 24 draft-building tools, and a draft is precisely the
-    case where the user IS asked. What enforces the confirmation is the declared
-    policy, so that is what is published (ADR-184: what a system enforces, it
-    must publish to whoever produces the value).
-
-    Args:
-        manifest: A tool manifest, native or third-party.
-
-    Returns:
-        True when the user will be asked — a draft to confirm, a policy
-        demanding confirmation, or an explicit operator requirement.
-    """
-    if getattr(manifest, "mutation_policy", None) in ASKING_POLICIES:
-        return True
-    permissions = getattr(manifest, "permissions", None)
-    return bool(getattr(permissions, "hitl_required", False))
-
-
 def assert_mutation_policy_completeness(manifests: Iterable[Any]) -> None:
     """Assert every NATIVE manifest carries the confirmation it owes (ADR-263).
 
@@ -1455,14 +1427,6 @@ class CatalogueError(Exception):
     """Base exception for catalogue errors."""
 
     pass
-
-
-class AgentManifestNotFound(CatalogueError):
-    """Agent manifest not found."""
-
-    def __init__(self, agent_name: str) -> None:
-        self.agent_name = agent_name
-        super().__init__(f"Agent manifest not found: {agent_name}")
 
 
 def manifests_for_mode(manifests: Iterable[Any], mode: str) -> list[Any]:

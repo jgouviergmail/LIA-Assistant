@@ -3,6 +3,7 @@ import type { SelectionTarget, SelectionSlice, CommandExecutionResult } from 'su
 import type {
   WordFormatting,
   WordParagraphFormatting,
+  WritingFigureSelection,
   WritingSelection,
   WritingSnapshot,
 } from '@/types/writing';
@@ -15,8 +16,21 @@ import {
   nativeWritingSelection,
 } from './native-selection';
 import { openNativeWord } from './native-open';
+import { holdsFigure, tableRows } from './native-table-data';
 
 export type PageOrientation = 'portrait' | 'landscape';
+
+type BlockAddress = { kind: 'block'; nodeType: 'paragraph' | 'table'; nodeId: string };
+/** Where a picture goes: at a caret inside a paragraph, or after a whole block. */
+export type NativeImagePlace =
+  | { kind: 'inParagraph'; target: BlockAddress; offset: number }
+  | { kind: 'after'; target: BlockAddress };
+/** The data a chart reads in the selection, and where its picture goes: after that data. */
+export interface NativeFigureSource {
+  selection: WritingFigureSelection;
+  place: NativeImagePlace;
+}
+type TableSelection = NonNullable<SelectionSlice['tableSelection']>;
 
 export interface NativeEditorState {
   hasCursor: boolean;
@@ -30,6 +44,8 @@ export interface NativeEditorState {
   orientation: PageOrientation | null;
   /** The address of the link under the selection or the caret; null where there is none. */
   link: string | null;
+  /** The selection holds something a chart could read: selected cells, or words with figures. */
+  hasData: boolean;
 }
 export const EMPTY_NATIVE_STATE: NativeEditorState = {
   hasCursor: false,
@@ -41,6 +57,7 @@ export const EMPTY_NATIVE_STATE: NativeEditorState = {
   canRedo: false,
   orientation: null,
   link: null,
+  hasData: false,
 };
 
 /** How long the editor may take to read back what a lifted finger selected. */
@@ -48,6 +65,26 @@ const TOUCH_SETTLE_MS = 1500;
 
 function succeeded(result: CommandExecutionResult) {
   return typeof result === 'boolean' ? result : result.success;
+}
+
+/** One value of the editor's state, the same: equal, or a flat record of equal fields. */
+function sameStateValue(current: unknown, next: unknown): boolean {
+  if (Object.is(current, next)) return true;
+  if (typeof current !== 'object' || typeof next !== 'object' || !current || !next) return false;
+  const keys = new Set([...Object.keys(current), ...Object.keys(next)]);
+  return [...keys].every(key => Object.is(Reflect.get(current, key), Reflect.get(next, key)));
+}
+
+/** What a reading of the editor would publish changes nothing of its state. */
+export function stateUnchanged(state: NativeEditorState, patch: Partial<NativeEditorState>) {
+  const keys = Object.keys(patch) as (keyof NativeEditorState)[];
+  return keys.every(key => sameStateValue(state[key], patch[key]));
+}
+
+/** A selection of cells of the document's body; a header's or a footer's is none. */
+function bodyTable(table: SelectionSlice['tableSelection']): TableSelection | null {
+  if (!table || (table.story && table.story.storyType !== 'body')) return null;
+  return table;
 }
 
 /** The orientation the laid-out pages share, read from their own sizes. */
@@ -69,6 +106,8 @@ export class NativeWordSession {
   private quoted = '';
   /** The editor shows a selection that is no text range (whole cells, an object). */
   private detached = false;
+  /** The table cells the selection covers, when it stands in a table of the body. */
+  private tableCells: TableSelection | null = null;
   /** What a touch asked of the range the editor has not read back yet. */
   private touch: 'words' | 'caret' | null = null;
   private touchUntil = 0;
@@ -113,6 +152,9 @@ export class NativeWordSession {
 
   private publish(patch: Partial<NativeEditorState>) {
     if (this.disposed) return;
+    // The editor reads its toolbar, its history and the selection's formatting again on every
+    // keystroke: a reading that changes nothing renders nothing.
+    if (stateUnchanged(this.state, patch)) return;
     this.state = { ...this.state, ...patch };
     this.stateChanged(this.state);
   }
@@ -126,16 +168,19 @@ export class NativeWordSession {
       this.target = null;
       this.quoted = '';
       this.detached = true;
-      this.publish({ hasCursor: false, hasSelection: false });
+      this.tableCells = bodyTable(value.tableSelection);
+      this.publish({ hasCursor: false, hasSelection: false, hasData: this.tableCells !== null });
       this.updateSnapshot(this.snapshot);
       return;
     }
     this.detached = false;
     this.target = value.selectionTarget;
     this.quoted = value.quotedText;
+    this.tableCells = bodyTable(value.tableSelection);
     this.publish({
       hasCursor: value.selectionTarget.start.kind === 'text',
       hasSelection: !value.empty && value.quotedText.length > 0,
+      hasData: this.cellsSelected() || holdsFigure(value.quotedText),
     });
     this.updateSnapshot(this.snapshot);
     void this.readFormatting(value.selectionTarget);
@@ -403,10 +448,64 @@ export class NativeWordSession {
     this.focus();
   }
 
-  async image(file: File) {
+  /** Several cells stand selected: their rows are the data, whatever text range joins them. */
+  private cellsSelected(): boolean {
+    return (
+      this.tableCells !== null &&
+      (this.tableCells.selectionMode === 'cells' || this.tableCells.cells.length > 1)
+    );
+  }
+
+  /** The paragraph a text selection ends in, in document order when the page binds both ends. */
+  private lastSelectedBlock(): string | null {
+    const target = this.target;
+    if (!target || target.start.kind !== 'text' || target.end.kind !== 'text') return null;
+    if (target.story && target.story.storyType !== 'body') return null;
+    const order = (this.snapshot.native_editor?.anchors ?? []).map(anchor => anchor.node_id);
+    const [first, second] = [target.start.blockId, target.end.blockId];
+    return order.indexOf(first) > order.indexOf(second) ? first : second;
+  }
+
+  /** The caret as the place a picture is inserted at; throws when no caret stands in the text. */
+  caretPlace(): NativeImagePlace {
+    return this.cursor();
+  }
+
+  /**
+   * What a chart of the selection is drawn from, and where it goes: after the data.
+   *
+   * Selected cells are read live from the editor, row by row, every cell kept apart; any other
+   * selection travels as its words.
+   *
+   * @returns The data and the place, or null when the selection holds nothing to read.
+   */
+  async figureSource(): Promise<NativeFigureSource | null> {
     const doc = this.instance.activeEditor?.doc;
     if (!doc) throw new Error('writing_native_not_ready');
-    const at = this.cursor();
+    const table = this.tableCells;
+    if (table && this.cellsSelected()) {
+      const result = await doc.getNodeById({ nodeId: table.tableId, nodeType: 'table' });
+      const rows = tableRows(result.node, table);
+      if (!rows || !rows.some(row => row.some(holdsFigure))) return null;
+      const target: BlockAddress = { kind: 'block', nodeType: 'table', nodeId: table.tableId };
+      return { selection: { rows }, place: { kind: 'after', target } };
+    }
+    const last = this.lastSelectedBlock();
+    if (!holdsFigure(this.quoted) || !last) return null;
+    const target: BlockAddress = { kind: 'block', nodeType: 'paragraph', nodeId: last };
+    return { selection: { text: this.quoted }, place: { kind: 'after', target } };
+  }
+
+  /**
+   * Insert a picture: at the caret, or at the place given (captured when it was asked for).
+   *
+   * @param file - The picture.
+   * @param options - Its words for a reader who cannot see it, and where it goes.
+   */
+  async image(file: File, options: { alt?: string; at?: NativeImagePlace } = {}) {
+    const doc = this.instance.activeEditor?.doc;
+    if (!doc) throw new Error('writing_native_not_ready');
+    const at = options.at ?? this.cursor();
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       this.readers.add(reader);
@@ -422,7 +521,11 @@ export class NativeWordSession {
       reader.readAsDataURL(file);
     });
     if (this.disposed) return;
-    const result = await doc.create.image({ src: data, at });
+    const result = await doc.create.image({
+      src: data,
+      at,
+      ...(options.alt && { alt: options.alt }),
+    });
     if (!result.success) throw new Error('writing_native_command');
     this.focus();
   }

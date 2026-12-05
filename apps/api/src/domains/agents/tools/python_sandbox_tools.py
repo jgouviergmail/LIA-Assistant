@@ -33,6 +33,7 @@ from langchain_core.tools import InjectedToolArg
 
 from src.core.config import get_settings
 from src.core.constants import EXECUTION_MODE_REACT, PYTHON_SANDBOX_AGENT_NAME
+from src.core.debug_observation import observe
 from src.domains.agents.context.runtime_context import (
     LiaRuntimeContext,
     executed_mode_of,
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
 logger = structlog.get_logger(__name__)
 
 __all__ = [
-    "drain_turn_scripts",
     "reset_turn_budget",
     "run_python_tool",
     "runs_spent",
@@ -72,12 +72,6 @@ _runs_this_turn: ContextVar[int] = ContextVar("python_sandbox_runs", default=0)
 #: references what the tools already returned instead of re-typing it.
 _turn_data: ContextVar[dict[str, Any] | None] = ContextVar("python_sandbox_data", default=None)
 
-#: What was attempted this turn, for the ADMIN debug panel only (owner arbitration): the
-#: code the model wrote is never shown on the answer surface.
-_turn_scripts: ContextVar[list[dict[str, Any]] | None] = ContextVar(
-    "python_sandbox_scripts", default=None
-)
-
 
 def seed_turn(*, runs_spent: int, items: dict[str, Any]) -> None:
     """Load this node invocation's carriers from graph state.
@@ -88,7 +82,6 @@ def seed_turn(*, runs_spent: int, items: dict[str, Any]) -> None:
     """
     _runs_this_turn.set(int(runs_spent or 0))
     _turn_data.set(items or {})
-    _turn_scripts.set(None)
 
 
 def runs_spent() -> int:
@@ -99,15 +92,6 @@ def runs_spent() -> int:
 def reset_turn_budget() -> None:
     """Start a turn with a full budget, no carried-over data and no history."""
     seed_turn(runs_spent=0, items={})
-
-
-def drain_turn_scripts() -> list[dict[str, Any]]:
-    """What the sandbox attempted this turn, for the admin debug surface.
-
-    Returns:
-        One entry per attempt: purpose, code, start/verdict and output head.
-    """
-    return list(_turn_scripts.get() or [])
 
 
 def set_turn_data(items: dict[str, Any]) -> None:
@@ -250,17 +234,19 @@ async def run_python_tool(
 
 def _record_script(*, purpose: str, code: str, result: ScriptResult) -> None:
     """Keep the attempt for the ADMIN debug panel — never for the answer surface."""
-    recorded = list(_turn_scripts.get() or [])
-    recorded.append(
-        {
+    observe(
+        "tool",
+        "python_script",
+        lambda: {
             "purpose": purpose,
             "code": code,
-            "success": bool(result.success),
-            "execution_started": bool(result.execution_started),
+            "success": result.success,
+            "execution_started": result.execution_started,
             "output_head": (result.output or result.error or "")[:500],
-        }
+        },
+        status="success" if result.success else "error",
+        admin_only=True,
     )
-    _turn_scripts.set(recorded)
 
 
 def _shape_output(
@@ -291,7 +277,7 @@ def _shape_output(
             ),
             error_code=ToolErrorCode.DEPENDENCY_ERROR,
             structured_data={**network},
-            metadata={"code": code, "purpose": purpose},
+            metadata={"purpose": purpose},
         )
     if not result.success:
         return UnifiedToolOutput(
@@ -304,7 +290,7 @@ def _shape_output(
             error_code=ToolErrorCode.INVALID_INPUT,
             # A traceback quotes what the script handled: as untrusted as stdout.
             structured_data={"content_trust": "untrusted", "traceback": result.error, **network},
-            metadata={"code": code, "purpose": purpose},
+            metadata={"purpose": purpose},
         )
     return UnifiedToolOutput(
         success=True,
@@ -322,5 +308,5 @@ def _shape_output(
         },
         # The code is admin-facing only (owner arbitration): it travels in the
         # debug metadata, never in the answer surface.
-        metadata={"code": code, "purpose": purpose},
+        metadata={"purpose": purpose},
     )

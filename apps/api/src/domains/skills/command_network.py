@@ -4,7 +4,8 @@
 a package or call a service first. A command that declares ``hosts`` runs on
 the sandbox network instead of none: HTTPS only, through the egress proxy,
 to exactly the hosts that are permitted — by the operator's list, the
-person's own grants, and, for the person's own skills alone, their connectors.
+person's own grants, the keys they typed for THIS skill (ADR-327 amendment
+2026-12-04), and, for the person's own skills alone, their connectors.
 The rule is the Python sandbox's own (``egress.tool_path``): one question for
 an unknown host, asked where the ReAct loop can settle it and refused
 elsewhere with where the person allows it; one register row per network act;
@@ -13,7 +14,9 @@ files the person attached never enter the container.
 
 A skill written elsewhere (ADR-327) never reaches the person's connectors: no
 token is minted for it, and a connector's host is reachable only as the
-operator's or the person's grant.
+operator's or the person's grant. A key the person typed in that skill's own
+screen is another matter: they gave it THAT key, for ONE host, and it travels
+as every credential does — a per-run token the proxy swaps, never the key.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from src.core.config import settings
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.text_clip import clip_on_word
 from src.domains.agents.effects.in_turn_effects import SKILL_COMMAND_NETWORK_CAPABILITY
+from src.domains.agents.python_sandbox.egress.hosts import RunKey
 from src.domains.agents.python_sandbox.egress.offer import ReachableHost, offer_for_account
 from src.domains.agents.python_sandbox.egress.run import NetworkRunPlan, serving
 from src.domains.agents.python_sandbox.egress.scrub import scrub_secret_bytes, scrub_secrets
@@ -37,7 +41,9 @@ from src.domains.agents.python_sandbox.egress.tool_path import (
 )
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.output import UnifiedToolOutput
+from src.domains.skills.cache import SkillsCache
 from src.domains.skills.command_bundle import HOSTS_DESCRIPTION, CommandOutput
+from src.domains.skills.keys_service import OfferedKey, offered_keys
 
 logger = structlog.get_logger(__name__)
 
@@ -77,6 +83,7 @@ async def plan_command_network(
     context: Any,
     third_party: bool,
     turn_files: int,
+    skill_keys: tuple[RunKey, ...] = (),
 ) -> CommandNetwork | NetworkRefusal:
     """Decide whether a command may run on the network, and with what.
 
@@ -87,6 +94,8 @@ async def plan_command_network(
         context: The typed runtime context.
         third_party: Whether the skill was written elsewhere (no connectors).
         turn_files: How many files the person attached — counted on the card.
+        skill_keys: The keys the person typed for this skill: their hosts are
+            permitted, and each travels as a token under its variable's name.
 
     Returns:
         The permitted run, or the refusal (or question) the tool returns.
@@ -107,6 +116,7 @@ async def plan_command_network(
         items={f"input_{index}": {"type": "FILE"} for index in range(turn_files)},
         tool_name=COMMAND_TOOL_NAME,
         third_party_skill=third_party,
+        skill_keys=skill_keys,
     )
     return decided if isinstance(decided, NetworkRefusal) else CommandNetwork(decided)
 
@@ -183,13 +193,38 @@ def _render_host(host: ReachableHost, lines: dict[str, str]) -> str:
     return lines["host_with_key"].format(host=host.host, env=host.token_env, carrier=carrier)
 
 
-async def runner_network_line(*, third_party: bool, context: Any) -> str:
+def _render_key(key: OfferedKey, lines: dict[str, str]) -> str:
+    """One host the person typed a key for — with the variable a command reads it from."""
+    carrier = lines["carrier_header_or_query"].format(name=key.header_name)
+    return lines["host_with_key"].format(host=key.host, env=key.name, carrier=carrier)
+
+
+async def _typed_keys(context: Any, skill_name: str) -> tuple[OfferedKey, ...]:
+    """The keys the person typed for the skill the runner runs — best effort.
+
+    A read that fails names no key (the prompt is still built, as for every
+    context block): a command that needed one then fails at its service, which
+    the run reports.
+    """
+    entry = SkillsCache.get_by_name_for_user(skill_name, str(context.user_id))
+    if entry is None:
+        return ()
+    try:
+        return await offered_keys(context.user_id, entry)
+    except Exception as exc:  # noqa: BLE001 — best-effort context block
+        logger.warning("skill_command_network_keys_unavailable", error_type=type(exc).__name__)
+        return ()
+
+
+async def runner_network_line(*, third_party: bool, context: Any, skill_name: str) -> str:
     """The skill runner's network line: offline, or what a command reaches without asking.
 
     Args:
         third_party: Whether the runner runs a skill written elsewhere — its
             commands never reach the person's connectors, so none is offered.
         context: The run's typed context (the account and its connectors), or None.
+        skill_name: The skill the runner runs: the keys the person typed for
+            it are named, each with the variable a command reads it from.
 
     Returns:
         One line of the runner's prompt.
@@ -204,7 +239,9 @@ async def runner_network_line(*, third_party: bool, context: Any) -> str:
         except Exception as exc:  # noqa: BLE001 — the operator's hosts are still offered
             logger.warning("skill_command_network_gate_unavailable", error_type=type(exc).__name__)
     offer = await offer_for_account(context.user_id, gate)
-    hosts = ", ".join(_render_host(h, lines) for h in offer.hosts) or lines["no_hosts"]
+    rendered = [_render_host(h, lines) for h in offer.hosts]
+    rendered += [_render_key(key, lines) for key in await _typed_keys(context, skill_name)]
+    hosts = ", ".join(rendered) or lines["no_hosts"]
     # What becomes of a host nobody permitted: the instance's own rule (ADR-184),
     # never a door that is shut on it.
     unknown = lines["unknown_settings" if offer.ask_enabled else "unknown_refused"]

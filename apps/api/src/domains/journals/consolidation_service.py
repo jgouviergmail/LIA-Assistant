@@ -83,6 +83,7 @@ from src.infrastructure.llm.factory import get_llm
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import model_name_of, model_name_of_response
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.proactive.tracking import settle_known_billing
 
@@ -427,6 +428,7 @@ async def _run_consolidation(
         # Call LLM
         requested_model = get_llm_config_for_agent(settings, "journal_consolidation").model
         llm = get_llm("journal_consolidation")
+        observed_model = ObservedModel.from_client(llm)
         configured_model = model_name_of(llm) or requested_model
         llm_started_at = time()
         from src.infrastructure.cache.pricing_cache import capture_pricing_snapshot
@@ -467,6 +469,7 @@ async def _run_consolidation(
                     started_at=llm_started_at,
                     requested_model=requested_model,
                     capture=capture,
+                    observed_model=observed_model,
                     failed=result is None,
                 )
             )

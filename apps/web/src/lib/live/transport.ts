@@ -16,6 +16,7 @@ import type {
   LiveDelivery,
   LiveTransportAudio,
   LiveTransportEvents,
+  LiveVideoResolution,
 } from './types';
 
 export interface LiveTransport {
@@ -26,6 +27,13 @@ export interface LiveTransport {
   connect(options: LiveConnectOptions, events: LiveTransportEvents): Promise<void>;
   /** A microphone chunk at `audio.inputRate` (pcm ownership; a native transport ignores it). */
   sendAudio(pcm16: ArrayBuffer): void;
+  /**
+   * One image of the person's camera, JPEG-encoded, with the detail the model
+   * reads it at — only on a wire whose models see (ADR-299 amendment
+   * 2026-12-04). The session's published policy says when a camera may be
+   * offered; a wire without this door never gets one.
+   */
+  sendVideoFrame?(jpeg: ArrayBuffer, resolution: LiveVideoResolution): void;
   /** A text turn the voice reads as if spoken by the person (a late answer). */
   sendText(text: string): void;
   /**

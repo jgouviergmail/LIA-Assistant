@@ -14,7 +14,12 @@
  * going back to « no template » empties only what a template filled.
  */
 
-import type { ConditionType, RecurrenceSpec, TriggerKind } from '@/hooks/useScheduledActions';
+import type {
+  ConditionType,
+  HealthDirection,
+  RecurrenceSpec,
+  TriggerKind,
+} from '@/hooks/useScheduledActions';
 import { emptyRecurrence } from '@/lib/recurrence';
 
 export const ROUTINE_TEMPLATE_KEYS = [
@@ -36,10 +41,24 @@ export interface RoutineTemplateFields {
   condition_query: string;
   /** A watched page's address (ADR-387); '' for every other condition. */
   condition_url: string;
+  /** A health routine's measure, the way it is watched and its level as typed. */
+  condition_metric: string;
+  condition_direction: HealthDirection;
+  condition_level: string;
+  /** A birthday routine's days ahead, as typed; '' reads as the day itself. */
+  condition_days: string;
   condition_until: string;
   requires_approval: boolean;
   notify_only_when_new: boolean;
 }
+
+/** A health level and a birthday window nobody set: the day's steps, reached; the day itself. */
+export const BLANK_CONDITION_LEVEL = {
+  condition_metric: 'steps',
+  condition_direction: 'above',
+  condition_level: '',
+  condition_days: '0',
+} as const satisfies Partial<RoutineTemplateFields>;
 
 type Translate = (key: string) => string;
 
@@ -57,6 +76,7 @@ export function blankRoutineFields(today: string): RoutineTemplateFields {
     condition_type: 'task_overdue',
     condition_query: '',
     condition_url: '',
+    ...BLANK_CONDITION_LEVEL,
     condition_until: '',
     requires_approval: false,
     notify_only_when_new: false,

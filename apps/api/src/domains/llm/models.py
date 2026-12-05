@@ -279,6 +279,7 @@ class LLMModelPricing(Base, TimestampMixin):
             output_unit_price        = 4.50  ($/1M text output tokens)
             audio_input_unit_price   = 3.00  ($/1M audio input tokens)
             audio_output_unit_price  = 12.00 ($/1M audio output tokens)
+            video_input_unit_price   = 1.00  ($/1M image/video input tokens)
     """
 
     __tablename__ = "llm_model_pricing"
@@ -344,6 +345,18 @@ class LLMModelPricing(Base, TimestampMixin):
         comment=(
             "Audio output unit price in USD (NULL if the model bills no audio at a rate "
             "of its own; semantic = pricing_unit)"
+        ),
+    )
+
+    # What a live model that SEES bills the person's camera at (ADR-299
+    # amendment 2026-12-04): images and video frames have a rate of their own
+    # on the vendors' lists. Token-billed only, flat, independent of the pair.
+    video_input_unit_price: Mapped[Decimal | None] = mapped_column(
+        DECIMAL(10, 6),
+        nullable=True,
+        comment=(
+            "Image and video input unit price in USD (NULL if the model bills no image "
+            "at a rate of its own; per_1m_tokens only)"
         ),
     )
 

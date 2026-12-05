@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Date**: 2026-11-14
-**Application**: LIA v6.1.0
+**Application**: LIA v6.2.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Nearly all of the code was written by an AI. My job was to direct it: a written 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some seventy backend domain packages | **1,466,454** |
-| Automated tests inventoried, in suites matched to commits and to releases | **103,567** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,471,973** |
+| Automated tests inventoried, in suites matched to commits and to releases | **104,740** |
 | Documented architecture decisions (ADR) | **400** |
-| Versions shipped at a steady pace | **300** |
+| Versions shipped at a steady pace | **301** |
 | Languages, with parity checked automatically | **6** |
 | Technical audit across 24 areas | **7.9/10** |
 
@@ -82,7 +82,7 @@ What a stranger sends, an email or its attachment, remains data to read and neve
 
 I fly this system on instruments.
 
-- **Observability**: about thirty dashboards cover application health, service commitments, AI costs, agent behavior and infrastructure. They rest on more than 700 metrics, centralized structured logs and end-to-end distributed tracing. Logs, metrics and traces keep facts only, never people's words or names. More than fifty operating procedures are written down, for diagnosis, remediation and restoration. The instruments reach down to the processes: each API worker publishes how much memory it holds, so a container's total can be read process by process. An instrument also measures what it says it measures: the latency alert counts only the turns a person waits for, and the server's daily report starts with what monitoring recorded, rather than with a snapshot.
+- **Observability**: some thirty-five dashboards cover application health, service commitments, AI costs, agent behavior and infrastructure. They rest on nearly 700 metrics, centralized structured logs and end-to-end distributed tracing. Logs, metrics and traces keep facts only, never people's words or names. More than fifty operating procedures are written down, for diagnosis, remediation and restoration. The instruments reach down to the processes: each API worker publishes how much memory it holds, so a container's total can be read process by process. An instrument also measures what it says it measures: an alert enters the core only with cases where it must fire and where it must stay silent, a dashboard is checked against the series it reads, the latency alert counts only the turns a person waits for, and the server's daily report starts with what monitoring recorded, rather than with a snapshot.
 - **Self-diagnosis**: the assistant reads this telemetry herself. She checks herself at regular intervals, remembers the incidents she has diagnosed using those procedures, and works around a known outage in her answers. Every diagnosis shows the evidence it rests on.
 - **Delivery**: containerized deployment, automated schema migrations, images published for two hardware architectures (amd64 and arm64).
 - **Supply chain**: every building block of the server is pinned by its digest and inventoried with every version. A weekly watch reads the security advisories each dependency publishes, including those no public database relays. An update waits out a cooling-off period and never moves backwards, and every version is installed on clean machines before it is published.

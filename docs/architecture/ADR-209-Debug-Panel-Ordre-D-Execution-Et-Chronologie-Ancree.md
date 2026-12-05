@@ -1,46 +1,103 @@
-# ADR-209 : le panneau de debug lit dans l'ordre d'exécution, sur une chronologie ancrée au run
+# ADR-209 — Execution chronology and visibility-owned diagnostics
 
-**Date** : 2026-08-05
-**Statut** : Accepté
-**Contexte** : panneau de debug du chat (`apps/web/src/components/debug/`), émission backend (`streaming/debug_metrics_builder.py`, `debug_metrics_stages.py`, `chat/run_records.py`)
+**Original decision:** 2026-08-05  
+**Amended:** 2026-12-03, 2026-12-04  
+**Status:** Accepted
 
-## Contexte
+## Context
 
-Le panneau de debug avait grandi par itérations (v3.1 → v3.3) et présentait quatre classes de défauts, toutes vérifiées sur le code avant décision :
+The original panel replaced a manually ordered list with run-anchored timing and
+themed sections. It corrected collisions between per-context call sequences and
+exposed previously missing execution facts. Its fixed phase layout, end-of-stream
+aggregate and delayed updates nevertheless accumulated stale assumptions: background
+data could merge into the newest unrelated row, and diagnostic work continued when
+the interface was hidden.
 
-1. **Ordre d'affichage ≠ ordre d'exécution.** Query Info s'affichait après la décision de routage ; Context Resolution et FOR_EACH (produits par le router) étaient rangés dans « Planning & Execution » ; les vagues *prévues* s'affichaient après la timeline *réelle*. La section « Execution Times » ordonnait les nœuds par une liste manuelle (`DEBUG_PIPELINE_NODE_ORDER`) et apposait tout nœud inconnu **après** `response` — en mode ReAct, `react_call_model` apparaissait après la réponse.
-2. **Chronologie trompeuse inter-contextes.** Le tri du pipeline LLM reposait sur `sequence`, un compteur **par TrackingContext** : chaque extraction d'arrière-plan repart à 1 et entrait en collision avec l'appel n° 1 du routeur.
-3. **Étapes invisibles.** Verdict du validateur sémantique, boucle ReAct, HITL, génération d'images (payload émis mais jamais affiché), TTS, coût LLM des open loops, compaction, mode d'exécution : aucun n'existait dans le panneau.
-4. **Présentation hétérogène.** Trois langues mélangées, deux patrons de construction, quatre barres de score divergentes, palette sombre-seulement (`text-green-400`) côtoyant du clair-seulement (`bg-gray-200`), état vide en badge rouge « FAIL » pour une étape simplement non exécutée.
+The refactor preserves business execution, accounting, confirmation, memory and
+registry contracts. Observation must add no model call, replay, extraction or business
+write. Visibility must own the complete optional diagnostic lifetime.
 
-## Décision
+## Decision
 
-### 1. Une chronologie ancrée au run, pas une liste manuelle
+- Separate diagnostic control and SSE from chat. Reserve before attach; renew only
+  while effectively visible; close and abort when hidden. Authorize account, role,
+  conversation revision and runtime on the server, not from a browser flag.
+- Use an atomic, bounded Redis lease and independent diagnostic pools. The existing
+  cache bus only wakes an owner; it never waits on the diagnostic drain. A partition
+  has an explicit lease-bound stop, not an impossible promise of instantaneous remote close.
+- Make every producer passive through one typed core port. Gate lazy factories before
+  copying; freeze bounded facts immediately; isolate projection failure. Remove legacy
+  diagnostic collectors and checkpoint copies after checking their readers.
+- Identify each event by conversation revision, run, invocation, producer and sequence.
+  Display received chronology with its coverage limits. Repeated attempts remain distinct;
+  plan, transport closure, waiting and business result are separate facts.
+- Read durable billing and the existing three registers explicitly, in short sessions,
+  through their canonical owners. Missing costs/times remain unknown. Parallel work is
+  not summed into a wall duration.
+- Use native LIA controls, translated labels, account timezones and a mobile dialog.
+  Mount observation owners only while the whole panel is visible. Discussion and native
+  capture/read owners stay active together; a tab changes presentation alone. Keep the
+  views mounted but hidden to preserve the selected run and disclosures across tab changes.
+  Store/export only a bounded technical allowlist; administrator-only source remains
+  gated again at publication.
 
-Chaque appel LLM porte désormais `started_offset_ms`, mesuré contre un **t0 run-level** (`chat/run_records.py`) partagé par tous les TrackingContexts du run (pipeline + tâches d'arrière-plan). `request_lifecycle` ordonne les nœuds par première apparition chronologique et `llm_pipeline` trie par `(started_offset_ms, sequence)` — `sequence` ne sert plus que de départage intra-contexte et de repli pour les données historiques. `DEBUG_PIPELINE_NODE_ORDER` est supprimée : une liste manuelle qui prétend être la chronologie est exactement le genre de table à la main que la doctrine des registres interdit.
+## Consequences
 
-Le front en tire un **waterfall** : chaque appel est positionné sur la ligne de temps du run (départ + durée), rendant lisible d'un coup d'œil ce qui s'est exécuté en série ou en parallèle.
+Legacy panel aggregation and its frontend-only sections are removed, together with
+unused diagnostic types and readers. Message traces, normal billing records and data
+needed for HITL resumption remain business-owned. Native JEV detailed tracing has an
+independent scope under the same visible-panel lifetime; its decisions and costs do not depend on the panel.
 
-### 2. Le panneau lit dans l'ordre d'exécution : 7 phases numérotées
+Opening late cannot reconstruct uncaptured events. The UI states partial coverage and
+offers existing durable facts separately. Old and new clients retain chat compatibility;
+diagnostic incompatibility is explicit, with no permanent-capture fallback. Complete
+inactivity requires the refactored client/server pair.
 
-`1 · Request → 2 · Analysis (router) → 3 · Planning → 4 · Execution → 5 · Response context → 6 · Background extraction → 7 · Totals & pipeline`. Chaque section est déclarée dans une table de phases de l'orchestrateur ; les sections sans données se replient derrière un disclosure « N idle sections » par phase (sur un tour conversationnel, deux tiers des sections sont vides — du bruit pur pour l'analyse).
+No new schema, provider, prompt, scheduler or dependency is introduced. Capacity and
+timing bounds remain in source constants/settings, not duplicated in this ADR.
 
-### 3. Chaque étape du run est visible
+## Amendment 2026-12-04 — A complete, fair and readable copy
 
-Nouvelles sections émises par le backend (chacune isolée dans son try/except, toutes optionnelles, compatibles avec l'historique sessionStorage existant) : `semantic_validation` (verdict **informatif** — ADR-184 affichée en place : un plan rejeté s'exécute quand même), `react_execution` (itérations vs borne **publiée** `react_agent_max_iterations`), `hitl` (interrompu / repris + décision), `compaction` (stratégie, tokens économisés — nouvelle clé d'état `compaction_debug`), `execution_mode`, `voice` (dépense TTS, émise via `debug_metrics_update` car le chemin sync-fallback termine après le chunk principal), `llm_metadata` des open loops, et l'affichage front de `image_generation_calls/summary` que le backend émettait déjà.
+**Context.** The owner found « partial detail » on most steps and the step details hard
+to read (each label above its value). Measured on the dev stack over 30 days, a ReAct call
+reads 113 k tokens at the median, a response call 13 k (25 k at p90), an analysis 13 k,
+while each fact carried 24 KB of text and 4,096 characters per string: every prompt was
+cut, from its end, without saying where. Replays of the real projection showed three more
+losses: the analysis (`QueryIntelligence`) and routing decision crossed as an opaque type,
+a `StrEnum` became `null`, and a field named `code` or `command` was removed even for an
+administrator.
 
-### 4. Une grammaire de présentation, sur les tokens du design system
+**Decision.**
 
-Anglais uniquement (surface technique). Tons sémantiques via les tokens (`success`/`warning`/`destructive`/`primary`, chips rendues par `Badge` — héritant de la garde de contraste 5 thèmes × clair/sombre) ; identités de nœuds par **familles bi-thèmes** (`utils/tones.ts`, chaque teinte brute avec sa variante `dark:`) ; barres de score uniques (`ScoreBar`, seuil **dessiné sur la barre**) avec table de seuils unique (`SCORE_SPACES`) ; état vide **neutre**. Anomalies collectées par passe pure (`collectAnomalies`) et affichées sur l'en-tête d'entrée + bandeau de synthèse scannable (route, moteur, durée, tokens, coût) pour comparer les requêtes sans les déplier. Zod est branché en **détecteur** (`SECTION_SCHEMAS`) : un payload dévié alimente le canal d'anomalies, jamais une disparition de section.
+- The event bound is sized on the inputs the panel must show whole (constants in
+  `core/constants.py`, the viewer's feed and the worker's queue sized for a burst of full
+  facts). The copy is two passes: it measures every text, then gives each the same share
+  (water-filling), so a question or an answer stays whole and a long prompt or tool result
+  is cut in its middle, keeping both ends. A cut always keeps fewer characters than its
+  text, and its kept ends are measured, so an estimated size (past the exact-measure
+  bound, a wide script after a narrow one) never overflows the event.
+- Every loss is a marker at its place: a cut text with its omitted count, members left
+  out, a masked value (credential always, script from a non-administrator), an unreadable
+  object named by its type. A real `null` reads « — ».
+- Standard scalars are read through their base classes; the agents domain's data
+  contracts cross by their declared fields; any other object stays opaque. A node's input
+  is an index of its state (the values themselves are shown where they were produced).
+- A model message carries its reasoning and the provider's stop reason; an administrator
+  viewer receives scripts, on administrator leases only.
+- The panel reads as a property sheet: one line per short value, long values under their
+  heading, model conversations as messages, one notice per step for what was cut.
 
-## Conséquences
+**Consequences.** A visible panel holds more memory: the browser keeps its recent facts
+under a larger in-memory bound, while the session archive and export keep their small
+technical one. Copying a worst-case fact costs a few milliseconds on the event loop, only
+while a viewer is visible (measured 4 ms for a 400,000-character prompt with a 120,000-
+character tool result, 32 ms for a pathological ten-thousand-string payload). A lagging
+reader still loses frames under a burst; the loss is counted, as before.
 
-- Les enregistrements historiques (sessionStorage) sans `started_offset_ms` retombent sur le tri par `sequence` — aucun crash, chronologie best-effort.
-- `chat/service.py` décroît (extraction `run_records.py`), `debug_metrics_stages.py` héberge les sections d'étapes (ratchet de taille respecté partout).
-- Le ratchet CC frontend a été **resserré** (50 → 48 hotspots) après décomposition.
-- Toute nouvelle étape du pipeline devient visible automatiquement dans lifecycle/pipeline (chronologie auto) ; une nouvelle *section* reste un ajout dans la table des phases + `sectionPresence`.
+## References and evidence
 
-## Références
-
-- ADR-070 (mode ReAct), ADR-184 (verdict informatif, bornes publiées), ADR-205/206/207 (doctrine tons et densité)
-- `docs/technical/DEBUG_PANEL.md` (architecture détaillée)
+- [Functional contract](../technical/DEBUG_PANEL.md)
+- [Transport and ownership](../technical/DEBUG_PANEL_ARCHITECTURE.md)
+- [TDD plan](../superpowers/plans/2026-11-30-debug-panel-plan.md)
+- [Lot-by-lot qualification](../superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md)
+- [Shared bus ownership, ADR-063](ADR-063-Cross-Worker-Cache-Invalidation.md)

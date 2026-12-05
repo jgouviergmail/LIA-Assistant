@@ -328,6 +328,13 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
             "agenda": "event",
             # A public page a person watches, read as the web-fetch tool reads one (ADR-387).
             "page": "web_fetch",
+            # LIA's own records of the person, and their contact book (ADR-322
+            # amendment 2026-12-04).
+            "news": "news_article",
+            "sms": "sms",
+            "health": "health",
+            "workboard": "ticket",
+            "birthdays": "contact",
         },
     ),
     # The push-driven wake reads the METADATA of new mail and calendar changes

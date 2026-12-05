@@ -3,14 +3,14 @@ Tests pour le système de catalogue déclaratif (manifestes agents et tools).
 
 Ce module teste:
 - Dataclasses catalogue (CostProfile, PermissionProfile, ParameterSchema, etc.)
-- AgentRegistry extensions (manifest registration, retrieval, export)
+- AgentRegistry extensions (manifest registration, retrieval)
 - catalogue_loader initialization
 
 Coverage target: 95% sur nouveau code (catalogue.py, agent_registry.py extensions, catalogue_loader.py)
 """
 
 from datetime import datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -21,7 +21,6 @@ from src.domains.agents.registry.agent_registry import AgentRegistry
 from src.domains.agents.registry.catalogue import (
     AgentManifest,
     AgentManifestAlreadyRegistered,
-    AgentManifestNotFound,
     CostProfile,
     OutputFieldSchema,
     ParameterConstraint,
@@ -35,6 +34,12 @@ from src.domains.agents.registry.catalogue_loader import (
     CONTACT_AGENT_MANIFEST,
     initialize_catalogue,
 )
+
+
+def _agent_manifest(registry: AgentRegistry, name: str) -> AgentManifest:
+    """The agent manifest registered under ``name``, read through the registry's listing."""
+    return next(manifest for manifest in registry.list_agent_manifests() if manifest.name == name)
+
 
 # ============================================================================
 # Fixtures
@@ -510,7 +515,7 @@ class TestAgentRegistryManifestRegistration:
         """Test enregistrement agent manifest réussi"""
         registry.register_agent_manifest(sample_agent_manifest)
 
-        retrieved = registry.get_agent_manifest("test_agent")
+        retrieved = _agent_manifest(registry, "test_agent")
         assert retrieved.name == "test_agent"
         assert retrieved.description == sample_agent_manifest.description
 
@@ -534,7 +539,7 @@ class TestAgentRegistryManifestRegistration:
         )
 
         registry.register_agent_manifest(modified, override=True)
-        retrieved = registry.get_agent_manifest("test_agent")
+        retrieved = _agent_manifest(registry, "test_agent")
         assert retrieved.description == "Modified description"
         assert retrieved.version == "2.0.0"
 
@@ -607,17 +612,6 @@ class TestAgentRegistryManifestRegistration:
 
 class TestAgentRegistryManifestRetrieval:
     """Tests pour la récupération de manifestes depuis AgentRegistry"""
-
-    def test_get_agent_manifest_success(self, registry, sample_agent_manifest):
-        """Test récupération agent manifest existant"""
-        registry.register_agent_manifest(sample_agent_manifest)
-        retrieved = registry.get_agent_manifest("test_agent")
-        assert retrieved == sample_agent_manifest
-
-    def test_get_agent_manifest_not_found_raises(self, registry):
-        """Test récupération agent manifest inexistant doit raise"""
-        with pytest.raises(AgentManifestNotFound, match="nonexistent_agent"):
-            registry.get_agent_manifest("nonexistent_agent")
 
     def test_get_tool_manifest_success(self, registry, sample_agent_manifest, sample_tool_manifest):
         """Test récupération tool manifest existant"""
@@ -749,96 +743,12 @@ class TestAgentRegistryManifestRetrieval:
 
 
 # ============================================================================
-# Tests AgentRegistry - Export Methods
+# Tests AgentRegistry - Statistics
 # ============================================================================
 
 
-class TestAgentRegistryExport:
-    """Tests pour les méthodes d'export de AgentRegistry"""
-
-    def test_export_catalogue_structure(
-        self, registry, sample_agent_manifest, sample_tool_manifest
-    ):
-        """Test structure de export_catalogue"""
-        registry.register_agent_manifest(sample_agent_manifest)
-        registry.register_tool_manifest(sample_tool_manifest)
-
-        exported = registry.export_catalogue()
-
-        assert "agents" in exported
-        assert "tools" in exported
-        assert "exported_at" in exported
-        assert "version" in exported
-        assert len(exported["agents"]) == 1
-        assert len(exported["tools"]) == 1
-
-        # Exported as dict[str, dict], not list
-        assert "test_agent" in exported["agents"]
-        agent = exported["agents"]["test_agent"]
-        assert agent["name"] == "test_agent"
-        assert agent["version"] == "1.0.0"
-
-        assert "test_tool" in exported["tools"]
-        tool = exported["tools"]["test_tool"]
-        assert tool["name"] == "test_tool"
-        assert tool["agent"] == "test_agent"
-
-    @patch("src.core.config.get_settings")
-    def test_export_for_prompt_format(
-        self, mock_get_settings, registry, sample_agent_manifest, sample_tool_manifest
-    ):
-        """Test format optimisé de export_for_prompt"""
-        mock_settings = MagicMock()
-        mock_settings.planner_max_cost_usd = 0.1
-        mock_settings.planner_max_steps = 10
-        mock_get_settings.return_value = mock_settings
-
-        registry.register_agent_manifest(sample_agent_manifest)
-        registry.register_tool_manifest(sample_tool_manifest)
-
-        exported = registry.export_for_prompt()
-
-        assert "agents" in exported
-        assert "max_plan_cost_usd" in exported
-        assert "max_plan_steps" in exported
-        assert exported["max_plan_cost_usd"] == 0.1
-        assert exported["max_plan_steps"] == 10
-
-        assert len(exported["agents"]) == 1
-        agent = exported["agents"][0]
-        assert agent["agent"] == "test_agent"
-        assert "tools" in agent
-        assert len(agent["tools"]) == 1
-
-        tool = agent["tools"][0]
-        assert "name" in tool
-        assert "description" in tool
-        assert "parameters" in tool
-        assert "cost_estimate" in tool
-        assert "requires_approval" in tool
-
-    @patch("src.core.config.get_settings")
-    def test_export_for_prompt_cost_estimate_structure(
-        self, mock_get_settings, registry, sample_agent_manifest, sample_tool_manifest
-    ):
-        """Test structure cost_estimate dans export_for_prompt"""
-        mock_settings = MagicMock()
-        mock_settings.planner_max_cost_usd = 0.1
-        mock_settings.planner_max_steps = 10
-        mock_get_settings.return_value = mock_settings
-
-        registry.register_agent_manifest(sample_agent_manifest)
-        registry.register_tool_manifest(sample_tool_manifest)
-
-        exported = registry.export_for_prompt()
-        tool = exported["agents"][0]["tools"][0]
-
-        cost = tool["cost_estimate"]
-        # Check actual format: tokens (combined) and latency_ms
-        assert "tokens" in cost
-        assert "latency_ms" in cost
-        assert cost["tokens"] == 150 + 400  # est_tokens_in + est_tokens_out
-        assert cost["latency_ms"] == 400
+class TestAgentRegistryStats:
+    """Tests pour les statistiques de AgentRegistry"""
 
     def test_get_stats_includes_catalogue(
         self, registry, sample_agent_manifest, sample_tool_manifest
@@ -891,7 +801,7 @@ class TestCatalogueLoader:
             initialize_catalogue(registry)
 
         # Verify all manifests registered
-        agent = registry.get_agent_manifest("contact_agent")
+        agent = _agent_manifest(registry, "contact_agent")
         assert agent.name == "contact_agent"
 
         # Unified tool (v2.0 - replaces search + list + details)
@@ -1002,7 +912,7 @@ class TestThreadSafety:
 
         def read_manifests():
             try:
-                agent = registry.get_agent_manifest("test_agent")
+                agent = _agent_manifest(registry, "test_agent")
                 tool = registry.get_tool_manifest("test_tool")
                 results.append((agent.name, tool.name))
             except Exception as e:

@@ -304,9 +304,9 @@
     },
     "t.scheduler": {
       "name": "Single-leader scheduler",
-      "role": "A single process triggers the jobs; every periodic job carries a jitter so they don't all fire in the same second; recurrences go through a single engine.",
+      "role": "A single process triggers the jobs; every periodic job carries a jitter so they don't all fire in the same second; recurrences go through a single engine. The leader publishes the jobs' agenda: each cadence and its next run.",
       "stack": ["APScheduler", "Leader election", "Jitter", "Recurrence engine"],
-      "src": "f72fdfd86abf"
+      "src": "ef00fb2f110e"
     },
     "t.proactive": {
       "name": "Proactive engine",
@@ -316,9 +316,9 @@
     },
     "t.jobs": {
       "name": "Durable jobs",
-      "role": "Meetings, voice relays, projections: each long job is a claimed row, resumed after a stop, settled from an explicit result.",
+      "role": "Meetings, voice relays, projections: each long job is a claimed row, resumed after a stop, settled from an explicit result. When PostgreSQL attests the death of the process that held it, the row is freed by the next one who needs it, with no operator.",
       "stack": ["Claimed rows", "FOR UPDATE SKIP LOCKED", "Resumption after a stop"],
-      "src": "27460ffcbe48"
+      "src": "8982ca0aab8e"
     },
     "t.selfdiag": {
       "name": "Self-diagnostics",
@@ -382,9 +382,9 @@
     },
     "t.alerts": {
       "name": "Alerts",
-      "role": "Alerts that wake someone up for a reason, each with its runbook, validated as a matrix of configurations.",
+      "role": "Alerts that wake someone up for a reason, each with its runbook, validated as a matrix of configurations. Each alert enters with cases where it must fire and stay silent, and each stack loads the thresholds of its own environment.",
       "stack": ["Alertmanager", "Per-environment thresholds", "Runbooks"],
-      "src": "cb76c097ebae"
+      "src": "f5301d271e8d"
     },
     "t.logs": {
       "name": "Logs",
@@ -394,9 +394,9 @@
     },
     "t.tracing": {
       "name": "Traces",
-      "role": "Follow a request across the layers, and every model call with its tokens; a trace carries the route template, never the concrete address.",
+      "role": "Follow a request across the layers, and every model call with its tokens; a trace carries the route template, never the concrete address. The execution panel observes only while visible, through a separate stream; it states gaps and reads recorded facts on request.",
       "stack": ["Tempo", "OpenTelemetry", "Langfuse (optional)"],
-      "src": "ece7456bef46"
+      "src": "c99ad7f552fb"
     },
     "t.docker": {
       "name": "Images and composition",

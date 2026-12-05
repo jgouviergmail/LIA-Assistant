@@ -42,6 +42,18 @@ Ce guide fournit une approche systématique pour **déboguer et diagnostiquer** 
 - **Observabilité** : logs structurés, traces, métriques Prometheus
 - **Performance** : profiling, latence, token optimization
 
+### Panneau de diagnostic d'exécution
+
+Pour examiner un échange, ouvrir **Diagnostic d'exécution** dans la barre du chat.
+La chronologie distingue les tentatives, les attentes HITL et les résultats effectivement
+observés. Une ouverture tardive reste partielle ; **Lire les faits enregistrés** relit
+explicitement les registres et la facturation existants. Un contenu trop long pour un
+événement est coupé en son milieu ; chaque coupure, omission ou valeur masquée est
+signalée à son emplacement. Fermer le panneau ou masquer
+sa surface arrête ses lectures et sa collecte facultative, sans interrompre le chat.
+Voir le [contrat du panneau](../technical/DEBUG_PANEL.md) pour les droits, la rétention,
+les pertes de capture et la borne d'arrêt à distance sous partition réseau.
+
 ### Public cible
 
 - **Développeurs backend** : debugging FastAPI, SQLAlchemy, LangGraph

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """
-Render alerts.yml from alerts.yml.template with environment-specific thresholds.
+Render alerts-core.yml from alerts-core.yml.template with one environment's thresholds.
+
+alerts-core.yml is the only alert file Prometheus loads and the only one with a
+template (ADR-119); ``prepare_config.sh`` calls this script with
+``--env-file thresholds/<environment>.env``.
 
 This script:
-1. Loads environment variables from .env.alerting.{environment}
-2. Renders alerts.yml.template with Jinja2
-3. Validates generated YAML syntax
-4. Outputs to alerts.yml (or specified output)
+1. Loads the thresholds (``--env-file``, or ``.env.alerting.{environment}`` with ``--env``)
+2. Renders the template with Jinja2 (``<<<VARIABLE>>>`` delimiters)
+3. Validates the generated YAML
+4. Writes alerts-core.yml (or ``--output``); ``--dry-run`` writes nothing
 
 Usage:
     # Production
@@ -82,12 +86,12 @@ def load_env_file(env_name: str = None, env_file: str = None) -> Dict[str, str]:
 
 def render_template(template_path: Path, env_vars: Dict[str, str], output_path: Path = None):
     """
-    Render alerts.yml.template with environment variables.
+    Render a rule template with environment variables.
 
     Args:
-        template_path: Path to alerts.yml.template
+        template_path: Path to the template (alerts-core.yml.template)
         env_vars: Dictionary of environment variables
-        output_path: Output path (default: alerts.yml in same directory)
+        output_path: Where to write the result; None validates and writes nothing
     """
     if not template_path.exists():
         print(f"ERROR: Template file not found: {template_path}")
@@ -128,12 +132,13 @@ def render_template(template_path: Path, env_vars: Dict[str, str], output_path: 
         print(f"ERROR: Generated YAML is invalid: {e}")
         sys.exit(1)
 
-    # Write output
+    # Write output. A dry run stops here: it used to fall back to writing
+    # ``alerts.yml``, a file nothing loads.
     if output_path is None:
-        output_path = template_dir / "alerts.yml"
-
-    output_path.write_text(rendered, encoding='utf-8')
-    print(f"[SUCCESS] Rendered alerts written to: {output_path}")
+        print("[DRY-RUN] Nothing written")
+    else:
+        output_path.write_text(rendered, encoding='utf-8')
+        print(f"[SUCCESS] Rendered alerts written to: {output_path}")
 
     # Print statistics
     lines = rendered.count('\n')
@@ -145,7 +150,7 @@ def render_template(template_path: Path, env_vars: Dict[str, str], output_path: 
 
 def main():
     parser = argparse.ArgumentParser(
-        description='Render alerts.yml from template with environment-specific thresholds'
+        description='Render alerts-core.yml from its template with one environment\'s thresholds'
     )
     parser.add_argument(
         '--env',
@@ -158,12 +163,12 @@ def main():
     )
     parser.add_argument(
         '--template',
-        help='Path to template file (default: alerts.yml.template)',
+        help='Path to template file (default: alerts-core.yml.template)',
         default=None
     )
     parser.add_argument(
         '--output',
-        help='Output file path (default: alerts.yml)',
+        help='Output file path (default: alerts-core.yml)',
         default=None
     )
     parser.add_argument(
@@ -185,12 +190,14 @@ def main():
     if args.template:
         template_path = Path(args.template)
     else:
-        template_path = script_dir / "alerts.yml.template"
+        template_path = script_dir / "alerts-core.yml.template"
 
-    if args.output:
+    if args.dry_run:
+        output_path = None
+    elif args.output:
         output_path = Path(args.output)
     else:
-        output_path = script_dir / "alerts.yml" if not args.dry_run else None
+        output_path = script_dir / "alerts-core.yml"
 
     # Load environment variables
     env_vars = load_env_file(args.env, args.env_file)

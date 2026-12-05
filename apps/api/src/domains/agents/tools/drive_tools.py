@@ -37,6 +37,11 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import BaseModel
 
 from src.core.config import settings
+from src.core.constants import (
+    GOOGLE_DRIVE_DETAILS_FIELDS,
+    GOOGLE_DRIVE_LIST_FIELDS,
+    GOOGLE_DRIVE_REQUIRED_FIELDS,
+)
 from src.core.field_names import FIELD_ERROR_CODE, FIELD_SUCCESS
 from src.core.i18n import get_locale_for_language
 from src.core.i18n_api_messages import APIMessages
@@ -56,6 +61,7 @@ from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.draft_source_preview import capture_preview_source
 from src.domains.agents.tools.drive_draft_source import preview_file_id
 from src.domains.agents.tools.drive_file_reading import preview_fields
+from src.domains.agents.tools.field_projection import projected_fields
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.validation_helpers import (
@@ -68,6 +74,25 @@ from src.domains.connectors.clients.microsoft_onedrive_client import MicrosoftOn
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
+
+#: The coverage token of a details reading that read the file's words: a search
+#: never does, so a later search of the file keeps the details' card (ADR-022
+#: amendment 2026-12-04).
+_COVERAGE_CONTENT_READ = "content"
+
+
+def _details_coverage(*, content_read: bool) -> list[str]:
+    """What a details reading fetched: the client's default detail fields, its words.
+
+    Args:
+        content_read: Whether the file's words were read and previewed.
+
+    Returns:
+        The coverage the reading declares (``create_registry_item``).
+    """
+    fields = list(GOOGLE_DRIVE_DETAILS_FIELDS)
+    return [*fields, _COVERAGE_CONTENT_READ] if content_read else fields
+
 
 # ============================================================================
 # CONTEXT REGISTRATION
@@ -210,11 +235,6 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute search files API call - business logic only."""
-        from src.core.constants import (
-            GOOGLE_DRIVE_DETAILS_FIELDS,
-            GOOGLE_DRIVE_REQUIRED_FIELDS,
-        )
-
         query: str = kwargs.get("query", "")
         raw_max_results = kwargs.get("max_results")
         default_max_results = settings.drive_tool_default_max_results
@@ -248,10 +268,9 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
         # Apply default fields and ensure required fields are always included
         # Architecture v2.0: Always return full details (unified tool)
-        fields_to_use = fields if fields else GOOGLE_DRIVE_DETAILS_FIELDS
-        for required_field in GOOGLE_DRIVE_REQUIRED_FIELDS:
-            if required_field not in fields_to_use:
-                fields_to_use = [required_field] + list(fields_to_use)
+        fields_to_use = projected_fields(
+            fields, GOOGLE_DRIVE_DETAILS_FIELDS, GOOGLE_DRIVE_REQUIRED_FIELDS
+        )
 
         result = await client.search_files(
             query=query,
@@ -283,6 +302,7 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             "query": query,
             "user_timezone": user_timezone,
             "locale": locale,
+            "coverage": list(fields_to_use),
         }
 
     def format_response(self, result: dict[str, Any]) -> str:
@@ -337,6 +357,7 @@ class SearchFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             from_cache=False,
             user_timezone=user_timezone,
             locale=locale,
+            coverage=result.get("coverage"),
         )
 
 
@@ -366,11 +387,6 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute list files API call."""
-        from src.core.constants import (
-            GOOGLE_DRIVE_DETAILS_FIELDS,
-            GOOGLE_DRIVE_REQUIRED_FIELDS,
-        )
-
         folder_id: str | None = kwargs.get("folder_id")
         raw_max_results = kwargs.get("max_results")
         default_max_results = settings.drive_tool_default_max_results
@@ -391,10 +407,9 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
         # Apply default fields and ensure required fields are always included
         # Architecture v2.0: Always return full details (unified tool)
-        fields_to_use = fields if fields else GOOGLE_DRIVE_DETAILS_FIELDS
-        for required_field in GOOGLE_DRIVE_REQUIRED_FIELDS:
-            if required_field not in fields_to_use:
-                fields_to_use = [required_field] + list(fields_to_use)
+        fields_to_use = projected_fields(
+            fields, GOOGLE_DRIVE_DETAILS_FIELDS, GOOGLE_DRIVE_REQUIRED_FIELDS
+        )
 
         result = await client.list_files(
             folder_id=folder_id or "root",
@@ -423,6 +438,7 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             "folder_id": folder_id,
             "user_timezone": user_timezone,
             "locale": locale,
+            "coverage": list(fields_to_use),
         }
 
     def format_response(self, result: dict[str, Any]) -> str:
@@ -476,6 +492,7 @@ class ListFilesTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             from_cache=False,
             user_timezone=user_timezone,
             locale=locale,
+            coverage=result.get("coverage"),
         )
 
 
@@ -619,8 +636,10 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
         """
 
         # Fetch all files in parallel
-        async def fetch_single(fid: str) -> tuple[str, dict[str, Any] | None, str | None]:
-            """Fetch single file, return (file_id, file_data, error)."""
+        async def fetch_single(
+            fid: str,
+        ) -> tuple[str, dict[str, Any] | None, str | None, bool]:
+            """Fetch single file, return (file_id, file_data, error, content_read)."""
             try:
                 metadata = await client.get_file_metadata(fid)
                 mime_type = metadata.get("mimeType", "")
@@ -637,21 +656,24 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                         content = await client.get_file_content(fid)
 
                 # Merge content into metadata for consistent output: a cut is stated.
-                full_payload = {**metadata, **preview_fields(metadata, content)}
+                preview = preview_fields(metadata, content)
+                full_payload = {**metadata, **preview}
 
-                return (fid, full_payload, None)
+                return (fid, full_payload, None, bool(preview))
             except Exception as e:
                 logger.warning("get_file_details_batch_item_failed", file_id=fid, error=str(e))
-                return (fid, None, str(e))
+                return (fid, None, str(e), False)
 
         results = await asyncio.gather(*[fetch_single(fid) for fid in file_ids])
 
         # Collect successful files and errors
         files: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
-        for fid, file_data, error in results:
+        every_content_read = True
+        for fid, file_data, error, content_read in results:
             if file_data:
                 files.append(file_data)
+                every_content_read = every_content_read and content_read
             if error:
                 errors.append({"file_id": fid, "error": error})
 
@@ -673,6 +695,8 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             "locale": locale,
             "mode": "batch",
             "errors": errors if errors else None,
+            # What EVERY file of the batch was read with: its words only when all were.
+            "coverage": _details_coverage(content_read=bool(files) and every_content_read),
         }
 
     def format_response(self, result: dict[str, Any]) -> str:
@@ -769,6 +793,7 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 from_cache=False,
                 user_timezone=user_timezone,
                 locale=locale,
+                coverage=result.get("coverage"),
             )
 
             # Build batch summary
@@ -830,6 +855,8 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
                 from_cache=False,
                 user_timezone=user_timezone,
                 locale=locale,
+                # Listed with the client's default listing fields.
+                coverage=GOOGLE_DRIVE_LIST_FIELDS,
             )
 
             # Override message to be folder-specific
@@ -846,7 +873,8 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
 
         # Regular file: its words as the listing previews them, a cut stated. A binary
         # file is named by the card from its type (no sentence in the payload).
-        full_payload = {**metadata, **preview_fields(metadata, content)}
+        preview = preview_fields(metadata, content)
+        full_payload = {**metadata, **preview}
 
         # Wrap single file in list for build_files_output
         files = [full_payload]
@@ -857,6 +885,7 @@ class GetFileDetailsTool(ToolOutputMixin, ConnectorTool[GoogleDriveClient]):
             from_cache=False,
             user_timezone=user_timezone,
             locale=locale,
+            coverage=_details_coverage(content_read=bool(preview)),
         )
 
         # Add file-specific metadata

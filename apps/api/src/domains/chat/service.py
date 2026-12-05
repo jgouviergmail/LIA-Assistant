@@ -32,16 +32,11 @@ from src.core.field_names import (
     FIELD_TOKENS_OUT,
     FIELD_TTS_COST_EUR,
 )
+from src.domains.chat.observation import observe_billing_record
 
-# Run-level record collectors live in ``run_records`` (one timeline + one
-# unified view per run across every TrackingContext). The private dicts are
-# re-exported so historical import sites
-# (`from src.domains.chat.service import _run_records`) keep resolving to the
-# SAME shared dicts.
+# Only business archive/billing records survive a commit in memory.
 from src.domains.chat.run_records import (
     _run_google_api_records,
-    _run_image_generation_records,
-    _run_records,
     _run_tts_records,
     anchor_run_start,
     cleanup_run,
@@ -55,7 +50,6 @@ from src.domains.chat.tracking_records import (
     ImageGenerationRecord,
     TokenUsageRecord,
     TTSUsageRecord,
-    breakdown_entry,
     tts_usage_record,
 )
 from src.domains.users.conversation_authority import hold_conversation_source
@@ -67,6 +61,7 @@ from src.infrastructure.database import get_db_context
 # ``run_records`` and the debug panel); re-exported here because every existing
 # caller imports them from this module.
 from src.infrastructure.llm.inference_params import InferenceParams
+from src.infrastructure.observability.debug_model import ObservedModel
 
 logger = structlog.get_logger(__name__)
 
@@ -150,12 +145,6 @@ class TrackingContext:
         # to ``conversation_messages.tts_*`` columns by archive_message via
         # ``get_tts_usage_for_archive()`` (mirror of STT pattern).
         self._tts_records: list[TTSUsageRecord] = []
-
-        # Debug Panel: Keep a copy of records after commit for debug metrics
-        # This allows get_llm_calls_breakdown() to return data even after commit()
-        # clears _node_records (timing issue: commit happens before debug metrics are built)
-        self._committed_records_copy: list[TokenUsageRecord] = []
-        self._committed_google_api_copy: list[GoogleApiRecord] = []
 
         # v3.3: Monotonic counter for chronological ordering of LLM calls in debug panel
         self._sequence_counter: int = 0
@@ -275,6 +264,7 @@ class TrackingContext:
         cache_write_extended_tokens: int = 0,
         requested_model: str | None = None,
         pricing_snapshot: PricingCacheData | None = None,
+        observed_model: ObservedModel | None = None,
     ) -> None:
         """
         Record token usage for a single LLM node call.
@@ -305,6 +295,8 @@ class TrackingContext:
             requested_model: The model the request NAMED (the slot's
                 configuration), kept beside ``model_name`` — what the provider
                 reported and what is billed — for the debug panel (B8).
+            observed_model: Optional identity of a direct caller's client, for the
+                visible diagnostic projection only. It never enters the accounting row.
         """
         # Price and persist the same call-start instant, even when completion
         # or the eventual database flush crosses a UTC tariff/day boundary.
@@ -376,6 +368,7 @@ class TrackingContext:
                 cache_write_extended_tokens=cache_write_extended_tokens,
             )
             self._node_records.append(record)
+            observe_billing_record(record, self.run_id, observed_model)
 
         logger.debug(
             "token_usage_recorded",
@@ -452,6 +445,7 @@ class TrackingContext:
         # Thread-safe append (sync method, but list is protected)
         # Note: This is synchronous as called from sync clients using cached pricing
         self._google_api_records.append(record)
+        observe_billing_record(record, self.run_id)
 
         logger.debug(
             "google_api_call_recorded_in_context",
@@ -510,6 +504,7 @@ class TrackingContext:
             input_image_count=input_image_count,
         )
         self._image_generation_records.append(record)
+        observe_billing_record(record, self.run_id)
 
         logger.debug(
             "image_generation_call_recorded",
@@ -564,6 +559,7 @@ class TrackingContext:
             billed_units=billed_units,
         )
         self._tts_records.append(record)
+        observe_billing_record(record, self.run_id)
 
         logger.debug(
             "tts_call_recorded",
@@ -629,71 +625,12 @@ class TrackingContext:
     def cleanup_run_records(run_id: str) -> None:
         """Remove all collected records for a run_id to prevent memory leaks.
 
-        Must be called after the debug panel has been emitted and the run is complete.
+        Called once archive backfills are complete; bounded eviction handles interrupted runs.
 
         Args:
             run_id: The pipeline run_id to clean up.
         """
         cleanup_run(run_id)
-
-    def _get_all_run_records(self) -> list[TokenUsageRecord]:
-        """Return all LLM call records for this run_id from the run-level collector.
-
-        Includes records from ALL TrackingContexts that share this run_id
-        (pipeline + background tasks) plus any pending records not yet committed.
-
-        Returns:
-            Combined list of TokenUsageRecord from collector + pending.
-        """
-        run_id = getattr(self, "run_id", None)
-        committed = _run_records.get(run_id, []) if run_id else []
-        return committed + list(self._node_records)
-
-    def get_llm_calls_breakdown(self) -> list[dict]:
-        """Get detailed LLM calls for debug panel display.
-
-        Returns ALL LLM calls across every TrackingContext sharing this run_id,
-        including background tasks (memory, interest, journal extraction).
-
-        Returns:
-            List of dicts with per-call metrics:
-                - node_name: LangGraph node name (router, planner, response, etc.)
-                - model_name: LLM model used
-                - tokens_in: Prompt tokens
-                - tokens_out: Completion tokens
-                - tokens_cache: Cached tokens
-                - cost_eur: Cost in EUR for this call
-                - duration_ms: LLM call duration in milliseconds (v3.2)
-                - call_type: "chat" or "embedding" (v3.3)
-                - sequence: Chronological order number (v3.3)
-                - started_offset_ms: Start position on the run timeline (v3.4)
-                - llm_type: the configured SLOT this call ran for (B8) — the
-                  graph node says WHERE it ran, never WHICH configuration
-                - provider, temperature, top_p, max_output_tokens,
-                  reasoning_level, reasoning_budget_tokens, params_digest: the
-                  parameters actually SENT (ADR-263 lot 7), read from what
-                  LangChain handed the callback
-                - status, failure_kind: the call's verdict — a failed call and
-                  a successful one used to render identically
-
-        Every key is present on EVERY call, `None` where nothing was observed:
-        a key present on one row and absent on another makes the panel's rows
-        disagree about what a row is, and a DEFAULT printed where nothing was
-        measured would name a value the provider never saw.
-        """
-        return [breakdown_entry(record) for record in self._get_all_run_records()]
-
-    def get_cumulative_tokens(self) -> int:
-        """Get total tokens consumed (prompt + completion) across all recorded nodes.
-
-        Public API for consumers that need to check cumulative token usage
-        without accessing internal `_node_records` directly.
-
-        Returns:
-            Total tokens (prompt + completion) across all LLM calls in this context.
-        """
-        records = self._get_all_run_records()
-        return sum(r.prompt_tokens + r.completion_tokens for r in records)
 
     def get_google_api_calls_breakdown(self) -> list[dict]:
         """Get detailed Google API calls for debug panel display.
@@ -718,42 +655,6 @@ class TrackingContext:
                 "cost_usd": float(r.cost_usd),
                 "cost_eur": float(r.cost_eur),
                 "cached": r.cached,
-            }
-            for r in records
-        ]
-
-    def get_image_generation_calls_breakdown(self) -> list[dict]:
-        """Get detailed image generation calls for debug panel display.
-
-        Returns ALL image generation calls across every TrackingContext
-        sharing this run_id.
-
-        Returns:
-            List of dicts with per-call metrics:
-                - model: Image generation model (e.g., "gpt-image-1")
-                - quality: Quality level
-                - size: Image dimensions
-                - image_count: Number of images generated
-                - input_image_count: Reference images sent (edit)
-                - cost_usd: Cost in USD
-                - cost_eur: Cost in EUR
-                - prompt_preview: Truncated prompt text
-        """
-        committed = _run_image_generation_records.get(self.run_id, [])
-        records = committed + list(self._image_generation_records)
-
-        return [
-            {
-                "model": r.model,
-                "quality": r.quality,
-                "size": r.size,
-                "image_count": r.image_count,
-                "input_image_count": r.input_image_count,
-                "cost_usd": float(r.cost_usd),
-                "cost_eur": float(r.cost_eur),
-                "duration_ms": r.duration_ms,
-                "started_offset_ms": r.started_offset_ms,
-                "prompt_preview": r.prompt_preview,
             }
             for r in records
         ]

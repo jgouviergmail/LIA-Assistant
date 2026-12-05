@@ -178,6 +178,7 @@ export const SETTINGS_SECTION_ICONS: Readonly<Record<SettingsSectionToken, Lucid
   'admin-capabilities': SlidersHorizontal,
   'admin-registers': ShieldCheck,
   'admin-diagnostics': Activity,
+  'admin-scheduler': CalendarClock,
   'admin-public-demo-link': Signpost,
   'debug-settings': Microscope,
 };

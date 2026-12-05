@@ -380,7 +380,7 @@ There is deliberately NO per-user opt-in to the tool itself (owner decision
 
 ### Admin LLM Config
 
-Slot `document_generation` (category Specialized, power tier high): provider,
+Slot `document_generation` (rubric Documents & images, power tier high): provider,
 model, temperature, `max_tokens` — which also sets the **length budget the
 prompt publishes** — and timeout are admin-tunable. The pictures run on the
 `image_generation` slot.

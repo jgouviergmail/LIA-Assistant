@@ -76,9 +76,9 @@ def test_verify_sql_blocks_and_marks_in_one_transaction() -> None:
         ("google_api_pricing", "9"),
         ("image_generation_pricing", "27"),
         # Floors re-audited 2026-08-15 (seed regenerated from production:
-        # 139 pricing rows incl. audio-hour units, 42 overrides).
+        # 139 pricing rows incl. audio-hour units). llm_config_overrides has no
+        # floor since 2026-12-05: the configuration seed writes no slot row.
         ("llm_model_pricing", "139"),
-        ("llm_config_overrides", "42"),
     ]:
         assert table in body and bound in body
     marker_pos = body.find("INSERT INTO system_settings")

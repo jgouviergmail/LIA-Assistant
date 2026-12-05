@@ -9,12 +9,18 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, datetime
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.messages.tool import ToolCall
 from langchain_core.runnables import RunnableConfig
 
 from src.domains.agents.constants import STATE_KEY_CURRENT_TURN_ID
+from src.domains.agents.data_registry.merge import (
+    merge_registry_items,
+    merge_registry_items_into,
+    with_read_epochs,
+)
 from src.domains.agents.data_registry.state import stamped_with_turn
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.react_read_reuse import (
@@ -26,6 +32,7 @@ from src.domains.agents.nodes.react_read_reuse import (
 )
 from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.manifest_semantics import available_manifest
+from src.domains.agents.semantic.observation_clock import aware_timestamp
 from src.domains.agents.utils.react_execution_contracts import (
     CachedRead,
     ReadEvidence,
@@ -34,6 +41,8 @@ from src.domains.agents.utils.react_execution_contracts import (
 
 # A fixed upper bound also applies when an old checkpoint/config has no setting.
 MAX_PARALLEL_READS = 4
+# The revision and cutoff a batch leaves to the next invocation's proof clock.
+_SOURCE_EPOCH_KEYS = ("semantic_source_valid_after", "semantic_source_revision")
 ExecuteCall = Callable[[MessagesState, RunnableConfig], Awaitable[Mapping[str, object]]]
 
 
@@ -170,19 +179,36 @@ def _book_read(
         cache[signature] = entry
 
 
+def _batch_readings(
+    update: Mapping[str, object], turn_id: object, effect_in_batch: bool
+) -> dict[str, object]:
+    """One call's registry items, dated by the turn before any merge (ADR-367).
+
+    Parallel calls run under separate proof clocks, so a reading made beside an
+    effect of the same batch cannot tell whether it saw the world before or
+    after it: such a batch withdraws its readings' epochs, and none of its cards
+    stands in for another reading (ADR-022 amendment 2026-12-04).
+    """
+    turn = turn_id if isinstance(turn_id, int) and not isinstance(turn_id, bool) else None
+    readings = stamped_with_turn(_mapping(update.get("registry")), turn)
+    return with_read_epochs(readings, {}) if effect_in_batch else readings
+
+
 def _collect_updates(
     calls: list[ToolCall],
     updates: list[Mapping[str, object]],
     cache: dict[str, CachedRead],
     observations: dict[str, ReadObservation],
+    turn_id: object = None,
 ) -> tuple[list[BaseMessage], dict[str, object], dict[str, object], bool]:
     messages: list[BaseMessage] = []
     registry: dict[str, object] = {}
     result: dict[str, object] = {}
     productive = False
+    effect_in_batch = any(_invalidates_proof(update) for update in updates)
     for call, update in zip(calls, updates, strict=True):
         messages.extend(_messages(update.get("messages")))
-        registry.update(_mapping(update.get("registry")))
+        merge_registry_items_into(registry, _batch_readings(update, turn_id, effect_in_batch))
         _book_read(call, update, cache, observations)
         productive = productive or "react_productive_iterations" in update
         result.update(
@@ -202,10 +228,42 @@ def _collect_updates(
                     "react_tool_seconds",
                     "semantic_source_observations",
                     "semantic_registry_proofs",
+                    *_SOURCE_EPOCH_KEYS,
                 }
             }
         )
+    result.update(_batch_source_epoch(updates))
     return messages, registry, result, productive
+
+
+def _batch_source_epoch(updates: list[Mapping[str, object]]) -> dict[str, object]:
+    """The revision and cutoff a batch leaves: its latest effect's, as one pair.
+
+    Parallel calls run under separate proof clocks seeded from one state: a read
+    reports the revision it began under, an effect the one it created. Copied
+    call by call, a read listed after an effect carried the state back to the
+    pre-effect revision, and every proof filed before the act matched again. A
+    batch without an effect keeps the revision its reads ran under.
+
+    Args:
+        updates: The batch's call updates, in call order.
+
+    Returns:
+        The source keys the batch writes to the state.
+    """
+    effects = [update for update in updates if _invalidates_proof(update)]
+    if effects:
+        latest = max(effects, key=_cutoff_instant)
+        return {key: latest[key] for key in _SOURCE_EPOCH_KEYS if key in latest}
+    revisions = [
+        update[_SOURCE_EPOCH_KEYS[1]] for update in updates if _SOURCE_EPOCH_KEYS[1] in update
+    ]
+    return {_SOURCE_EPOCH_KEYS[1]: revisions[-1]} if revisions else {}
+
+
+def _cutoff_instant(update: Mapping[str, object]) -> datetime:
+    """When an effect's cutoff fell, as an instant (an unreadable one sorts first)."""
+    return aware_timestamp(update.get(_SOURCE_EPOCH_KEYS[0])) or datetime.min.replace(tzinfo=UTC)
 
 
 def _requested_evidence(
@@ -275,7 +333,9 @@ def _merge(
 ) -> dict[str, object]:
     cache = dict(state.get("react_read_results") or {})
     observations = dict(state.get("react_read_observations") or {})
-    messages, registry, result, productive = _collect_updates(calls, updates, cache, observations)
+    messages, registry, result, productive = _collect_updates(
+        calls, updates, cache, observations, state.get(STATE_KEY_CURRENT_TURN_ID)
+    )
     result.update(
         messages=messages,
         react_read_results=bound_read_cache(cache),
@@ -297,11 +357,12 @@ def _merge(
         result["semantic_value_bindings"] = []
     result.update(_progress_update(request, state, productive))
     if registry:
-        # Dated like the pipeline's items, so a later description can tell
-        # which answer showed them (ADR-367).
-        registry = stamped_with_turn(registry, state.get(STATE_KEY_CURRENT_TURN_ID))
+        # Dated per call by _collect_updates, like the pipeline's items, so a
+        # later description can tell which answer showed them (ADR-367).
         result["registry"] = registry
-        result["current_turn_registry"] = {**(state.get("current_turn_registry") or {}), **registry}
+        result["current_turn_registry"] = merge_registry_items(
+            state.get("current_turn_registry"), registry
+        )
     return result
 
 

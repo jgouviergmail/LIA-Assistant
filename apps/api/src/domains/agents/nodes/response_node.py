@@ -38,6 +38,7 @@ from src.core.constants import (
     RESPONSE_DISPLAY_MODES_WITH_CARDS,
     RESPONSE_DISPLAY_MODES_WITH_HTML,
 )
+from src.core.debug_observation import observe
 from src.core.field_names import (
     FIELD_PLAN_ID,
     FIELD_STATUS,
@@ -90,6 +91,7 @@ from src.domains.agents.context.runtime_context import (
 )
 from src.domains.agents.context.shown_items import shown_update
 from src.domains.agents.data_registry.card_payload import card_payload
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.display.binding_filter import strip_card_bindings
 from src.domains.agents.display.card_actions import with_card_actions
 
@@ -1370,7 +1372,7 @@ async def _activate_response_skills(
                 # reducer — returning only the NEW items is equivalent to
                 # the historical in-place update, but persisted by
                 # contract instead of by shared-reference side effect).
-                current_turn_registry = {**(current_turn_registry or {}), **_registry}
+                current_turn_registry = merge_registry_items(current_turn_registry, _registry)
                 skill_registry_updates = _registry
 
         if skill_sections:
@@ -1800,26 +1802,26 @@ def _build_response_system_prompt(
 
 def _launch_knowledge_enrichment(
     state: MessagesState, run_id: str, user_language: str
-) -> tuple[Any, dict[str, Any] | None]:
+) -> tuple[Any, str | None]:
     """Launch the Brave-search knowledge enrichment task (non-blocking).
 
-    Extracted verbatim from ``response_node``. Returns (task, debug_result): the
+    Extracted verbatim from ``response_node``. Returns (task, skip_reason): the
     asyncio task is None when enrichment is skipped (feature off, no QI/deps/user,
-    skip-domain, no keywords), in which case debug_result carries the skip reason.
+    skip-domain, no keywords), in which case skip_reason names the unrequested source.
     """
     # Get query_intelligence for keyword extraction
     query_intelligence = state.get("query_intelligence")
     tool_deps = runtime_deps()
     # Launch knowledge enrichment task in parallel (non-blocking)
-    # Track enrichment result for debug panel (even if enrichment wasn't executed)
+    # Keep the existing skip decision; optional facts are emitted lazily on completion.
     enrichment_task = None
-    knowledge_enrichment_result: dict[str, Any] | None = None
+    skip_reason: str | None = None
     if not settings.knowledge_enrichment_enabled:
-        knowledge_enrichment_result = {"skip_reason": "feature_disabled"}
+        skip_reason = "feature_disabled"
     elif not query_intelligence:
-        knowledge_enrichment_result = {"skip_reason": "no_query_intelligence"}
+        skip_reason = "no_query_intelligence"
     elif not tool_deps:
-        knowledge_enrichment_result = {"skip_reason": "no_tool_deps"}
+        skip_reason = "no_tool_deps"
     else:
         from src.domains.agents.services import get_knowledge_enrichment_service
 
@@ -1829,7 +1831,7 @@ def _launch_knowledge_enrichment(
         run_context = runtime_context_if_running()
         user_id = run_context.user_id if run_context is not None else None
         if not user_id:
-            knowledge_enrichment_result = {"skip_reason": "no_user_id"}
+            skip_reason = "no_user_id"
         else:
             service = get_knowledge_enrichment_service()
             # Extract fields from query_intelligence dict (serialized by router_node)
@@ -1845,11 +1847,11 @@ def _launch_knowledge_enrichment(
             )
 
             if primary_domain in SKIP_ENRICHMENT_DOMAINS:
-                knowledge_enrichment_result = {"skip_reason": f"{primary_domain}_domain"}
+                skip_reason = f"{primary_domain}_domain"
             elif primary_domain and primary_domain.startswith("mcp"):
-                knowledge_enrichment_result = {"skip_reason": "mcp_domain"}
+                skip_reason = "mcp_domain"
             elif not encyclopedia_keywords:
-                knowledge_enrichment_result = {"skip_reason": "no_keywords"}
+                skip_reason = "no_keywords"
             else:
                 enrichment_task = asyncio.create_task(
                     service.enrich(
@@ -1866,22 +1868,21 @@ def _launch_knowledge_enrichment(
                     keywords=encyclopedia_keywords[:3],
                     is_news_query=is_news_query,
                 )
-    return enrichment_task, knowledge_enrichment_result
+    return enrichment_task, skip_reason
 
 
 async def _await_knowledge_enrichment(
     enrichment_task: Any,
-    knowledge_enrichment_result: dict[str, Any] | None,
+    skip_reason: str | None,
     run_id: str,
-) -> tuple[str, dict[str, Any] | None]:
-    """Await the Brave-search enrichment task and return (context, debug_result).
+) -> str:
+    """Await the existing enrichment task and return its prompt context.
 
     Extracted verbatim from ``response_node``: timeout- and error-guarded; on
-    success returns the prompt context and a debug payload, otherwise preserves
-    the incoming ``knowledge_enrichment_result`` (skip reasons) or records an error.
+    success returns the same prompt context; optional facts are offered lazily.
     """
     knowledge_context = ""
-    # Note: knowledge_enrichment_result is already initialized above with skip_reason if applicable
+    # Note: skip_reason is already initialized above with skip_reason if applicable
     if enrichment_task:
         try:
             context_obj = await asyncio.wait_for(
@@ -1890,17 +1891,19 @@ async def _await_knowledge_enrichment(
             )
             if context_obj:
                 knowledge_context = context_obj.to_prompt_context()
-                # Store result for debug panel (include actual results for debugging)
-                knowledge_enrichment_result = {
-                    "endpoint": context_obj.endpoint,
-                    "keyword_used": context_obj.keyword,
-                    "results_count": len(context_obj.results),
-                    "from_cache": context_obj.from_cache,
-                    # Include actual results for debug panel inspection
-                    "results": list(context_obj.results),
-                    # Include the formatted context injected into prompt
-                    "prompt_context": knowledge_context,
-                }
+                observe(
+                    "snapshot",
+                    "knowledge_context",
+                    lambda: {
+                        "endpoint": context_obj.endpoint,
+                        "keyword_used": context_obj.keyword,
+                        "results_count": len(context_obj.results),
+                        "from_cache": context_obj.from_cache,
+                        "results": context_obj.results,
+                        "prompt_context": knowledge_context,
+                    },
+                    run_id=run_id,
+                )
                 logger.info(
                     "knowledge_enrichment_injected",
                     run_id=run_id,
@@ -1911,29 +1914,24 @@ async def _await_knowledge_enrichment(
                 )
             else:
                 # Enrichment was attempted but returned None (connector not configured, etc.)
-                knowledge_enrichment_result = {
-                    "skip_reason": "no_result",
-                }
+                skip_reason = "no_result"
         except TimeoutError:
-            knowledge_enrichment_result = {
-                "error": "timeout",
-                "timeout_seconds": settings.brave_search_enrichment_timeout_seconds,
-            }
+            skip_reason = "timeout"
             logger.warning(
                 "knowledge_enrichment_timeout",
                 run_id=run_id,
                 timeout=settings.brave_search_enrichment_timeout_seconds,
             )
         except Exception as e:
-            knowledge_enrichment_result = {
-                "error": str(e),
-            }
+            skip_reason = type(e).__name__
             logger.warning(
                 "knowledge_enrichment_await_error",
                 run_id=run_id,
-                error=str(e),
+                error_type=type(e).__name__,
             )
-    return knowledge_context, knowledge_enrichment_result
+    if skip_reason:
+        observe("snapshot", "knowledge_context", lambda: {"reason": skip_reason}, run_id=run_id)
+    return knowledge_context
 
 
 async def _resolve_response_context_summary(
@@ -3005,7 +3003,7 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
         )
 
         # Knowledge enrichment: launch Brave Search in parallel (non-blocking).
-        enrichment_task, knowledge_enrichment_result = _launch_knowledge_enrichment(
+        enrichment_task, enrichment_skip_reason = _launch_knowledge_enrichment(
             state, run_id, user_language
         )
 
@@ -3065,8 +3063,8 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
 
         # =====================================================================
         # Await knowledge enrichment (Brave) if a task was launched.
-        knowledge_context, knowledge_enrichment_result = await _await_knowledge_enrichment(
-            enrichment_task, knowledge_enrichment_result, run_id
+        knowledge_context = await _await_knowledge_enrichment(
+            enrichment_task, enrichment_skip_reason, run_id
         )
 
         resolved_references, enriched_query, anticipated_needs = _extract_qi_response_hints(
@@ -3468,14 +3466,6 @@ async def response_node(state: MessagesState, config: RunnableConfig) -> dict[st
                 cards=user_display_mode in RESPONSE_DISPLAY_MODES_WITH_CARDS,
             )
         )
-        # Knowledge Enrichment (Brave Search): Store result for debug panel
-        state_update["knowledge_enrichment_result"] = knowledge_enrichment_result
-        # Memory Injection: Store debug details for debug panel (memory tuning)
-        state_update["memory_injection_debug"] = context_bundle.memory_injection_debug
-        # RAG Spaces: Store debug details for debug panel
-        state_update["rag_injection_debug"] = context_bundle.rag_injection_debug
-        # Journals: Store debug details for debug panel
-        state_update["journal_injection_debug"] = context_bundle.journal_injection_debug
         # Personal Journals — propagate the injected entry IDs of the CURRENT turn
         # so the next turn's extraction can perform deferred self-evaluation
         # (T → T+1, ADR-079). Reset on conversation reset is gracefully handled:

@@ -159,9 +159,11 @@ class VoiceSettings(BaseSettings):
         default=VOICE_PARALLEL_TIMEOUT_SECONDS_DEFAULT,
         gt=0.0,
         le=60.0,
-        description="Timeout for parallel voice generation task (seconds). "
-        "Voice LLM (~2s) + 3 TTS sentences (~4s) = ~6s minimum. "
-        "Set to 15s to account for network variability.",
+        description="How long the answer's progressive or parallel voice may still "
+        "run once the answer is complete (seconds); past it, it is cancelled. The "
+        "answer is voiced again directly unless that voice's engine is down (a "
+        "sentence sent once a failure was known failed too). Voice LLM (~2s) + 3 TTS "
+        "sentences (~4s) = ~6s minimum; the default leaves room for network variability.",
     )
 
     # ========================================================================

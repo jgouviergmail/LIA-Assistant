@@ -41,6 +41,8 @@ class TTSProviderError(Exception):
     Recognised codes (kept in sync with the TTS clients):
     - ``api_key_missing``: no provider key configured for the active
       ``voice_tts`` override (admin must add it via the Provider Keys UI).
+    - ``address_missing``: the engine is a server the instance runs (Ollama),
+      and no address is configured for it.
     - ``provider_timeout``: HTTP timeout while calling the provider.
     - ``provider_rate_limited``: HTTP 429 from the provider; ``retry_after``
       may carry the seconds suggested by the ``Retry-After`` header.

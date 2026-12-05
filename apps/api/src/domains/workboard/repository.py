@@ -55,6 +55,7 @@ from src.domains.workboard.board_queries import (
     BoardFilters,
     apply_assignee,
     apply_category,
+    is_late,
     mentions_word,
     needs_me_stmt,
     priority_rank,
@@ -137,10 +138,7 @@ class WorkboardRepository(BaseRepository[WorkboardTicket]):
         if filters.priorities:
             stmt = stmt.where(WorkboardTicket.priority.in_(filters.priorities))
         if filters.overdue:
-            stmt = stmt.where(
-                WorkboardTicket.due_at < now_utc(),
-                WorkboardTicket.status.not_in(tuple(sorted(CLOSED_STATUSES))),
-            )
+            stmt = stmt.where(is_late(now_utc()))
         if filters.due_before is not None:
             stmt = stmt.where(WorkboardTicket.due_at <= filters.due_before)
         if filters.query:

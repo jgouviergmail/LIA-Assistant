@@ -43,6 +43,13 @@ class KeyScope(str, Enum):
 
 #: Family prefix (``:``-separated segments, no trailing colon) → scope.
 KEY_FAMILIES: dict[str, KeyScope] = {
+    "debug:observation": KeyScope.GLOBAL,
+    "debug:observation:lease": KeyScope.USER_RUNTIME,
+    "debug:observation:feed": KeyScope.USER_RUNTIME,
+    "debug:observation:seen": KeyScope.USER_RUNTIME,
+    "debug:observation:size": KeyScope.USER_RUNTIME,
+    "debug:observation:operation": KeyScope.USER_RUNTIME,
+    "debug:observation:rate": KeyScope.USER_RUNTIME,
     "news:image": KeyScope.USER_CACHE,
     "world:runtime": KeyScope.GLOBAL,
     "world:ticket": KeyScope.USER_RUNTIME,
@@ -223,6 +230,8 @@ KEY_FAMILIES: dict[str, KeyScope] = {
     "fishaudio:capacity": KeyScope.GLOBAL,
     # The Fish Audio voices an account offers (its own, licensed, pinned): a vendor cache.
     "fishaudio:voices": KeyScope.GLOBAL,
+    # The voices a speech model of the instance's Ollama server names: a server cache.
+    "ollama:voices": KeyScope.GLOBAL,
     # Designed voices waiting to be saved into the instance's library (ADR-345).
     "fishaudio:design": KeyScope.GLOBAL,
     "avatar:lease": KeyScope.GLOBAL,

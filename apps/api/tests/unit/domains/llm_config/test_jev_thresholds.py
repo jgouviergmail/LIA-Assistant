@@ -12,11 +12,11 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.constants import JEV_DEFAULT_TIMEOUT_SECONDS
 from src.core.context import current_tracker
 from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
 from src.domains.llm_config import jev_settings
+from src.domains.llm_config.constants import LLM_DEFAULTS
 from src.domains.llm_config.jev_gates import gate_defaults
 from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.llm_config.jev_settings import (
@@ -175,8 +175,12 @@ async def test_every_attempt_carries_its_snapshot_thresholds() -> None:
 
 
 async def test_a_call_waits_as_long_as_its_slot_says() -> None:
-    """The database first: no ceiling of the code's own over the slot's timeout."""
-    for stored, expected in ((12.0, 12.0), (None, JEV_DEFAULT_TIMEOUT_SECONDS)):
+    """The database first: no ceiling of the code's own over the slot's timeout.
+
+    With no stored value the slot's own default stands in, never a constant of the code's.
+    """
+    slot_default = LLM_DEFAULTS[JEV_USAGES[EMAIL].llm_type].timeout_seconds
+    for stored, expected in ((12.0, 12.0), (None, slot_default)):
         override = SimpleNamespace(**dict.fromkeys(jev_settings.OVERRIDE_FIELDS))
         override.provider, override.model, override.timeout_seconds = (
             "typesafe",

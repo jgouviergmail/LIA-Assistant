@@ -1,5 +1,6 @@
 """The real native structured door and SDK use one wire request and preserve paid refusals."""
 
+import asyncio
 import json
 from decimal import Decimal
 from unittest.mock import AsyncMock
@@ -15,7 +16,11 @@ from src.core.config import settings
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.domains.news.ai.planning import plan_assist
 from src.domains.news.job_state import NewsCallPermit
-from src.domains.news.retries import NewsCallNotSent, NewsProviderBackpressure
+from src.domains.news.retries import (
+    NewsCallCancelledBeforeStart,
+    NewsCallNotSent,
+    NewsProviderBackpressure,
+)
 from src.domains.news.translation.planning import plan_translation
 from src.infrastructure.scheduler import news_model
 from src.infrastructure.web_content.html import NewsBlock
@@ -49,7 +54,7 @@ async def test_real_native_door_never_resends_and_does_not_drop_known_usage(
         (NewsBlock("x", "paragraph", "The budget is 125 euros in 2026."),),
         language="fr",
         config=config,
-        context_tokens=20000,
+        context_tokens=config.max_tokens + 16_000,
     ).units[0]
     assert unit.translation is not None
     output = {
@@ -164,3 +169,54 @@ async def test_real_native_door_never_resends_and_does_not_drop_known_usage(
             assert result.usage.run_id == f"news:{permit.job_id}"
         assert len(wire) == 1
         assert guard.call_args.args[0] == permit.user_id
+
+
+async def test_a_run_stopped_before_its_call_started_is_not_a_refusal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A cancellation that lands in the preflight is proof that nothing left, never a verdict.
+
+    Filed as a local refusal it failed the job for good and the run went on as if nobody had
+    stopped it: the adapter names it, so the runner can queue the work again and stay cancelled.
+    """
+    config = get_llm_config_for_agent(settings, "news_translation")
+    unit = plan_translation(
+        (NewsBlock("x", "paragraph", "The budget is 125 euros in 2026."),),
+        language="fr",
+        config=config,
+        context_tokens=config.max_tokens + 16_000,
+    ).units[0]
+    wire: list[httpx.Request] = []
+    in_preflight = asyncio.Event()
+
+    async def transport(request: httpx.Request) -> httpx.Response:
+        wire.append(request)
+        return httpx.Response(500)
+
+    async def preflight(*_args: object, **_kwargs: object) -> None:
+        in_preflight.set()
+        await asyncio.Event().wait()  # the account's allowance is being read when the stop lands
+
+    monkeypatch.setattr("src.domains.shared.consultation_sink._collector_factory", None)
+    monkeypatch.setattr("src.infrastructure.llm.structured_output.enforce_usage_limit", preflight)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(transport)) as http:
+        sdk = AsyncOpenAI(api_key="fixture", http_client=http, max_retries=4)
+        llm = ChatOpenAI(
+            model=config.model,
+            api_key=SecretStr("fixture"),
+            root_async_client=sdk,
+            async_client=sdk.chat.completions,
+            max_retries=4,
+        )
+        monkeypatch.setattr(news_model, "get_llm", lambda *args, **kwargs: llm)
+        permit = NewsCallPermit(uuid4(), uuid4(), uuid4(), 0, Decimal("1"))
+        call = asyncio.create_task(news_model.invoke_news_model(permit, unit, config))
+        await asyncio.wait_for(in_preflight.wait(), timeout=10)
+        call.cancel()
+        (outcome,) = await asyncio.gather(call, return_exceptions=True)
+
+    assert wire == []
+    assert isinstance(outcome, NewsCallNotSent)  # nothing left: the reservation may be released
+    assert str(outcome) != "news_local_preflight_refused"  # nothing refused it either
+    assert isinstance(outcome, NewsCallCancelledBeforeStart)
+    assert isinstance(outcome.__cause__, asyncio.CancelledError)

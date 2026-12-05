@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -31,6 +32,7 @@ from src.domains.agents.utils.react_budget import (
     TIMEOUT_ATTRIBUTION_MARGIN,
     loop_compute_seconds,
     loop_tool_seconds,
+    react_compute_budget_seconds,
     react_exit_reason,
     tool_timeout_message,
 )
@@ -60,7 +62,7 @@ class TestTheDelegatedHalfIsNowBounded:
         """Reporting delegated time as ``compute_budget`` would tell the user the
         model thought too long when in fact a sub-agent did — the invented
         diagnosis ADR-182 removed, pointing the other way."""
-        reasoning = _state(compute=float(settings.react_agent_timeout_seconds) + 1.0)
+        reasoning = _state(compute=react_compute_budget_seconds() + 1.0)
         delegated = _state(compute=10.0, tool=float(settings.react_tool_budget_seconds) + 1.0)
 
         assert react_exit_reason(reasoning) == "compute_budget"
@@ -228,9 +230,14 @@ class TestAnMcpCallKeepsItsOwnBound:
         from src.core.constants import MCP_ITERATIVE_TASK_SUFFIX
         from src.domains.agents.orchestration.step_timeouts import compute_step_timeout
 
-        assert compute_step_timeout(
-            f"mcp_user_770baa3e{MCP_ITERATIVE_TASK_SUFFIX}", None
-        ) == pytest.approx(float(settings.mcp_react_step_timeout_seconds))
+        # Every slot answers within a second: the family's own bound is the one under test
+        # (a slot's timeout lifts it, ``TestTheSlotOutranksTheFamily``).
+        with patch(
+            "src.domains.llm_config.cache.LLMConfigOverrideCache.get_override",
+            return_value={"timeout_seconds": 1},
+        ):
+            bound = compute_step_timeout(f"mcp_user_770baa3e{MCP_ITERATIVE_TASK_SUFFIX}", None)
+        assert bound == pytest.approx(float(settings.mcp_react_step_timeout_seconds))
 
     def test_a_native_tool_is_unaffected(self) -> None:
         from src.domains.agents.orchestration.step_timeouts import compute_step_timeout

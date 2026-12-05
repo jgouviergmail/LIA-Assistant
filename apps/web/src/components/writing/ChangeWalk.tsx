@@ -18,6 +18,7 @@ export function ChangeWalk({
   at,
   total,
   onStep,
+  legend,
   className,
 }: {
   lng: Language;
@@ -25,13 +26,15 @@ export function ChangeWalk({
   at: number;
   total: number;
   onStep: (by: 1 | -1) => void;
+  /** What the marks mean, when they are not the revisions' green and red. */
+  legend?: string;
   className?: string;
 }) {
   const { t } = useTranslation(lng);
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', className)}>
       <p className="min-w-0 basis-full text-xs text-muted-foreground sm:flex-1 sm:basis-0">
-        {t('writing.changesLegend')}
+        {legend ?? t('writing.changesLegend')}
       </p>
       <p role="status" className="ms-auto text-xs tabular-nums text-muted-foreground">
         {t('writing.changePosition', {

@@ -24,6 +24,7 @@ from src.core.field_names import (
 )
 from src.core.tool_outcome import explicit_success
 from src.domains.agents.constants import AgentResultStatus, make_agent_result_key
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.orchestration.schemas import (
     AgentResult,
     AgentResultData,
@@ -789,7 +790,7 @@ def map_execution_result_to_agent_result(
             # Data Registry LOT 5.2: Collect registry_updates from each step
             step_registry = getattr(step_result, "registry_updates", None)
             if step_registry:
-                aggregated_registry_updates.update(step_registry)
+                merge_registry_items_into(aggregated_registry_updates, step_registry)
                 logger.debug(
                     "step_registry_updates_collected",
                     step_id=step_id,

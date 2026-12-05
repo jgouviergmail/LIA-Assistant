@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VersionEngine, VersionSessionState } from '../native-version';
+import type { VersionOutline } from '../version-outline';
 
 /** How a page is opened: its host, its file, and what the engine is told of a failure. */
 type Open = (
@@ -10,17 +11,40 @@ type Open = (
   options: { documentMode: string }
 ) => Promise<VersionEngine>;
 
-const { openNativeWord } = vi.hoisted(() => ({ openNativeWord: vi.fn<Open>() }));
+const { openNativeWord, outlinePackages } = vi.hoisted(() => ({
+  openNativeWord: vi.fn<Open>(),
+  outlinePackages: vi.fn<(before: string, saved: string) => Promise<VersionOutline>>(),
+}));
 vi.mock('../native-open', () => ({
   openNativeWord,
   nativeFile: (base64: string) => new File([base64], 'document.docx'),
 }));
-import { markVersionChanges, mountNativeVersion, NativeVersionSession } from '../native-version';
+vi.mock('../version-outline', async importOriginal => ({
+  ...(await importOriginal<typeof import('../version-outline')>()),
+  outlinePackages,
+}));
+import {
+  EMPTY_VERSION_STATE,
+  markVersionChanges,
+  NativeVersionSession,
+  openNativeVersion,
+  OUTLINE_CLASSES,
+  PROVISIONAL_OUTLINE_MS,
+} from '../native-version';
 
 const CHANGED = {
   summary: { hasChanges: true },
   applyEligibility: { tracked: { status: 'candidate' } },
 };
+const BLOCKED = {
+  summary: { hasChanges: true },
+  applyEligibility: { tracked: { status: 'blocked' } },
+};
+
+/** What the version changed, paragraph by paragraph, as the packages tell it. */
+function outline(overrides: Partial<VersionOutline> = {}): VersionOutline {
+  return { marked: [], removed: 0, layout: false, styles: false, ...overrides };
+}
 
 /** An engine holding one document: what it lists, and what its comparison answers. */
 function engine(
@@ -29,20 +53,20 @@ function engine(
     changes?: { id: string; author?: string }[];
     diff?: unknown;
     doc?: boolean;
+    /** The state its list of revisions is in when first asked. */
+    status?: string;
   } = {}
 ) {
-  const { name = 'page', changes = [], diff = CHANGED, doc = true } = options;
+  const { name = 'page', changes = [], diff = CHANGED, doc = true, status = 'ready' } = options;
   const listeners = new Set<(slice: { listStatus: string }) => void>();
   const calls: string[] = [];
-  const compare = vi.fn(async (input: { targetSnapshot: unknown }) => {
-    calls.push(`compare:${JSON.stringify(input.targetSnapshot)}`);
-    return diff;
-  });
   const instance: VersionEngine = {
     ui: {
       trackChanges: {
         observe(listener) {
           listeners.add(listener);
+          // The engine tells the current state at once, as SuperDoc's controller does.
+          listener({ listStatus: status });
           return () => {
             listeners.delete(listener);
           };
@@ -52,13 +76,35 @@ function engine(
           calls.push(`scroll:${id}`);
         },
       },
+      decorations: {
+        highlight: (id, layer) => {
+          calls.push(`layer:${id}:${layer.scope}`);
+          return {
+            replace: targets =>
+              calls.push(
+                `outline:${targets
+                  .map(({ target, className }) => `${target.start.blockId}=${className}`)
+                  .join(',')}`
+              ),
+            dispose: () => calls.push('layer:dispose'),
+          };
+        },
+      },
+      viewport: {
+        scrollIntoView: async ({ target }) => {
+          calls.push(`view:${target.blockId}`);
+        },
+      },
     },
     activeEditor: doc
       ? {
           doc: {
             diff: {
               capture: async () => ({ of: name }),
-              compare,
+              compare: async input => {
+                calls.push(`compare:${JSON.stringify(input.targetSnapshot)}`);
+                return diff;
+              },
               apply: async () => {
                 calls.push('apply');
               },
@@ -75,8 +121,14 @@ function engine(
     instance,
     calls,
     listening: () => listeners.size,
-    list: (status: string) => listeners.forEach(listener => listener({ listStatus: status })),
+    list: (state: string) => listeners.forEach(listener => listener({ listStatus: state })),
   };
+}
+
+/** Let every pending step of the marking run. */
+async function settle() {
+  for (let round = 0; round < 10; round++) await Promise.resolve();
+  await new Promise(resolve => setTimeout(resolve, 0));
 }
 
 describe('marking what a version changed', () => {
@@ -99,9 +151,7 @@ describe('marking what a version changed', () => {
   });
 
   it('marks nothing when the engine cannot write the differences as revisions', async () => {
-    const base = engine({
-      diff: { summary: { hasChanges: true }, applyEligibility: { tracked: { status: 'blocked' } } },
-    });
+    const base = engine({ diff: BLOCKED });
 
     await expect(markVersionChanges(base.instance, engine().instance)).resolves.toBe(false);
 
@@ -120,67 +170,124 @@ describe('marking what a version changed', () => {
 });
 
 describe('a saved version on its page', () => {
-  it('counts and walks the changes of this version, never a revision the document held', async () => {
-    const page = engine({
-      changes: [
-        { id: 'held', author: 'Jeanne' },
-        { id: 'first', author: 'Version 3' },
-        { id: 'second', author: 'Version 3' },
-      ],
-    });
+  function session(page: ReturnType<typeof engine>) {
     const states: VersionSessionState[] = [];
-    const session = new NativeVersionSession(page.instance, 'Version 3', state =>
-      states.push(state)
+    const swapped = vi.fn();
+    const port = new NativeVersionSession(
+      page.instance,
+      EMPTY_VERSION_STATE,
+      state => states.push(state),
+      swapped
     );
+    return { port, states, swapped };
+  }
 
-    page.list('loading');
-    page.list('ready');
-    expect(states).toEqual([
-      { listed: false, total: 2 },
-      { listed: true, total: 2 },
+  it('gives way to the page carrying the revisions, and walks them', async () => {
+    const saved = engine({ name: 'saved' });
+    const base = engine({ name: 'before' });
+    const { port, states, swapped } = session(saved);
+
+    port.showRevisions(base.instance, ['first', 'second']);
+    await port.reveal(1);
+    await port.reveal(5);
+
+    expect(port.compared).toBe(true);
+    expect(swapped).toHaveBeenCalledTimes(1);
+    expect(states.at(-1)).toMatchObject({ phase: 'tracked', total: 2 });
+    // The saved page is let go; the one shown fits the window, and is walked.
+    expect(saved.calls).toEqual(['destroy']);
+    expect(base.calls).toEqual(['zoom:fit-width', 'scroll:second']);
+  });
+
+  it('outlines what the version changed on its own page, in the order it stands', async () => {
+    const saved = engine();
+    const { port, states } = session(saved);
+
+    port.showOutline(
+      outline({
+        marked: [
+          { id: 'P1', added: false },
+          { id: 'P2', added: true },
+        ],
+        removed: 3,
+        layout: true,
+      })
+    );
+    await port.reveal(1);
+
+    expect(port.compared).toBe(false);
+    expect(states.at(-1)).toEqual({
+      phase: 'outlined',
+      total: 2,
+      removed: 3,
+      layout: true,
+      styles: false,
+      provisional: false,
+    });
+    expect(saved.calls).toEqual([
+      'layer:lia-version-outline:block',
+      `outline:P1=${OUTLINE_CLASSES.changed},P2=${OUTLINE_CLASSES.added}`,
+      'view:P2',
     ]);
-    expect(session.compared).toBe(true);
-
-    await session.reveal(1);
-    await session.reveal(5);
-    expect(page.calls).toEqual(['scroll:second']);
   });
 
-  it('walks nothing on a page that shows the version alone', async () => {
-    const page = engine({ changes: [{ id: 'held', author: 'Jeanne' }] });
-    const states: VersionSessionState[] = [];
-    const session = new NativeVersionSession(page.instance, null, state => states.push(state));
+  it('says a version whose paragraphs are the same is unchanged, and marks nothing', async () => {
+    const saved = engine();
+    const { port, states } = session(saved);
 
-    page.list('ready');
-    await session.reveal(0);
+    port.showOutline(outline({ styles: true }));
+    await port.reveal(0);
 
-    expect(session.compared).toBe(false);
-    expect(states).toEqual([{ listed: true, total: 0 }]);
-    expect(page.calls).toEqual([]);
+    expect(states.at(-1)).toEqual({ ...EMPTY_VERSION_STATE, phase: 'unchanged', styles: true });
+    expect(saved.calls).toEqual([]);
   });
 
-  it('lets go of the engine once, and says nothing afterwards', () => {
-    const page = engine();
-    const published = vi.fn();
-    const session = new NativeVersionSession(page.instance, 'Version 2', published);
+  it('says what it could not tell, rather than marking anything', () => {
+    const saved = engine();
+    const { port, states } = session(saved);
 
-    session.fit();
-    session.dispose();
-    session.dispose();
-    page.list('ready');
+    port.showOutline(null);
 
-    expect(page.calls).toEqual(['zoom:fit-width', 'destroy']);
-    expect(page.listening()).toBe(0);
-    expect(published).not.toHaveBeenCalled();
+    expect(states.at(-1)?.phase).toBe('unmarked');
+    expect(saved.calls).toEqual([]);
+  });
+
+  it('lets go of its page and its marks once, and says nothing afterwards', () => {
+    const saved = engine();
+    const { port, states } = session(saved);
+    port.showOutline(outline({ marked: [{ id: 'P1', added: false }] }));
+    states.length = 0;
+
+    port.fit();
+    port.dispose();
+    port.dispose();
+    port.showOutline(outline());
+
+    expect(port.signal.aborted).toBe(true);
+    expect(saved.calls.slice(-3)).toEqual(['zoom:fit-width', 'layer:dispose', 'destroy']);
+    expect(states).toEqual([]);
+  });
+
+  it('lets go of a page carrying revisions that arrives once it is closed', () => {
+    const { port } = session(engine());
+    const base = engine();
+
+    port.dispose();
+    port.showRevisions(base.instance, ['first']);
+
+    expect(base.calls).toEqual(['destroy']);
   });
 });
 
 describe('opening a version in the history', () => {
   const hosts = { compared: document.createElement('div'), saved: document.createElement('div') };
-  const callbacks = { state: vi.fn(), error: vi.fn() };
+  const callbacks = { state: vi.fn<(state: VersionSessionState) => void>(), error: vi.fn() };
 
   beforeEach(() => {
     openNativeWord.mockReset();
+    outlinePackages
+      .mockReset()
+      .mockResolvedValue(outline({ marked: [{ id: 'P1', added: false }] }));
     callbacks.state.mockReset();
     callbacks.error.mockReset();
   });
@@ -204,140 +311,219 @@ describe('opening a version in the history', () => {
     ]);
   }
 
+  const phases = () => callbacks.state.mock.calls.map(([state]) => state.phase);
+
+  function open(before: string | null | undefined, signal = new AbortController().signal) {
+    return openNativeVersion(hosts, { saved: 'two', before }, 'Version 2', signal, callbacks);
+  }
+
   it('opens the first version alone, to be read', async () => {
     const saved = engine();
     serve({ saved });
 
-    const session = await mountNativeVersion(
-      hosts,
-      { saved: 'one', before: null },
-      'Version 1',
-      new AbortController().signal,
-      callbacks
-    );
+    const session = await open(null);
 
     expect(opened()).toEqual([['saved', 'viewing']]);
+    expect(outlinePackages).not.toHaveBeenCalled();
     expect(session.compared).toBe(false);
+    expect(phases()).toEqual(['alone']);
     expect(saved.calls).toEqual([]);
   });
 
-  it('shows the page of the version before with the changes marked, and lets the other go', async () => {
-    const [compared, saved] = [engine({ name: 'before' }), engine({ name: 'saved' })];
+  it('shows the saved page first, then the page of the version before with the revisions', async () => {
+    const compared = engine({ name: 'before', changes: [{ id: 'one', author: 'Version 2' }] });
+    const saved = engine({ name: 'saved' });
     serve({ compared, saved });
 
-    const session = await mountNativeVersion(
-      hosts,
-      { saved: 'two', before: 'one' },
-      'Version 2',
-      new AbortController().signal,
-      callbacks
-    );
+    const session = await open('one');
 
+    // Handed back as soon as the saved page is open: its changes are still being marked.
+    expect(phases()).toEqual(['marking']);
+    await settle();
+    expect(outlinePackages).toHaveBeenCalledWith('one', 'two');
     expect(opened()).toEqual([
       ['compared', 'editing'],
       ['saved', 'viewing'],
     ]);
+    expect(phases()).toEqual(['marking', 'tracked']);
     expect(session.compared).toBe(true);
     expect(compared.calls).toContain('apply');
     expect(compared.calls).not.toContain('destroy');
     expect(saved.calls).toEqual(['destroy']);
   });
 
-  it.each([
-    ['the two pages are the same', engine({ diff: { summary: { hasChanges: false } } })],
-    ['the engine cannot compare them', engine({ doc: false })],
-  ])('shows the saved version as it is when %s', async (_, compared) => {
-    const saved = engine();
-    serve({ compared, saved });
+  it('outlines the changed paragraphs while the engine still writes its revisions', async () => {
+    vi.useFakeTimers();
+    try {
+      const compared = engine({ status: 'loading', changes: [{ id: 'one', author: 'Version 2' }] });
+      const saved = engine();
+      serve({ compared, saved });
 
-    const session = await mountNativeVersion(
-      hosts,
-      { saved: 'two', before: 'one' },
-      'Version 2',
-      new AbortController().signal,
-      callbacks
-    );
+      await open('one');
+      await vi.advanceTimersByTimeAsync(PROVISIONAL_OUTLINE_MS - 1);
+      // A version marked before the delay never shows the outline.
+      expect(saved.calls).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(saved.calls).toEqual([
+        'layer:lia-version-outline:block',
+        `outline:P1=${OUTLINE_CLASSES.changed}`,
+      ]);
+      expect(callbacks.state.mock.lastCall?.[0]).toMatchObject({
+        phase: 'marking',
+        provisional: true,
+      });
 
-    expect(session.compared).toBe(false);
-    // Nothing was written on the page of the version before, which is let go.
-    expect(compared.calls).not.toContain('apply');
-    expect(compared.calls.at(-1)).toBe('destroy');
-    expect(saved.calls).toEqual([]);
+      compared.list('ready');
+      await vi.advanceTimersByTimeAsync(0);
+
+      // The revisions replace the outline, and the saved page goes with it.
+      expect(callbacks.state.mock.lastCall?.[0]).toMatchObject({
+        phase: 'tracked',
+        provisional: false,
+      });
+      expect(saved.calls.slice(-2)).toEqual(['layer:dispose', 'destroy']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('shows the saved version when the one before it does not open', async () => {
+  it('counts only the revisions this comparison signed, once the engine has listed them', async () => {
+    const compared = engine({
+      status: 'loading',
+      changes: [
+        { id: 'held', author: 'Jeanne' },
+        { id: 'mine', author: 'Version 2' },
+      ],
+    });
+    serve({ compared, saved: engine() });
+
+    const session = await open('one');
+    await settle();
+    expect(phases()).toEqual(['marking']);
+
+    compared.list('ready');
+    await settle();
+
+    expect(callbacks.state.mock.lastCall?.[0]).toMatchObject({ phase: 'tracked', total: 1 });
+    expect(compared.listening()).toBe(0);
+    await session.reveal(0);
+    expect(compared.calls.at(-1)).toBe('scroll:mine');
+  });
+
+  it.each([
+    ['cannot write the changes as revisions', engine({ diff: BLOCKED })],
+    ['finds the two pages the same', engine({ diff: { summary: { hasChanges: false } } })],
+    ['cannot compare them', engine({ doc: false })],
+    ['writes revisions none of which are this version’s', engine({ changes: [] })],
+  ])(
+    'outlines the changed paragraphs on the saved page when the engine %s',
+    async (_, compared) => {
+      const saved = engine();
+      serve({ compared, saved });
+
+      const session = await open('one');
+      await settle();
+
+      expect(session.compared).toBe(false);
+      expect(phases()).toEqual(['marking', 'outlined']);
+      expect(saved.calls).toContain(`outline:P1=${OUTLINE_CLASSES.changed}`);
+      // The page of the version before is let go: it is never shown.
+      expect(compared.calls.at(-1)).toBe('destroy');
+    }
+  );
+
+  it('outlines the changed paragraphs when the page of the version before does not open', async () => {
     const saved = engine();
     serve({ saved });
 
-    const session = await mountNativeVersion(
-      hosts,
-      { saved: 'two', before: 'one' },
-      'Version 2',
-      new AbortController().signal,
-      callbacks
-    );
+    const session = await open('one');
+    await settle();
 
     expect(session.compared).toBe(false);
-    expect(saved.calls).toEqual([]);
+    expect(phases()).toEqual(['marking', 'outlined']);
+  });
+
+  it('never opens the version before when no paragraph changed', async () => {
+    outlinePackages.mockResolvedValue(outline({ layout: true }));
+    const saved = engine();
+    serve({ compared: engine(), saved });
+
+    await open('one');
+    await settle();
+
+    expect(opened()).toEqual([['saved', 'viewing']]);
+    expect(callbacks.state.mock.calls.map(([state]) => state)).toEqual([
+      { ...EMPTY_VERSION_STATE, phase: 'unchanged', layout: true },
+    ]);
+  });
+
+  it('asks the engine when the packages cannot be read, and says so when it cannot tell', async () => {
+    outlinePackages.mockRejectedValue(new Error('writing_version_unreadable'));
+    const compared = engine({ diff: BLOCKED });
+    serve({ compared, saved: engine() });
+
+    await open('one');
+    await settle();
+
+    expect(opened()).toEqual([
+      ['compared', 'editing'],
+      ['saved', 'viewing'],
+    ]);
+    expect(phases()).toEqual(['marking', 'unmarked']);
+  });
+
+  it('shows the saved page as it is when the version before cannot be read', async () => {
+    serve({ compared: engine(), saved: engine() });
+
+    await open(undefined);
+    await settle();
+
+    expect(opened()).toEqual([['saved', 'viewing']]);
+    expect(phases()).toEqual(['unmarked']);
   });
 
   it('fails when the saved version does not open, leaving no engine behind', async () => {
     const compared = engine();
     serve({ compared });
 
-    await expect(
-      mountNativeVersion(
-        hosts,
-        { saved: 'two', before: 'one' },
-        'Version 2',
-        new AbortController().signal,
-        callbacks
-      )
-    ).rejects.toThrow('writing_native_unavailable');
+    await expect(open('one')).rejects.toThrow('writing_native_unavailable');
+    await settle();
 
     expect(compared.calls).toEqual(['destroy']);
   });
 
-  it('leaves no engine behind when the version is closed while it opens', async () => {
-    const [compared, saved] = [engine(), engine()];
+  it('leaves no engine behind when the version is closed while it is marked', async () => {
+    const compared = engine({ status: 'loading', changes: [{ id: 'one', author: 'Version 2' }] });
+    const saved = engine();
+    serve({ compared, saved });
     const controller = new AbortController();
-    openNativeWord.mockImplementation(async host => {
-      // The row is closed while both pages are still opening.
-      controller.abort(new Error('closed'));
-      return (host === hosts.compared ? compared : saved).instance;
-    });
 
-    await expect(
-      mountNativeVersion(
-        hosts,
-        { saved: 'two', before: 'one' },
-        'Version 2',
-        controller.signal,
-        callbacks
-      )
-    ).rejects.toThrow('closed');
+    await open('one', controller.signal);
+    await settle();
+    controller.abort();
+    await settle();
 
-    expect(compared.calls).toContain('destroy');
-    expect(saved.calls).toEqual(['destroy']);
+    expect(saved.calls.at(-1)).toBe('destroy');
+    expect(compared.calls.at(-1)).toBe('destroy');
+    expect(compared.listening()).toBe(0);
+    expect(phases()).toEqual(['marking']);
   });
 
   it('tells only the failures of the page it shows', async () => {
-    const [compared, saved] = [engine(), engine()];
-    serve({ compared, saved });
-    await mountNativeVersion(
-      hosts,
-      { saved: 'two', before: 'one' },
-      'Version 2',
-      new AbortController().signal,
-      callbacks
-    );
+    const compared = engine({ changes: [{ id: 'one', author: 'Version 2' }] });
+    serve({ compared, saved: engine() });
+    await open('one');
     const failureOf = (host: HTMLElement) => {
       const call = openNativeWord.mock.calls.find(([opened]) => opened === host);
       if (!call) throw new Error('The page must have been opened');
       return call[3];
     };
 
-    // The saved version was let go: what it says is nobody's.
+    // While the saved page is shown, the page being marked says nothing to the reader.
+    failureOf(hosts.compared)();
+    expect(callbacks.error).not.toHaveBeenCalled();
+    await settle();
+    // Once the revisions are shown, the saved page was let go: what it says is nobody's.
     failureOf(hosts.saved)();
     expect(callbacks.error).not.toHaveBeenCalled();
     failureOf(hosts.compared)();

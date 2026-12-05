@@ -351,3 +351,79 @@ check never writes. Refused before its check, the ledger keeps what it had seen;
 the turn a new fact was about to start, the fact stays new (`condition_ledger.with_check_error`).
 The next admitted check rewrites the field, as every check does. Decision and guards:
 [ADR-265, amendment 2026-11-12](ADR-265-Routine-Week-Timeline-And-Run-History.md).
+
+## Amendment 2026-12-04 — a routine may wait on what LIA keeps itself
+
+**Owner request (2026-12-04)**: with everything the product now holds, enrich what may start a
+routine. Six conditions read the person's connected sources (mail, tasks, calendar, documents,
+weather, a public page); the records LIA keeps itself, and the contact book the dashboard
+already reads, started nothing.
+
+**Decision.** Five condition types join `CONDITION_TYPES`, each read with no model, through the
+door its own feature reads by — which holds every gate, so a switch turned off, a consent not
+given or a feature never set up is `not_configured`, never « nothing new »:
+
+| Type | Parameters | A fact is | Door |
+|---|---|---|---|
+| `news_match` | `query` (required) | an article LIA keeps for the person's News whose translated title or preview holds the words | `briefing.news_card.fetch_news_matches` |
+| `sms_received` | `query` (optional) | an SMS received inside the SMS summary's window | `sms.summary.read_sms_signal` (assistant consent) |
+| `health_threshold` | `metric`, `direction`, `value` | today's value of a measure at or past the level, once per local day | `briefing.fetchers.fetch_health` |
+| `ticket_needs_me` | none | a REASON a workboard ticket needs the person: it waits on them, or it is late | `briefing.workboard_card.fetch_board_needs` |
+| `birthday_upcoming` | `within_days` (0 = the day itself) | a contact's birthday inside the window, once a year | `briefing.fetchers.fetch_birthdays` |
+
+What the cold review of the first version changed, each a defect it would have shipped:
+
+1. **A board is a snapshot.** Keyed on a ticket's state under the keys-seen ledger, a ticket
+   that waited on the person, was answered and waited again was never told again: its key had
+   been seen. `ticket_needs_me` joins `SNAPSHOT_CONDITION_TYPES` beside the watched page
+   (ADR-387), and its facts are the ticket's REASONS — two keys, « waiting » and « late » — so
+   that a late ticket LIA then asks about has a new need, and the one it had stays told once the
+   question is answered. The reasons are read by the clauses the « needs me » set is made of
+   (`board_queries.waits_on`, `is_late`, now its one spelling): a late ticket waiting on a PEER
+   is late, never « waiting on me ». The whole set is read (`ROUTINE_BOARD_WATCH_MAX_TICKETS`,
+   those waiting first): a page of it would let a ticket pushed out read as new once back.
+2. **An SMS filter is judged where the text is whole.** The door hands a caller an excerpt; a
+   word past it never matched. `read_sms_signal(matching=…)` filters behind the door, on the
+   sender, their name and the whole text. The read is bounded like the door's two other callers
+   (`sms_identity_timeout_seconds`), and what they already give up on — an SMS arriving while
+   they are read, a directory or a store not answering — is a source failure, not a traceback.
+3. **A News filter is one the News search can read.** Its needle refuses a text with no
+   searchable character; a routine kept with one would have failed every check it ever made.
+   Refused at the API boundary (`ConditionConfig._news_refusal`), with the same normalisation.
+4. **A day is fixed before the read.** A health value read across midnight is filed under the day
+   that ended — told twice at worst — where the other order spent the new day's key.
+5. **A birthday window is read whole**, up to the contact book's own bound: under the card's few
+   items, a birthday past the first ones would have been announced late or never.
+
+**The clock.** The four local records are checked on `SCHEDULED_ACTIONS_CONDITION_CHECK_MINUTES`.
+A birthday changes with the day and its check reads the whole contact book at the provider:
+`SCHEDULED_ACTIONS_BIRTHDAY_CHECK_MINUTES` (default in `core/constants.py`), a few readings a
+day. A cadence of whole hours, two at least, is said in hours on the card and in the studio —
+« every 360 min » is a sum left to the reader.
+
+**The contract.** `ConditionConfig` moved to `scheduled_actions/condition_schemas.py` with its
+three tables (`CONDITION_PARAMS_READ_BY`, the new `CONDITION_PARAMS_REQUIRED`,
+`HEALTH_CONDITION_METRICS`). A measure summed over the day admits `above` alone: « below » would
+hold from midnight. The list publishes what the studio offers — `health_condition_metrics`,
+`birthday_condition_max_days` — and the studio offers only the types the server publishes a
+check interval for, so a web build ahead of its server proposes nothing it cannot run.
+
+**On the record.** A check opens one section of the `routine_condition` surface per type (news,
+sms, health, workboard, birthdays), as before: filed `failed` on a refusal, not at all when
+nothing was there to open. No model is called, so no spend is recorded beyond what the surface
+already accounts for.
+
+**Left out, and why.** « A meeting report is ready » and « an analysed mail of a category »
+were candidates: the first is already a delivery of its own, the second overlaps `mail_match`
+and would read a paid analysis the routine did not ask for. An access code is never archived
+(`sms.sensitive_filter`), so an SMS routine never fires on one — by the archive's design.
+
+**Guards.** `test_condition_evaluators.py` (each fact's identity, each gate, the midnight
+crossing, the door's bound), `test_schemas.py` (per-type parameters, a News filter held to the
+feed's own needle), `test_condition_ledger.py` (a need met that comes back),
+`test_condition_ticks_pg.py` (each new type through the ledger's life on PostgreSQL, a
+completeness assert over `CONDITION_TYPES`, a level told once a day, a ticket told again),
+`workboard/test_repository_db.py` (each reason by the set's own clauses),
+`test_sms_summary.py` (a word past the excerpt), `news/test_routine_watch.py` (the feed's own
+statement, the two refusals), `routine-studio-condition.spec.ts` (the studio's two journeys, a
+phone included).

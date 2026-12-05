@@ -1,5 +1,9 @@
 # AgentsRouterLowConfidenceHigh - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04.
+
 **Severity**: Warning
 **Component**: Agents (LangGraph Router)
 **Impact**: Poor routing quality, incorrect intent classification, suboptimal agent selection
@@ -694,7 +698,7 @@ class RouterNode:
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **LangGraph Agents Observability** - `http://localhost:3000/d/agents-langgraph`
+- **LangGraph Agents Observability** - `http://localhost:3000/d/07-agents-pipeline`
   - Panel: "Router Confidence Distribution" - Histogram of confidence scores
   - Panel: "Low Confidence Rate" - Percentage <0.6
   - Panel: "Router Decisions by Intention" - Intent distribution

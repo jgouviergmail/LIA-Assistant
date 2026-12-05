@@ -100,10 +100,6 @@ WRAPPERS: dict[str, tuple[str, ...]] = {
         "src.domains.media.ai.answers:WorkBrief",
         "src.domains.media.ai.answers:TranslatedText",
     ),
-    "infrastructure/llm/evaluation_pipeline.py": (
-        "src.infrastructure.llm.evaluation_pipeline:RelevanceScore",
-        "src.infrastructure.llm.evaluation_pipeline:HallucinationScore",
-    ),
     "infrastructure/proactive/discussion_llm.py": (
         "src.domains.proactive_discussions.llm_contracts:ContextInterpretation",
         "src.domains.proactive_discussions.rule_controls:RuleCompilation",
@@ -329,6 +325,27 @@ DECLARED: dict[Bound, Declaration] = {
     ),
     ("WordPassageProposal", "edits[].paragraphs", "maxItems"): Stated(
         "writing_assist_prompt", "edit_paragraphs_max"
+    ),
+    # Writing: a chart read in a selection
+    ("ModelChartReading", "title", "maxLength"): Stated(
+        "writing_chart_prompt", "chart_title_max_chars"
+    ),
+    ("ModelChartReading", "category", "maxLength"): Stated(
+        "writing_chart_prompt", "chart_label_max_chars"
+    ),
+    ("ModelChartReading", "series", "maxItems"): Stated("writing_chart_prompt", "chart_series_max"),
+    ("ModelChartReading", "series[].name", "maxLength"): Stated(
+        "writing_chart_prompt", "chart_label_max_chars"
+    ),
+    ("ModelChartReading", "series[].unit", "maxLength"): Stated(
+        "writing_chart_prompt", "chart_unit_max_chars"
+    ),
+    ("ModelChartReading", "points", "maxItems"): Stated("writing_chart_prompt", "chart_points_max"),
+    ("ModelChartReading", "points[].label", "maxLength"): Stated(
+        "writing_chart_prompt", "chart_label_max_chars"
+    ),
+    ("ModelChartReading", "points[].values", "maxItems"): Stated(
+        "writing_chart_prompt", "chart_series_max"
     ),
     # Tool assists
     ("EventDraft", "summary", "maxLength"): Unreachable("an event title"),

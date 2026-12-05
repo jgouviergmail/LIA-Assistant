@@ -4,7 +4,7 @@
 
 **Versión**: 6.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.1.0
+**Aplicación**: LIA v6.2.0
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
@@ -59,7 +59,7 @@ El stack es deliberadamente clásico:
 | Modelos | OpenAI, Anthropic, Google Gemini, DeepSeek, Perplexity, Qwen, y cualquier modelo local mediante Ollama |
 | Logs | JSON estructurado, datos personales filtrados |
 
-Un modelo local funciona sin coste de API, enteramente en tu casa. La API se ejecuta en varios workers; una elección de líder en Redis reserva las tareas programadas a uno solo de ellos. Cada subsistema opcional se activa con un flag, y la configuración sigue una sola cascada: lo que el administrador ajusta en la aplicación prevalece sobre el entorno, que prevalece sobre las constantes del código. Quise una sola cascada porque una constante que diverge en silencio de la configuración real produce los bugs más difíciles de ver.
+Un modelo local funciona sin coste de API, enteramente en tu casa. La API se ejecuta en varios workers: un líder elegido en Redis ejecuta las tareas programadas, y PostgreSQL atestigua un worker muerto para liberar su trabajo. Cada subsistema opcional se activa con un flag, y la configuración sigue una sola cascada: lo que el administrador ajusta en la aplicación prevalece sobre el entorno, que prevalece sobre las constantes del código. Quise una sola cascada porque una constante que diverge en silencio de la configuración real produce los bugs más difíciles de ver.
 
 Un instalador guiado hace unas pocas preguntas, crea la cuenta de administrador sin escribir ningún secreto en claro, comprueba que la instalación funciona de verdad y sabe reconfigurarla más adelante sin volver a pedir las claves ([instalar LIA](/es/faq#faq-self_hosting)).
 
@@ -223,9 +223,9 @@ Hay dos límites que conviene conocer. Estas medidas no demuestran por sí solas
 
 ## 11. Observar y medir
 
-La supervisión viene integrada en el despliegue: Prometheus y Grafana para las métricas, Loki para los logs, Tempo para las trazas, Langfuse para las llamadas a los modelos, Alertmanager para las alertas. El código define cientos de métricas, una treintena de dashboards se entregan listos para usar, y la emisión de métricas es defensiva: una métrica que falla no tumba una petición.
+La supervisión viene integrada en el despliegue: Prometheus y Grafana para las métricas, Loki para los logs, Tempo para las trazas, Langfuse para las llamadas a los modelos, Alertmanager para las alertas. El código define cientos de métricas, unos treinta y cinco dashboards se entregan listos para usar, y la emisión de métricas es defensiva: una métrica que falla no tumba una petición.
 
-También puse la depuración en la interfaz, porque un agente es difícil de depurar: el panel de debug muestra para cada intercambio la intención, el plan, cada herramienta y cada llamada al modelo, y se ve por qué una petición ha costado cara o por qué se eligió tal dominio sin abrir Grafana.
+También puse la depuración en la interfaz, porque un agente es difícil de depurar: abierto, el panel de debug sigue cada intercambio en directo, intención, plan, herramientas y llamadas al modelo, y cerrado no cuesta nada; se ve por qué una petición ha costado cara sin abrir Grafana.
 
 En cuanto a los costes, cada euro que la plataforma paga por una persona se rastrea, se muestra, se atribuye y se contabiliza para ella, sea cual sea la forma en que se gastó. Existe un techo de gasto de la instancia junto a las cuotas por cuenta, porque varias cuentas multiplicadas por su cuota siguen siendo un gasto sin límite. Un operador apaga una capacidad sin volver a desplegar: lo que el despliegue autoriza y lo que el operador elige se combinan, y prevalece el menor de los dos límites.
 

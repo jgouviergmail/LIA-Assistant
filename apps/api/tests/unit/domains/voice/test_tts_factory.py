@@ -7,6 +7,7 @@ from typing import Any, get_args
 import pytest
 
 from src.domains.llm_config.cache import LLMConfigOverrideCache
+from src.domains.voice import ollama_tts_client
 from src.domains.voice.client import EdgeTTSClient
 from src.domains.voice.elevenlabs_tts_client import ElevenLabsTTSClient
 from src.domains.voice.exceptions import TTSProviderError
@@ -20,6 +21,7 @@ from src.domains.voice.factory import (
 )
 from src.domains.voice.families import (
     TTS_FAMILIES,
+    TtsAccess,
     TtsBilling,
     TtsControl,
     controls_for,
@@ -27,6 +29,7 @@ from src.domains.voice.families import (
 )
 from src.domains.voice.fishaudio.tts_client import FishAudioTTSClient
 from src.domains.voice.gemini_tts_client import GeminiTTSClient
+from src.domains.voice.ollama_tts_client import OllamaTTSClient
 from src.domains.voice.openai_tts_client import OpenAITTSClient
 
 pytestmark = pytest.mark.unit
@@ -61,9 +64,24 @@ class TestFamilies:
             "elevenlabs",
         }
 
-    @pytest.mark.parametrize(("provider", "paid"), [("edge", False), ("gemini", True), ("x", True)])
+    @pytest.mark.parametrize(
+        ("provider", "paid"), [("edge", False), ("ollama", False), ("gemini", True), ("x", True)]
+    )
     def test_is_paid_follows_the_family(self, provider: str, paid: bool) -> None:
         assert config(provider).is_paid is paid
+
+    def test_what_reaching_a_provider_takes_is_declared_never_read_off_its_billing(self) -> None:
+        access = {family.provider: family.access for family in TTS_FAMILIES.values()}
+        assert access["edge"] is TtsAccess.OPEN
+        # A server the instance runs bills nothing, and must still be found.
+        assert access["ollama"] is TtsAccess.ADDRESS
+        assert TTS_FAMILIES["ollama"].billing is TtsBilling.FREE
+        assert {p for p, a in access.items() if a is TtsAccess.KEY} == {
+            "openai",
+            "elevenlabs",
+            "gemini",
+            "fishaudio",
+        }
 
 
 class TestControlsPerModel:
@@ -150,12 +168,26 @@ class TestServing:
         finally:
             await client.close()
 
+    async def test_the_instances_own_server_is_served_by_its_address_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        keys(monkeypatch)  # no provider key anywhere
+        monkeypatch.setattr(ollama_tts_client, "resolve_ollama_url", lambda: "http://o.test:11434")
+        client = get_tts_client_sync(config("ollama", model="phonon"), strict=True)
+        try:
+            assert isinstance(client, OllamaTTSClient)
+            assert client.model == "phonon"
+        finally:
+            await client.close()
+
     @pytest.mark.parametrize(
         ("provider", "reason"),
         [
             ("openai", "api_key_missing"),
             ("gemini", "api_key_missing"),
             ("fishaudio", "api_key_missing"),
+            # A server nobody named: its own reason, never « a key is missing ».
+            ("ollama", "address_missing"),
             ("azure", "no_client"),
         ],
     )
@@ -163,6 +195,7 @@ class TestServing:
         self, monkeypatch: pytest.MonkeyPatch, provider: str, reason: str
     ) -> None:
         keys(monkeypatch)
+        monkeypatch.setattr(ollama_tts_client, "resolve_ollama_url", lambda: None)
         with pytest.raises(TTSProviderError) as caught:
             get_tts_client_sync(config(provider), strict=True)
         assert caught.value.code == "tts_unavailable"
@@ -252,3 +285,50 @@ class TestConfig:
         for voice in (cfg.voice_male, cfg.voice_female):
             assert len(voice) == 32 and int(voice, 16) >= 0  # a library model id
         assert cfg.voice_male != cfg.voice_female
+
+    async def test_an_ollama_slot_speaks_with_the_checkpoints_own_voice_until_one_is_named(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A slot's own blob, as the admin form always writes one — empty of voices here.
+        override: dict[str, Any] = {
+            "provider": "ollama",
+            "model": "phonon",
+            "provider_config": "{}",
+        }
+        monkeypatch.setattr(
+            LLMConfigOverrideCache,
+            "get_override",
+            classmethod(lambda cls, slot: override if slot == "voice_tts" else None),
+        )
+        cfg = await get_tts_config("voice_tts")
+        # The one voice every speech model has, whatever the avatar's gender.
+        assert (cfg.voice_male, cfg.voice_female) == ("default", "default")
+        override["provider_config"] = '{"voice_female": "Zoey"}'
+        named = await get_tts_config("voice_tts")
+        assert (named.voice_male, named.voice_female) == ("default", "Zoey")
+
+    @pytest.mark.parametrize(("stated", "bound"), [(180.0, 180.0), (None, 60.0)])
+    async def test_an_ollama_request_is_bounded_by_the_timeout_its_slot_shows(
+        self, monkeypatch: pytest.MonkeyPatch, stated: float | None, bound: float
+    ) -> None:
+        """A server the instance runs is as fast as its hardware: the bound the
+        administrator reads beside the model is the one a request gets."""
+        override: dict[str, Any] = {
+            "provider": "ollama",
+            "model": "phonon",
+            "provider_config": "{}",
+            "timeout_seconds": stated,
+        }
+        monkeypatch.setattr(
+            LLMConfigOverrideCache,
+            "get_override",
+            classmethod(lambda cls, slot: override if slot == "voice_tts" else None),
+        )
+        monkeypatch.setattr(ollama_tts_client, "resolve_ollama_url", lambda: "http://o.test:11434")
+        cfg = await get_tts_config("voice_tts")
+        client = get_tts_client_sync(cfg, strict=True)
+        try:
+            assert isinstance(client, OllamaTTSClient)
+            assert client._http_client.timeout.read == bound
+        finally:
+            await client.close()

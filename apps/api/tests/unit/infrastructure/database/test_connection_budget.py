@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.core.constants import WORKER_LIVENESS_CONNECTIONS, WORKER_LIVENESS_CONNECTIONS_PEAK
 from src.infrastructure.database.connection_budget import (
     ConnectionBudgetError,
     compute_connection_budget,
@@ -73,8 +74,8 @@ def _settings(
 def test_single_worker_dev_profile_fits():
     settings = _settings(workers=1)
     budget = compute_connection_budget(settings)
-    # 1*(30+30) + 1*8 + 1*4 = 72 <= (200 - 5)
-    assert budget.burst_total == 72
+    # 1*(30+30) + 1*8 + 1*4 + one liveness session at its peak <= (200 - 5)
+    assert budget.burst_total == 72 + WORKER_LIVENESS_CONNECTIONS_PEAK
     assert budget.usable == 195
     assert budget.fits
     assert validate_connection_budget(settings) == []
@@ -83,42 +84,44 @@ def test_single_worker_dev_profile_fits():
 def test_four_worker_default_profile_overcommits():
     settings = _settings(workers=4)
     budget = compute_connection_budget(settings)
-    # 4*60 + 4*8 + 4*4 = 288 > 195 — the F004 overcommit.
-    assert budget.burst_total == 288
+    # 4*60 + 4*8 + 4*4 + four liveness sessions at their peak > 195 — the F004 overcommit.
+    overcommit = 288 + 4 * WORKER_LIVENESS_CONNECTIONS_PEAK
+    assert budget.burst_total == overcommit
     assert not budget.fits
     warnings = validate_connection_budget(settings)
     assert len(warnings) == 1
     assert "overcommit" in warnings[0]
-    assert "288" in warnings[0] and "195" in warnings[0]
+    assert str(overcommit) in warnings[0] and "195" in warnings[0]
 
 
 def test_right_sized_four_worker_profile_fits():
     settings = _settings(workers=4, pool=20, overflow=10)
     budget = compute_connection_budget(settings)
-    # 4*30 + 32 + 16 = 168 <= 195
-    assert budget.burst_total == 168
+    # 4*30 + 32 + 16 + four liveness sessions at their peak <= 195
+    assert budget.burst_total == 168 + 4 * WORKER_LIVENESS_CONNECTIONS_PEAK
     assert budget.fits
     assert validate_connection_budget(settings) == []
 
 
 def test_enforce_fails_fast_in_production_on_overcommit():
     """F004: production refuses to boot on an overcommit (fail-fast)."""
-    settings = _settings(workers=4, is_production=True)  # 288 > 195
+    settings = _settings(workers=4, is_production=True)  # overcommits 195
     with pytest.raises(ConnectionBudgetError) as exc:
         enforce_connection_budget(settings)
-    assert "288" in str(exc.value) and "195" in str(exc.value)
+    burst = compute_connection_budget(settings).burst_total
+    assert str(burst) in str(exc.value) and "195" in str(exc.value)
 
 
 def test_enforce_only_warns_in_development_on_overcommit():
     """F004: development is not blocked — the overcommit is returned as a warning."""
-    settings = _settings(workers=4, is_production=False)  # 288 > 195
+    settings = _settings(workers=4, is_production=False)  # overcommits 195
     warnings = enforce_connection_budget(settings)
     assert len(warnings) == 1 and "overcommit" in warnings[0]
 
 
 def test_enforce_passes_in_production_when_profile_fits():
     """F004: a right-sized production profile boots with no warning."""
-    settings = _settings(workers=4, pool=20, overflow=10, is_production=True)  # 168 <= 195
+    settings = _settings(workers=4, pool=20, overflow=10, is_production=True)  # fits 195
     assert enforce_connection_budget(settings) == []
 
 
@@ -169,7 +172,9 @@ class TestThePersistentFloor:
 
     def test_persistent_total_counts_every_pool_minimum_across_workers(self):
         settings = _settings(workers=4, pool=5, ckpt_min=1, store_min=1)
-        assert compute_connection_budget(settings).persistent_total == 4 * (5 + 1 + 1)
+        assert compute_connection_budget(settings).persistent_total == 4 * (
+            5 + 1 + 1 + WORKER_LIVENESS_CONNECTIONS
+        )
 
     def test_persistent_total_is_a_floor_of_the_burst(self):
         settings = _settings(workers=4, pool=5, overflow=15, ckpt_min=1, store_min=2)

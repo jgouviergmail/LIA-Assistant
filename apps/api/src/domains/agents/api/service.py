@@ -24,12 +24,12 @@ from src.core.constants import (
 )
 from src.core.conversation_execution import RunAdmission
 from src.core.conversation_target import ConversationRef
+from src.core.debug_observation import observe
 from src.core.field_names import (
     FIELD_ERROR_TYPE,
     FIELD_RUN_ID,
 )
 from src.core.i18n import normalize_language, resolve_language
-from src.core.turn_verdicts import verdict_collector
 from src.domains.agents.api.archive_metadata import (
     build_assistant_metadata,
     build_hitl_question_metadata,
@@ -69,14 +69,11 @@ from src.domains.agents.services.card_composition_service import composition_sco
 from src.domains.agents.services.orchestration.approval_decision import (
     HitlDecisionStaleError,
 )
-from src.domains.agents.services.streaming.deferred_debug import (
-    capture_registers_debug,
-    deferred_debug_chunks,
-)
 from src.domains.agents.services.streaming.done_metadata import with_done_enrichments
 from src.domains.agents.services.streaming.followup_metadata import pop_turn_extras
 from src.domains.agents.services.streaming.journey_timing import JourneyTiming
 from src.domains.agents.services.streaming.latency_sli import observe_pre_graph_phase
+from src.domains.agents.services.streaming.register_debug import registers_debug
 from src.domains.agents.services.streaming.voice_coordinator import (
     VoiceStreamContext,
     VoiceStreamCoordinator,
@@ -662,7 +659,6 @@ class AgentService(
                     # The silent corrections the turn makes to itself (B8):
                     # same scope as the two registers, so a turn that stops
                     # mid-flight still publishes what it had to repair.
-                    verdict_collector(),
                     # Last in, first out: settled before the tracker files (lot 3).
                     embedding_prefetch,
                 ):
@@ -785,18 +781,6 @@ class AgentService(
                         ttl_seconds=settings.hitl_pending_data_ttl_seconds,
                     )
 
-                    # Pre-compute debug panel flag for this user (zero-overhead when disabled)
-                    # Admin: system_setting.debug_panel_enabled
-                    # Non-admin: system_setting.debug_panel_user_access_enabled AND user.debug_panel_enabled
-                    debug_panel_for_user = False
-                    try:
-                        from src.domains.system_settings.debug_access import can_read_debug
-
-                        if user_obj:
-                            debug_panel_for_user = await can_read_debug(user_obj)
-                    except Exception as e:
-                        logger.debug("debug_panel_pre_compute_failed", error=str(e))
-
                     # Create StreamingService with HITL dependencies
                     streaming_service = StreamingService(
                         conv_service=conv_service,
@@ -804,7 +788,6 @@ class AgentService(
                         tracker=tracker,
                         user_message=user_message,
                         user_id=str(user_id),
-                        debug_panel_enabled=debug_panel_for_user,
                         is_hitl_resumption=is_hitl_resumption,
                     )
 
@@ -1111,10 +1094,7 @@ class AgentService(
                             # answer.
                             note_answered(archived_assistant_msg_id)
 
-                    # Capture while the collectors still exist; emission follows accounting.
-                    register_snapshot = capture_registers_debug(
-                        run_id, enabled=debug_panel_for_user
-                    )
+                    observe("snapshot", "registers_pending", registers_debug, run_id=run_id)
                     logger.info(
                         "new_service_architecture_stream_completed",
                         run_id=run_id,
@@ -1266,22 +1246,6 @@ class AgentService(
                 await voice_coordinator.backfill_tts_pass2(
                     temp_tracker, conv_service, archived_assistant_msg_id
                 )
-
-                # =============================================================
-                # Debug Panel: Emit background-extraction results (post-await)
-                # =============================================================
-                # The post-response extractions (journals, open loops) run
-                # fire-and-forget; await_run_id_tasks has completed here so
-                # their pop-once debug caches are populated. One merge chunk
-                # per populated family (see streaming/extraction_debug.py).
-                if debug_panel_for_user:
-                    # The deferred half of the panel: the background
-                    # extractions just awaited, and ADR-263's captured registers
-                    # (B8). Assembled behind ONE door — every
-                    # `try` and every `for` written here is paid by this
-                    # function, which is the codebase's worst hotspot.
-                    for debug_chunk in deferred_debug_chunks(run_id, registers=register_snapshot):
-                        yield debug_chunk
 
                 # Yield done chunk with complete aggregated token metadata
                 # CRITICAL: Skip done chunk if HITL interrupt was emitted

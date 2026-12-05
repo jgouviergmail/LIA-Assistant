@@ -55,6 +55,7 @@ from src.domains.agents.tools.base import ConnectorTool
 from src.domains.agents.tools.common import ToolErrorCode
 from src.domains.agents.tools.decorators import connector_tool
 from src.domains.agents.tools.exceptions import ToolValidationError
+from src.domains.agents.tools.location_resolution import ResolvedLocation
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.places_environment import (
@@ -63,19 +64,26 @@ from src.domains.agents.tools.places_environment import (
 )
 from src.domains.agents.tools.places_formatting import (
     _format_place,
-    _surface_status_and_identity,
-    distance_fields,
     format_place_details,
 )
 from src.domains.agents.tools.validation_helpers import validate_positive_int_or_default
 from src.domains.agents.utils.distance import circle_to_viewport
 from src.domains.agents.utils.i18n_location import DistanceSource
 from src.domains.connectors.clients.google_geocoding_helpers import forward_geocode
-from src.domains.connectors.clients.google_places_client import GooglePlacesClient
+from src.domains.connectors.clients.google_places_client import (
+    PLACE_DETAILS_FIELDS,
+    GooglePlacesClient,
+    place_search_fields,
+)
 from src.domains.connectors.media_attribution import with_attribution
 from src.domains.connectors.models import ConnectorType
 
 logger = structlog.get_logger(__name__)
+
+#: The coverage token of a single place's details that measured its air quality:
+#: a batch never does, so a later batch of the place keeps that card (ADR-022
+#: amendment 2026-12-04).
+_COVERAGE_AIR_QUALITY = "airQuality"
 
 
 # ============================================================================
@@ -414,7 +422,12 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                     f"location '{location}' could not be geocoded."
                 )
 
-            return {"success": True, "data": result_data, "from_cache": cache_flag(result)}
+            return {
+                "success": True,
+                "data": result_data,
+                "from_cache": cache_flag(result),
+                "coverage": place_search_fields(detail_level),
+            }
 
         else:
             # TEXT SEARCH: Semantic search with optional location restriction
@@ -491,7 +504,12 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                     f"location '{location}' could not be geocoded."
                 )
 
-            return {"success": True, "data": response_data, "from_cache": cache_flag(result)}
+            return {
+                "success": True,
+                "data": response_data,
+                "from_cache": cache_flag(result),
+                "coverage": place_search_fields(detail_level),
+            }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
         """Format search places as Data Registry UnifiedToolOutput."""
@@ -515,6 +533,7 @@ class SearchPlacesTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             operation=search_mode,
             center=data.get("center"),
             radius=data.get("radius_meters"),
+            coverage=result.get("coverage"),
         )
 
 
@@ -535,7 +554,8 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 
     MULTI-ORDINAL FIX (2026-01-01): Supports batch mode for multi-reference queries.
     - Single mode: place_id="abc123" → fetch one place
-    - Batch mode: place_ids=["abc123", "def456"] → fetch multiple places in parallel
+    - Batch mode: place_ids=["abc123", "def456"] → fetch multiple places in parallel,
+      each shaped by the same ``_fetch_details`` door as a single fetch
     """
 
     connector_type = ConnectorType.GOOGLE_PLACES
@@ -572,6 +592,50 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         else:
             raise ValueError("Either place_id or place_ids must be provided")
 
+    async def _fetch_details(
+        self,
+        client: GooglePlacesClient,
+        place_id: str,
+        *,
+        use_cache: bool,
+        language: str,
+        position: ResolvedLocation | None,
+    ) -> tuple[dict[str, Any], bool | None]:
+        """Fetch ONE place and shape it as every place-details card reads it.
+
+        The single fetch and the batch both go through this door, so a place
+        fetched with others reads exactly as a place fetched alone. The batch
+        used to build a "simplified" dict of its own: it paid the full details
+        field mask yet kept neither the photos, the hours, the summary, the
+        reviews nor the paid attributes, and skipped the Street View hero. The
+        registry merging last-write-wins per place id, a batch run after a
+        search replaced the search's photo-bearing item with an imageless one
+        (production turn, 2026-12-04).
+
+        Args:
+            client: Google Places client.
+            place_id: Google Place ID.
+            use_cache: Whether the client may answer from its Redis cache.
+            language: User language for the localized derived fields.
+            position: The user's implicit position (distance origin), if known.
+
+        Returns:
+            The normalized details and the cache provenance of the answer.
+        """
+        place = await client.get_place_details(place_id=place_id, use_cache=use_cache)
+        # Normalize via the shared details formatter (2026-08 audit: the paid
+        # Enterprise + Atmosphere attributes must reach the card).
+        details = format_place_details(
+            place,
+            language=language,
+            center_lat=position.lat if position else None,
+            center_lon=position.lon if position else None,
+            distance_source=position.source if position else None,
+        )
+        # Street View hero fallback (lot SV): only when Places has no photo.
+        await apply_street_view_fallback(details)
+        return details, cache_flag(place)
+
     async def _execute_single(
         self,
         client: GooglePlacesClient,
@@ -588,35 +652,19 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 
         # User location for distance calculation — shared implicit cascade
         # (browser > last_known > home)
-        center_lat: float | None = None
-        center_lon: float | None = None
-        distance_source: str | None = None
+        position = await resolve_implicit_location(self.runtime)
 
-        implicit_loc = await resolve_implicit_location(self.runtime)
-        if implicit_loc:
-            center_lat = implicit_loc.lat
-            center_lon = implicit_loc.lon
-            distance_source = implicit_loc.source
-
-        place = await client.get_place_details(
-            place_id=place_id,
+        details, from_cache = await self._fetch_details(
+            client,
+            place_id,
             use_cache=not force_refresh,
-        )
-
-        # Normalize via the shared details formatter (2026-08 audit: the paid
-        # Enterprise + Atmosphere attributes must reach the card).
-        details = format_place_details(
-            place,
             language=language,
-            center_lat=center_lat,
-            center_lon=center_lon,
-            distance_source=distance_source,
+            position=position,
         )
-        # Street View hero fallback (lot SV): only when Places has no photo.
-        await apply_street_view_fallback(details)
 
         # Air quality AT THE PLACE (2026-08) — detail only, fail-quiet. Reuses
-        # the tool's own dependency resolution (no second lookup path).
+        # the tool's own dependency resolution (no second lookup path). Never
+        # in a batch: a list does not fire one billed call pair per place.
         _injected, deps = self._get_deps_or_fallback(self.runtime)
         if deps is not None:
             await attach_place_air_quality(
@@ -627,14 +675,19 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             "get_place_details_success",
             user_id=str(user_id),
             place_id=place_id,
-            has_distance=distance_source is not None,
+            has_distance=position is not None,
         )
 
+        coverage = list(PLACE_DETAILS_FIELDS)
+        if details.get("has_air_quality"):
+            # A batch never reads it: a later batch of the place keeps this card.
+            coverage.append(_COVERAGE_AIR_QUALITY)
         return {
             "success": True,
             "data": details,
             "mode": "single",
-            "from_cache": cache_flag(place),
+            "from_cache": from_cache,
+            "coverage": coverage,
         }
 
     async def _execute_batch(
@@ -658,15 +711,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
 
         # User location for distance calculation — shared implicit cascade
         # (browser > last_known > home)
-        center_lat: float | None = None
-        center_lon: float | None = None
-        distance_source: str | None = None
-
-        implicit_loc = await resolve_implicit_location(self.runtime)
-        if implicit_loc:
-            center_lat = implicit_loc.lat
-            center_lon = implicit_loc.lon
-            distance_source = implicit_loc.source
+        position = await resolve_implicit_location(self.runtime)
 
         # Fetch all places in parallel
         cache_flags: dict[str, bool | None] = {}
@@ -676,50 +721,14 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
         ) -> tuple[str, dict[str, Any] | None, str | None, bool | None]:
             """Return one place's id, details, failure kind and cache provenance."""
             try:
-                place = await client.get_place_details(
-                    place_id=pid,
+                details, from_cache = await self._fetch_details(
+                    client,
+                    pid,
                     use_cache=not force_refresh,
+                    language=language,
+                    position=position,
                 )
-
-                # Format the detailed place info (simplified for batch)
-                display_name = place.get("displayName", {})
-                location = place.get("location", {})
-
-                place_lat = location.get("latitude")
-                place_lon = location.get("longitude")
-
-                place_id_value = place.get("id")
-                details = {
-                    "id": place_id_value,
-                    "place_id": place_id_value,
-                    "name": display_name.get("text", "Unknown"),
-                    "address": place.get("formattedAddress", ""),
-                    "location": {"lat": place_lat, "lon": place_lon},
-                    "types": place.get("types", []),
-                    "google_maps_url": place.get("googleMapsUri"),
-                }
-
-                details.update(
-                    distance_fields(
-                        place_lat, place_lon, center_lat, center_lon, distance_source, language
-                    )
-                )
-
-                # Contact info
-                if place.get("nationalPhoneNumber"):
-                    details["phone"] = place.get("nationalPhoneNumber")
-                if place.get("websiteUri"):
-                    details["website"] = place.get("websiteUri")
-
-                # Ratings
-                if place.get("rating"):
-                    details["rating"] = place.get("rating")
-                    details["rating_count"] = place.get("userRatingCount", 0)
-
-                # Status + primary type (a closed place must be visible in batch too)
-                _surface_status_and_identity(place, details)
-
-                return (pid, details, None, cache_flag(place))
+                return (pid, details, None, from_cache)
             except Exception as error:
                 # Its kind, never its words: a provider's text can quote the request (ADR-317).
                 kind = type(error).__name__
@@ -754,6 +763,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             "errors": errors if errors else None,
             "from_cache": any_cached(cache_flags.values()),
             "cache_flags": cache_flags,
+            "coverage": list(PLACE_DETAILS_FIELDS),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -784,6 +794,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
                 operation="details",
                 from_cache=result.get("from_cache", False),
                 cache_flags=result.get("cache_flags"),
+                coverage=result.get("coverage"),
             )
 
             # Build batch summary
@@ -809,6 +820,7 @@ class GetPlaceDetailsTool(ToolOutputMixin, ConnectorTool[GooglePlacesClient]):
             places=[details],
             operation="details",
             from_cache=result.get("from_cache", False),
+            coverage=result.get("coverage"),
         )
         output.metadata["mode"] = "single"
         return output

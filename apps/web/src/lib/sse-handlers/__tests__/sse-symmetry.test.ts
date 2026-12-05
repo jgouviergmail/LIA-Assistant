@@ -40,8 +40,6 @@ const BACKEND_CONTRACT_TYPES = [
   'execution_step',
   'registry_update',
   'application_state_changed',
-  'debug_metrics',
-  'debug_metrics_update',
   'hitl_interrupt',
   'hitl_interrupt_metadata',
   'hitl_question_token',
@@ -64,6 +62,10 @@ const BACKEND_CONTRACT_TYPES = [
  * justification for why the type is deliberately not handled.
  */
 const ACKNOWLEDGED_UNHANDLED = [] as const;
+
+// Previous servers may still send these aggregates. Their handlers deliberately
+// read nothing: diagnostics now use a separate, visible-only observation stream.
+const RETIRED_COMPATIBILITY_TYPES = ['debug_metrics', 'debug_metrics_update'] as const;
 
 function parseBackendLiteral(source: string): string[] {
   const literalBlock = source.match(/type:\s*Literal\[([\s\S]*?)\]\s*=\s*Field/);
@@ -99,9 +101,11 @@ describe('SSE contract symmetry', () => {
     expect(contradictions).toEqual([]);
   });
 
-  it('every registered handler targets a type that exists in the backend contract', () => {
+  it('every registered handler targets the current contract or a declared retired type', () => {
     const phantoms = getRegisteredSSEHandlers().filter(
-      type => !(BACKEND_CONTRACT_TYPES as readonly string[]).includes(type)
+      type =>
+        !(BACKEND_CONTRACT_TYPES as readonly string[]).includes(type) &&
+        !(RETIRED_COMPATIBILITY_TYPES as readonly string[]).includes(type)
     );
 
     expect(
@@ -119,6 +123,19 @@ describe('SSE contract symmetry', () => {
 });
 
 describe('retired SSE events', () => {
+  it.each(RETIRED_COMPATIBILITY_TYPES)('discards %s without reading its payload', type => {
+    const { context, dispatch } = buildHandlerContext();
+    const chunk: ChatStreamChunk = { type, content: '' };
+    Object.defineProperty(chunk, 'metadata', {
+      get() {
+        throw new Error('Retired diagnostic payload was read');
+      },
+    });
+    expect(BACKEND_CONTRACT_TYPES).not.toContain(type);
+    expect(() => processSSEChunk(chunk, context)).not.toThrow();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   // ADR-374: the collection previews left. A server still running the previous
   // release can emit their event while this client is already the new one.
   it('ignores a result_preview from an earlier server without error or state change', () => {

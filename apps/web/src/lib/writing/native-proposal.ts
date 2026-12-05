@@ -8,6 +8,8 @@ import {
 
 const SHOWN = { initial: 'original', revision: 'markup', final: 'final' } as const;
 // The page is paper in both themes: insertions green and deletions red, as a reviewer expects.
+// Changed formatting is orange, set by `.writing-review-palette` (`native-word.css`): the
+// engine takes no formatting colour here.
 export const REVIEW_COLOURS = { insertion: '#15803d', deletion: '#dc2626' } as const;
 
 /** Who wrote a proposal's own revisions, and when: what tells them from any other revision. */

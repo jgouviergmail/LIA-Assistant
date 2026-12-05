@@ -1,5 +1,10 @@
 # CriticalDatabaseConnections - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. The alert that watches this failure today:
+> [PostgresConnectionsNearLimit](PostgresConnectionsNearLimit.md).
+
 **Severity**: critical
 **Component**: postgresql
 **Impact**: Nouvelles requêtes échouent, service outage imminent, erreurs cascading dans API
@@ -755,11 +760,11 @@ curl -s "http://localhost:9090/api/v1/query?query=(pg_stat_database_numbackends{
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **PostgreSQL Monitoring**: `http://localhost:3000/d/postgresql`
+- **PostgreSQL Monitoring**: `http://localhost:3000/d/03-infra-resources`
   - Panel: "Active Connections by State"
   - Panel: "Connection Pool Utilization %"
   - Panel: "Long-Running Queries"
-- **API Overview**: `http://localhost:3000/d/api-overview`
+- **API Overview**: `http://localhost:3000/d/04-http-api`
   - Panel: "Database Errors"
 
 ### Prometheus Queries
@@ -905,7 +910,7 @@ Root Cause: [Suspected or "Unknown - investigating"]
 Need: [DBA expertise / Infrastructure scaling / Business approval]
 
 Dashboards:
-- PostgreSQL: http://localhost:3000/d/postgresql
+- PostgreSQL: http://localhost:3000/d/03-infra-resources
 - Prometheus: http://localhost:9090/graph?g0.expr=(pg_stat_database_numbackends%7Bdatname%3D%22lia%22%7D%2Fpg_settings_max_connections)*100
 
 Next Steps: [What you plan to do]

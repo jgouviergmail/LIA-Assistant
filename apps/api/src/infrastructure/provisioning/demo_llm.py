@@ -19,12 +19,14 @@ Created: 2026-08-07 (live-demonstrator programme, first bring-up)
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 import structlog
 from sqlalchemy import select
 
 from src.core.config import settings
+from src.core.reasoning_intent import ReasoningIntent
 from src.domains.llm.models import LLMModel, LLMModelPricing, PricingUnitEnum
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.llm_config.constants import LLM_DEFAULTS, LLM_PROVIDERS
@@ -133,6 +135,12 @@ async def apply_demo_llm_configuration(session: Any) -> int:
     if not overrides:
         logger.info("demo_llm_configuration_skipped", reason="no_provider_configured")
         return 0
+    # The code defaults carry production's efforts, sized for the models production runs:
+    # inherited by this single model they would be rounded to its nearest level (medium up
+    # to high on a model offering none/low/high/max). The operator's level replaces them;
+    # an empty setting leaves every row's effort as it stands.
+    level = settings.demo_instance_llm_reasoning_level
+    effort = asdict(ReasoningIntent(level=level)) if level else None
 
     existing = {
         row.llm_type: row
@@ -142,11 +150,18 @@ async def apply_demo_llm_configuration(session: Any) -> int:
         row = existing.get(llm_type)
         if row is None:
             session.add(
-                LLMConfigOverride(llm_type=llm_type, provider=llm_provider, model=llm_model)
+                LLMConfigOverride(
+                    llm_type=llm_type,
+                    provider=llm_provider,
+                    model=llm_model,
+                    reasoning_effort=effort,
+                )
             )
         else:
             row.provider = llm_provider
             row.model = llm_model
+            if effort is not None:
+                row.reasoning_effort = effort
 
     # The factory reads the in-memory cache, never the table. Without this
     # reload the rows are written, `task demo:provision` reports success, and
@@ -161,6 +176,7 @@ async def apply_demo_llm_configuration(session: Any) -> int:
         "demo_llm_configuration_applied",
         provider=provider,
         model=model,
+        reasoning_level=level or None,
         llm_types=len(overrides),
     )
     return len(overrides)

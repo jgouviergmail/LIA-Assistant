@@ -16,8 +16,7 @@ import { handleApplicationStateChanged } from './application-state';
 import {
   // Data handlers
   handleRegistryUpdate,
-  handleDebugMetrics,
-  handleDebugMetricsUpdate,
+  handleRetiredDebug,
   // Progress handlers
   handleRouterDecision,
   handleExecutionStep,
@@ -66,8 +65,8 @@ const SSE_HANDLERS: SSEHandlerMap = {
   // Data events
   registry_update: handleRegistryUpdate,
   application_state_changed: handleApplicationStateChanged,
-  debug_metrics: handleDebugMetrics,
-  debug_metrics_update: handleDebugMetricsUpdate,
+  debug_metrics: handleRetiredDebug,
+  debug_metrics_update: handleRetiredDebug,
 
   // Progress feedback events
   router_decision: handleRouterDecision,

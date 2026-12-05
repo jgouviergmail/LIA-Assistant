@@ -21,3 +21,10 @@ def test_extended_thinking_ladder() -> None:
 def test_plain_live_model_offers_no_level() -> None:
     profile = resolve_reasoning_profile("gemini_live", "gemini-3.8-live")
     assert profile.levels == ()
+
+
+def test_gemini_4_live_offers_no_level_either() -> None:
+    """Its LOW..HIGH levels change its tool lifecycle: LIA keeps its fast default mode."""
+    profile = resolve_reasoning_profile("gemini_live", "gemini-4-live")
+    assert profile.levels == ()
+    assert profile.source == "unknown"

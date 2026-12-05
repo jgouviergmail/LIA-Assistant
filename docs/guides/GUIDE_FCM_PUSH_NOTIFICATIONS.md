@@ -114,12 +114,6 @@ class NotificationsSettings(BaseSettings):
         description="Path to Firebase service account JSON file"
     )
 
-    # Default notification settings
-    fcm_default_ttl: int = Field(
-        default=86400,
-        description="Time-to-live for FCM messages in seconds (24h)"
-    )
-
     fcm_android_priority: str = Field(
         default="high",
         description="Android notification priority (high/normal)"

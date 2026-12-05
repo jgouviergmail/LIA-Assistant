@@ -21,7 +21,12 @@ REAL executor (no flag is duplicated here):
    npx, git, pip and curl — each pointed at the proxy's CA — an undeclared
    host is refused, git refuses the proxy without ``GIT_SSL_CAINFO``, Node's
    own ``fetch`` goes through the proxy under ``NODE_USE_ENV_PROXY`` and finds
-   no route without it, and the time of a per-run ``npm install`` is measured.
+   no route without it, and the time of a per-run ``npm install`` is measured;
+6. a key a person typed for a skill (ADR-327 amendment 2026-12-04), planned by
+   the REAL classification and the REAL plan: its host needs no question and
+   carries no turn data, the script reads a token under the variable's own
+   name, and the upstream receives the real key — in the declared header,
+   whatever its case and after a ``Bearer`` prefix, AND in the query.
 
 The echo upstream is httpbin.org, which answers with the headers and query it
 received: the proof is what the UPSTREAM saw, not what the sandbox sent.
@@ -46,9 +51,11 @@ from src.core.constants import (
     PYTHON_SANDBOX_EGRESS_CONFIG_DIR,
     PYTHON_SANDBOX_EGRESS_NETWORK,
 )
+from src.domains.agents.python_sandbox.egress.hosts import RunKey
 from src.domains.agents.python_sandbox.egress.publisher import EgressPublisher
 from src.domains.agents.python_sandbox.egress.registry import LiveRun, RunCredential
 from src.domains.agents.python_sandbox.egress.ruleset import SECRETS_DIRNAME
+from src.domains.agents.python_sandbox.egress.run import decide_hosts, plan_network_run
 from src.domains.agents.python_sandbox.egress.service import deployment_publisher
 from src.domains.skills.command_bundle import pack_bundle
 from src.domains.skills.command_sandbox import run_command
@@ -58,6 +65,27 @@ ECHO_HOST = "httpbin.org"
 ALLOWED_HOST = "example.com"
 REAL_HEADER_KEY = "REAL-HEADER-SECRET-" + uuid.uuid4().hex[:8]
 REAL_QUERY_KEY = "REAL-QUERY-SECRET-" + uuid.uuid4().hex[:8]
+REAL_SKILL_KEY = "REAL-SKILL-SECRET-" + uuid.uuid4().hex[:8]
+#: The variable a skill's command reads its key from — the person's own name.
+SKILL_KEY_NAME = "NOTION_API_KEY"
+
+SKILL_KEY_SCRIPT = textwrap.dedent("""
+    import json, os
+    import requests
+    token = os.environ.get("NOTION_API_KEY", "")
+    seen = requests.get(
+        "https://httpbin.org/get",
+        headers={"Authorization": "Bearer " + token},
+        params={"api_key": token},
+        timeout=25,
+    ).json()
+    print(json.dumps({
+        "token": token,
+        "header": seen["headers"].get("Authorization"),
+        "query": seen["args"].get("api_key"),
+        "env_has_real_key": any("REAL-" in value for value in os.environ.values()),
+    }))
+    """)
 
 SCRIPT = textwrap.dedent("""
     import json, os, socket, sys
@@ -243,6 +271,9 @@ async def main() -> int:
     print("== 5. a skill's command")
     await _command_section(publisher, check)
 
+    print("== 6. a key the person typed for a skill")
+    await _skill_key_section(publisher, check)
+
     failed = [label for label, ok, _ in verdicts if not ok]
     print(f"\n{len(verdicts) - len(failed)}/{len(verdicts)} checks passed")
     return 1 if failed else 0
@@ -298,6 +329,78 @@ async def _command_section(
     for label, wanted in expected.items():
         status, millis, tail = rows.get(label, ("missing", "-", output.stderr[-160:]))
         check(f"command: {label} {wanted}", status == wanted, f"{millis} ms  {tail}")
+
+
+class _NoConnector:
+    """A connector service of an account with no API-key connector."""
+
+    async def is_connector_active(self, user_id: object, connector_type: object) -> bool:
+        return False
+
+    async def get_api_key_credentials(self, user_id: object, connector_type: object) -> None:
+        return None
+
+
+async def _skill_key_section(
+    publisher: EgressPublisher, check: Callable[[str, bool, str], None]
+) -> None:
+    """A skill's key, from the classification to what the upstream received."""
+    settings = get_settings()
+    # The header is typed in lower case on purpose: the proxy matches it anyway.
+    key = RunKey(
+        name=SKILL_KEY_NAME, host=ECHO_HOST, header_name="authorization", value=REAL_SKILL_KEY
+    )
+    gate, user = _NoConnector(), uuid.uuid4()
+    decision = await decide_hosts(
+        (ECHO_HOST,), user_id=user, gate=gate, grants={}, skill_keys=(key,)
+    )
+    check(
+        "key: its host needs no question",
+        decision.unknown == (),
+        f"status {decision.statuses[ECHO_HOST].value}",
+    )
+    without = await decide_hosts((ECHO_HOST,), user_id=user, gate=gate, grants={})
+    check(
+        "key: another skill's run is not permitted by it",
+        without.statuses[ECHO_HOST].value in ("unknown", "operator"),
+        f"status {without.statuses[ECHO_HOST].value}",
+    )
+    plan = await plan_network_run(
+        decision,
+        run_id="probe-key-" + uuid.uuid4().hex[:12],
+        user_id=user,
+        gate=gate,
+        skill_keys=(key,),
+    )
+    async with publisher.serve(plan.run, plan.secrets):
+        result = await SkillScriptExecutor.execute_source(
+            source=SKILL_KEY_SCRIPT,
+            payload={"items": {}},
+            label="egress-probe",
+            timeout_seconds=settings.python_sandbox_network_timeout_seconds,
+            user_id="probe",
+            egress=plan.spec,
+        )
+    if not result.success:
+        check("key: the script ran", False, str(result.error)[-160:])
+        return
+    out = json.loads(result.output.strip().splitlines()[-1])
+    token = plan.spec.tokens[SKILL_KEY_NAME]
+    check(
+        "key: the script read a token under the variable's own name",
+        out["token"] == token and out["env_has_real_key"] is False,
+        "token only" if out["env_has_real_key"] is False else "REAL KEY IN THE ENVIRONMENT",
+    )
+    check(
+        "key: swapped in its header, the prefix kept",
+        out["header"] == "Bearer " + REAL_SKILL_KEY,
+        "real key after its prefix" if out["header"] != "Bearer " + token else "TOKEN, not swapped",
+    )
+    check(
+        "key: swapped in the query too",
+        out["query"] == REAL_SKILL_KEY,
+        "real key" if out["query"] != token else "TOKEN, not swapped",
+    )
 
 
 if __name__ == "__main__":

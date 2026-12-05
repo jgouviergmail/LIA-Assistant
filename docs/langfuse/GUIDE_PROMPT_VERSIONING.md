@@ -1,5 +1,7 @@
 # Langfuse Prompt Versioning - Guide Complet
 
+> **2026-12-03** — the counter `langfuse_ab_test_variant` named below was removed: no code assigned a variant, so nothing ever wrote it (there is no `ab_testing` package). The A/B passages of this document describe a design that was never wired.
+
 **Version**: 1.0.0
 **Phase**: 4.3 - Langfuse Documentation
 **Date**: 2025-11-23

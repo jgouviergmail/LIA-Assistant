@@ -110,7 +110,7 @@ async def test_native_structured_decision_uses_dedicated_slot_and_bills_even_ski
     )
     monkeypatch.setattr(
         "src.infrastructure.proactive.discussion_llm.get_effective_context_window_for_slot",
-        lambda slot: 32000,
+        lambda slot: cfg.max_tokens + 32000,  # room for the prompt beside the slot's own output
     )
     captured = []
 

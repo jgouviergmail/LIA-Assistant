@@ -47,6 +47,8 @@ def test_request_data_asks_for_diarized_json_with_auto_chunking_only_when_diariz
     }
     plain = service._request_data(diarize=False, language="xx")  # not ISO-639-1 → dropped
     assert plain == {"model": "gpt-4o-transcribe-diarize", "response_format": "json"}
+    # An account's language is kept as ``zh-CN``: it is a hint all the same.
+    assert service._request_data(diarize=False, language="zh-CN")["language"] == "zh"
 
 
 def test_parse_payload_turns_segments_into_speaker_words_and_derives_the_duration() -> None:

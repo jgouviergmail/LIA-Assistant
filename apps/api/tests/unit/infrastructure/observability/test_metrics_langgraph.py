@@ -21,7 +21,6 @@ from src.infrastructure.observability.metrics_langgraph import (
     langgraph_state_size_bytes,
     langgraph_state_updates_total,
     langgraph_streaming_chunks_total,
-    langgraph_streaming_events_total,
     langgraph_subgraph_duration_seconds,
     langgraph_subgraph_invocations_total,
     langgraph_subgraph_tool_calls_total,
@@ -100,12 +99,6 @@ class TestMetricDefinitions:
         """Test langgraph_streaming_chunks_total metric is defined."""
         assert langgraph_streaming_chunks_total is not None
         metric = langgraph_streaming_chunks_total.labels(event_type="STREAM_TOKEN")
-        assert metric is not None
-
-    def test_langgraph_streaming_events_total_exists(self):
-        """Test langgraph_streaming_events_total metric is defined."""
-        assert langgraph_streaming_events_total is not None
-        metric = langgraph_streaming_events_total.labels(event_name="on_llm_stream")
         assert metric is not None
 
     def test_langgraph_graph_recursion_limit_exceeded_total_exists(self):

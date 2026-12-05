@@ -100,6 +100,7 @@ PromptName = Literal[
     "jev_news_condition_rules",
     "writing_assist_lines",
     "writing_operation_lines",
+    "writing_chart_prompt",
     "world_public_translator_prompt",
     "application_draft_modifier_prompt",
     "card_composition_context",

@@ -266,7 +266,6 @@ class TestSnapshotCreation:
             mock_settings.psyche_emotion_max_active = 7
             mock_settings.psyche_history_snapshot_enabled = True
             mock_settings.psyche_history_retention_days = 90
-            mock_settings.psyche_self_efficacy_prior_weight = 5.0
             mock_settings.psyche_ad_relaxation = 0.15
             mock_settings.psyche_baseline_damping = 0.65
             mock_settings.psyche_dominance_center = 0.0
@@ -309,7 +308,6 @@ class TestSnapshotCreation:
             mock_settings.psyche_appraisal_sensitivity = 0.7
             mock_settings.psyche_emotion_max_active = 7
             mock_settings.psyche_history_snapshot_enabled = False
-            mock_settings.psyche_self_efficacy_prior_weight = 5.0
             mock_settings.psyche_ad_relaxation = 0.15
             mock_settings.psyche_baseline_damping = 0.65
             mock_settings.psyche_dominance_center = 0.0

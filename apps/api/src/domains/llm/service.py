@@ -36,6 +36,7 @@ from src.domains.llm.schemas import (
     ModelPriceCreate,
     ModelPriceUpdate,
     validate_audio_pair,
+    validate_video_rate,
 )
 from src.infrastructure.llm.catalogue.sync_diff import CORRECTABLE_FIELDS
 from src.infrastructure.observability.logging import get_logger
@@ -62,6 +63,15 @@ class AudioRatesMergeError(ValueError):
     the current row holds none, or a unit switched away from ``per_1m_tokens``
     while the pair would be inherited, is only detectable on the merged
     state. Caught by the router before the generic ``ValueError`` handler.
+    """
+
+
+class VideoRateMergeError(ValueError):
+    """Raised when the merged pricing state puts an image rate beside a unit that counts no token.
+
+    Same doctrine as :class:`AudioRatesMergeError`: a unit switched away from
+    ``per_1m_tokens`` while the image rate would be inherited is only
+    detectable on the merged state (ADR-299 amendment 2026-12-04).
     """
 
 
@@ -101,6 +111,7 @@ _PRICING_FIELDS: frozenset[str] = frozenset(
         "output_unit_price",
         "audio_input_unit_price",
         "audio_output_unit_price",
+        "video_input_unit_price",
         "pricing_unit",
         "time_slots",
     }
@@ -157,6 +168,7 @@ class LLMModelService:
             output_unit_price=data.output_unit_price,
             audio_input_unit_price=data.audio_input_unit_price,
             audio_output_unit_price=data.audio_output_unit_price,
+            video_input_unit_price=data.video_input_unit_price,
             pricing_unit=PricingUnitEnum(data.pricing_unit),
             # [] normalizes to NULL: both mean flat pricing, and NULL keeps
             # the runtime resolver's fast "no slots" exit.
@@ -242,7 +254,12 @@ class LLMModelService:
         # payload carries no value, so it would otherwise leave price_changes
         # empty and the intent would evaporate.
         new_pricing: LLMModelPricing | None = None
-        if price_changes or data.clear_cached_input_price or data.clear_audio_prices:
+        if (
+            price_changes
+            or data.clear_cached_input_price
+            or data.clear_audio_prices
+            or data.clear_video_price
+        ):
             current = await self._get_active_pricing(model.id)
             if current is None:
                 raise LookupError(f"Model {model.model_name!r} has no active pricing row to update")
@@ -276,6 +293,18 @@ class LLMModelService:
                 raise AudioRatesMergeError(
                     f"{exc}. Pass clear_audio_prices=true to drop the pair in the same update."
                 ) from exc
+            # The image rate: cleared, carried, or inherited — then judged merged.
+            video_rate = (
+                None
+                if data.clear_video_price
+                else price_changes.get("video_input_unit_price", current.video_input_unit_price)
+            )
+            try:
+                validate_video_rate(video_rate, new_pricing_unit_value)
+            except ValueError as exc:
+                raise VideoRateMergeError(
+                    f"{exc}. Pass clear_video_price=true to drop it in the same update."
+                ) from exc
 
             current.is_active = False
             await self.db.flush()
@@ -292,6 +321,7 @@ class LLMModelService:
                 output_unit_price=price_changes.get("output_unit_price", current.output_unit_price),
                 audio_input_unit_price=audio_input,
                 audio_output_unit_price=audio_output,
+                video_input_unit_price=video_rate,
                 pricing_unit=PricingUnitEnum(new_pricing_unit_value),
                 time_slots=new_time_slots,
                 is_active=True,

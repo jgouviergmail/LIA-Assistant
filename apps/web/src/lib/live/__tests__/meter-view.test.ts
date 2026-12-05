@@ -28,6 +28,7 @@ describe('describeMeter', () => {
       tokens: {
         textIn: 1029,
         audioIn: 198,
+        videoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,
@@ -49,7 +50,15 @@ describe('describeMeter', () => {
 
   it('a cost that needs an undeclared rate is null, never partial', () => {
     const meter = accumulateUsage(EMPTY_METER, {
-      tokens: { textIn: 10, audioIn: 5, textOut: 0, audioOut: 0, thoughts: 0, context: 15 },
+      tokens: {
+        textIn: 10,
+        audioIn: 5,
+        videoIn: 0,
+        textOut: 0,
+        audioOut: 0,
+        thoughts: 0,
+        context: 15,
+      },
     });
     const noAudio = { ...GEMINI, audio_input_unit_price: null, audio_output_unit_price: null };
     expect(describeMeter(meter, noAudio, 0, null, 'fr').cost).toBeNull();

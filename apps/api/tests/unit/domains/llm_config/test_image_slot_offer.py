@@ -28,6 +28,8 @@ def _profile(kind: str) -> SimpleNamespace:
         supports_top_p=True,
         supports_frequency_penalty=False,
         supports_presence_penalty=False,
+        # Every profile carries it; a discovered one says there what its server declared.
+        metadata={},
     )
 
 

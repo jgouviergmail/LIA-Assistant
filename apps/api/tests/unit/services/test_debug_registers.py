@@ -31,7 +31,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from src.core.turn_verdicts import note_verdict, verdict_collector
 from src.domains.agents.effects.decisions import (
     DecisionOutcome,
     TurnDecision,
@@ -39,10 +38,6 @@ from src.domains.agents.effects.decisions import (
     reset_turn,
 )
 from src.domains.agents.effects.treatments import Treatment, observe, treatment_collector
-from src.domains.agents.services.streaming.deferred_debug import (
-    capture_registers_debug,
-    deferred_debug_chunks,
-)
 from src.domains.agents.services.streaming.register_debug import registers_debug
 
 pytestmark = pytest.mark.unit
@@ -117,7 +112,12 @@ class TestWhatTheTurnConsulted:
         with treatment_collector(run_id="r"):
             payload = registers_debug()
 
-        assert payload["treatments"] == {"entries": [], "count": 0, "failed_count": 0}
+        assert payload["treatments"] == {
+            "entries": [],
+            "count": 0,
+            "failed_count": 0,
+            "truncated": False,
+        }
 
 
 class TestTheTurnsOwnRecord:
@@ -176,64 +176,25 @@ class TestNothingIsClaimedOutsideATurn:
 
 class TestTheCapturedRegisters:
     def test_delivery_keeps_its_snapshot_while_another_turn_is_active(self) -> None:
-        first = TurnDecision(run_id="first", execution_mode="react")
-        with turn_scope(first), treatment_collector(run_id="first"):
-            observe(replace(_treatment("get_events_tool"), run_id="first", execution_mode="react"))
-            snapshot = capture_registers_debug("first", enabled=True)
+        from src.core.debug_observation import observe as capture
+        from tests.helpers.debug_observation import observing
 
-        second = TurnDecision(run_id="second", execution_mode="pipeline")
-        with turn_scope(second), treatment_collector(run_id="second"):
-            observe(replace(_treatment("get_emails_tool"), run_id="second"))
-            chunks = list(deferred_debug_chunks("first", registers=snapshot))
-
-        assert len(chunks) == 1
-        payload = chunks[0].metadata["registers"]
+        with observing("first") as observer:
+            with (
+                turn_scope(TurnDecision(run_id="first", execution_mode="react")),
+                treatment_collector(run_id="first"),
+            ):
+                observe(
+                    replace(_treatment("get_events_tool"), run_id="first", execution_mode="react")
+                )
+                assert capture("snapshot", "registers_pending", registers_debug, run_id="first")
+            with turn_scope(TurnDecision(run_id="second")), treatment_collector(run_id="second"):
+                observe(replace(_treatment("get_emails_tool"), run_id="second"))
+                assert not capture(
+                    "snapshot", "registers_pending", registers_debug, run_id="second"
+                )
+            payload = observer.events[0].data
         assert payload["decision"]["run_id"] == "first"
         assert payload["decision"]["execution_mode"] == "react"
+        assert payload["decision"]["settled"] is False
         assert payload["treatments"]["entries"][0]["tool_name"] == "get_events_tool"
-
-    def test_an_absent_snapshot_never_reads_another_active_turn(self) -> None:
-        with turn_scope(TurnDecision(run_id="other")):
-            assert list(deferred_debug_chunks("finished", registers=None)) == []
-
-
-class TestTheSilentCorrections:
-    async def test_it_lists_what_the_turn_had_to_repair(self) -> None:
-        async with verdict_collector():
-            note_verdict("reasoning_coerced", "high->medium")
-            note_verdict("history_repaired", "tool_calls:removal")
-
-            payload = registers_debug()
-
-        assert [entry["kind"] for entry in payload["verdicts"]["entries"]] == [
-            "reasoning_coerced",
-            "history_repaired",
-        ]
-        assert payload["verdicts"]["count"] == 2
-
-    async def test_a_turn_that_corrected_nothing_says_zero(self) -> None:
-        async with verdict_collector():
-            payload = registers_debug()
-
-        assert payload["verdicts"] == {"entries": [], "count": 0, "dropped": 0}
-
-    async def test_a_capped_list_says_it_is_capped(self) -> None:
-        from src.core.turn_verdicts import MAX_VERDICTS_PER_TURN
-
-        async with verdict_collector():
-            for _ in range(MAX_VERDICTS_PER_TURN + 3):
-                note_verdict("history_repaired")
-
-            payload = registers_debug()
-
-        # « 50 » with nothing beside it reads as an exact count (ADR-185).
-        assert payload["verdicts"]["count"] == MAX_VERDICTS_PER_TURN
-        assert payload["verdicts"]["dropped"] == 3
-
-    async def test_a_collector_alone_is_enough_to_produce_a_payload(self) -> None:
-        async with verdict_collector():
-            note_verdict("quota_refused", "response")
-            payload = registers_debug()
-
-        assert payload["decision"] is None
-        assert payload["verdicts"]["count"] == 1

@@ -4,6 +4,9 @@ Resolution order for ``auto``: the provider of the admin ``voice_transcription``
 slot when it has a key, then every other remote provider with a key in the
 fallback order, then the local Whisper engine when speech-to-text is enabled.
 ``remote`` refuses to fall back to local; ``local`` never calls a provider.
+The instance's own Ollama server transcribes a meeting only when the SLOT names
+it: its address says nothing of whether one of its models listens, so it is
+never a fallback (ADR-267 amendment 2026-12-04).
 
 Nothing here talks to a network: the decision reads the provider-key cache,
 the settings and the pricing cache, so it is cheap enough to run at start (the
@@ -23,14 +26,18 @@ from src.core.constants import (
     ELEVENLABS_PROVIDER_NAME,
     FISHAUDIO_PROVIDER_NAME,
     FISHAUDIO_STT_MODEL_DEFAULT,
+    OLLAMA_PROVIDER_NAME,
     OPENAI_PROVIDER_NAME,
     OPENAI_STT_DIARIZE_MODEL_DEFAULT,
     STT_PROVIDER_FALLBACK_ORDER,
 )
-from src.core.remote_stt import remote_stt_enabled, remote_stt_slot
-from src.domains.llm_config.cache import LLMConfigOverrideCache
+from src.core.remote_stt import (
+    remote_stt_cost,
+    remote_stt_credential,
+    remote_stt_enabled,
+    remote_stt_slot,
+)
 from src.domains.meetings.models import MeetingSttEnginePreference, MeetingSttProvider
-from src.infrastructure.cache.pricing_cache import get_cached_cost_audio_usd_eur
 
 logger = structlog.get_logger(__name__)
 
@@ -38,7 +45,11 @@ _PROVIDER_ENUM = {
     ELEVENLABS_PROVIDER_NAME: MeetingSttProvider.ELEVENLABS,
     OPENAI_PROVIDER_NAME: MeetingSttProvider.OPENAI,
     FISHAUDIO_PROVIDER_NAME: MeetingSttProvider.FISHAUDIO,
+    OLLAMA_PROVIDER_NAME: MeetingSttProvider.OLLAMA,
 }
+
+#: The remote engines that name no speaker: their transcript is one voice.
+_NO_SPEAKERS: frozenset[str] = frozenset({OLLAMA_PROVIDER_NAME})
 
 
 @dataclass(frozen=True)
@@ -79,10 +90,10 @@ def _remote_model_for(provider: str, slot_provider: str, slot_model: str) -> str
     return DEFAULT_ELEVENLABS_STT_MODEL
 
 
-def _cost_per_hour_eur(model: str) -> float | None:
-    """Administered price per audio hour, or ``None`` when no pricing row exists."""
-    _usd, eur = get_cached_cost_audio_usd_eur(model, 3600.0)
-    return round(eur, 4) if eur > 0 else None
+def _cost_per_hour_eur(provider: str, model: str) -> float | None:
+    """Price per audio hour: zero for an engine that bills nothing, ``None`` with no tariff."""
+    cost = remote_stt_cost(provider, model, 3600.0)
+    return None if cost is None else round(cost[1], 4)
 
 
 def _remote_candidates() -> list[str]:
@@ -100,16 +111,16 @@ def _first_remote(exclude: frozenset[MeetingSttProvider]) -> ResolvedEngine | No
     for provider in _remote_candidates():
         if not remote_stt_enabled(provider) or _PROVIDER_ENUM[provider] in exclude:
             continue
-        api_key = LLMConfigOverrideCache.get_api_key(provider)
+        api_key = remote_stt_credential(provider)
         if not api_key:
             continue
         model = _remote_model_for(provider, slot_provider, slot_model)
         return ResolvedEngine(
             provider=_PROVIDER_ENUM[provider],
             model=model,
-            diarized=True,
+            diarized=provider not in _NO_SPEAKERS,
             api_key=api_key,
-            cost_per_hour_eur=_cost_per_hour_eur(model),
+            cost_per_hour_eur=_cost_per_hour_eur(provider, model),
             local_rtf_estimate=None,
         )
     return None

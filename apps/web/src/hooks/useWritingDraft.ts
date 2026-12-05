@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { WRITING_API, useWritingSave } from '@/hooks/useWriting';
 import { getApiErrorStatus } from '@/lib/api-error';
@@ -130,14 +130,50 @@ export function useWritingDraft(
 ) {
   const { isCurrent } = useApplicationAccountLifetime(owner);
   const [base, setBase] = useState(initial);
-  const [text, setText] = useState(initial.text);
-  const [blocks, setBlocks] = useState(() => savedBlocks(initial));
-  const [phrases, setPhrases] = useState(() => savedPhrases(initial));
-  const [title, setTitle] = useState(initial.document.title);
+  const [text, setTextState] = useState(initial.text);
+  const [blocks, setBlocksState] = useState(() => savedBlocks(initial));
+  const [phrases, setPhrasesState] = useState(() => savedPhrases(initial));
+  const [title, setTitleState] = useState(initial.document.title);
   const [status, setStatus] = useState<SaveState>('saved');
   const retry = useRef<PendingSave | null>(null);
   const inFlight = useRef<AbortController | null>(null);
   const dirtySince = useRef<number | null>(null);
+  // When the person last changed the draft: the autosave waits for SAVE_DELAY_MS of quiet
+  // after it, whether the change re-rendered anything or not (a native keystroke does not).
+  const lastChange = useRef(0);
+  const touch = useCallback(() => {
+    lastChange.current = Date.now();
+  }, []);
+  const setText = useCallback(
+    (value: string) => {
+      touch();
+      setTextState(value);
+    },
+    [touch]
+  );
+  const setBlocks = useCallback(
+    (value: WordBlock[]) => {
+      touch();
+      setBlocksState(value);
+    },
+    [touch]
+  );
+  const setPhrases = useCallback(
+    (value: string[]) => {
+      touch();
+      setPhrasesState(value);
+    },
+    [touch]
+  );
+  const setTitle = useCallback(
+    (value: string) => {
+      touch();
+      setTitleState(value);
+    },
+    [touch]
+  );
+  const onNativeChange = native?.onChange;
+  useEffect(() => onNativeChange?.(touch), [onNativeChange, touch]);
   const write = useWritingSave();
   const { id, format } = base.document;
   const originalBlocks = savedBlocks(base);
@@ -192,8 +228,8 @@ export function useWritingDraft(
       retry.current = null;
       if (pending.native) {
         pending.native.acknowledge();
-        setBlocks(savedBlocks(result));
-        setText(result.text);
+        setBlocksState(savedBlocks(result));
+        setTextState(result.text);
       }
       setBase(result);
       setStatus('saved');
@@ -227,27 +263,39 @@ export function useWritingDraft(
       retry.current = null;
       dirtySince.current = null;
       setBase(snapshot);
-      setText(snapshot.text);
-      setBlocks(savedBlocks(snapshot));
-      setPhrases(savedPhrases(snapshot));
-      setTitle(snapshot.document.title);
+      setTextState(snapshot.text);
+      setBlocksState(savedBlocks(snapshot));
+      setPhrasesState(savedPhrases(snapshot));
+      setTitleState(snapshot.document.title);
       setStatus('saved');
       resetNative?.();
     },
     [resetNative]
   );
 
+  // The latest draft is what a checkpoint saves, read when its delay is over.
+  const checkpoint = useEffectEvent(() => void save());
   useEffect(() => {
     if (!dirty) dirtySince.current = null;
     if (!canEdit || !dirty || !validTitle || status !== 'saved') return;
     dirtySince.current ??= Date.now();
-    const remaining = SAVE_MAX_WAIT_MS - (Date.now() - dirtySince.current);
-    const timer = window.setTimeout(
-      () => void save(),
-      Math.max(0, Math.min(SAVE_DELAY_MS, remaining))
-    );
+    const since = dirtySince.current;
+    let timer = 0;
+    // Saved once the person has paused for SAVE_DELAY_MS, and at the latest SAVE_MAX_WAIT_MS
+    // after the draft stopped matching the saved version.
+    const wait = () => {
+      const now = Date.now();
+      const quiet = SAVE_DELAY_MS - (now - Math.max(lastChange.current, since));
+      const left = SAVE_MAX_WAIT_MS - (now - since);
+      if (quiet <= 0 || left <= 0) {
+        checkpoint();
+        return;
+      }
+      timer = window.setTimeout(wait, Math.min(quiet, left));
+    };
+    wait();
     return () => window.clearTimeout(timer);
-  }, [canEdit, dirty, save, status, validTitle]);
+  }, [canEdit, dirty, status, validTitle]);
 
   useEffect(() => {
     if (!dirty && status !== 'saving') return;

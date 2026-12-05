@@ -313,9 +313,9 @@
     },
     "t.scheduler": {
       "name": "Scheduler mit einem Leader",
-      "role": "Ein einziger Prozess löst die Jobs aus; jeder periodische Job trägt einen Jitter, damit nicht alle in derselben Sekunde starten; Wiederholungen laufen über eine einzige Engine.",
+      "role": "Ein einziger Prozess löst die Jobs aus; jeder periodische Job trägt einen Jitter, damit nicht alle in derselben Sekunde starten; Wiederholungen laufen über eine einzige Engine. Der Leader veröffentlicht den Aufgabenplan: jeden Takt und seine nächste Ausführung.",
       "stack": ["APScheduler", "Leader-Wahl", "Jitter", "Wiederholungs-Engine"],
-      "src": "f72fdfd86abf"
+      "src": "ef00fb2f110e"
     },
     "t.proactive": {
       "name": "Proaktive Engine",
@@ -329,9 +329,9 @@
     },
     "t.jobs": {
       "name": "Dauerhafte Jobs",
-      "role": "Besprechungen, Sprach-Relays, Projektionen: Jede lange Arbeit ist eine beanspruchte Zeile, wird nach einem Abbruch wieder aufgenommen und anhand eines expliziten Ergebnisses abgeschlossen.",
+      "role": "Besprechungen, Sprach-Relays, Projektionen: Jede lange Arbeit ist eine beanspruchte Zeile, wird nach einem Abbruch wieder aufgenommen und anhand eines expliziten Ergebnisses abgeschlossen. Wenn PostgreSQL den Tod des Prozesses bezeugt, der sie hielt, gibt der Nächste, der sie braucht, die Zeile frei, ohne Operator.",
       "stack": ["Beanspruchte Zeilen", "FOR UPDATE SKIP LOCKED", "Wiederaufnahme nach Abbruch"],
-      "src": "27460ffcbe48"
+      "src": "8982ca0aab8e"
     },
     "t.selfdiag": {
       "name": "Selbstdiagnose",
@@ -395,9 +395,9 @@
     },
     "t.alerts": {
       "name": "Alarme",
-      "role": "Alarme, die aus gutem Grund wecken, jeder mit seinem Runbook, als Matrix von Konfigurationen validiert.",
+      "role": "Alarme, die aus gutem Grund wecken, jeder mit seinem Runbook, als Matrix von Konfigurationen validiert. Jeder Alarm kommt mit Fällen hinein, in denen er auslösen und schweigen muss, und jeder Stack lädt die Schwellen seiner eigenen Umgebung.",
       "stack": ["Alertmanager", "Schwellen je Umgebung", "Runbooks"],
-      "src": "cb76c097ebae"
+      "src": "f5301d271e8d"
     },
     "t.logs": {
       "name": "Logs",
@@ -407,9 +407,9 @@
     },
     "t.tracing": {
       "name": "Traces",
-      "role": "Eine Anfrage durch die Schichten verfolgen, und jeden Modellaufruf mit seinen Tokens; ein Trace trägt die Routenvorlage, nie die konkrete Adresse.",
+      "role": "Eine Anfrage durch die Schichten verfolgen, und jeden Modellaufruf mit seinen Tokens; ein Trace trägt die Routenvorlage, nie die konkrete Adresse. Das Ausführungspanel beobachtet nur, solange es sichtbar ist, über einen eigenen Datenstrom; es zeigt Lücken und liest gespeicherte Fakten auf Anfrage.",
       "stack": ["Tempo", "OpenTelemetry", "Langfuse (optional)"],
-      "src": "ece7456bef46"
+      "src": "c99ad7f552fb"
     },
     "t.docker": {
       "name": "Images und Compose",

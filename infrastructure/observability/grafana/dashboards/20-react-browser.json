@@ -1,90 +1,94 @@
 {
-  "title": "20 - ReAct Agent & Browser",
-  "uid": "20-react-browser",
-  "tags": [
-    "lia",
-    "react",
-    "browser",
-    "agents"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The ReAct engine and what runs beside it: iterations and tools of the loop, budgets, recovery passes, the cross-turn cache, the headless browser, the Python sandbox and its network.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "ReAct Agent",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
-      }
+      },
+      "id": 1,
+      "panels": [],
+      "title": "ReAct Agent",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "stat",
-      "title": "ReAct Executions (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(react_agent_executions_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Total ReAct agent node executions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -93,46 +97,70 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "textMode": "auto",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total ReAct agent node executions."
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Success Rate (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 6,
+        "x": 0,
         "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(react_agent_executions_total{status=\"success\"}[24h])) / sum(increase(react_agent_executions_total[24h])) * 100",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(react_agent_executions_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "ReAct Executions (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total ReAct agent node executions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -149,46 +177,58 @@
                 "value": 95
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "textMode": "auto",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total ReAct agent node executions."
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Tool Calls Total (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 12,
+        "x": 6,
         "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(react_agent_tools_called_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(react_agent_executions_total{status=\"success\"}[24h])) / sum(increase(react_agent_executions_total[24h])) * 100",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Success Rate (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Tools called by ReAct agent.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -197,29 +237,70 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "id": 4,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Tools called by ReAct agent."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(react_agent_tools_called_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Tool Calls Total (24h)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "type": "stat",
-      "title": "HITL Interrupts (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "HITL interrupts triggered in ReAct mode.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
@@ -227,77 +308,58 @@
         "x": 18,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(react_agent_hitl_interrupts_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "noValue": "0"
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "HITL interrupts triggered in ReAct mode."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(react_agent_hitl_interrupts_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "HITL Interrupts (24h)",
+      "type": "stat"
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "ReAct — Execution",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
-      }
+        "y": 5
+      },
+      "id": 10,
+      "panels": [],
+      "title": "ReAct — Execution",
+      "type": "row"
     },
     {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Executions Rate (by status)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 10
-      },
-      "targets": [
-        {
-          "expr": "sum by (status) (rate(react_agent_executions_total[$__rate_interval]))",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Total ReAct agent node executions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -310,55 +372,136 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 6
+      },
+      "id": 11,
       "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Total ReAct agent node executions."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status) (rate(react_agent_executions_total[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Executions Rate (by status)",
+      "type": "timeseries"
     },
     {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Iterations Distribution (P50/P95/P99)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "ReAct agent iteration count distribution. Shown: p50/p95/p99 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 10
+        "y": 6
+      },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.5, sum by (le) (rate(react_agent_iterations_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(react_agent_iterations_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P95",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.99, sum by (le) (rate(react_agent_iterations_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P99",
+          "range": true,
           "refId": "C"
         }
       ],
+      "title": "Iterations Distribution (P50/P95/P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ReAct REASONING duration (react_call_model only). It excludes tool execution time — see 'Tool Time P95' below — and, by ADR-170's design, the wall clock a user spends on a HITL approval. Reading it as the turn's total is how a delegated sub-agent loop came to be invisible here (ADR-256).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -371,108 +514,67 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "ReAct agent iteration count distribution. Shown: p50/p95/p99 percentile."
-    },
-    {
-      "id": 13,
-      "type": "timeseries",
-      "title": "Reasoning Duration P95",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 10
+        "y": 6
+      },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(react_agent_duration_seconds_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P95",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "ReAct REASONING duration (react_call_model only). It excludes tool execution time — see 'Tool Time P95' below — and, by ADR-170's design, the wall clock a user spends on a HITL approval. Reading it as the turn's total is how a delegated sub-agent loop came to be invisible here (ADR-256)."
+      "title": "Reasoning Duration P95",
+      "type": "timeseries"
     },
     {
-      "id": 20,
-      "type": "row",
-      "title": "ReAct — Tools & HITL",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 18
-      }
+        "y": 14
+      },
+      "id": 20,
+      "panels": [],
+      "title": "ReAct — Tools & HITL",
+      "type": "row"
     },
     {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Tools Called Rate (by tool)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 19
-      },
-      "targets": [
-        {
-          "expr": "sum by (tool_name) (rate(react_agent_tools_called_total[$__rate_interval]))",
-          "legendFormat": "{{tool_name}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Tools called by ReAct agent.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -485,108 +587,127 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "id": 21,
       "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Tools called by ReAct agent."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (tool_name) (rate(react_agent_tools_called_total[$__rate_interval]))",
+          "instant": false,
+          "legendFormat": "{{tool_name}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Tools Called Rate (by tool)",
+      "type": "timeseries"
     },
     {
-      "id": 22,
-      "type": "timeseries",
-      "title": "HITL Interrupts (by tool/decision)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "HITL interrupts triggered in ReAct mode. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 19
+        "y": 15
+      },
+      "id": 22,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (tool_name, decision) (rate(react_agent_hitl_interrupts_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{tool_name}} ({{decision}})",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "HITL interrupts triggered in ReAct mode. Empty panel = zero events in the window (healthy)."
+      "title": "HITL Interrupts (by tool/decision)",
+      "type": "timeseries"
     },
     {
-      "id": 30,
-      "type": "row",
-      "title": "Browser Agent",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
-      }
+        "y": 23
+      },
+      "id": 30,
+      "panels": [],
+      "title": "Browser Agent",
+      "type": "row"
     },
     {
-      "id": 31,
-      "type": "stat",
-      "title": "Active Browser Sessions",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 28
-      },
-      "targets": [
-        {
-          "expr": "browser_sessions_active",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Number of currently active browser sessions.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -595,94 +716,118 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 24
+      },
+      "id": 31,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Number of currently active browser sessions."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "browser_sessions_active",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Active Browser Sessions",
+      "type": "stat"
     },
     {
-      "id": 32,
-      "type": "stat",
-      "title": "Actions Total (24h)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total browser actions executed.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 28
+        "y": 24
       },
-      "targets": [
-        {
-          "expr": "sum(increase(browser_actions_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 32,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total browser actions executed."
-    },
-    {
-      "id": 33,
-      "type": "stat",
-      "title": "Errors (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 12,
-        "y": 28
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(browser_errors_total[24h]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(browser_actions_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Actions Total (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total browser errors.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -700,46 +845,55 @@
               }
             ]
           },
-          "noValue": "0"
+          "unit": "short"
         },
         "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "textMode": "auto",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total browser errors."
-    },
-    {
-      "id": 34,
-      "type": "stat",
-      "title": "API Workers RSS (MiB)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 18,
-        "y": 28
+        "x": 12,
+        "y": 24
+      },
+      "id": 33,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(lia_worker_memory_bytes) / 1024 / 1024",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(browser_errors_total[24h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Errors (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Sum of live API workers' resident memory (anon, file and shmem), sampled from /proc. Excludes Chromium child processes; shared pages can appear in multiple workers. This is not a browser memory cap.",
       "fieldConfig": {
         "defaults": {
-          "unit": "mbytes",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -756,58 +910,129 @@
                 "value": 1024
               }
             ]
-          }
+          },
+          "unit": "mbytes"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 24
+      },
+      "id": 34,
       "options": {
-        "graphMode": "area",
-        "textMode": "auto",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Sum of live API workers' resident memory (anon, file and shmem), sampled from /proc. Excludes Chromium child processes; shared pages can appear in multiple workers. This is not a browser memory cap."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(lia_worker_memory_bytes) / 1024 / 1024",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "API Workers RSS (MiB)",
+      "type": "stat"
     },
     {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
       "id": 40,
-      "type": "row",
+      "panels": [],
       "title": "Browser — Actions & Navigation",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 36
-      }
+      "type": "row"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total browser actions executed.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
       "id": 41,
-      "type": "timeseries",
-      "title": "Actions Rate (by type/status)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 37
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (action_type, status) (rate(browser_actions_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{action_type}} ({{status}})",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Actions Rate (by type/status)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Time to load a page in the browser. Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "custom": {
             "fillOpacity": 10,
             "lineWidth": 1
@@ -820,28 +1045,130 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "id": 42,
       "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Total browser actions executed."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(browser_navigation_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "P95 navigation",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Navigation Duration P95",
+      "type": "timeseries"
     },
     {
-      "id": 42,
-      "type": "timeseries",
-      "title": "Navigation Duration P95",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Estimated token count of accessibility tree snapshots. Shown: p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 37
+      },
+      "id": 43,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(browser_snapshot_tokens_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "P95 tokens",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Snapshot Token Count P95",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total browser errors. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "ops"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -849,167 +1176,54 @@
         "x": 12,
         "y": 37
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(browser_navigation_duration_seconds_bucket[1h])))",
-          "legendFormat": "P95 navigation",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Time to load a page in the browser. Shown: p95 percentile."
-    },
-    {
-      "id": 43,
-      "type": "timeseries",
-      "title": "Snapshot Token Count P95",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 45
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(browser_snapshot_tokens_bucket[1h])))",
-          "legendFormat": "P95 tokens",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Estimated token count of accessibility tree snapshots. Shown: p95 percentile."
-    },
-    {
       "id": 44,
-      "type": "timeseries",
-      "title": "Errors Rate (by type)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 45
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (error_type) (rate(browser_errors_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{error_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total browser errors. Empty panel = zero events in the window (healthy)."
+      "title": "Errors Rate (by type)",
+      "type": "timeseries"
     },
     {
-      "id": 50,
-      "type": "row",
-      "title": "ReAct — Budgets & Catalogue (ADR-256)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 53
+        "y": 45
       },
-      "panels": []
+      "id": 50,
+      "panels": [],
+      "title": "ReAct — Budgets & Catalogue (ADR-256)",
+      "type": "row"
     },
     {
-      "id": 51,
-      "type": "timeseries",
-      "title": "Tool Time P95",
-      "description": "Time spent INSIDE tools, the half the reasoning budget never counted. A delegating tool (sub-agent, iterative MCP task, browser run) opens its own LLM loop behind one tool_call; before ADR-256 that work charged nothing anywhere and no predicate could see it. Compare with 'Reasoning Duration P95' to read a turn's real cost.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "Time spent INSIDE tools, the half the reasoning budget never counted. A delegating tool (sub-agent, iterative MCP task, browser run) opens its own LLM loop behind one tool_call; before ADR-256 that work charged nothing anywhere and no predicate could see it. Compare with 'Reasoning Duration P95' to read a turn's real cost.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -1022,455 +1236,106 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 54
+        "y": 46
+      },
+      "id": 51,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(agent_tool_duration_seconds_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "p95 all tools",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
+          "range": true,
+          "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le, tool_name) (rate(agent_tool_duration_seconds_bucket{tool_name=~\"delegate_to_sub_agent.*|browser_task_tool|.*_task_tool\"}[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "p95 {{tool_name}}",
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
+          "range": true,
+          "refId": "B"
         }
-      ]
+      ],
+      "title": "Tool Time P95",
+      "type": "timeseries"
     },
     {
-      "id": 52,
-      "type": "timeseries",
-      "title": "Tools Resolved vs Cap",
-      "description": "Tools resolved for a turn BEFORE react_agent_max_tools is applied. Up to 896 can resolve against a cap of 100 (96 native plus 20 MCP servers of 40 tools). The cap counter only fires once capabilities are already lost; this distribution is what shows a deployment creeping towards its ceiling.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 54
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_tools_resolved_bucket[$__rate_interval])))",
-          "legendFormat": "p95 resolved",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_tools_resolved_bucket[$__rate_interval])))",
-          "legendFormat": "p50 resolved",
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 53,
-      "type": "timeseries",
-      "title": "Tool Cap Hits",
       "description": "Turns where the cap bit and tools were dropped. Non-zero means this deployment is losing capabilities the model can no longer see. Zero is the healthy value, hence 'or vector(0)': a counter that never fired exposes no series and would render 'No data' where an operator expects a green 0.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "noValue": "0"
+          "noValue": "0",
+          "unit": "ops"
         },
         "overrides": []
       },
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 54
+        "x": 12,
+        "y": 46
+      },
+      "id": 53,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum(rate(react_tool_selector_capped_total[$__rate_interval])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(react_tool_selector_capped_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "cap hits/s",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 54,
-      "type": "timeseries",
-      "title": "Unresolved Tool Calls (by reason)",
-      "description": "Tool calls that found no bound tool. 'not_selected' = the tool exists but this turn did not bind it, so the cap is too low. 'unknown' = the model invented the name, so the catalogue is presented badly. Opposite fixes, which is why one counter would have been useless. The tool NAME is deliberately not a label (unbounded cardinality) — it travels in the react_tool_call_unresolved log event.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 54
-      },
-      "targets": [
-        {
-          "expr": "sum by (reason) (rate(react_unknown_tool_calls_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{reason}}",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 60,
-      "type": "row",
-      "title": "ReAct · Delivered Context (Lot D)",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 62
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 61,
-      "type": "timeseries",
-      "title": "Delivered Context per Iteration (P50/P95/P99)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 63
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "P50",
+          "range": true,
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "P95",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "P99",
-          "refId": "C"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Prompt size (tokens) delivered to the ReAct model per iteration, system blocks included (react_delivered_context_tokens). Measured 2026-09-02: 2.3k at iteration 1, 112k at iteration 90 — prefix caching amortises cost, not window pressure."
+      "title": "Tool Cap Hits",
+      "type": "timeseries"
     },
     {
-      "id": 62,
-      "type": "timeseries",
-      "title": "Context Window Utilization (P95/P99)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 63
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_context_window_utilization_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "P95",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(react_context_window_utilization_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "P99",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "noValue": "0",
-          "custom": {
-            "fillOpacity": 10,
-            "lineWidth": 1
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "max": 1
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Delivered ReAct prompt as a fraction of the effective model context window (react_context_window_utilization, llm_models catalogue ADR-244). Sustained values above 0.7 call for compaction inside the turn."
-    },
-    {
-      "id": 63,
-      "type": "timeseries",
-      "title": "Tool Result Budget Cuts (by tool)",
-      "description": "Tool results the ReAct projection had to cut at an item boundary (ADR-286). A steady rate on one tool means the budget (REACT_TOOL_RESULT_MAX_TOKENS × REACT_TOOL_RESULT_WINDOW_FRACTION of the slot's window) is too small for that deployment's data, or that the tool returns items too large for any budget — opposite fixes. Every admitted item is complete; the model is told what was cut.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "description": "Tools resolved for a turn BEFORE react_agent_max_tools is applied. Up to 896 can resolve against a cap of 100 (96 native plus 20 MCP servers of 40 tools). The cap counter only fires once capabilities are already lost; this distribution is what shows a deployment creeping towards its ceiling.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 71
-      },
-      "targets": [
-        {
-          "expr": "sum by (tool_name) (rate(react_tool_result_truncated_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{tool_name}}",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 64,
-      "type": "timeseries",
-      "title": "Tools Bound by Relevance (P50/P95)",
-      "description": "Tools actually bound to the loop after the relevance selection (detected domains, family coverage, semantic top-K — ADR-293) and the cap. Read against « Tools Resolved vs Cap »: the gap is what relevance spared.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 71
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_tools_bound_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "p95 bound",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_tools_bound_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "p50 bound",
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 65,
-      "type": "timeseries",
-      "title": "Bound Tool Schema Tokens (P50/P95)",
-      "description": "Tokens the bound tool schemas add to EVERY model call of a ReAct turn — the part the delivered-context histogram never counted. Measured 2026-09-17: 26 155 for 80 tools (ADR-293).",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 79
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_bound_tool_tokens_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "p95 tokens",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        },
-        {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_bound_tool_tokens_bucket[$__rate_interval]))) or vector(0)",
-          "legendFormat": "p50 tokens",
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 75,
-      "type": "timeseries",
-      "title": "Cross-Turn Cache Fallbacks (by reason)",
-      "description": "Turns where REACT_CROSS_TURN_CACHE_ENABLED could not bind every tool and kept the relevance selection (ADR-308): `cap` when the account holds more tools than REACT_AGENT_MAX_TOOLS (raise the cap to the account's catalogue), `window` when the schemas exceed REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION of the ReAct slot's context window (a small-window model). Zero when the flag is off. A steady rate means the flag buys nothing on those turns.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {},
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 79
-      },
-      "targets": [
-        {
-          "expr": "sum by (reason) (rate(react_cross_turn_cache_fallback_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{reason}}",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          }
-        }
-      ]
-    },
-    {
-      "id": 70,
-      "type": "row",
-      "title": "ReAct · Sandbox Egress (ADR-298)",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 87
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 71,
-      "type": "timeseries",
-      "title": "Network Sandbox Runs (per interval, by outcome)",
-      "description": "Network sandbox runs by outcome (ADR-298): allowed (published to the proxy and run), asked (an unknown host put to the person), refused (invalid or unpermitted hosts), proxy_unavailable (refused because the egress proxy could not serve the run — the operator's signal, the tool then fails closed for the model). A labelled counter that never fired exposes no series: `or vector(0)` keeps the panel at 0 rather than 'No data'.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 80
-          },
           "noValue": "0",
           "unit": "short"
         },
@@ -1480,36 +1345,306 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 88
+        "y": 54
+      },
+      "id": 52,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (outcome) (increase(python_sandbox_egress_runs_total[$__interval])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
-          }
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_tools_resolved_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p95 resolved",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_tools_resolved_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p50 resolved",
+          "range": true,
+          "refId": "B"
         }
-      ]
+      ],
+      "title": "Tools Resolved vs Cap",
+      "type": "timeseries"
     },
     {
-      "id": 72,
-      "type": "bargauge",
-      "title": "Egress Question Answers (over the range, by decision)",
-      "description": "How the person answered the sandbox egress question (ADR-298): with_data, without_data, refused, one_shot (allowed for this run only because the account's grant cap is reached). A rising one_shot rate means the cap (PYTHON_SANDBOX_MAX_GRANTS_PER_USER) is too small for real use.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "Tool calls that found no bound tool. 'not_selected' = the tool exists but this turn did not bind it, so the cap is too low. 'unknown' = the model invented the name, so the catalogue is presented badly. Opposite fixes, which is why one counter would have been useless. The tool NAME is deliberately not a label (unbounded cardinality) — it travels in the react_tool_call_unresolved log event.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
           "noValue": "0",
-          "unit": "short",
+          "unit": "ops"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 54
+      },
+      "id": 54,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (rate(react_unknown_tool_calls_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Unresolved Tool Calls (by reason)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ReAct tool calls with the same name AND arguments as an earlier one of the turn, refused, per interval. A steady count on one tool means the model cannot progress with it: usually a description or a schema that does not say what it needs.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineInterpolation": "linear",
+            "showPoints": "never"
+          },
           "decimals": 0,
-          "min": 0
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 62
+      },
+      "id": 78,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (tool_name, verdict) (increase(react_repeated_calls_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{tool_name}} · {{verdict}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Identical tool calls refused, by tool and verdict",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 70
+      },
+      "id": 60,
+      "panels": [],
+      "title": "ReAct · Delivered Context (Lot D)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Prompt size (tokens) delivered to the ReAct model per iteration, system blocks included (react_delivered_context_tokens). Measured 2026-09-02: 2.3k at iteration 1, 112k at iteration 90 — prefix caching amortises cost, not window pressure.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 71
+      },
+      "id": 61,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "P50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "P95",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(react_delivered_context_tokens_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "P99",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "title": "Delivered Context per Iteration (P50/P95/P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Delivered ReAct prompt as a fraction of the effective model context window (react_context_window_utilization, llm_models catalogue ADR-244). Sustained values above 0.7 call for compaction inside the turn.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 1
+          },
+          "max": 1,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
@@ -1517,22 +1652,408 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 88
+        "y": 71
+      },
+      "id": 62,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (decision) (increase(python_sandbox_egress_grants_total[$__range])) or vector(0)",
-          "legendFormat": "{{decision}}",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
+            "uid": "${datasource}"
           },
-          "instant": true,
-          "range": false
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_context_window_utilization_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "P95",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(react_context_window_utilization_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "P99",
+          "range": true,
+          "refId": "B"
         }
       ],
+      "title": "Context Window Utilization (P95/P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Tool results the ReAct projection had to cut at an item boundary (ADR-286). A steady rate on one tool means the budget (REACT_TOOL_RESULT_MAX_TOKENS × REACT_TOOL_RESULT_WINDOW_FRACTION of the slot's window) is too small for that deployment's data, or that the tool returns items too large for any budget — opposite fixes. Every admitted item is complete; the model is told what was cut.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "ops"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 79
+      },
+      "id": 63,
       "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (tool_name) (rate(react_tool_result_truncated_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{tool_name}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Tool Result Budget Cuts (by tool)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Tools actually bound to the loop after the relevance selection (detected domains, family coverage, semantic top-K — ADR-293) and the cap. Read against « Tools Resolved vs Cap »: the gap is what relevance spared.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 79
+      },
+      "id": 64,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_tools_bound_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p95 bound",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_tools_bound_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p50 bound",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Tools Bound by Relevance (P50/P95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Tokens the bound tool schemas add to EVERY model call of a ReAct turn — the part the delivered-context histogram never counted. Measured 2026-09-17: 26 155 for 80 tools (ADR-293).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 87
+      },
+      "id": 65,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(react_bound_tool_tokens_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p95 tokens",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(react_bound_tool_tokens_bucket[$__rate_interval])))",
+          "instant": false,
+          "legendFormat": "p50 tokens",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Bound Tool Schema Tokens (P50/P95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Turns where REACT_CROSS_TURN_CACHE_ENABLED could not bind every tool and kept the relevance selection (ADR-308): `cap` when the account holds more tools than REACT_AGENT_MAX_TOOLS (raise the cap to the account's catalogue), `window` when the schemas exceed REACT_CROSS_TURN_CACHE_MAX_WINDOW_FRACTION of the ReAct slot's context window (a small-window model). Zero when the flag is off. A steady rate means the flag buys nothing on those turns.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "noValue": "0",
+          "unit": "ops"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 87
+      },
+      "id": 75,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (reason) (rate(react_cross_turn_cache_fallback_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{reason}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Cross-Turn Cache Fallbacks (by reason)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 95
+      },
+      "id": 70,
+      "panels": [],
+      "title": "ReAct · Sandbox Egress (ADR-298)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Network sandbox runs by outcome (ADR-298): allowed (published to the proxy and run), asked (an unknown host put to the person), refused (invalid or unpermitted hosts), proxy_unavailable (refused because the egress proxy could not serve the run — the operator's signal, the tool then fails closed for the model). A labelled counter that never fired exposes no series: `or vector(0)` keeps the panel at 0 rather than 'No data'.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80
+          },
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 96
+      },
+      "id": 71,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(python_sandbox_egress_runs_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Network Sandbox Runs (per interval, by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How the person answered the sandbox egress question (ADR-298): with_data, without_data, refused, one_shot (allowed for this run only because the account's grant cap is reached). A rising one_shot rate means the cap (PYTHON_SANDBOX_MAX_GRANTS_PER_USER) is too small for real use.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "decimals": 0,
+          "min": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 96
+      },
+      "id": 72,
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -1540,25 +2061,36 @@
           "fields": "",
           "values": false
         },
-        "orientation": "horizontal",
-        "displayMode": "gradient",
         "showUnfilled": true,
         "valueMode": "color"
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (decision) (increase(python_sandbox_egress_grants_total[$__range])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "{{decision}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Egress Question Answers (over the range, by decision)",
+      "type": "bargauge"
     },
     {
-      "id": 73,
-      "type": "stat",
-      "title": "Network Runs Enabled",
-      "description": "1 when this deployment offers network sandbox runs (lia_python_sandbox_egress_enabled). Gates SandboxEgressProxyDown: without the skill-sandbox overlay the proxy does not exist and its absence is not an incident.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "1 when this deployment offers network sandbox runs (lia_python_sandbox_egress_enabled). Gates SandboxEgressProxyDown: without the skill-sandbox overlay the proxy does not exist and its absence is not an incident.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "noValue": "0"
+          "noValue": "0",
+          "unit": "short"
         },
         "overrides": []
       },
@@ -1566,29 +2098,45 @@
         "h": 6,
         "w": 6,
         "x": 0,
-        "y": 96
+        "y": 104
+      },
+      "id": 73,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "max(lia_python_sandbox_egress_enabled) or vector(0)",
-          "legendFormat": "enabled",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
-          }
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_python_sandbox_egress_enabled) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "enabled",
+          "range": false,
+          "refId": "A"
         }
-      ]
+      ],
+      "title": "Network Runs Enabled",
+      "type": "stat"
     },
     {
-      "id": 74,
-      "type": "timeseries",
-      "title": "Egress Proxy Liveness (probe)",
-      "description": "Blackbox probe of the egress proxy's /healthz (job blackbox-egress). iron-proxy 0.49 exposes no Prometheus series of its own, so this probe is the liveness signal SandboxEgressProxyDown reads. Absent on an install without the skill-sandbox overlay.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "Blackbox probe of the egress proxy's /healthz (job blackbox-egress). iron-proxy 0.49 exposes no Prometheus series of its own, so this probe is the liveness signal SandboxEgressProxyDown reads. Absent on an install without the skill-sandbox overlay.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
@@ -1601,67 +2149,114 @@
         "h": 6,
         "w": 18,
         "x": 6,
-        "y": 96
+        "y": 104
+      },
+      "id": 74,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "max(probe_success{job=\"blackbox-egress\"}) or vector(0)",
-          "legendFormat": "probe_success",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
-          }
+            "uid": "${datasource}"
+          },
+          "expr": "max(probe_success{job=\"blackbox-egress\"}) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "probe_success",
+          "range": true,
+          "refId": "A"
         }
-      ]
+      ],
+      "title": "Egress Proxy Liveness (probe)",
+      "type": "timeseries"
     },
     {
-      "id": 76,
-      "type": "timeseries",
-      "title": "Recovery Passes (by outcome)",
-      "description": "ReAct turns whose final answer declared facts it could not obtain and that took a recovery pass (ADR-310), by what the pass achieved: `resolved` (the answer no longer declares a gap), `partial` (fewer gaps), `still_unresolved` (the ladder found no source), `cut` (a budget ended the loop during the pass). Zero when REACT_RECOVERY_PASSES_MAX=0.",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "ReAct turns whose final answer declared facts it could not obtain and that took a recovery pass (ADR-310), by what the pass achieved: `resolved` (the answer no longer declares a gap), `partial` (fewer gaps), `still_unresolved` (the ladder found no source), `cut` (a budget ended the loop during the pass). Zero when REACT_RECOVERY_PASSES_MAX=0.",
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "noValue": "0"
+          "noValue": "0",
+          "unit": "ops"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 102
+        "y": 110
+      },
+      "id": 76,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (outcome) (rate(react_recovery_turns_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
-          }
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(react_recovery_turns_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
         }
-      ]
+      ],
+      "title": "Recovery Passes (by outcome)",
+      "type": "timeseries"
     },
     {
-      "id": 77,
-      "type": "timeseries",
-      "title": "Model Outputs Cut at the Budget",
-      "description": "ReAct model calls the provider stopped at their output budget (ADR-275, amended). The cut text is refused: never written to the thread, never served; the turn ends on what the tools returned and its answer says it was interrupted. Expected: 0. Any occurrence deserves a look (on 2026-09-25 one such output, then kept in the thread, was copied by the model into later turns of the account: seven routines the next morning).",
       "datasource": {
         "type": "prometheus",
-        "uid": "prometheus"
+        "uid": "${datasource}"
       },
+      "description": "ReAct model calls the provider stopped at their output budget (ADR-275, amended). The cut text is refused: never written to the thread, never served; the turn ends on what the tools returned and its answer says it was interrupted. Expected: 0. Any occurrence deserves a look (on 2026-09-25 one such output, then kept in the thread, was copied by the model into later turns of the account: seven routines the next morning).",
       "fieldConfig": {
         "defaults": {
           "custom": {},
-          "noValue": "0"
+          "noValue": "0",
+          "unit": "ops"
         },
         "overrides": []
       },
@@ -1669,19 +2264,72 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 102
+        "y": 110
+      },
+      "id": 77,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum(rate(react_output_truncated_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "cut outputs",
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "prometheus"
-          }
+            "uid": "${datasource}"
+          },
+          "expr": "sum(rate(react_output_truncated_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "cut outputs",
+          "range": true,
+          "refId": "A"
         }
-      ]
+      ],
+      "title": "Model Outputs Cut at the Budget",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "react",
+    "browser",
+    "agents"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "20 - ReAct Agent & Browser",
+  "uid": "20-react-browser",
+  "version": 1,
+  "weekStart": ""
 }

@@ -18,7 +18,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.conversation_execution import ExecutionPhase, ExecutionRevoked, RunAdmission, RunBusy
 from src.domains.conversations.execution_models import ConversationExecution
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
-from src.infrastructure.streaming import run_admission, run_recovery, runtime_redis
+from src.infrastructure.streaming import (
+    execution_release,
+    run_admission,
+    run_recovery,
+    runtime_redis,
+)
 from tests.fixtures.persisted_runtimes import persist_runtime_targets
 
 pytestmark = pytest.mark.integration
@@ -35,6 +40,7 @@ async def recovery_connections(async_engine: AsyncEngine, monkeypatch: pytest.Mo
             await db.commit()
 
     monkeypatch.setattr(run_recovery, "get_db_context", session)
+    monkeypatch.setattr(execution_release, "get_db_context", session)
 
 
 async def _phase(engine: AsyncEngine, admission: RunAdmission) -> ExecutionPhase:
@@ -170,14 +176,14 @@ async def test_redis_failure_or_cancel_leaves_a_retryable_occupied_graph(
             raise asyncio.CancelledError
         raise ConnectionError("Redis unavailable")
 
-    monkeypatch.setattr(run_recovery, "close_runtime_writes", failed_close)
+    monkeypatch.setattr(execution_release, "close_runtime_writes", failed_close)
     with pytest.raises(asyncio.CancelledError if cancel else ConnectionError):
         await run_recovery.quarantine(reserved.activity_id, reserved.worker_id)
     assert await _phase(async_engine, reserved) == ExecutionPhase.RECOVERING
     with pytest.raises(asyncio.CancelledError if cancel else ConnectionError):
         await run_recovery.close_stopped(reserved.activity_id, reserved.worker_id)
     assert await _phase(async_engine, reserved) == ExecutionPhase.RECOVERING
-    monkeypatch.setattr(run_recovery, "close_runtime_writes", actual_close)
+    monkeypatch.setattr(execution_release, "close_runtime_writes", actual_close)
     assert await run_recovery.close_stopped(reserved.activity_id, reserved.worker_id) == (
         ExecutionPhase.CLOSED
     )

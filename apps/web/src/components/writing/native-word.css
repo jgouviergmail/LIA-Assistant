@@ -13,3 +13,29 @@
   min-width: 2px;
   --sd-caret-color: var(--sd-layout-page-color, #111827);
 }
+
+/* A paragraph a saved version changed or added, where the engine cannot write the change as a
+   revision (lib/writing/native-version.ts): a bar in the margin and a tint behind the words,
+   on the paper whatever the theme. Paint only (the engine's decorations refuse layout), never
+   written in the document. The added green is the revisions' own (REVIEW_COLOURS). */
+.writing-native-host .writing-version-changed {
+  background-color: rgb(217 119 6 / 0.12);
+  box-shadow: -6px 0 0 -3px #b45309;
+}
+
+.writing-native-host .writing-version-added {
+  background-color: rgb(21 128 61 / 0.12);
+  box-shadow: -6px 0 0 -3px #15803d;
+}
+
+/* The review palette's formatting colour, on the pages that show revisions to be read (a
+   proposal, a version in the history): the same orange as an outlined paragraph, one colour for
+   « the formatting changed » (the engine's default, gold, barely reads on the paper).
+   `REVIEW_COLOURS` sets the insertions' and deletions' colours; the engine takes no formatting
+   colour there, only from this variable. Its own sheet declares it at :root from
+   `--sd-track-format-border`, resolved there: overriding that one below :root changes nothing
+   (measured 2026-12-04, the underline stayed gold). */
+.writing-review-palette {
+  --sd-tracked-changes-format-border: #b45309;
+  --sd-tracked-changes-format-background-focused: rgb(217 119 6 / 0.2);
+}

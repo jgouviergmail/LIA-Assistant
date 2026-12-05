@@ -6,8 +6,9 @@ two together between extractions. The two models added on 2026-11-06 are held to
 pages here, and each starts with an older name, while every rule table matches by prefix: neither
 may inherit a neighbour's ladder, window or family.
 
-The configuration seed answers to the same bundle: a fresh install runs each slot on what that seed
-names, else on the slot's default, and a model with no active tariff costs nothing in every ledger.
+A fresh install runs each slot on its code default (production's configuration since 2026-12-05;
+the configuration seed writes no slot row), and a model with no active tariff costs nothing in
+every ledger.
 """
 
 from __future__ import annotations
@@ -34,10 +35,6 @@ pytestmark = pytest.mark.unit
 _SEEDS = Path(__file__).resolve().parents[4] / "infrastructure" / "database" / "seeds"
 _LLM_SEED = _SEEDS / "llm_pricing_seed.sql"
 _IMAGE_SEED = _SEEDS / "image_generation_pricing_seed.sql"
-_CONFIG_SEED = _SEEDS / "llm_config_seed.sql"
-_CONFIG_ROW = re.compile(
-    r"\(gen_random_uuid\(\), '(?P<slot>[a-z_0-9]+)', (?:NULL|'[a-z]+'), (?P<model>NULL|'[^']+'),"
-)
 _TARIFF = re.compile(
     r"^\s*\('(?P<model>[^']+)',\s*(?P<input>[0-9.]+),\s*(?P<cached>NULL|[0-9.]+),\s*"
     r"(?P<output>[0-9.]+),\s*'(?P<unit>[a-z_0-9]+)',\s*'(?P<effective>[^']+)',\s*(?P<active>true|false)\)",
@@ -66,12 +63,6 @@ def _tariffs() -> list[re.Match[str]]:
 
 def _images() -> list[re.Match[str]]:
     return list(_IMAGE_ROW.finditer(_IMAGE_SEED.read_text(encoding="utf-8")))
-
-
-def _config_rows() -> list[re.Match[str]]:
-    rows = list(_CONFIG_ROW.finditer(_CONFIG_SEED.read_text(encoding="utf-8")))
-    assert rows
-    return rows
 
 
 def _flare_price(quality: str, width: int, height: int) -> float:
@@ -175,11 +166,5 @@ def test_every_slot_of_a_fresh_install_runs_on_a_priced_model() -> None:
     """A model with no active tariff is counted at zero: the euros stop being seen, in silence."""
     priced = {m["model"] for m in (*_tariffs(), *_images()) if m["active"] == "true"}
     fresh = {slot: config.model for slot, config in LLM_DEFAULTS.items()}
-    fresh.update({m["slot"]: m["model"].strip("'") for m in _config_rows() if m["model"] != "NULL"})
 
     assert {slot: model for slot, model in fresh.items() if model not in priced} == {}
-
-
-def test_the_configuration_seed_names_only_slots_that_exist() -> None:
-    """A row for a slot nobody declares is configuration nobody reads, on every fresh install."""
-    assert {m["slot"] for m in _config_rows()} - set(LLM_DEFAULTS) == set()

@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
 from src.core.constants import RAG_RETRIEVAL_SNAPSHOT_ATTEMPTS
+from src.core.debug_observation import observe
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.core.token_budget import count_external_tokens
 from src.domains.rag_spaces.corpus_revision import read_corpus_revisions
@@ -319,6 +320,36 @@ def _validate_retrieval_scope(
         raise ValueError("An explicit space scope requires a private owner")
 
 
+def _observe_retrieval(
+    context: RAGContext | None,
+    source: str,
+    limit: int,
+    min_score: float,
+    max_context_tokens: int,
+    bm25_bonus_weight: float,
+    run_id: str | None,
+) -> None:
+    """Offer the resolved search bounds and its actual cut without re-reading settings."""
+    observe(
+        "snapshot",
+        "rag_retrieval",
+        lambda: {
+            "source": source,
+            "availability": "used" if context is not None and context.chunks else "empty",
+            "reason": "no_active_spaces" if context is None else None,
+            "max_results": limit,
+            "min_score": min_score,
+            "max_context_tokens": max_context_tokens,
+            "bm25_bonus_weight": bm25_bonus_weight,
+            "spaces_searched": context.spaces_searched if context is not None else 0,
+            "candidates": context.total_results if context is not None else 0,
+            "chunks_returned": len(context.chunks) if context is not None else 0,
+            "truncated": context is not None and len(context.chunks) < context.total_results,
+        },
+        run_id=run_id,
+    )
+
+
 async def retrieve_rag_context(
     user_id: UUID | None,
     query: str,
@@ -366,6 +397,9 @@ async def retrieve_rag_context(
     log_user_id = "system" if system_only else str(user_id)
 
     if not active_spaces:
+        _observe_retrieval(
+            None, context_type, limit, min_score, max_context_tokens, bm25_bonus_weight, run_id
+        )
         logger.debug("rag_retrieval_no_active_spaces", user_id=log_user_id)
         if system_only:
             rag_system_retrieval_total.labels(has_results="false").inc()
@@ -416,6 +450,9 @@ async def retrieve_rag_context(
 
         # 4. Truncate to token budget
         context = context.truncate_to_token_budget(max_context_tokens)
+        _observe_retrieval(
+            context, context_type, limit, min_score, max_context_tokens, bm25_bonus_weight, run_id
+        )
 
         # Prometheus metrics
         retrieval_duration = time.monotonic() - retrieval_start

@@ -202,3 +202,9 @@ A skill left on but unused still sits among the skills LIA weighs for every mess
 ## Can I manage skills, plugins and MCP servers through conversation?
 
 Offered commands can read and prepare authorised operations on your existing skills, plugins, personal MCP servers and channels. File imports and keys continue in the secure interface; installation, deletion and sensitive changes retain confirmation. Asking does not create a new messaging adapter. If Docker refuses a skill sandbox, the operation is reported unavailable rather than run outside the container.
+
+## Can I give a skill its own API key?
+
+Yes. Open the skill in **Settings → Skills**: its **Keys** panel keeps the keys its commands read — the variable's name, the service's address, the header that carries it (Authorization by default) and the key. The key is encrypted and never shown again; a command receives a stand-in under that variable's name, which LIA swaps for the real key on that address only, never in a request body. Typing a key there is the permission to reach that address for this skill, without the data of your conversation.
+
+A skill written elsewhere can use the key you typed for it, and can then do whatever that key allows on that service, but it still never reaches your connectors. If the skill's files are replaced by someone else's, its keys are forgotten.

@@ -328,3 +328,54 @@ is interrupted) under the owner lock, in the transaction that frees the account.
 transaction settles the messages that waited for the account, and the committed release is
 announced to their departure. See
 [ADR-384](ADR-384-A-Message-Written-While-LIA-Works-Waits-Its-Turn.md).
+
+## Amendment 2026-12-04 — a stopping worker closes what it holds
+
+**Measured.** Uvicorn 0.48 re-raises the stop signal with its default handler once the
+lifespan returns (`Server.capture_signals`): the process dies there, and no task still
+pending runs its `finally` — asyncio's own teardown never comes. A probe in the dev image
+showed it on one process (exit 143) and on four workers. The drain waited for the chat
+producers, then let the worker exit: a producer still running died with its admission
+`running` in SQL and no heartbeat. On 2026-12-04 in dev, a voice tail retrying a speech
+provider that answered 500 met a `--reload` triggered by an edit; the account then refused
+its reset (409 `conversation_busy`), every page load reattached to the dead run until the
+orphan grace declared it orphaned, and only the recovery runbook freed it.
+
+**Decision.**
+
+- Every admission a worker reserves is HELD by one task until it is closed
+  (`infrastructure/streaming/run_admission.py`): the requester, then the task it is handed
+  to in the step that creates it (`hand_over_execution`: chat producers, channel turns),
+  then the body that owns it (`owned_execution`). A task that ends forgets what it held.
+- The lifespan calls ONE drain for every owner — chat producers, out-of-turn runs, channel
+  turns — `drain_held_executions`. It waits as before, the whole
+  `BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS`, for the runs to end on their own. Then it closes
+  admissions (`AdmissionsClosed`, checked again after each commit, synchronously with the
+  stop's list), cancels every holder still running — as the person's Stop cancels a run:
+  nothing is revoked ahead of the holder's own unwinding, which files what it would file on a
+  Stop — and joins them within `EXECUTION_STOP_JOIN_SECONDS`, as the focus and training
+  drains and the generic tasks (A05) already did. A run it stops closes as interrupted, its
+  partial answer archived; one that never began closes as unstarted; either way the account
+  is free. The stop comes after the wait, never out of it: the stop budget grows by
+  `EXECUTION_STOP_JOIN_SECONDS` and by the bounded last read below, and the
+  `stop_grace_period` of production, the demonstrator and dev with it, each summed by
+  `test_graceful_shutdown_budget_guard.py` (the dev API's had held 90 s against a 110 s
+  sum).
+- Admissions close on the drain's loop only. A worker runs one loop for its life, so this is
+  « the worker is stopping »; a later lifespan in the same process (a test client) admits
+  again, as the first one did.
+- A caller refused by a stopping worker treats it as busy: an out-of-turn run settles
+  `BUSY` (for later, never a recorded failure), a waiting message keeps waiting. A channel
+  message arriving once admissions are closed is answered with the channel's error, never
+  kept waiting for a release that may not come.
+- Nothing unknown is inferred: an owner whose writers do not join leaves its activity
+  `recovering`, a worker killed outright (SIGKILL, OOM, segfault) leaves it `running`, both
+  for the runbook. The shutdown names them from SQL before its pools close
+  (`held_executions_left_open`), a read bounded by `EXECUTION_REPORT_TIMEOUT_SECONDS`. Voice
+  reservations keep their session protocol.
+
+**Proved** on real PostgreSQL and Redis
+(`apps/api/tests/integration/infrastructure/streaming/test_held_execution_drain.py`), and on
+a real uvicorn process stopped by a real signal, with a negative control that leaves its
+account occupied without the drain (`test_held_execution_drain_process.py`). The order is
+held by `test_shutdown_order.py`, the budget by `test_graceful_shutdown_budget_guard.py`.

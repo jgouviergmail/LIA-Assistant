@@ -45,6 +45,7 @@ from .channels import ChannelsSettings
 from .connectors import ConnectorsSettings
 from .conversations import ConversationsSettings
 from .database import DatabaseSettings
+from .debug_observation import DebugObservationSettings
 from .demo import DemoSettings
 from .devops import DevOpsSettings
 from .diagnostics import DiagnosticsSettings
@@ -129,6 +130,7 @@ class Settings(
     AdaptiveSettings,
     DatabaseSettings,
     ObservabilitySettings,
+    DebugObservationSettings,
     LLMSettings,
     AgentsSettings,
     ConnectorsSettings,

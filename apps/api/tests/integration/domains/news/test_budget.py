@@ -1,7 +1,7 @@
 """Whole-plan admission and outstanding debt, across genuine SQL transactions."""
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -11,8 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
 from src.core.exceptions import BaseAPIException
+from src.domains.chat.models import TokenUsageLog
 from src.domains.llm_config.constants import LLM_DEFAULTS
 from src.domains.news.admission import NewsAdmission
+from src.domains.news.budget import news_room
 from src.domains.news.job_models import NewsJob, NewsJobCall
 from src.domains.news.job_state import (
     NewsCallPlan,
@@ -22,6 +24,7 @@ from src.domains.news.job_state import (
     NewsWorkClass,
 )
 from src.domains.news.jobs_repository import NewsJobsRepository
+from src.domains.news.labels.verdict import JUDGED_AS
 from src.domains.news.models import NewsPreferences
 from src.domains.users.models import User
 from src.infrastructure.cache import pricing_cache
@@ -135,6 +138,44 @@ async def test_automatic_and_optional_shares_leave_interactive_room(
             owner.id, request(work_class=NewsWorkClass.AUTOMATIC), plan(tokens=8_000), now=NOW
         )
     await admission.admit_plan(owner.id, request(), plan(tokens=400_000), now=NOW)
+
+
+async def test_the_day_s_category_judgements_draw_on_the_automatic_share(
+    priced_news: None, db_session: AsyncSession
+) -> None:
+    """A judgement is automatic work: it takes the room a title translation would take."""
+    owner = await person(db_session)
+    db_session.add(NewsPreferences(user_id=owner.id, enabled=True))
+    share = settings.news_account_daily_eur * settings.news_background_share
+
+    def judged(eur: Decimal, *, at: datetime) -> TokenUsageLog:
+        return TokenUsageLog(
+            user_id=owner.id,
+            run_id="news_labels:fixture",
+            node_name="fixture",
+            model_name="fixture-model",
+            cost_eur=eur,
+            llm_type=JUDGED_AS,
+            created_at=at,
+        )
+
+    # Yesterday's judgements weigh nothing today; today's take the automatic share.
+    db_session.add(judged(share, at=NOW - timedelta(days=1)))
+    await db_session.flush()
+    assert await news_room(db_session, owner.id, NewsWorkClass.AUTOMATIC, now=NOW) == share
+    db_session.add(judged(share, at=NOW))
+    await db_session.flush()
+
+    assert await news_room(db_session, owner.id, NewsWorkClass.AUTOMATIC, now=NOW) == 0
+    with pytest.raises(BaseAPIException) as refusal:
+        await NewsAdmission(db_session).admit_plan(
+            owner.id, request(work_class=NewsWorkClass.AUTOMATIC), plan(tokens=8_000), now=NOW
+        )
+    assert refusal.value.status_code == 429
+    # What the person asks for keeps the rest of the day.
+    assert await news_room(db_session, owner.id, NewsWorkClass.INTERACTIVE, now=NOW) == (
+        settings.news_account_daily_eur - share
+    )
 
 
 async def test_previous_day_debt_survives_deletion_without_charging_another_account(

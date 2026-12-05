@@ -21,8 +21,18 @@ def owner_retention_days(owner: UUID | SQLColumnExpression[UUID]) -> ColumnEleme
     return cast(func.coalesce(configured, effective_preferences(None).retention_days), Integer)
 
 
-def source_retention_days(*, tombstones: bool = False) -> ColumnElement[int]:
-    """The longest subscriber horizon owns shared originals, even when collection is paused."""
+def source_retention_days(
+    *, tombstones: bool = False, source_id: UUID | None = None
+) -> ColumnElement[int]:
+    """The longest subscriber horizon owns shared originals, even when collection is paused.
+
+    Args:
+        tombstones: Read the identities' horizon instead of the articles'.
+        source_id: One source's horizon; by default, each article's own source (correlated).
+
+    Returns:
+        The horizon in days, the deployment's default when nobody subscribes.
+    """
     defaults = effective_preferences(None)
     field = NewsPreferences.tombstone_days if tombstones else NewsPreferences.retention_days
     fallback = defaults.tombstone_days if tombstones else defaults.retention_days
@@ -30,11 +40,14 @@ def source_retention_days(*, tombstones: bool = False) -> ColumnElement[int]:
         select(func.max(func.coalesce(field, fallback)))
         .select_from(NewsSubscription)
         .outerjoin(NewsPreferences, NewsPreferences.user_id == NewsSubscription.user_id)
-        .where(NewsSubscription.source_id == NewsArticle.source_id)
-        .correlate(NewsArticle)
-        .scalar_subquery()
+        .where(
+            NewsSubscription.source_id
+            == (NewsArticle.source_id if source_id is None else source_id)
+        )
     )
-    return cast(func.coalesce(longest, fallback), Integer)
+    if source_id is None:
+        longest = longest.correlate(NewsArticle)
+    return cast(func.coalesce(longest.scalar_subquery(), fallback), Integer)
 
 
 def retention_cutoff(

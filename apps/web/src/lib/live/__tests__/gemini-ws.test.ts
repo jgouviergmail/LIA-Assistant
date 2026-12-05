@@ -251,6 +251,33 @@ describe('GeminiLiveTransport', () => {
     expect(ev.onResumption).toHaveBeenCalledWith('h2', true);
   });
 
+  it('sends a camera frame as the documented still image', async () => {
+    const { transport, socket } = await connected();
+    const before = socket.sent.length;
+
+    transport.sendVideoFrame(new Uint8Array([0xff, 0xd8, 0xff]).buffer, 'medium');
+    transport.sendVideoFrame(new Uint8Array([0xff, 0xd8, 0xff]).buffer, 'high');
+
+    // `realtimeInput.video`, JPEG, base64, and the detail asked with it — one message a frame.
+    // The detail is the MediaResolution MESSAGE, its level inside: measured on a real
+    // gemini-3.8-live session (2026-12-04), the bare enum closes the socket at the first
+    // image (1007 « Invalid value at 'realtime_input.media_resolution' »).
+    expect(socket.sent.slice(before).map(sent => JSON.parse(sent))).toEqual([
+      {
+        realtimeInput: {
+          video: { mimeType: 'image/jpeg', data: '/9j/' },
+          mediaResolution: { level: 'MEDIA_RESOLUTION_MEDIUM' },
+        },
+      },
+      {
+        realtimeInput: {
+          video: { mimeType: 'image/jpeg', data: '/9j/' },
+          mediaResolution: { level: 'MEDIA_RESOLUTION_HIGH' },
+        },
+      },
+    ]);
+  });
+
   it('sends audio, text and delegation answers in the documented shapes', async () => {
     const { transport, socket } = await connected();
     socket.emit({
@@ -321,6 +348,8 @@ describe('GeminiLiveTransport', () => {
       tokens: {
         textIn: 1029,
         audioIn: 198,
+        // No camera on this turn: no image token.
+        videoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,

@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Datum**: 2026-11-14
-**Application**: LIA v6.1.0
+**Application**: LIA v6.2.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -59,7 +59,7 @@ Der Stack ist bewusst klassisch:
 | Modelle | OpenAI, Anthropic, Google Gemini, DeepSeek, Perplexity, Qwen und jedes lokale Modell über Ollama |
 | Logs | Strukturiertes JSON, personenbezogene Daten gefiltert |
 
-Ein lokales Modell läuft ohne API-Kosten, vollständig bei dir. Die API läuft in mehreren Workern; eine Leader-Wahl in Redis reserviert die geplanten Aufgaben für einen einzigen von ihnen. Jedes optionale Subsystem wird über ein Flag aktiviert, und die Konfiguration folgt einer einzigen Kaskade: Was der Administrator in der Anwendung einstellt, hat Vorrang vor der Umgebung, die wiederum Vorrang vor den Konstanten im Code hat. Ich wollte eine einzige Kaskade, weil eine Konstante, die stillschweigend von der tatsächlichen Konfiguration abweicht, die am schwersten zu erkennenden Bugs erzeugt.
+Ein lokales Modell läuft ohne API-Kosten, vollständig bei dir. Die API läuft in mehreren Workern: Ein in Redis gewählter Leader führt die geplanten Aufgaben aus, und PostgreSQL bezeugt einen toten Worker, dessen Arbeit freigegeben wird. Jedes optionale Subsystem wird über ein Flag aktiviert, und die Konfiguration folgt einer einzigen Kaskade: Was der Administrator in der Anwendung einstellt, hat Vorrang vor der Umgebung, die wiederum Vorrang vor den Konstanten im Code hat. Ich wollte eine einzige Kaskade, weil eine Konstante, die stillschweigend von der tatsächlichen Konfiguration abweicht, die am schwersten zu erkennenden Bugs erzeugt.
 
 Ein geführtes Installationsprogramm stellt ein paar Fragen, legt das Administratorkonto an, ohne ein Geheimnis im Klartext zu schreiben, prüft, dass die Installation wirklich funktioniert, und kann sie später neu konfigurieren, ohne die Schlüssel erneut abzufragen ([LIA installieren](/de/faq#faq-self_hosting)).
 
@@ -223,9 +223,9 @@ Zwei Grenzen solltest du kennen. Diese Maßnahmen belegen für sich allein nicht
 
 ## 11. Beobachten und messen
 
-Das Monitoring ist Teil des Deployments: Prometheus und Grafana für die Metriken, Loki für die Logs, Tempo für die Traces, Langfuse für die Modellaufrufe, Alertmanager für die Alarme. Der Code definiert Hunderte Metriken, rund dreißig Dashboards werden einsatzbereit mitgeliefert, und das Ausgeben der Metriken ist defensiv: Eine Metrik, die fehlschlägt, bringt keine Anfrage zu Fall.
+Das Monitoring ist Teil des Deployments: Prometheus und Grafana für die Metriken, Loki für die Logs, Tempo für die Traces, Langfuse für die Modellaufrufe, Alertmanager für die Alarme. Der Code definiert Hunderte Metriken, rund fünfunddreißig Dashboards werden einsatzbereit mitgeliefert, und das Ausgeben der Metriken ist defensiv: Eine Metrik, die fehlschlägt, bringt keine Anfrage zu Fall.
 
-Das Debugging habe ich auch in die Oberfläche gebracht, weil ein Agent schwer zu debuggen ist: Das Debug-Panel zeigt für jeden Austausch die Absicht, den Plan, jedes Werkzeug und jeden Modellaufruf, und man sieht, warum eine Anfrage teuer war oder warum diese oder jene Domäne gewählt wurde, ohne Grafana zu öffnen.
+Das Debugging habe ich auch in die Oberfläche gebracht, weil ein Agent schwer zu debuggen ist: Geöffnet verfolgt das Debug-Panel jeden Austausch live, Absicht, Plan, Werkzeuge und Modellaufrufe, geschlossen kostet es nichts, und man sieht, warum eine Anfrage teuer war, ohne Grafana zu öffnen.
 
 Bei den Kosten wird jeder Euro, den die Plattform für eine Person zahlt, für sie nachverfolgt, angezeigt, zugeordnet und gezählt, egal, wie er ausgegeben wurde. Neben den Quoten pro Konto gibt es eine Ausgabenobergrenze für die Instanz, weil mehrere Konten mal ihre Quote immer noch eine unbegrenzte Ausgabe sind. Ein Betreiber schaltet eine Fähigkeit ab, ohne neu zu deployen: Was das Deployment erlaubt und was der Betreiber wählt, wirken zusammen, und die kleinere der beiden Grenzen gilt.
 

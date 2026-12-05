@@ -31,6 +31,11 @@
 
 ### Jobs Actifs dans LIA
 
+> **La liste vivante est l'agenda de l'administration** (Réglages › Administration › Agenda des
+> tâches) : chaque job enregistré, sa cadence et son prochain passage, tels que le leader du
+> planificateur les publie ([ADR-046, amendement 2026-12-04](../architecture/ADR-046-Background-Job-Scheduling.md)).
+> Le tableau ci-dessous est un extrait daté.
+
 | Job ID | Trigger | Schedule | Description | Feature Flag |
 |--------|---------|----------|-------------|-------------|
 | `sync_currency_rates` | Cron | 3:00 AM UTC | Sync taux USD→EUR | Toujours |
@@ -296,6 +301,10 @@ async def init_scheduler(scheduler: AsyncIOScheduler) -> SchedulerLeaderElector:
     ...
     await leader_elector.start()
 ```
+
+**Son libellé dans l'agenda, dans les six langues** : `settings.admin.scheduler.jobs.<id>` dans
+`apps/web/locales/*/translation.json`. La garde `apps/api/tests/unit/test_scheduler_agenda_labels_guard.py`
+lit chaque `add_job(..., id=...)` de l'API et refuse un job sans libellé comme un libellé sans job.
 
 ### Étape 3: Ajouter Métriques Prometheus
 
@@ -686,6 +695,10 @@ async def test_concurrent_job_execution():
 ## 🔧 Troubleshooting
 
 ### Job ne s'exécute pas
+
+0. **Regarder l'agenda** (Réglages › Administration › Agenda des tâches) : un job absent n'est pas
+   enregistré (drapeau éteint), « En pause » n'a pas de prochain passage, et « Aucun agenda
+   publié » veut dire qu'aucun worker ne tient le planificateur.
 
 1. **Vérifier que le scheduler est démarré** :
    ```python

@@ -134,6 +134,23 @@ reload and a new exchange rate each publish the pricing invalidation),
 published once committed, a failed fetch publishes nothing) and
 `tests/unit/infrastructure/test_pricing_cache_startup.py`.
 
+## Amendment 2026-12-03 — a diagnostic wake never blocks invalidation
+
+The optional execution panel reuses this bus for a bounded `observation_wake`
+message only. Dispatch is synchronous and precedes the ordinary PID filter:
+workers on different instances can have the same PID. It starts an independently
+owned observer task and returns immediately; it never awaits a diagnostic read,
+projection, drain or subscription in the cache handler.
+
+Targeted lease changes travel on a separate temporary control subscription. The
+owner subscribes before reading the bounded active snapshot, expires conservative
+local deadlines, then closes its tasks and dedicated pools when no viewer remains.
+First presence wakes immediately; later wakes are coalesced by Redis. Diagnostic
+failure cannot delay a normal cache reload or allocate a permanent observer poll.
+
+See [debug transport ownership](../technical/DEBUG_PANEL_ARCHITECTURE.md) and
+[qualification](../superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md).
+
 ## References
 
 - `src/infrastructure/cache/invalidation.py` — full implementation

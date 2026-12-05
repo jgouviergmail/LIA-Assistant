@@ -9,7 +9,6 @@ from src.core.exceptions import raise_not_found_or_unauthorized
 from src.domains.rag_spaces.models import RAGSpace
 from src.domains.rag_spaces.schemas import RAGSpaceUpdate
 from src.domains.users.repository import UserRepository
-from src.infrastructure.observability.metrics_rag_spaces import rag_spaces_active_count
 
 
 def source_update_values(
@@ -25,13 +24,6 @@ def source_update_values(
     if validated.is_favorite is not None:
         result["is_favorite"] = validated.is_favorite
     return result
-
-
-def publish_activation(active: bool) -> None:
-    if active:
-        rag_spaces_active_count.inc()
-    else:
-        rag_spaces_active_count.dec()
 
 
 async def lock_owned_space(db: AsyncSession, user_id: UUID, space_id: UUID) -> RAGSpace | None:

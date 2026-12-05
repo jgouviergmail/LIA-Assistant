@@ -7,9 +7,10 @@ from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
 
+import structlog
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langsmith import tracing_context
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationError, field_validator
 
 from src.core.config import settings
 from src.core.i18n_types import Language
@@ -40,6 +41,41 @@ from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.callbacks import TokenTrackingCallback
 
 PROMPT = "world_message_translator_prompt"
+
+logger = structlog.get_logger(__name__)
+
+
+class AnswerRefused(ValueError):
+    """A model answer the World refuses, named by a stable code and never by its words.
+
+    Still a ``ValueError``: every caller that catches one is unchanged. Its code is
+    what the door logs when the call fails (``world_call_failed``).
+    """
+
+    def __init__(self, code: str) -> None:
+        """Carry the refusal's stable code, which is also its message.
+
+        Args:
+            code: The code the World chose for this refusal, never the model's words.
+        """
+        super().__init__(code)
+        self.code = code
+
+
+def _failure_reason(error: Exception) -> str:
+    """What a failed call is logged as: the refusal's code, ``schema``, or the error's type.
+
+    Args:
+        error: What ended the call.
+
+    Returns:
+        A word the code chose: never the answer, which a validation error quotes.
+    """
+    if isinstance(error, AnswerRefused):
+        return error.code
+    if isinstance(error, ValidationError):
+        return "schema"
+    return type(error).__name__
 
 
 class TranslationInput(StrictModel):
@@ -175,12 +211,14 @@ async def accounted_translation[T](
                     )
             usage = tracker.get_summary_dto()
             if is_output_truncated(response) or response.tool_calls:
-                raise ValueError("world_translation_incomplete")
+                raise AnswerRefused("world_translation_incomplete")
             parsed = parse(coerce_content_to_text(response.content))
         outcome = DecisionOutcome.ANSWERED
         return parsed, usage
-    except Exception:
+    except Exception as error:
         outcome = DecisionOutcome.FAILED
+        # The callers log the error's type alone: which check refused is said here, once.
+        logger.warning("world_call_failed", call=call.route, reason=_failure_reason(error))
         raise
     finally:
         # __aexit__ already closes the native accounting books, including errors.
@@ -202,7 +240,7 @@ def _parse_translation(raw: str, target: Language) -> TranslationText:
     """Require strict translated text in exactly the requested language."""
     parsed = TranslationText.model_validate_json(raw)
     if parsed.language != target:
-        raise ValueError("world_translation_language")
+        raise AnswerRefused("world_translation_language")
     return parsed
 
 

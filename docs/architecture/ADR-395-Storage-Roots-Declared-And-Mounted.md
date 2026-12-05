@@ -250,7 +250,10 @@ exact boot and all its children stopped, an operator uses
 `retire --worker <boot-uuid> --confirm-worker-stopped <boot-uuid>`. Retirement changes SQL
 ownership only; it performs no disk effect or provider replay. The maintenance worker
 then handles unpublished bytes. This forward protocol does not recover historical files
-that were written without a journal entry.
+that were written without a journal entry. A claim the server attested at its creation is
+retired by the same transition, without an operator, once its boot's PostgreSQL session is
+gone: by the account's erasure, or by the RAG cleanup that waits for it (ADR-378 amendment
+2026-12-04).
 
 ## Consequences
 

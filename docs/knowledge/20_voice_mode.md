@@ -125,3 +125,15 @@ at Fish Audio, an agent runs the **last version you published**. Before a sessio
 
 **💶 What it costs:**
 the session runs on your own Fish Audio key, and Fish Audio bills it on your account. At the end LIA shows how long the session lasted; Fish Audio gives no amount there, so LIA shows none.
+
+## Can LIA speak and listen through the instance's own Ollama server?
+
+Yes, when your administrator sets it up: an Ollama server your instance runs can read LIA's answers aloud and transcribe what you say, for the voice mode's transcription on a server and for meetings. Its voices are those of the model the administrator chose, and nothing is billed: the server is the instance's own. It needs a model that speaks, or one that listens, on that server; a voice that model does not offer is never sent.
+
+## Can I show LIA my camera during a Live session?
+
+Yes, when the session's model can see: in a Live session, the **Show my camera to LIA** button beside the microphone turns your camera on — the webcam of a computer, the camera of a phone. Off at every start, it sends still images (one a second at most) and only while you talk with LIA; a preview and a red dot show that it is on, and on a phone you can switch to the other camera. It stops when the session goes to sleep, when you leave the page, if the connection is interrupted (one press turns it back on), and at the end.
+
+**💶 Cost:** the images are billed by your Live provider on your own key, at its image rate, and the session's meter includes them. The camera is offered only for a model that sees and whose image rate is known.
+
+**📱 Apps:** in the Android app, the camera arrives with the app's next update.

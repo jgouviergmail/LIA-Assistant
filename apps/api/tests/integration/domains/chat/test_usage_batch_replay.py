@@ -15,7 +15,7 @@ from src.domains.chat.batch_models import UsagePersistenceBatch
 from src.domains.chat.batch_repository import UsageBatchConflict, UsageBatchRepository
 from src.domains.chat.models import MessageTokenSummary, TokenUsageLog, UserStatistics
 from src.domains.chat.repository import UserStatisticsRepository
-from src.domains.chat.run_records import _run_records
+from src.domains.chat.run_records import _run_google_api_records
 from src.domains.chat.service import TrackingContext
 from src.domains.chat.tracking_persistence import freeze_usage
 from src.domains.chat.tracking_records import (
@@ -172,13 +172,13 @@ async def test_multimodal_batch_failure_rolls_back_all_ledgers_then_recovers_onc
 
     monkeypatch.setattr("src.infrastructure.scheduler.usage_batch_recovery.get_db_context", test_db)
     monkeypatch.setattr("src.domains.chat.service.get_db_context", test_db)
-    live_record = tracker._node_records[0]
-    _run_records[tracker.run_id] = [live_record]
+    live_record = batch.google[0]
+    _run_google_api_records[tracker.run_id] = [live_record]
     try:
         assert all(
             await asyncio.gather(recover_usage_batch(batch.id), recover_usage_batch(batch.id))
         )
-        assert _run_records[tracker.run_id] == [live_record]
+        assert _run_google_api_records[tracker.run_id] == [live_record]
         async with AsyncSession(async_engine) as db:
             assert await _counts(db, tracker) == (1, 11, 11)
             summary = await db.scalar(

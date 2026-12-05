@@ -31,6 +31,7 @@ from src.domains.agents.effects.decisions import (
     note_plan,
     note_request_message,
     note_route,
+    out_of_turn_decision,
 )
 from src.domains.agents.effects.models import DecisionOutcome
 
@@ -394,3 +395,120 @@ class TestTheCollectorIsAROUNDTheTurn:
                 note_request_message(None)
 
         assert decision.request_message_id == known
+
+
+def test_every_graph_turn_outcome_exists_before_its_first_turn() -> None:
+    """ChatTurnsFailing reads increase(): the graph's series exist at zero from boot.
+
+    Every outcome, in every mode a person or a routine can choose, under the two
+    authorities ``turn_decision`` names. A series born with the first failure
+    after a restart would be read from its second.
+    """
+    from itertools import product
+
+    from src.core.constants import EXECUTION_MODE_CHOICES
+    from src.domains.agents.effects.decision_recorder import export_graph_turn_outcomes
+    from src.infrastructure.observability.metrics_effects import decisions_total
+
+    # Called rather than read from the import: other tests clear the shared registry.
+    export_graph_turn_outcomes()
+    exported = {
+        (sample.labels["outcome"], sample.labels["execution_mode"], sample.labels["source"])
+        for family in decisions_total.collect()
+        for sample in family.samples
+        if sample.name == "lia_decisions_total"
+    }
+    expected = set(
+        product(
+            (outcome.value for outcome in DecisionOutcome),
+            EXECUTION_MODE_CHOICES,
+            ("user", "scheduled"),
+        )
+    )
+    assert expected <= exported
+
+
+def _out_of_turn_samples() -> dict[tuple[str, str], float]:
+    from src.infrastructure.observability.metrics_effects import out_of_turn_runs_total
+
+    return {
+        (sample.labels["surface"], sample.labels["outcome"]): sample.value
+        for family in out_of_turn_runs_total.collect()
+        for sample in family.samples
+        if sample.name == "lia_out_of_turn_runs_total"
+    }
+
+
+def test_a_filed_out_of_turn_run_exports_its_surface_series() -> None:
+    """OutOfTurnRunsFailing reads increase(): a surface's first filing exports every outcome.
+
+    The surface is named where the run is filed (a task type, a slot, a route), so its
+    series cannot exist at boot: the first filing creates them at zero, and the next
+    failure of that surface is counted.
+    """
+    from src.domains.agents.effects.decision_recorder import _count_out_of_turn_run
+
+    surface = f"surface_{uuid.uuid4().hex[:8]}"
+    decision = out_of_turn_decision(
+        user_id=uuid.uuid4(), run_id="r1", thread_id="r1", source="scheduled"
+    )
+    decision.route = surface
+    decision.outcome = DecisionOutcome.ANSWERED
+
+    _count_out_of_turn_run(decision)
+
+    samples = _out_of_turn_samples()
+    assert samples[(surface, "answered")] == 1
+    assert samples[(surface, "failed")] == 0
+    assert samples[(surface, "interrupted")] == 0
+
+
+def test_an_out_of_turn_run_with_no_route_is_counted_and_named_so() -> None:
+    """A filer that names no route is counted under ``unrouted``, never dropped."""
+    from src.domains.agents.effects.decision_recorder import (
+        UNROUTED_SURFACE,
+        _count_out_of_turn_run,
+    )
+
+    before = _out_of_turn_samples().get((UNROUTED_SURFACE, "failed"), 0.0)
+    decision = out_of_turn_decision(
+        user_id=uuid.uuid4(), run_id="r2", thread_id="r2", source="user"
+    )
+    decision.outcome = DecisionOutcome.FAILED
+
+    _count_out_of_turn_run(decision)
+
+    assert _out_of_turn_samples()[(UNROUTED_SURFACE, "failed")] == before + 1
+
+
+async def test_only_a_run_outside_the_graph_is_counted_by_surface() -> None:
+    """A graph turn counts under ``lia_decisions_total`` alone: its route is a node, no surface."""
+    from src.domains.agents.effects import decision_recorder
+
+    turn = TurnDecision(
+        run_id="r3",
+        user_id=uuid.uuid4(),
+        thread_id="t3",
+        route="planner",
+        outcome=DecisionOutcome.FAILED,
+    )
+    before = _out_of_turn_samples()
+
+    class _Repository:
+        def __init__(self, db: object) -> None:
+            pass
+
+        async def record(self, decision: TurnDecision, *, ended_at: object) -> None:
+            return None
+
+    @contextlib.asynccontextmanager
+    async def _db() -> AsyncIterator[AsyncMock]:
+        yield AsyncMock()
+
+    with (
+        patch("src.domains.agents.effects.decision_repository.DecisionRepository", _Repository),
+        patch("src.infrastructure.database.session.get_db_context", _db),
+    ):
+        await decision_recorder._write(turn)
+
+    assert _out_of_turn_samples() == before

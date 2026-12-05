@@ -35,6 +35,7 @@ from src.core.time_utils import now_in_timezone
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.voice.audio_output import mix_audio_format, playable_base64
 from src.domains.voice.cue_prompt import expressive_cues_block
+from src.domains.voice.engine_watch import EngineFailureWatch
 from src.domains.voice.exceptions import tts_failure_facts
 from src.domains.voice.expressive_cues import (
     AuthoredCues,
@@ -183,6 +184,20 @@ class VoiceCommentService:
         self._user_id = user_id
         # The person's own voice per language, read once (a voice turn reads it often).
         self._chosen_voices: dict[str, str | None] = {}
+        # Whether this service's engine went down, read live by the turn's voice: in
+        # the sentence streams it started, or in its direct synthesis loop.
+        self._streamers: list[ProgressiveSentenceStreamer] = []
+        self._direct_engine_down = False
+
+    @property
+    def engine_down(self) -> bool:
+        """Whether this service's engine went down in any of its streams (engine_watch).
+
+        Read by the turn's voice coordinator on the service of its progressive
+        voice before voicing the answer again: never a second attempt on an
+        engine that is down. A single failed sentence is a blip, not this.
+        """
+        return self._direct_engine_down or any(s.engine_down for s in self._streamers)
 
     async def _serve_tts(self) -> tuple[TTSConfig, TTSClient]:
         """The engine of this service, resolved once.
@@ -374,6 +389,8 @@ class VoiceCommentService:
         user_language: str,
         metrics: _SynthesisMetrics,
         mode: SynthesisMode,
+        *,
+        stop_when_engine_down: bool = False,
     ) -> AsyncGenerator[VoiceAudioChunk]:
         """
         Synthesize sentences to audio chunks via TTS (DRY helper).
@@ -386,6 +403,10 @@ class VoiceCommentService:
             user_language: User's language code for voice selection.
             metrics: Mutable metrics container (updated in-place).
             mode: Synthesis mode for logging differentiation.
+            stop_when_engine_down: Send no further sentence once the engine is
+                down — two failures in a row, the second sent once the first was
+                known (:class:`EngineFailureWatch`). A single failed sentence is
+                skipped and the next one sent, on or off.
 
         Yields:
             VoiceAudioChunk for each synthesized sentence.
@@ -409,6 +430,7 @@ class VoiceCommentService:
         # ADR-237: bend the configured voice_settings by the live mood —
         # resolved ONCE per stream (one DB read), best-effort by design.
         prosody_settings = await self._resolve_prosody_settings(tts_config)
+        engine = EngineFailureWatch()
 
         # Synthesize and yield each sentence
         for idx, sentence in enumerate(sentences):
@@ -425,6 +447,7 @@ class VoiceCommentService:
                     ledger=self._tracker,
                     voice_settings=prosody_settings,
                 )
+                engine.succeeded()
                 audio_base64 = playable_base64(tts_client, spoken.audio)
 
                 # Track first audio time (TTFA)
@@ -480,6 +503,18 @@ class VoiceCommentService:
                     **tts_failure_facts(e),
                 )
                 voice_fallback_total.labels(reason="tts_error").inc()
+                # Sequential: every sentence before this one is known, so a second
+                # failure in a row is one sent once the first was known.
+                engine.failed(idx, sent=idx + 1)
+                if engine.down:
+                    self._direct_engine_down = True
+                    if stop_when_engine_down:
+                        logger.info(
+                            f"{mode}_stopped_engine_down",
+                            phrase_index=idx,
+                            unsent_sentences=len(sentences) - idx - 1,
+                        )
+                        return
                 # Continue with next sentence on error
                 continue
 
@@ -642,6 +677,7 @@ class VoiceCommentService:
             audio_format=mix_audio_format(tts_client),
             sentence_delimiters=settings.voice_sentence_delimiters,
         )
+        self._streamers.append(streamer)
 
         # Build the LLM call and feed its astream into the streamer.
         # The LLM token-tracking callback wired in _build_voice_llm_invocation
@@ -767,6 +803,8 @@ class VoiceCommentService:
         text: str,
         user_language: str | None = None,
         max_sentences: int | None = None,
+        *,
+        stop_when_engine_down: bool = False,
     ) -> AsyncGenerator[VoiceAudioChunk]:
         """
         Stream text directly to TTS without voice LLM (chat mode optimization).
@@ -779,6 +817,9 @@ class VoiceCommentService:
             text: Text to synthesize (e.g., chat response content).
             user_language: User's language code for voice selection.
             max_sentences: Max sentences to TTS (default: voice_chat_mode_max_sentences).
+            stop_when_engine_down: Send no further sentence once the engine is
+                down (a turn's voice); off, every failed sentence is skipped and
+                the next one sent (a text read aloud).
 
         Yields:
             VoiceAudioChunk for each synthesized sentence.
@@ -831,6 +872,7 @@ class VoiceCommentService:
                 user_language=user_language,
                 metrics=metrics,
                 mode="direct_tts",
+                stop_when_engine_down=stop_when_engine_down,
             ):
                 yield chunk
 
@@ -918,6 +960,7 @@ class VoiceCommentService:
             audio_format=mix_audio_format(tts_client),
             sentence_delimiters=settings.voice_sentence_delimiters,
         )
+        self._streamers.append(streamer)
 
         async def _drain() -> None:
             """Pump chunks from streamer into the shared SSE queue."""

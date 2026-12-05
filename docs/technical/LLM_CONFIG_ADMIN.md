@@ -22,7 +22,7 @@ Après le commit, le service recharge son cache local puis publie une invalidati
 
 ### Principe Architectural : Code = Source de Vérité
 
-Les valeurs par défaut sont définies dans `LLM_DEFAULTS` (`domains/llm_config/constants.py`). La base de données conserve les **overrides**, issus des seeds d'installation ou des modifications administrateur. La configuration effective d'une instance peut donc différer des défauts du code.
+Les valeurs par défaut sont définies dans `LLM_DEFAULTS` (`domains/llm_config/constants.py`). Depuis le 2026-12-05, c'est la configuration de production relevée ce jour-là, champ par champ (voix des postes vocaux exceptées : une installation neuve parle avec les voix par défaut de son fournisseur). Une installation neuve n'écrit aucun override (`llm_config_seed.sql` ne contient aucune ligne, amendement 2026-12-05 d'[ADR-215](../architecture/ADR-215-Self-Host-Installer.md)) : chaque poste tourne sur son défaut, la carte affiche « Défaut », et « Réinitialiser » ramène exactement à ce point de départ. La base conserve les **overrides** des modifications administrateur ; la configuration effective d'une instance peut donc différer des défauts du code.
 
 ```
 Flux de résolution :
@@ -244,7 +244,7 @@ Tous les endpoints requièrent le rôle **superuser**.
 | `GET` | `/admin/llm-config/types/{llm_type}` | Config d'un LLM type |
 | `PUT` | `/admin/llm-config/types/{llm_type}` | Met à jour config (full replace) |
 | `POST` | `/admin/llm-config/types/{llm_type}/reset` | Reset vers défauts code |
-| `GET` | `/admin/llm-config/metadata/models` | Modèles disponibles par provider (static profiles) |
+| `GET` | `/admin/llm-config/metadata/models` | Modèles disponibles par provider (static profiles) ; `live_catalogues` nomme le serveur Ollama configuré et les genres qu'un de ses modèles peut avoir (`chat`, `embedding`, `tts`, `audio`), pour qu'un poste de voix puisse le choisir avant toute découverte (ADR-267, amendement 2026-12-04) |
 | `GET` | `/admin/llm-config/providers/ollama/models` | Modèles Ollama installés (discovery dynamique) |
 
 ### Dynamic Ollama Model Discovery
@@ -262,6 +262,8 @@ Les résultats sont cachés en mémoire pendant 60 secondes (`OLLAMA_MODEL_CACHE
 Chaque rechargement de la configuration (démarrage, enregistrement d'un poste par l'admin, invalidation inter-workers) relance la découverte quand l'adresse Ollama a changé, jamais à chaque fois : une adresse qui n'a rien répondu n'est redemandée qu'au plus une fois par `OLLAMA_DISCOVERY_RETRY_SECONDS` (`0` = à chaque rechargement). Redemandée à chaque rechargement, elle faisait attendre le timeout de découverte à chaque enregistrement, sur chaque worker (production, 17/10/2026 — [ADR-267](../architecture/ADR-267-Ollama-Native-Provider-And-Discovered-Capabilities.md)). L'endpoint ci-dessus, lui, interroge toujours le serveur.
 
 Le frontend déclenche ce fetch uniquement quand l'admin sélectionne Ollama comme provider dans le dialog de configuration d'un LLM type (pas au chargement de la page).
+
+Le genre d'un modèle découvert vient de ses capacités (`_discovered_kind`) : `speech` en fait un modèle de synthèse (`tts`), `audio` seul un modèle de transcription, et un modèle de chat qui accepte AUSSI l'audio reste `chat` en le disant (`supports_audio_input`) — il peut alors tenir le poste `voice_transcription` (un seul prédicat, `model_profiles.serves_kind`). Les voix d'un modèle de synthèse sont les siennes : le sélecteur les demande pour le modèle choisi (`GET /admin/voice/voices?provider=ollama&model=…`).
 
 ### Sémantique PUT (Full Replace)
 
@@ -316,9 +318,15 @@ Cross-worker cache invalidation is handled via Redis Pub/Sub (ADR-063). When `in
 | **HITL** | `hitl_classifier`, `hitl_question_generator`, `hitl_plan_approval_question_generator` |
 | **Memory** | `memory_extraction`, `memory_reference_extraction`, `memory_reference_resolution` |
 | **Background** | `interest_extraction`, `interest_content`, `heartbeat_decision`, `heartbeat_message`, `broadcast_translator`, `personality_translation` |
-| **Specialized** | `voice_comment`, `mcp_description`, `evaluator`, `tool_assist`, `email_digest`, `vision_analysis` |
+| **Specialized** | `voice_comment`, `mcp_description`, `tool_assist`, `email_digest`, `vision_analysis` |
 
 `mcp_app_react_agent` is the iterative sub-agent for MCP App servers (with interactive widgets like Excalidraw), auto-selected when `app_resource_uri` is present.
+
+### Couleur des cartes : le niveau de puissance
+
+Chaque carte de l'écran porte une teinte pâle selon le **niveau de puissance** que le poste demande, déclaré par poste dans `LLM_TYPES_REGISTRY` (`power_tier`) : **faible** en vert (`success`), **moyen** en bleu (`primary`, la teinte d'accent du thème), **élevé** en rouge (`destructive`) ; un poste sans niveau garde la carte neutre (décisions JEV, voix, images). Le niveau ne suit **jamais** le modèle configuré : pointer un poste vers un autre modèle ne change pas sa couleur (règle du propriétaire, 2026-12-05).
+
+Il a été recalibré le 2026-12-05 sur la configuration de production, jugée représentative, selon la table du propriétaire : Haiku 5.5 sans effort jusqu'à `medium` → faible ; Sonnet 5.5 sans effort ou `low` → moyen ; Sonnet 5.5 à partir de `medium`, et tout DeepSeek → élevé ; le reste sans niveau. Résultat : 34 postes faibles, 2 moyens, 33 élevés, 20 sans niveau. L'ancien niveau « critique » (orange) a disparu. Le vocabulaire web est tenu à celui de l'API par `tests/unit/domains/llm_config/test_power_tier.py`.
 
 ---
 

@@ -3,10 +3,10 @@ Authentication domain schemas (Pydantic models for API).
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from src.core.constants import (
     NATIVE_HANDOFF_VERIFIER_MAX_LENGTH,
@@ -14,6 +14,7 @@ from src.core.constants import (
     AutoModeResolution,
     ExecutionMode,
 )
+from src.core.remote_stt import REMOTE_STT_FREE_PROVIDERS
 from src.domains.auth.password_reset_policy import PasswordRecovery
 from src.domains.shared.schemas import (
     LanguageValidatorMixin,
@@ -621,7 +622,8 @@ class VoiceModePreferenceRequest(BaseModel):
         default=None,
         description=(
             "STT backend choice when voice mode is enabled: 'local' (Sherpa, free) "
-            "or 'remote' (the voice_transcription slot's engine, billed per audio duration)."
+            "or 'remote' (the voice_transcription slot's engine — billed per audio "
+            "duration, unless it is a server the instance runs itself)."
         ),
     )
 
@@ -645,14 +647,30 @@ class VoiceModePreferenceResponse(BaseModel):
         ...,
         description=(
             "The provider that receives the audio in 'remote' mode — the "
-            "voice_transcription slot's (elevenlabs, openai, fishaudio) — so the "
-            "privacy notice names who it is (ADR-345)."
+            "voice_transcription slot's (elevenlabs, openai, fishaudio, ollama) — so "
+            "the privacy notice names who it is (ADR-345)."
+        ),
+    )
+    stt_remote_billed: bool = Field(
+        default=True,
+        description=(
+            "False when the remote engine is a server the instance runs itself "
+            "(Ollama): nothing is billed, and the audio goes to that server rather "
+            "than to a vendor's cloud — the screen says so instead of the opposite "
+            "(ADR-267 amendment 2026-12-04). Derived from the provider: whoever "
+            "builds the response cannot state it apart."
         ),
     )
     message: str = Field(
         default="Voice mode preference updated",
         description="Confirmation message",
     )
+
+    @model_validator(mode="after")
+    def _derive_remote_billing(self) -> Self:
+        """One fact, read off the provider — never a second value to keep in step."""
+        self.stt_remote_billed = self.stt_remote_provider not in REMOTE_STT_FREE_PROVIDERS
+        return self
 
 
 class TokensDisplayPreferenceRequest(BaseModel):

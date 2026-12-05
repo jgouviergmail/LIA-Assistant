@@ -118,7 +118,7 @@ async def execute_task_draft(
     """
     Execute a task draft: actually create the task.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     Supports both Google Tasks and Microsoft To Do via dynamic provider resolution.
     """
     from src.core.time_utils import normalize_to_rfc3339
@@ -167,7 +167,7 @@ async def execute_task_update_draft(
     """
     Execute a task update draft: actually update the task.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     Supports both Google Tasks and Microsoft To Do via dynamic provider resolution.
     """
     from src.core.time_utils import normalize_to_rfc3339
@@ -219,7 +219,7 @@ async def execute_task_delete_draft(
     """
     Execute a task delete draft: actually delete the task.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
     Supports both Google Tasks and Microsoft To Do via dynamic provider resolution.
     """
     client = await _resolve_tasks_client(user_id, deps)

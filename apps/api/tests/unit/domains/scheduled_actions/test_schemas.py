@@ -14,8 +14,15 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from src.core.constants import ROUTINE_BIRTHDAY_MAX_DAYS, ROUTINE_HEALTH_LEVEL_MAX
 from src.core.exceptions import ValidationError as DomainValidationError
 from src.core.recurrence import DailyTimes, RecurrenceSpec, TimeOfDay
+from src.domains.news.read_schemas import NewsQuery
+from src.domains.scheduled_actions.condition_schemas import (
+    CONDITION_PARAMS_READ_BY,
+    CONDITION_PARAMS_REQUIRED,
+)
+from src.domains.scheduled_actions.models import CONDITION_TYPES
 from src.domains.scheduled_actions.schemas import (
     ConditionConfig,
     ScheduledActionCreate,
@@ -469,6 +476,134 @@ class TestAParameterItsTypeDoesNotRead:
         config = ConditionConfig(type="calendar_event", query="dentiste", within_hours=6)
 
         assert config.stored() == {"type": "calendar_event", "query": "dentiste", "within_hours": 6}
+
+
+class TestWhatLiaKeepsItselfMayBeWatched:
+    """An article, an SMS, a level, a ticket, a birthday (ADR-322 amendment 2026-12-04)."""
+
+    @pytest.mark.parametrize(
+        ("config", "stored"),
+        [
+            ({"type": "news_match", "query": "climat"}, {"type": "news_match", "query": "climat"}),
+            ({"type": "sms_received"}, {"type": "sms_received"}),
+            (
+                {"type": "sms_received", "query": "MaBanque"},
+                {"type": "sms_received", "query": "MaBanque"},
+            ),
+            ({"type": "ticket_needs_me"}, {"type": "ticket_needs_me"}),
+            ({"type": "birthday_upcoming"}, {"type": "birthday_upcoming"}),
+            (
+                {"type": "birthday_upcoming", "within_days": 0},
+                {"type": "birthday_upcoming", "within_days": 0},
+            ),
+            (
+                {
+                    "type": "health_threshold",
+                    "metric": "steps",
+                    "direction": "above",
+                    "value": 10000,
+                },
+                # One spelling of the level, whatever was sent: another would be another watch.
+                {
+                    "type": "health_threshold",
+                    "metric": "steps",
+                    "direction": "above",
+                    "value": 10000.0,
+                },
+            ),
+        ],
+    )
+    def test_each_is_kept_as_what_it_reads(
+        self, config: dict[str, object], stored: dict[str, object]
+    ) -> None:
+        assert ConditionConfig.model_validate(config).stored() == stored
+
+    @pytest.mark.parametrize(
+        ("config", "missing"),
+        [
+            ({"type": "news_match"}, "news_match requires a query"),
+            ({"type": "news_match", "query": "   "}, "news_match requires a query"),
+            (
+                {"type": "health_threshold", "direction": "above", "value": 5},
+                "health_threshold requires a metric",
+            ),
+            (
+                {"type": "health_threshold", "metric": "steps", "value": 5},
+                "health_threshold requires a direction",
+            ),
+            (
+                {"type": "health_threshold", "metric": "steps", "direction": "above"},
+                "health_threshold requires a value",
+            ),
+        ],
+    )
+    def test_a_watch_lacking_what_it_cannot_do_without_is_refused(
+        self, config: dict[str, object], missing: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=missing):
+            ConditionConfig.model_validate(config)
+
+    def test_a_total_cannot_be_watched_from_below(self) -> None:
+        steps = {"type": "health_threshold", "metric": "steps", "value": 4000}
+        # A day's total only grows: « below » would hold from midnight, every day.
+        with pytest.raises(ValidationError, match="only grows through the day"):
+            ConditionConfig.model_validate({**steps, "direction": "below"})
+        heart = {"type": "health_threshold", "metric": "heart_rate", "value": 55}
+        assert ConditionConfig.model_validate({**heart, "direction": "below"}).direction == "below"
+
+    @pytest.mark.parametrize(
+        "config",
+        [
+            {"type": "health_threshold", "metric": "sleep", "direction": "above", "value": 7},
+            {"type": "health_threshold", "metric": "steps", "direction": "above", "value": 0},
+            {"type": "health_threshold", "metric": "steps", "direction": "around", "value": 5},
+            {
+                "type": "health_threshold",
+                "metric": "steps",
+                "direction": "above",
+                "value": ROUTINE_HEALTH_LEVEL_MAX + 1,
+            },
+            {"type": "birthday_upcoming", "within_days": -1},
+            {"type": "birthday_upcoming", "within_days": ROUTINE_BIRTHDAY_MAX_DAYS + 1},
+        ],
+    )
+    def test_a_measure_a_level_or_a_window_out_of_what_is_published_is_refused(
+        self, config: dict[str, object]
+    ) -> None:
+        with pytest.raises(ValidationError):
+            ConditionConfig.model_validate(config)
+
+    @pytest.mark.parametrize(
+        ("config", "stray"),
+        [
+            ({"type": "ticket_needs_me", "query": "devis"}, "query"),
+            ({"type": "news_match", "query": "climat", "within_days": 3}, "within_days"),
+            ({"type": "sms_received", "metric": "steps"}, "metric"),
+            ({"type": "birthday_upcoming", "value": 3}, "value"),
+            ({"type": "mail_match", "query": "devis", "direction": "above"}, "direction"),
+        ],
+    )
+    def test_a_parameter_another_type_reads_is_refused(
+        self, config: dict[str, object], stray: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=stray):
+            ConditionConfig.model_validate(config)
+
+    def test_every_required_parameter_is_one_its_type_reads(self) -> None:
+        for kind, names in CONDITION_PARAMS_REQUIRED.items():
+            assert set(names) <= CONDITION_PARAMS_READ_BY[kind], kind
+        assert set(CONDITION_PARAMS_READ_BY) == set(CONDITION_TYPES)
+
+    def test_a_news_filter_is_one_the_news_search_can_read(self) -> None:
+        # Accents with no letter under them: the News search refuses such a needle, and a
+        # routine kept with it would fail every check it ever made.
+        marks = "\N{COMBINING ACUTE ACCENT}" * 2
+        with pytest.raises(ValidationError, match="no searchable character"):
+            ConditionConfig.model_validate({"type": "news_match", "query": marks})
+        # Whatever a routine keeps, the feed's own query accepts as a needle.
+        for query in ("climat", "Élections", "C++", "20 €", "气候", "  Ligue 1  "):
+            kept = ConditionConfig.model_validate({"type": "news_match", "query": query})
+            assert NewsQuery(search=kept.query).search, query
 
 
 class TestAWatchedPage:

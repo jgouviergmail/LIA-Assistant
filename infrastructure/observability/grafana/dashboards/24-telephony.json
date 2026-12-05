@@ -1,55 +1,72 @@
 {
-  "title": "24 - Telephony",
-  "uid": "24-telephony",
-  "tags": [
-    "lia",
-    "telephony",
-    "calls"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Calls the assistant places and receives (telephony): calls by final status, their duration, the recovery sweeps, ignored webhooks, Live delegation on the phone.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Calls",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -57,30 +74,19 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Calls",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Calls (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Outbound calls that reached a terminal state over the last 24h.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 1
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "targets": [
-        {
-          "expr": "sum(increase(telephony_calls_total[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Outbound calls that reached a terminal state over the last 24h.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -91,87 +97,114 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "id": 1,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(telephony_calls_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Calls (24h)",
+      "type": "stat"
     },
     {
-      "id": 2,
-      "title": "Calls by status (24h)",
-      "type": "bargauge",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Terminal call statuses over the last 24h — failures stand out against completed calls.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 8,
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum by (status) (increase(telephony_calls_total[24h]))",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 2,
       "options": {
         "displayMode": "gradient",
         "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "Webhooks ignored (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Post-call webhooks dropped by the foreign-filter / signature check. A sustained rise may signal probing or a misconfigured HMAC secret.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum(increase(telephony_webhook_ignored_total[24h]))",
-          "legendFormat": " ",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status) (increase(telephony_calls_total[24h]))",
+          "instant": true,
+          "legendFormat": "{{status}}",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Calls by status (24h)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Post-call webhooks dropped by the foreign-filter / signature check. A sustained rise may signal probing or a misconfigured HMAC secret.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -186,159 +219,228 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "id": 3,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(telephony_webhook_ignored_total[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Webhooks ignored (24h)",
+      "type": "stat"
     },
     {
-      "id": 4,
-      "title": "Reaper recoveries (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Return notifications + return syntheses recovered by the T1 reapers after a crash. Zero is nominal; recoveries mean a crash window was healed.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 16,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(increase(telephony_notification_recovered_total[24h])) + sum(increase(telephony_return_recovered_total[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "orange",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(telephony_notification_recovered_total[24h])) + sum(increase(telephony_return_recovered_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Reaper recoveries (24h)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "title": "Calls by status (rate)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Outbound calls reaching a terminal state, by status. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 5
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (status) (rate(telephony_calls_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{status}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Calls by status (rate)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Billed-by-the-user call duration (1h window — calls are sparse). The hard cap is the agent's maximum duration on the ElevenLabs portal.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "Call duration (p50/p95)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "Billed-by-the-user call duration (1h window — calls are sparse). The hard cap is the agent's maximum duration on the ElevenLabs portal.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 5
       },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(telephony_call_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(telephony_call_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Call duration (p50/p95)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Recovery reapers (T1)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -346,92 +448,116 @@
         "x": 0,
         "y": 13
       },
-      "panels": []
+      "id": 101,
+      "panels": [],
+      "title": "Recovery reapers (T1)",
+      "type": "row"
     },
     {
-      "id": 7,
-      "title": "Notification recoveries (by result)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Return notifications recovered by the reaper after a crash left them PENDING (T1). Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 14
       },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (result) (rate(telephony_notification_recovered_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{result}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Notification recoveries (by result)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Return syntheses replayed by the reaper after a crash stranded the RECEIVED inbox before completion (T1 approach A). Empty panel = zero events in the window (healthy).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 8,
-      "title": "Return synthesis recoveries (by result)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "Return syntheses replayed by the reaper after a crash stranded the RECEIVED inbox before completion (T1 approach A). Empty panel = zero events in the window (healthy).",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 14
       },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (result) (rate(telephony_return_recovered_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{result}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Return synthesis recoveries (by result)",
+      "type": "timeseries"
     },
     {
-      "id": 103,
-      "title": "Owner calls — relay into the chat (phone as a channel)",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -439,70 +565,90 @@
         "x": 0,
         "y": 22
       },
-      "panels": []
+      "id": 103,
+      "panels": [],
+      "title": "Owner calls — relay into the chat (phone as a channel)",
+      "type": "row"
     },
     {
-      "id": 10,
-      "title": "Relay outcomes (by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "After LIA calls the account holder, what the person said is relayed into the chat as their own turn. answered/waiting = the turn ran (waiting = drafts to confirm); empty/not_owner/pending_question/busy/quota_blocked/failed = the person got a notification saying why. A labelled counter that never fired exposes no series: the fallback keeps the panel at 0 rather than « No data ».",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 23
       },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (rate(telephony_relay_total[$__rate_interval])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
+      "id": 10,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
-    },
-    {
-      "id": 11,
-      "title": "Relays not run (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Owner calls whose words did NOT become a chat turn over the last day (every outcome but answered/waiting). A steady non-zero here means the person keeps getting a notification instead of an answer.",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 23
       },
       "targets": [
         {
-          "expr": "sum(increase(telephony_relay_total{outcome!~\"answered|waiting\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(telephony_relay_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Relay outcomes (by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Owner calls whose words did NOT become a chat turn over the last day (every outcome but answered/waiting). A steady non-zero here means the person keeps getting a notification instead of an answer.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
           "noValue": "0",
           "thresholds": {
             "mode": "absolute",
@@ -520,196 +666,314 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "id": 11,
       "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "colorMode": "value",
-        "graphMode": "none"
-      }
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(telephony_relay_total{outcome!~\"answered|waiting\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Relays not run (24h)",
+      "type": "stat"
     },
     {
-      "id": 12,
-      "title": "Live lookups during owner calls (by tool, outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Lookups the voice agent asked LIA for during an owner call (lot 7, TELEPHONY_LIVE_TOOLS_ENABLED). A refusal names why: the flag, the call, the secret, the tool, or the call's budget. `or vector(0)`: a counter that never fired exposes no series.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 31
       },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (tool, outcome) (rate(telephony_live_tool_calls_total[$__rate_interval])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (tool, outcome) (rate(telephony_live_tool_calls_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{tool}} · {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Live lookups during owner calls (by tool, outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long a live lookup takes to answer the voice agent. The vendor waits TELEPHONY_LIVE_TOOL_TIMEOUT_SECONDS; the lookup itself is bounded a few seconds under it.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "0",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 13,
-      "title": "Live lookup duration (p50/p95, by tool)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "How long a live lookup takes to answer the voice agent. The vendor waits TELEPHONY_LIVE_TOOL_TIMEOUT_SECONDS; the lookup itself is bounded a few seconds under it.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 31
       },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le, tool) (rate(telephony_live_tool_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p50 {{tool}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le, tool) (rate(telephony_live_tool_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95 {{tool}}",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Live lookup duration (p50/p95, by tool)",
+      "type": "timeseries"
     },
     {
-      "id": 14,
-      "title": "Live mode delegations (by outcome)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Requests the voice on the phone handed to LIA through send_to_lia during a Live owner call (ADR-301). The bridge's own outcomes (answered, question, empty, superseded, timed_out, busy, quota_blocked, failed) plus the route's refusals (refused_call, refused_secret, refused_mode, refused_request). `or vector(0)`: a counter that never fired exposes no series.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 39
       },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "expr": "sum by (outcome) (rate(telephony_delegations_total[$__rate_interval])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(telephony_delegations_total[$__rate_interval])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Live mode delegations (by outcome)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How long a delegated request takes from the vendor's call-back to the bridge's answer (ADR-301). The vendor waits TELEPHONY_DELEGATION_TIMEOUT_SECONDS; the bridge answers `timed_out` the inner margin under it and the turn goes on in the chat.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "0",
           "custom": {
             "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 15,
-      "title": "Live mode delegation duration (p50/p95)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "description": "How long a delegated request takes from the vendor's call-back to the bridge's answer (ADR-301). The vendor waits TELEPHONY_DELEGATION_TIMEOUT_SECONDS; the bridge answers `timed_out` the inner margin under it and the turn goes on in the chat.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 39
       },
+      "id": 15,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(telephony_delegation_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(telephony_delegation_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "p95",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Live mode delegation duration (p50/p95)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "Webhooks",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -717,47 +981,97 @@
         "x": 0,
         "y": 47
       },
-      "panels": []
+      "id": 102,
+      "panels": [],
+      "title": "Webhooks",
+      "type": "row"
     },
     {
-      "id": 9,
-      "title": "Webhooks ignored (by reason)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Post-call webhooks dropped by the foreign-filter / signature check, by reason. Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth"
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 48
       },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (reason) (rate(telephony_webhook_ignored_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Webhooks ignored (by reason)",
+      "type": "timeseries"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "telephony",
+    "calls"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "24 - Telephony",
+  "uid": "24-telephony",
+  "version": 1,
+  "weekStart": ""
 }

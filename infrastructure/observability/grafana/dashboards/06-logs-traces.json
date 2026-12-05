@@ -1,144 +1,72 @@
 {
-  "title": "06 - Logs, Traces & Correlations",
-  "uid": "06-logs-traces",
-  "tags": [
-    "lia",
-    "logs",
-    "traces",
-    "debug"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "30s",
-  "time": {
-    "from": "now-4h",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Logs and traces of the API, and each signal beside the metric it explains. Opens on four hours: logs and traces are kept seven days, and a week of lines is not read at a glance.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "options": [],
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false
-      },
-      {
-        "name": "datasource_loki",
-        "type": "datasource",
-        "query": "loki",
-        "current": {
-          "text": "Loki",
-          "value": "Loki"
-        },
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "options": [],
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false
-      },
-      {
-        "name": "datasource_tempo",
-        "type": "datasource",
-        "query": "tempo",
-        "current": {
-          "text": "Tempo",
-          "value": "Tempo"
-        },
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "options": [],
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false
-      },
-      {
-        "name": "log_level",
-        "type": "custom",
-        "query": "debug,info,warning,error,critical",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "hide": 0,
-        "includeAll": true,
-        "multi": true,
-        "options": [],
-        "skipUrlSync": false
-      },
-      {
-        "name": "service",
-        "type": "custom",
-        "query": "api,web,prometheus,grafana,loki,tempo",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "hide": 0,
-        "includeAll": true,
-        "multi": true,
-        "options": [],
-        "skipUrlSync": false
-      },
-      {
-        "name": "user_id",
-        "type": "textbox",
-        "label": "User ID (optional)",
-        "current": {
-          "text": "",
-          "value": ""
-        },
-        "hide": 0,
-        "skipUrlSync": false
-      },
-      {
-        "name": "run_id",
-        "type": "textbox",
-        "label": "Run ID (optional)",
-        "current": {
-          "text": "",
-          "value": ""
-        },
-        "hide": 0,
-        "skipUrlSync": false
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Log Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -146,49 +74,34 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Log Overview",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "timeseries",
-      "title": "Log Volume by Level",
       "datasource": {
         "type": "loki",
-        "uid": "$datasource_loki"
+        "uid": "${datasource_loki}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "$datasource_loki"
-          },
-          "expr": "sum by (level) (rate({job=\"api\", level=~\"$log_level\"}[$__auto]))",
-          "legendFormat": "{{level}}"
-        }
-      ],
+      "description": "Lines the API writes per second, by level, for the levels chosen at the top. DEBUG lines are not shipped to Loki in production.",
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "fillOpacity": 50,
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "showPoints": "never",
-            "spanNulls": false
-          },
           "color": {
             "mode": "palette-classic"
-          }
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 50,
+            "lineInterpolation": "linear",
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "normal"
+            }
+          },
+          "unit": "cps"
         },
         "overrides": [
           {
@@ -200,8 +113,8 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
+                  "fixedColor": "red",
+                  "mode": "fixed"
                 }
               }
             ]
@@ -215,8 +128,8 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "orange"
+                  "fixedColor": "orange",
+                  "mode": "fixed"
                 }
               }
             ]
@@ -230,31 +143,69 @@
               {
                 "id": "color",
                 "value": {
-                  "mode": "fixed",
-                  "fixedColor": "blue"
+                  "fixedColor": "blue",
+                  "mode": "fixed"
                 }
               }
             ]
           }
         ]
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
       "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource_loki}"
+          },
+          "expr": "sum by (level) (rate({job=\"api\", level=~\"$log_level\"}[$__auto]))",
+          "legendFormat": "{{level}}",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Log lines per second, by level",
+      "type": "timeseries"
     },
     {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Error Rate by Logger",
       "datasource": {
         "type": "loki",
-        "uid": "$datasource_loki"
+        "uid": "${datasource_loki}"
+      },
+      "description": "ERROR lines per second, by the module that logged them. Empty = no error line in the range: the healthy state.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "linear",
+            "showPoints": "never",
+            "spanNulls": false
+          },
+          "unit": "cps"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -262,49 +213,43 @@
         "x": 12,
         "y": 1
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "refId": "A",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
           },
           "expr": "sum by (logger) (rate({job=\"api\", level=\"error\"}[$__auto]))",
-          "legendFormat": "{{logger}}"
+          "legendFormat": "{{logger}}",
+          "queryType": "range",
+          "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "fillOpacity": 10,
-            "showPoints": "never",
-            "spanNulls": false
-          },
-          "color": {
-            "mode": "palette-classic"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
+      "title": "Error lines per second, by logger",
+      "type": "timeseries"
     },
     {
-      "id": 4,
-      "type": "logs",
-      "title": "Error Logs (live tail)",
       "datasource": {
         "type": "loki",
-        "uid": "$datasource_loki"
+        "uid": "${datasource_loki}"
+      },
+      "description": "The ERROR and CRITICAL lines of the range, newest first. A line carries facts — event, codes, identifiers — never a person's words (ADR-317). Its trace id opens the trace.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
       },
       "gridPos": {
         "h": 12,
@@ -312,31 +257,37 @@
         "x": 0,
         "y": 9
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "$datasource_loki"
-          },
-          "expr": "{job=\"api\", level=~\"error|critical\"} | json | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.error}}\""
-        }
-      ],
+      "id": 4,
       "options": {
+        "enableLogDetails": true,
         "showLabels": true,
         "showTime": true,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "sortOrder": "Descending"
-      }
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource_loki}"
+          },
+          "expr": "{job=\"api\", level=~\"error|critical\"} | json | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.error}}\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Error and critical lines",
+      "type": "logs"
     },
     {
-      "id": 5,
-      "type": "logs",
-      "title": "Warning Logs",
       "datasource": {
         "type": "loki",
-        "uid": "$datasource_loki"
+        "uid": "${datasource_loki}"
+      },
+      "description": "The WARNING lines of the range, newest first: what degraded without failing.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
       },
       "gridPos": {
         "h": 12,
@@ -344,28 +295,29 @@
         "x": 12,
         "y": 9
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "$datasource_loki"
-          },
-          "expr": "{job=\"api\", level=\"warning\"} | json | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.message}}\""
-        }
-      ],
+      "id": 5,
       "options": {
+        "enableLogDetails": true,
         "showLabels": true,
         "showTime": true,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "sortOrder": "Descending"
-      }
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource_loki}"
+          },
+          "expr": "{job=\"api\", level=\"warning\"} | json | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.message}}\"",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ],
+      "title": "Warning lines",
+      "type": "logs"
     },
     {
-      "id": 6,
-      "type": "row",
-      "title": "Trace Overview",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -373,14 +325,29 @@
         "x": 0,
         "y": 21
       },
+      "id": 6,
       "panels": [
         {
-          "id": 7,
-          "type": "timeseries",
-          "title": "API server span duration P50/P95/P99",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Server spans of the API, from the span metrics Tempo's metrics generator writes to Prometheus (traces_spanmetrics_latency). The dots are exemplars: each opens the trace it came from.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "linear",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -388,72 +355,77 @@
             "x": 0,
             "y": 22
           },
+          "id": 7,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
+              "exemplar": true,
               "expr": "histogram_quantile(0.5, sum by (le) (rate(traces_spanmetrics_latency_bucket{service=\"lia-api\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P50",
-              "exemplar": true
+              "range": true,
+              "refId": "A"
             },
             {
-              "refId": "B",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
+              "exemplar": true,
               "expr": "histogram_quantile(0.95, sum by (le) (rate(traces_spanmetrics_latency_bucket{service=\"lia-api\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95",
-              "exemplar": true
+              "range": true,
+              "refId": "B"
             },
             {
-              "refId": "C",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
+              "exemplar": true,
               "expr": "histogram_quantile(0.99, sum by (le) (rate(traces_spanmetrics_latency_bucket{service=\"lia-api\", span_kind=\"SPAN_KIND_SERVER\"}[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P99",
-              "exemplar": true
+              "range": true,
+              "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "linear",
-                "fillOpacity": 10,
-                "showPoints": "never",
-                "spanNulls": false
-              },
-              "color": {
-                "mode": "palette-classic"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Server spans of the API, from the span metrics Tempo's metrics generator writes to Prometheus (traces_spanmetrics_latency). The dots are exemplars: each opens the trace it came from."
+          "title": "API server span duration P50/P95/P99",
+          "type": "timeseries"
         },
         {
-          "id": 8,
-          "type": "bargauge",
-          "title": "API server spans per route (window)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Server spans of the API over the dashboard's range, by route, from Tempo's span metrics (traces_spanmetrics_calls_total).",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "decimals": 0,
+              "min": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -461,49 +433,44 @@
             "x": 12,
             "y": 22
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "prometheus",
-                "uid": "$datasource"
-              },
-              "expr": "topk(15, sum by (span_name) (increase(traces_spanmetrics_calls_total{service=\"lia-api\", span_kind=\"SPAN_KIND_SERVER\"}[$__range])))",
-              "legendFormat": "{{span_name}}",
-              "instant": true
-            }
-          ],
+          "id": 8,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "basic",
-            "showUnfilled": true,
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
-          },
-          "fieldConfig": {
-            "defaults": {
-              "color": {
-                "mode": "palette-classic"
-              },
-              "unit": "short",
-              "min": 0
             },
-            "overrides": []
+            "showUnfilled": true
           },
-          "description": "Server spans of the API over the dashboard's range, by route, from Tempo's span metrics (traces_spanmetrics_calls_total)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "topk(15, sum by (span_name) (increase(traces_spanmetrics_calls_total{service=\"lia-api\", span_kind=\"SPAN_KIND_SERVER\"}[$__range])))",
+              "instant": true,
+              "legendFormat": "{{span_name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "API server spans per route (window)",
+          "type": "bargauge"
         },
         {
-          "id": 9,
-          "type": "table",
-          "title": "API server traces (latest 100)",
           "datasource": {
             "type": "tempo",
-            "uid": "$datasource_tempo"
+            "uid": "${datasource_tempo}"
+          },
+          "description": "The API's server traces in the dashboard's range; a trace ID opens the trace view.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
           },
           "gridPos": {
             "h": 12,
@@ -511,30 +478,31 @@
             "x": 0,
             "y": 30
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "tempo",
-                "uid": "$datasource_tempo"
-              },
-              "queryType": "traceql",
-              "query": "{ resource.service.name = \"lia-api\" && kind = server }",
-              "limit": 100,
-              "tableType": "traces"
-            }
-          ],
+          "id": 9,
           "options": {
             "showHeader": true
           },
-          "description": "The API's server traces in the dashboard's range; a trace ID opens the trace view."
+          "targets": [
+            {
+              "datasource": {
+                "type": "tempo",
+                "uid": "${datasource_tempo}"
+              },
+              "limit": 100,
+              "query": "{ resource.service.name = \"lia-api\" && kind = server }",
+              "queryType": "traceql",
+              "refId": "A",
+              "tableType": "traces"
+            }
+          ],
+          "title": "API server traces (latest 100)",
+          "type": "table"
         }
-      ]
+      ],
+      "title": "Trace Overview",
+      "type": "row"
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "Metric-to-Log Correlation",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -542,181 +510,214 @@
         "x": 0,
         "y": 42
       },
+      "id": 10,
       "panels": [
         {
-          "id": 11,
-          "type": "timeseries",
-          "title": "HTTP 5xx + Error Logs",
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Mixed --"
+          },
+          "description": "Total HTTP requests.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "linear",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "unit": "cps"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 43
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "sum(rate(http_requests_total{status=~\"5..\"}[$__rate_interval])) or vector(0)",
-              "legendFormat": "5xx Rate"
+              "expr": "sum(rate(http_requests_total{status=~\"5..\"}[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "5xx Rate",
+              "range": true,
+              "refId": "A"
             },
             {
-              "refId": "B",
               "datasource": {
                 "type": "loki",
-                "uid": "$datasource_loki"
+                "uid": "${datasource_loki}"
               },
               "expr": "sum(rate({job=\"api\", level=\"error\"} | json | status_code >= 500 [$__auto]))",
-              "legendFormat": "Error Logs"
+              "legendFormat": "Error Logs",
+              "queryType": "range",
+              "refId": "B"
             }
           ],
+          "title": "HTTP 5xx + Error Logs",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Mixed --"
+          },
+          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "linear",
                 "fillOpacity": 10,
+                "lineInterpolation": "linear",
                 "showPoints": "never",
                 "spanNulls": false
               },
-              "color": {
-                "mode": "palette-classic"
-              }
+              "unit": "cps"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HTTP requests."
-        },
-        {
-          "id": 12,
-          "type": "timeseries",
-          "title": "LLM Errors + Logs",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 43
           },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "sum by (provider) (rate(llm_api_errors_total[$__rate_interval]))",
-              "legendFormat": "{{provider}}"
+              "instant": false,
+              "legendFormat": "{{provider}}",
+              "range": true,
+              "refId": "A"
             },
             {
-              "refId": "B",
               "datasource": {
                 "type": "loki",
-                "uid": "$datasource_loki"
+                "uid": "${datasource_loki}"
               },
               "expr": "sum(rate({job=\"api\", level=\"error\"} | json | logger=~\".*llm.*|.*adapter.*\" [$__auto]))",
-              "legendFormat": "LLM Error Logs"
+              "legendFormat": "LLM Error Logs",
+              "queryType": "range",
+              "refId": "B"
             }
           ],
+          "title": "LLM Errors + Logs",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "datasource",
+            "uid": "-- Mixed --"
+          },
+          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "linear",
                 "fillOpacity": 10,
+                "lineInterpolation": "linear",
                 "showPoints": "never",
                 "spanNulls": false
               },
-              "color": {
-                "mode": "palette-classic"
-              }
+              "unit": "cps"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Graph Exceptions + Logs",
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
             "y": 51
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "sum by (exception_type) (rate(graph_exceptions_total[$__rate_interval]))",
-              "legendFormat": "{{exception_type}}"
+              "instant": false,
+              "legendFormat": "{{exception_type}}",
+              "range": true,
+              "refId": "A"
             },
             {
-              "refId": "B",
               "datasource": {
                 "type": "loki",
-                "uid": "$datasource_loki"
+                "uid": "${datasource_loki}"
               },
               "expr": "sum(rate({job=\"api\", level=\"error\"} | json | event=\"response_node_exception\" [$__auto]))",
-              "legendFormat": "Exception Logs"
+              "legendFormat": "Exception Logs",
+              "queryType": "range",
+              "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "linear",
-                "fillOpacity": 10,
-                "showPoints": "never",
-                "spanNulls": false
-              },
-              "color": {
-                "mode": "palette-classic"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total exceptions in graph execution. Empty panel = zero events in the window (healthy)."
+          "title": "Graph Exceptions + Logs",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Metric-to-Log Correlation",
+      "type": "row"
     },
     {
-      "id": 14,
-      "type": "row",
-      "title": "Correlated View (Logs → Traces)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -724,38 +725,14 @@
         "x": 0,
         "y": 59
       },
+      "id": 14,
       "panels": [
         {
-          "id": 15,
-          "type": "logs",
-          "title": "Router Decisions (with trace links)",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
           },
-          "gridPos": {
-            "h": 12,
-            "w": 12,
-            "x": 0,
-            "y": 60
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "loki",
-                "uid": "$datasource_loki"
-              },
-              "expr": "{job=\"api\"} |~ \"router_(high|medium)_confidence|router_very_low_confidence_fallback\" | json | event=~\"router_(high|medium)_confidence|router_very_low_confidence_fallback\" | line_format \"Intention: {{.intention}} | Confidence: {{.confidence}} | TraceID: {{.trace_id}}\""
-            }
-          ],
-          "options": {
-            "showLabels": true,
-            "showTime": true,
-            "wrapLogMessage": true,
-            "enableLogDetails": true,
-            "sortOrder": "Descending"
-          },
+          "description": "One line per turn the router classified: the intention and its confidence, with the trace id that opens the whole turn.",
           "fieldConfig": {
             "defaults": {},
             "overrides": [
@@ -769,24 +746,72 @@
                     "id": "links",
                     "value": [
                       {
+                        "targetBlank": true,
                         "title": "View Trace in Tempo",
-                        "url": "/explore?left=%7B%22datasource%22:%22Tempo%22,%22queries%22:%5B%7B%22queryType%22:%22traceql%22,%22query%22:%22%7Btrace_id%3D%5C%22${__data.fields.trace_id}%5C%22%7D%22%7D%5D%7D",
-                        "targetBlank": true
+                        "url": "/explore?left=%7B%22datasource%22:%22Tempo%22,%22queries%22:%5B%7B%22queryType%22:%22traceql%22,%22query%22:%22%7Btrace_id%3D%5C%22${__data.fields.trace_id}%5C%22%7D%22%7D%5D%7D"
                       }
                     ]
                   }
                 ]
               }
             ]
-          }
+          },
+          "gridPos": {
+            "h": 12,
+            "w": 12,
+            "x": 0,
+            "y": 60
+          },
+          "id": 15,
+          "options": {
+            "enableLogDetails": true,
+            "showLabels": true,
+            "showTime": true,
+            "sortOrder": "Descending",
+            "wrapLogMessage": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\"} |~ \"router_(high|medium)_confidence|router_very_low_confidence_fallback\" | json | event=~\"router_(high|medium)_confidence|router_very_low_confidence_fallback\" | line_format \"Intention: {{.intention}} | Confidence: {{.confidence}} | TraceID: {{.trace_id}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Router decisions",
+          "type": "logs"
         },
         {
-          "id": 16,
-          "type": "logs",
-          "title": "Error Events (with trace links)",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
+          },
+          "description": "The ERROR lines reduced to their event and error code, each with the trace id that opens the request it happened in.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Line"
+                },
+                "properties": [
+                  {
+                    "id": "links",
+                    "value": [
+                      {
+                        "targetBlank": true,
+                        "title": "View Trace in Tempo",
+                        "url": "/explore?left=%7B%22datasource%22:%22Tempo%22,%22queries%22:%5B%7B%22queryType%22:%22traceql%22,%22query%22:%22%7Btrace_id%3D%5C%22${__data.fields.trace_id}%5C%22%7D%22%7D%5D%7D"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 12,
@@ -794,53 +819,33 @@
             "x": 12,
             "y": 60
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "loki",
-                "uid": "$datasource_loki"
-              },
-              "expr": "{job=\"api\", level=\"error\"} | json | line_format \"{{.event}} | Error: {{.error}} | TraceID: {{.trace_id}}\""
-            }
-          ],
+          "id": 16,
           "options": {
+            "enableLogDetails": true,
             "showLabels": true,
             "showTime": true,
-            "wrapLogMessage": true,
-            "enableLogDetails": true,
-            "sortOrder": "Descending"
+            "sortOrder": "Descending",
+            "wrapLogMessage": true
           },
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Line"
-                },
-                "properties": [
-                  {
-                    "id": "links",
-                    "value": [
-                      {
-                        "title": "View Trace in Tempo",
-                        "url": "/explore?left=%7B%22datasource%22:%22Tempo%22,%22queries%22:%5B%7B%22queryType%22:%22traceql%22,%22query%22:%22%7Btrace_id%3D%5C%22${__data.fields.trace_id}%5C%22%7D%22%7D%5D%7D",
-                        "targetBlank": true
-                      }
-                    ]
-                  }
-                ]
-              }
-            ]
-          }
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\", level=\"error\"} | json | line_format \"{{.event}} | Error: {{.error}} | TraceID: {{.trace_id}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Error events, with their trace",
+          "type": "logs"
         }
-      ]
+      ],
+      "title": "Correlated View (Logs → Traces)",
+      "type": "row"
     },
     {
-      "id": 17,
-      "type": "row",
-      "title": "Background Jobs",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -848,14 +853,29 @@
         "x": 0,
         "y": 72
       },
+      "id": 17,
       "panels": [
         {
-          "id": 18,
-          "type": "timeseries",
-          "title": "Job Duration",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Background job execution duration (scheduled tasks, workers).",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "linear",
+                "showPoints": "never",
+                "spanNulls": false
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -863,51 +883,56 @@
             "x": 0,
             "y": 73
           },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "sum by (job_name) (rate(background_job_duration_seconds_sum[$__rate_interval]) / rate(background_job_duration_seconds_count[$__rate_interval]))",
-              "legendFormat": "{{job_name}}"
+              "instant": false,
+              "legendFormat": "{{job_name}}",
+              "range": true,
+              "refId": "A"
             }
           ],
+          "title": "Job Duration",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total background job errors. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
+              "color": {
+                "mode": "palette-classic"
+              },
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "linear",
                 "fillOpacity": 10,
+                "lineInterpolation": "linear",
                 "showPoints": "never",
                 "spanNulls": false
               },
-              "color": {
-                "mode": "palette-classic"
-              }
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Background job execution duration (scheduled tasks, workers)."
-        },
-        {
-          "id": 19,
-          "type": "timeseries",
-          "title": "Job Errors",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -915,51 +940,44 @@
             "x": 8,
             "y": 73
           },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "sum by (job_name) (rate(background_job_errors_total[$__rate_interval]))",
-              "legendFormat": "{{job_name}}"
+              "instant": false,
+              "legendFormat": "{{job_name}}",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "linear",
-                "fillOpacity": 10,
-                "showPoints": "never",
-                "spanNulls": false
-              },
-              "color": {
-                "mode": "palette-classic"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total background job errors. Empty panel = zero events in the window (healthy)."
+          "title": "Job Errors",
+          "type": "timeseries"
         },
         {
-          "id": 20,
-          "type": "logs",
-          "title": "Job Logs",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
+          },
+          "description": "What the background scheduler logged: jobs started, finished, skipped. Read it beside the job panels above.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -967,30 +985,33 @@
             "x": 16,
             "y": 73
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "loki",
-                "uid": "$datasource_loki"
-              },
-              "expr": "{job=\"api\"} | json | logger=~\"scheduler.*|apscheduler.*\" | line_format \"{{.timestamp}} [{{.level}}] {{.event}} | {{.message}}\""
-            }
-          ],
+          "id": 20,
           "options": {
+            "enableLogDetails": true,
             "showLabels": true,
             "showTime": true,
-            "wrapLogMessage": true,
-            "enableLogDetails": true,
-            "sortOrder": "Descending"
-          }
+            "sortOrder": "Descending",
+            "wrapLogMessage": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\"} | json | logger=~\"scheduler.*|apscheduler.*\" | line_format \"{{.timestamp}} [{{.level}}] {{.event}} | {{.message}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Scheduler lines",
+          "type": "logs"
         }
-      ]
+      ],
+      "title": "Background Jobs",
+      "type": "row"
     },
     {
-      "id": 21,
-      "type": "row",
-      "title": "Search & Filter Helpers",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -998,14 +1019,17 @@
         "x": 0,
         "y": 81
       },
+      "id": 21,
       "panels": [
         {
-          "id": 22,
-          "type": "logs",
-          "title": "Filterable Agent Logs",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
+          },
+          "description": "The lines of the agent modules for the levels chosen at the top, with the run id that ties the lines of one turn together.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
           },
           "gridPos": {
             "h": 14,
@@ -1013,32 +1037,37 @@
             "x": 0,
             "y": 82
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "loki",
-                "uid": "$datasource_loki"
-              },
-              "expr": "{job=\"api\", level=~\"$log_level\"} | json | logger=~\".*agents.*\" | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | run_id={{.run_id}} | {{.message}}\""
-            }
-          ],
+          "id": 22,
           "options": {
+            "enableLogDetails": true,
             "showLabels": true,
             "showTime": true,
-            "wrapLogMessage": true,
-            "enableLogDetails": true,
-            "sortOrder": "Descending"
-          }
+            "sortOrder": "Descending",
+            "wrapLogMessage": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\", level=~\"$log_level\"} | json | logger=~\".*agents.*\" | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | run_id={{.run_id}} | {{.message}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Agent lines, by level",
+          "type": "logs"
         },
         {
-          "id": 23,
-          "type": "logs",
-          "title": "User-specific Logs",
-          "description": "Filter by user_id using the template variable at the top",
           "datasource": {
             "type": "loki",
-            "uid": "$datasource_loki"
+            "uid": "${datasource_loki}"
+          },
+          "description": "Type an account id or a run id at the top: the lines that carry it, newest first. With both fields empty the panel lists every line.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
           },
           "gridPos": {
             "h": 14,
@@ -1046,25 +1075,138 @@
             "x": 0,
             "y": 96
           },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "loki",
-                "uid": "$datasource_loki"
-              },
-              "expr": "{job=\"api\"} | json | user_id=~\"$user_id\" | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.message}}\""
-            }
-          ],
+          "id": 23,
           "options": {
+            "enableLogDetails": true,
             "showLabels": true,
             "showTime": true,
-            "wrapLogMessage": true,
-            "enableLogDetails": true,
-            "sortOrder": "Descending"
-          }
+            "sortOrder": "Descending",
+            "wrapLogMessage": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\"} | json | user_id=~\"$user_id.*\" | run_id=~\"$run_id.*\" | line_format \"{{.timestamp}} [{{.level}}] {{.logger}} | {{.event}} | {{.message}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Lines of one account or one run",
+          "type": "logs"
         }
-      ]
+      ],
+      "title": "Search & Filter Helpers",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "logs",
+    "traces",
+    "debug"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Loki",
+        "multi": false,
+        "name": "datasource_loki",
+        "options": [],
+        "query": "loki",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Tempo",
+        "multi": false,
+        "name": "datasource_tempo",
+        "options": [],
+        "query": "tempo",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "includeAll": true,
+        "label": "Log level",
+        "multi": true,
+        "name": "log_level",
+        "options": [],
+        "query": "debug,info,warning,error,critical",
+        "skipUrlSync": false,
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0,
+        "label": "User ID (optional)",
+        "name": "user_id",
+        "skipUrlSync": false,
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "hide": 0,
+        "label": "Run ID (optional)",
+        "name": "run_id",
+        "skipUrlSync": false,
+        "type": "textbox"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-4h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "06 - Logs, Traces & Correlations",
+  "uid": "06-logs-traces",
+  "version": 1,
+  "weekStart": ""
 }

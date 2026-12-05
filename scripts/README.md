@@ -124,16 +124,6 @@ VOICE_STT_MODEL_PATH=apps/api/models/whisper-small
 
 ## Monitoring
 
-### monitoring/deploy_hitl_metrics.sh
-
-**Déploie les métriques HITL dans Grafana/Prometheus.**
-
-```bash
-./scripts/monitoring/deploy_hitl_metrics.sh
-```
-
----
-
 ### monitoring/reset_prometheus_data.sh
 
 **Réinitialise les données Prometheus (ATTENTION: perte de données).**
@@ -232,7 +222,6 @@ scripts/
 │   ├── prepare-prod.ps1  # Préparation production
 │   └── generate-secrets.sh
 ├── monitoring/           # Scripts d'observabilité
-│   ├── deploy_hitl_metrics.sh
 │   ├── reset_prometheus_data.sh
 │   └── validate_grafana_provisioning.sh
 ├── optim/                # Benchmarking

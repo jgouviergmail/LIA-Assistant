@@ -27,14 +27,6 @@ groups:
   - name: agent_performance
     interval: 30s
     rules:
-      # Agent node success rate (5m rolling window)
-      # Usage: Track reliability of each agent node
-      - record: agent_node_success_rate:5m
-        expr: |
-          sum by (node_name) (rate(agent_node_executions_total{status="success"}[5m]))
-          /
-          sum by (node_name) (rate(agent_node_executions_total[5m]))
-
       # Router decision distribution (1h aggregate)
       # Usage: Understand intention patterns and routing quality
       - record: router_decisions_by_intention:1h
@@ -58,14 +50,6 @@ groups:
       - record: llm_cost_per_request:1h
         expr: |
           sum(rate(llm_cost_total[1h]))
-          /
-          sum(rate(llm_api_calls_total[1h]))
-
-      # Tokens per request (all types)
-      # Usage: Context size optimization
-      - record: llm_tokens_per_request:1h
-        expr: |
-          sum(rate(llm_tokens_consumed_total[1h]))
           /
           sum(rate(llm_api_calls_total[1h]))
 
@@ -94,14 +78,6 @@ groups:
       - record: hitl_llm_fallback_ratio:1h
         expr: |
           sum(rate(hitl_classification_method_total{method="llm"}[1h]))
-          /
-          sum(rate(hitl_classification_method_total[1h]))
-
-      # HITL clarification request rate
-      # Usage: Track ambiguous interactions (lower = better classification)
-      - record: hitl_clarification_rate:1h
-        expr: |
-          sum(rate(hitl_clarification_requests_total[1h]))
           /
           sum(rate(hitl_classification_method_total[1h]))
 
@@ -135,6 +111,17 @@ groups:
       - record: http_requests:rate5m
         expr: |
           sum(rate(http_requests_total[5m]))
+
+      # HTTP 5xx rate (req/sec), absolute.
+      # Usage: the numerator of an availability computed over ANY window, with
+      # its denominator http_requests:rate5m:
+      #   1 - sum_over_time(http_requests:errors:rate5m[W]) / sum_over_time(http_requests:rate5m[W])
+      # Two series read over W instead of every request series: the ratio is
+      # weighted by traffic, which an average of five-minute ratios is not.
+      # `or vector(0)`: zero 5xx is a rate of 0, not an absent series.
+      - record: http_requests:errors:rate5m
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m])) or vector(0)
 
       # HTTP P95 latency (by endpoint)
       # Usage: Performance monitoring
@@ -199,13 +186,8 @@ groups:
   - name: business_metrics
     interval: 1m
     rules:
-      # User registration rate (signups/hour) — includes password + OAuth
-      # Usage: Growth tracking
-      - record: user_registrations:rate1h
-        expr: |
-          (sum(rate(user_registrations_total{status="success"}[1h])) or vector(0)) + (sum(rate(oauth_user_creation_total[1h])) or vector(0))
-
-      # User login rate (logins/hour) — includes password + OAuth
+      # User login rate — includes password + OAuth. Logins per SECOND, averaged
+      # over one hour: a panel multiplies it by 3600 to show logins per hour.
       # Usage: Engagement tracking
       - record: user_logins:rate1h
         expr: |
@@ -233,20 +215,6 @@ groups:
       # -----------------------------------------------------------------------
       # ABANDONMENT METRICS (Step 2.1)
       # -----------------------------------------------------------------------
-
-      # Conversation abandonment rate by agent type (5m rolling window)
-      # Usage: Product health indicator - identifies agents with high abandonment
-      # Alert threshold: >20% abandonment rate per agent
-      - record: business:abandonment_rate:5m_by_agent
-        expr: |
-          sum by (agent_type) (rate(conversation_abandonment_total[5m]))
-
-      # Conversation abandonment rate by reason (5m rolling window)
-      # Usage: Identify root causes of abandonment (user_reset, timeout, error)
-      # High user_reset rate indicates UX friction
-      - record: business:abandonment_rate:5m_by_reason
-        expr: |
-          sum by (abandonment_reason) (rate(conversation_abandonment_total[5m]))
 
       # Average message count at abandonment by reason (5m window)
       # Usage: Understand when users abandon (early vs late in conversation)
@@ -276,49 +244,9 @@ groups:
           /
           sum by (agent_type) (rate(conversation_tokens_total_count[1h]))
 
-      # P95 tokens per conversation by agent (1h window)
-      # Usage: Identify agents with high token variance
-      - record: business:conversation_tokens:p95_1h_by_agent
-        expr: |
-          histogram_quantile(0.95,
-            sum by (agent_type, le) (
-              rate(conversation_tokens_total_bucket[1h])
-            )
-          )
-
       # -----------------------------------------------------------------------
       # TOOL USAGE METRICS (Step 2.2)
       # -----------------------------------------------------------------------
-
-      # Tool usage rate by tool name (5m rolling window)
-      # Usage: Identify most-used tools for feature prioritization
-      # Top 10 tools guide development roadmap
-      - record: business:tool_usage:rate5m_by_tool
-        expr: |
-          sum by (tool_name) (rate(agent_tool_usage_total[5m]))
-
-      # Tool usage rate by agent type (5m rolling window)
-      # Usage: Understand which agents use which tools
-      - record: business:tool_usage:rate5m_by_agent
-        expr: |
-          sum by (agent_type) (rate(agent_tool_usage_total[5m]))
-
-      # Tool success rate by tool name (5m window)
-      # Usage: Identify unreliable tools (low success rate)
-      # Alert threshold: <80% success rate
-      - record: business:tool_success_rate:5m_by_tool
-        expr: |
-          sum by (tool_name) (rate(agent_tool_usage_total{outcome="success"}[5m]))
-          /
-          sum by (tool_name) (rate(agent_tool_usage_total[5m]))
-
-      # Tool success rate by agent type (5m window)
-      # Usage: Identify agents with poor tool integration
-      - record: business:tool_success_rate:5m_by_agent
-        expr: |
-          sum by (agent_type) (rate(agent_tool_usage_total{outcome="success"}[5m]))
-          /
-          sum by (agent_type) (rate(agent_tool_usage_total[5m]))
 
       # Tool rejection rate (user_rejected outcome) by tool (1h window)
       # Usage: Identify tools users don't trust (high rejection)
@@ -339,15 +267,6 @@ groups:
       # TOKEN EFFICIENCY METRICS (Step 2.4)
       # -----------------------------------------------------------------------
 
-      # Average token efficiency ratio by node (5m window)
-      # Usage: Identify verbose nodes (high ratio >1.5) for prompt optimization
-      # Low ratio (<0.5) = concise, High ratio (>1.5) = verbose (poor prompts)
-      - record: business:token_efficiency:avg_5m_by_node
-        expr: |
-          sum by (node_name) (rate(token_efficiency_ratio_sum[5m]))
-          /
-          sum by (node_name) (rate(token_efficiency_ratio_count[5m]))
-
       # Average token efficiency ratio by agent type (5m window)
       # Usage: Compare efficiency across agent types
       - record: business:token_efficiency:avg_5m_by_agent
@@ -355,14 +274,6 @@ groups:
           sum by (agent_type) (rate(token_efficiency_ratio_sum[5m]))
           /
           sum by (agent_type) (rate(token_efficiency_ratio_count[5m]))
-
-      # Average token efficiency ratio by node and agent (5m window)
-      # Usage: Granular efficiency tracking (e.g., router for contacts agent)
-      - record: business:token_efficiency:avg_5m_by_node_agent
-        expr: |
-          sum by (node_name, agent_type) (rate(token_efficiency_ratio_sum[5m]))
-          /
-          sum by (node_name, agent_type) (rate(token_efficiency_ratio_count[5m]))
 
       # P95 token efficiency ratio by node (5m window)
       # Usage: Detect outlier verbose responses
@@ -375,59 +286,6 @@ groups:
             )
           )
 
-      # P95 token efficiency ratio by agent (5m window)
-      # Usage: Identify agents with high verbosity variance
-      - record: business:token_efficiency:p95_5m_by_agent
-        expr: |
-          histogram_quantile(0.95,
-            sum by (agent_type, le) (
-              rate(token_efficiency_ratio_bucket[5m])
-            )
-          )
-
-  # ==========================================================================
-  # OAUTH & CONNECTORS HEALTH
-  # ==========================================================================
-  - name: oauth_health
-    interval: 30s
-    rules:
-      # OAuth callback success rate
-      # Usage: Integration reliability
-      - record: oauth_callback_success_rate:1h
-        expr: |
-          sum by (provider) (rate(oauth_callback_total{status="success"}[1h]))
-          /
-          sum by (provider) (rate(oauth_callback_total[1h]))
-
-      # Connector API success rate
-      # Usage: External service monitoring
-      # Note: Aggregates across all operations (google_contacts, gmail, etc.)
-      - record: connector_api_success_rate:5m
-        expr: |
-          sum by (connector_type) (rate(connector_api_requests_total{status="success"}[5m]))
-          /
-          sum by (connector_type) (rate(connector_api_requests_total[5m]))
-
-  # ==========================================================================
-  # DATABASE & INFRASTRUCTURE
-  # ==========================================================================
-  - name: infrastructure_health
-    interval: 30s
-    rules:
-      # Database pool utilization (%)
-      # Usage: Capacity planning
-      - record: db_pool_utilization:ratio
-        expr: |
-          db_connection_pool_checkedout / db_connection_pool_size
-
-      # Cache hit rate (global)
-      # Usage: Cache efficiency
-      - record: cache_hit_rate:5m
-        expr: |
-          sum(rate(cache_hit_total[5m]))
-          /
-          (sum(rate(cache_hit_total[5m])) + sum(rate(cache_miss_total[5m])))
-
   # ==========================================================================
   # SLO TRACKING - Service Level Objectives (Google SRE)
   # ==========================================================================
@@ -438,55 +296,30 @@ groups:
       # API LATENCY SLOs
       # =======================================================================
 
-      # API P95 latency by endpoint (5m window)
-      # Usage: Compare against SLO targets (e.g., p95 < 500ms)
-      - record: api:latency:p95_5m
+      # API P95 latency, all endpoints together (5m window)
+      # Usage: Compare against the SLO target (p95 < 500ms).
+      # Per endpoint, the same quantile is http_request_duration:p95_5m. Until
+      # 2026-12-03 `api:latency:p95_5m` and `api:latency:p99_5m` recorded it a
+      # second time, per endpoint, and the SLO panel drew one line per endpoint,
+      # all of them named « P95 ». A rule whose label set changes takes a NEW
+      # name: under the old one its former series would stay beside the new
+      # ones for the whole retention.
+      - record: api:latency:overall_p95_5m
         expr: |
           histogram_quantile(0.95,
-            sum by (endpoint, le) (rate(http_request_duration_seconds_bucket[5m]))
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
           )
 
-      # API P99 latency by endpoint (5m window)
-      # Usage: SLO compliance for critical endpoints
-      - record: api:latency:p99_5m
+      # API P99 latency, all endpoints together (5m window)
+      - record: api:latency:overall_p99_5m
         expr: |
           histogram_quantile(0.99,
-            sum by (endpoint, le) (rate(http_request_duration_seconds_bucket[5m]))
+            sum by (le) (rate(http_request_duration_seconds_bucket[5m]))
           )
-
-      # API latency SLO compliance ratio (p95 < 500ms target)
-      # Usage: Dashboard showing % of requests meeting SLO
-      - record: api:slo:latency_p95_500ms:compliance_ratio
-        expr: |
-          (
-            sum by (endpoint) (rate(http_request_duration_seconds_bucket{le="0.5"}[5m]))
-            /
-            sum by (endpoint) (rate(http_request_duration_seconds_count[5m]))
-          ) >= 0.95  # 95% of requests must be < 500ms
 
       # =======================================================================
       # AVAILABILITY SLOs
       # =======================================================================
-
-      # API availability (success rate)
-      # Usage: SLO target = 99.9% (3 nines)
-      - record: api:slo:availability:ratio_5m
-        expr: |
-          sum(rate(http_requests_total{status!~"5.."}[5m]))
-          /
-          sum(rate(http_requests_total[5m]))
-
-      # Error budget remaining (30-day rolling window)
-      # Usage: 99.9% SLO = 0.1% error budget (43.2 min/month)
-      - record: api:slo:error_budget:remaining_30d
-        expr: |
-          1 - (
-            (1 - (
-              sum(rate(http_requests_total{status!~"5.."}[30d]))
-              /
-              sum(rate(http_requests_total[30d]))
-            )) / 0.001
-          )  # 0.001 = 0.1% error budget for 99.9% SLO
 
       # Error budget burn rate (1h window)
       # Usage: Alerting on fast error budget consumption
@@ -532,20 +365,15 @@ groups:
       # LLM PROVIDER SLOs
       # =======================================================================
 
-      # LLM API availability by provider (rolling 5m)
-      # Usage: SLO target = 99% (provider SLA monitoring)
-      - record: llm:slo:availability:ratio_5m
-        expr: |
-          sum by (provider) (rate(llm_api_calls_total{status="success"}[5m]))
-          /
-          sum by (provider) (rate(llm_api_calls_total[5m]))
-
-      # LLM API P95 latency by provider
+      # LLM API P95 latency by model
       # Usage: SLO target = p95 < 2000ms
-      - record: llm:latency:p95_5m
+      # Named `llm:latency:p95_5m` until 2026-12-03, when it grouped by a
+      # `provider` label the histogram never carried and so recorded one
+      # unlabelled series: a new label set, hence a new name.
+      - record: llm:latency:p95_5m_by_model
         expr: |
           histogram_quantile(0.95,
-            sum by (provider, le) (rate(llm_api_latency_seconds_bucket[5m]))
+            sum by (model, le) (rate(llm_api_latency_seconds_bucket[5m]))
           )
 
       # LLM rate limit hit frequency (per hour)
@@ -563,14 +391,6 @@ groups:
       - record: db:latency:p95_5m
         expr: |
           histogram_quantile(0.95,
-            sum by (repository, le) (rate(repository_query_duration_seconds_bucket[5m]))
-          )
-
-      # Database query P99 latency
-      # Usage: SLO target = p99 < 500ms
-      - record: db:latency:p99_5m
-        expr: |
-          histogram_quantile(0.99,
             sum by (repository, le) (rate(repository_query_duration_seconds_bucket[5m]))
           )
 
@@ -636,11 +456,15 @@ groups:
       # Clarification fallback rate (1h rolling window)
       # Usage: Classifier quality indicator (target < 10%, alert > 20%)
       # High values indicate classifier needs improvement or ambiguous user responses
+      # Both sides summed: the fallbacks are labelled by `reason`, the
+      # classifications by `method` and `decision`, so the bare division this
+      # rule made until 2026-12-03 paired nothing and recorded nothing, ever.
+      # `or vector(0)`: no fallback in the hour is a rate of 0, not an absence.
       - record: hitl:clarification_fallback_rate:1h
         expr: |
-          rate(hitl_clarification_fallback_total[1h])
+          (sum(rate(hitl_clarification_fallback_total[1h])) or vector(0))
           /
-          rate(hitl_classification_method_total[1h])
+          sum(rate(hitl_classification_method_total[1h]))
       # Catalogue size reduction ratio (1h window)
       # Usage: Track token optimization effectiveness (target: 55-70% for 10 domains)
       # Formula: (full_size - filtered_size) / full_size
@@ -661,16 +485,6 @@ groups:
           (sum(rate(planner_domain_confidence_score_count{fallback_triggered="true"}[1h])) or vector(0))
           /
           sum(rate(planner_domain_confidence_score_count[1h]))
-
-      # Filtered catalogue cache hit rate (5min window)
-      # Usage: Monitor cache effectiveness (target: > 30%)
-      # Low hit rate suggests TTL too short or high domain diversity
-      # `or vector(0)`: an all-miss window must read 0%, not "No data".
-      - record: planner_filtered_cache_hit_rate:5m
-        expr: |
-          (sum(rate(planner_domain_filtering_cache_hits_total{cache_status="hit"}[5m])) or vector(0))
-          /
-          sum(rate(planner_domain_filtering_cache_hits_total[5m]))
 
   # ==========================================================================
   # DASHBOARD PERFORMANCE OPTIMIZATION - Phase 2.1 (2025-11-22)
@@ -768,52 +582,9 @@ groups:
       # Complexity: 75 | Frequency: 1 each | Score: 51.99
       # Used in: 07-hitl-tool-approval.json (Resumption Duration)
 
-      - record: strategy:hitl_resumption_duration:p50_rate5m
-        expr: |
-          histogram_quantile(0.50,
-            sum by (strategy, le) (
-              rate(hitl_resumption_duration_seconds_bucket[5m])
-            )
-          )
-
-      - record: strategy:hitl_resumption_duration:p95_rate5m
-        expr: |
-          histogram_quantile(0.95,
-            sum by (strategy, le) (
-              rate(hitl_resumption_duration_seconds_bucket[5m])
-            )
-          )
-
-      - record: strategy:hitl_resumption_duration:p99_rate5m
-        expr: |
-          histogram_quantile(0.99,
-            sum by (strategy, le) (
-              rate(hitl_resumption_duration_seconds_bucket[5m])
-            )
-          )
-      # Redis Rate Limit Check Latency (p50, p95, p99) by Key Prefix (milliseconds)
-      # Complexity: 75 | Frequency: 1 each | Score: 51.99
-      # Used in: 10-redis-rate-limiting.json (Rate Limit Check Latency Distribution)
-
-      - record: key_prefix:redis_rate_limit_check_duration_ms:p50_rate5m
-        expr: |
-          1000 * histogram_quantile(0.50,
-            sum by (le, key_prefix) (
-              rate(redis_rate_limit_check_duration_seconds_bucket[5m])
-            )
-          )
-
       - record: key_prefix:redis_rate_limit_check_duration_ms:p95_rate5m
         expr: |
           1000 * histogram_quantile(0.95,
-            sum by (le, key_prefix) (
-              rate(redis_rate_limit_check_duration_seconds_bucket[5m])
-            )
-          )
-
-      - record: key_prefix:redis_rate_limit_check_duration_ms:p99_rate5m
-        expr: |
-          1000 * histogram_quantile(0.99,
             sum by (le, key_prefix) (
               rate(redis_rate_limit_check_duration_seconds_bucket[5m])
             )
@@ -860,17 +631,6 @@ groups:
   - name: llm_performance_optimized
     interval: 1m
     rules:
-      # LLM Planner Catalogue Size Distribution (Filtered vs Full) - P50
-      # Complexity: 75 | Frequency: 1 | Score: 51.99
-      # Used in: 05-llm-tokens-cost.json (Catalogue Size Distribution)
-      - record: filtering_applied:planner_catalogue_size_tools:p50_rate5m
-        expr: |
-          histogram_quantile(0.5,
-            sum by (filtering_applied, le) (
-              rate(planner_catalogue_size_tools_bucket[5m])
-            )
-          )
-
       # LLM API Latency (p50, p99) by Model
       # Complexity: 60 | Frequency: 1 each | Score: 41.59
       # Used in: 05-llm-tokens-cost.json (LLM API Latency)

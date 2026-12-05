@@ -4,11 +4,22 @@ Tests for PlanValidator (Phase 3).
 This module tests the plan validator that relies on catalogue manifests
 to validate plans before execution.
 
-Coverage target: 95% on validator.py
+Every plan goes through ``validate_execution_plan``, the door the planner node
+uses. The suite writes its plans in a compact notation
+(``{"steps": [{"tool": ..., "args": ...}]}``) that ``_validate`` turns into the
+typed ``ExecutionPlan``; the shape of a plan (a list of steps, each naming its
+tool) is the schema's to hold, and is tested with it.
 """
+
+from typing import Any
 
 import pytest
 
+from src.domains.agents.orchestration.plan_schemas import (
+    ExecutionPlan,
+    ExecutionStep,
+    StepType,
+)
 from src.domains.agents.orchestration.validator import (
     PlanValidator,
     ValidationContext,
@@ -24,6 +35,36 @@ from src.domains.agents.registry.catalogue import (
     ToolManifest,
 )
 from src.domains.agents.tools.common import ToolErrorCode
+
+
+def _validate(
+    validator: PlanValidator, plan: dict[str, Any], context: ValidationContext
+) -> ValidationResult:
+    """Validate a plan written in the suite's notation through the planner's own door.
+
+    Args:
+        validator: The validator under test.
+        plan: ``{"steps": [{"tool": name, "args": {...}}, ...]}``.
+        context: The validation context.
+
+    Returns:
+        What ``validate_execution_plan`` answered for the typed plan.
+    """
+    steps = [
+        ExecutionStep(
+            step_id=f"step_{index}",
+            step_type=StepType.TOOL,
+            agent_name="test_agent",
+            tool_name=step["tool"],
+            parameters=step.get("args", {}),
+        )
+        for index, step in enumerate(plan["steps"], start=1)
+    ]
+    typed = ExecutionPlan(
+        plan_id="plan", user_id=context.user_id, session_id=context.session_id, steps=steps
+    )
+    return validator.validate_execution_plan(typed, context)
+
 
 # ============================================================================
 # Fixtures
@@ -241,27 +282,6 @@ class TestValidationResult:
 class TestPlanValidatorStructure:
     """Tests for plan structure validation"""
 
-    def test_validate_empty_plan_invalid(self, validator, basic_context):
-        """Test that empty plan is invalid"""
-        result = validator.validate_plan({}, basic_context)
-        assert result.is_valid is False
-        assert len(result.errors) == 1
-        assert result.errors[0].code == ToolErrorCode.INVALID_INPUT
-
-    def test_validate_plan_missing_steps(self, validator, basic_context):
-        """Test that plan without 'steps' is invalid"""
-        plan = {"other_field": "value"}
-        result = validator.validate_plan(plan, basic_context)
-        assert result.is_valid is False
-        assert "steps" in result.errors[0].message.lower()
-
-    def test_validate_plan_steps_not_list(self, validator, basic_context):
-        """Test that plan with non-list 'steps' is invalid"""
-        plan = {"steps": "not a list"}
-        result = validator.validate_plan(plan, basic_context)
-        assert result.is_valid is False
-        assert "list" in result.errors[0].message.lower()
-
     def test_validate_plan_exceeds_max_steps(self, validator, basic_context):
         """Test that plan exceeding max_steps is invalid"""
         basic_context.max_steps = 2
@@ -272,29 +292,15 @@ class TestPlanValidatorStructure:
                 {"tool": "tool_simple", "args": {"query": "test"}},  # 3 > 2
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert result.total_steps == 3
         assert any("max steps" in err.message.lower() for err in result.errors)
 
-    def test_validate_step_not_dict(self, validator, basic_context):
-        """Test that non-dict step is invalid"""
-        plan = {"steps": ["not a dict"]}
-        result = validator.validate_plan(plan, basic_context)
-        assert result.is_valid is False
-        assert "dict" in result.errors[0].message.lower()
-
-    def test_validate_step_missing_tool(self, validator, basic_context):
-        """Test that step without 'tool' is invalid"""
-        plan = {"steps": [{"args": {"query": "test"}}]}
-        result = validator.validate_plan(plan, basic_context)
-        assert result.is_valid is False
-        assert "tool" in result.errors[0].message.lower()
-
     def test_validate_tool_not_found(self, validator, basic_context):
         """Test that non-existent tool is invalid"""
         plan = {"steps": [{"tool": "nonexistent_tool", "args": {}}]}
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert result.errors[0].code == ToolErrorCode.NOT_FOUND
         assert "nonexistent_tool" in result.errors[0].message
@@ -311,7 +317,7 @@ class TestPlanValidatorParameters:
     def test_validate_missing_required_param(self, validator, basic_context):
         """Test missing required parameter"""
         plan = {"steps": [{"tool": "tool_simple", "args": {}}]}  # Missing required 'query'
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any(err.code == ToolErrorCode.MISSING_REQUIRED_PARAM for err in result.errors)
         assert any("query" in err.message for err in result.errors)
@@ -321,7 +327,7 @@ class TestPlanValidatorParameters:
         plan = {
             "steps": [{"tool": "tool_simple", "args": {"query": "test", "unknown_param": "value"}}]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         # Should still be valid (warning only)
         assert result.is_valid is True
         assert len(result.warnings) == 1
@@ -332,7 +338,7 @@ class TestPlanValidatorParameters:
         plan = {
             "steps": [{"tool": "tool_simple", "args": {"query": "test", "limit": "not an int"}}]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any("type" in err.message.lower() for err in result.errors)
 
@@ -341,7 +347,7 @@ class TestPlanValidatorParameters:
         plan = {
             "steps": [{"tool": "tool_with_constraints", "args": {"query": "", "max_results": 10}}]
         }  # empty query
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any(err.code == ToolErrorCode.CONSTRAINT_VIOLATION for err in result.errors)
 
@@ -352,7 +358,7 @@ class TestPlanValidatorParameters:
                 {"tool": "tool_with_constraints", "args": {"query": "test", "max_results": 0}}
             ]  # < 1 minimum
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any("min" in err.message.lower() for err in result.errors)
 
@@ -363,7 +369,7 @@ class TestPlanValidatorParameters:
                 {"tool": "tool_with_constraints", "args": {"query": "test", "max_results": 100}}
             ]  # > 50 max
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any("max" in err.message.lower() for err in result.errors)
 
@@ -377,7 +383,7 @@ class TestPlanValidatorParameters:
                 }
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
 
     def test_validate_enum_constraint_invalid(self, validator, basic_context):
@@ -390,7 +396,7 @@ class TestPlanValidatorParameters:
                 }
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any("allowed values" in err.message.lower() for err in result.errors)
 
@@ -402,7 +408,7 @@ class TestPlanValidatorParameters:
                 {"tool": "tool_simple", "args": {"query": "$steps.0.result"}},  # Référence
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         # Should be valid - reference validation is orchestrator's job
         assert result.is_valid is True
 
@@ -419,7 +425,7 @@ class TestPlanValidatorPermissions:
         """Test that missing scope is invalid"""
         basic_context.available_scopes = []  # No scopes
         plan = {"steps": [{"tool": "tool_simple", "args": {"query": "test"}}]}  # Requires test.read
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert any(err.code == ToolErrorCode.UNAUTHORIZED for err in result.errors)
         assert any("scope" in err.message.lower() for err in result.errors)
@@ -428,7 +434,7 @@ class TestPlanValidatorPermissions:
         """Test that sufficient scopes are valid"""
         basic_context.available_scopes = ["test.read", "test.write", "other.scope"]
         plan = {"steps": [{"tool": "tool_simple", "args": {"query": "test"}}]}
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
 
 
@@ -452,7 +458,7 @@ class TestPlanValidatorCost:
                 },  # 0.02 USD
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
         assert result.total_cost_usd == 0.03
 
@@ -464,7 +470,7 @@ class TestPlanValidatorCost:
                 {"tool": "tool_expensive", "args": {"data": "test"}},  # 0.50 USD > 0.1 budget
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert result.total_cost_usd == 0.50
         assert any("budget" in err.message.lower() for err in result.errors)
@@ -478,7 +484,7 @@ class TestPlanValidatorCost:
                 {"tool": "tool_expensive", "args": {"data": "test"}},  # 0.50 USD
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
         assert result.total_cost_usd == 1.0
 
@@ -495,7 +501,7 @@ class TestPlanValidatorHITL:
         """Test that required and allowed HITL is valid"""
         basic_context.allow_hitl = True
         plan = {"steps": [{"tool": "tool_hitl", "args": {"action": "test"}}]}
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
         assert result.requires_hitl is True
 
@@ -503,7 +509,7 @@ class TestPlanValidatorHITL:
         """Test that required but disallowed HITL is invalid"""
         basic_context.allow_hitl = False
         plan = {"steps": [{"tool": "tool_hitl", "args": {"action": "test"}}]}
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         assert result.requires_hitl is True
         assert any(err.code == ToolErrorCode.FORBIDDEN for err in result.errors)
@@ -512,7 +518,7 @@ class TestPlanValidatorHITL:
     def test_validate_no_hitl_required(self, validator, basic_context):
         """Test plan without HITL"""
         plan = {"steps": [{"tool": "tool_simple", "args": {"query": "test"}}]}
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
         assert result.requires_hitl is False
 
@@ -537,7 +543,7 @@ class TestPlanValidatorIntegration:
                 {"tool": "tool_simple", "args": {"query": "$steps.0.result"}},  # Référence
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is True
         assert result.total_steps == 3
         assert result.total_cost_usd == 0.04  # 0.01 + 0.02 + 0.01
@@ -558,7 +564,7 @@ class TestPlanValidatorIntegration:
                 {"tool": "tool_expensive", "args": {"data": "test"}},  # Exceeds budget
             ]
         }
-        result = validator.validate_plan(plan, basic_context)
+        result = _validate(validator, plan, basic_context)
         assert result.is_valid is False
         # Should have multiple errors:
         # - Missing required param 'query' in step 0
@@ -575,7 +581,7 @@ class TestPlanValidatorIntegration:
         plan = {"steps": [{"tool": "tool_simple", "args": {"query": "test"}}]}
 
         with caplog.at_level(logging.INFO):
-            result = validator.validate_plan(plan, basic_context)
+            result = _validate(validator, plan, basic_context)
 
         assert result.is_valid is True
         # Verify log was created
@@ -656,7 +662,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         # Should not fail due to type mismatch (string vs array)
         type_errors = [
@@ -682,7 +688,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         type_errors = [
             e
@@ -716,7 +722,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         type_errors = [
             e
@@ -739,7 +745,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         type_errors = [
             e
@@ -766,7 +772,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         # Should fail because array expected, got plain string
         # The error message is "Parameter 'X' has wrong type: expected Y, got Z"
@@ -792,7 +798,7 @@ class TestJinjaTemplateValidation:
             ],
         }
 
-        result = validator_with_array_tool.validate_plan(plan, basic_context)
+        result = _validate(validator_with_array_tool, plan, basic_context)
 
         type_errors = [
             e

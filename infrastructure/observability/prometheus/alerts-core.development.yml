@@ -1,0 +1,1354 @@
+# ============================================================================
+# LIA Core Alerting Rules (TEMPLATE) — ADR-119
+# ============================================================================
+# Minimal viable alerting core: the vital alerts wired to Alertmanager (email).
+# This file is a Jinja2 template rendered by prepare_config.sh using
+# thresholds/{environment}.env (triple-chevron variable delimiters, to avoid
+# clashing with Prometheus curly-brace templating). Rendered artifacts, both
+# committed, each loaded by its own stack as /etc/prometheus/alerts-core.yml:
+#
+#   ./prepare_config.sh production    # alerts-core.yml, shipped by the deployment
+#   ./prepare_config.sh development   # alerts-core.development.yml, the dev stack
+#
+# Rules:
+# - Every threshold is an ALERT_CORE_* template variable — never hardcoded.
+# - Descriptions reference the SAME variables as expressions so they can never
+#   drift apart (the 2026-07 audit found legacy alerts describing "95%" while
+#   firing at 147%).
+# - Every alert carries a `runbook` annotation pointing to the in-repo runbook.
+# - Label `tier: core` marks the minimal viable core (routing/silencing handle).
+#
+# This is the ONLY alerting rule file. The legacy ones (alerts.yml,
+# alert_rules.yml, alerts/*.yml: 121 alerts nothing loaded, thresholds rendered
+# past 100 %) were removed on 2026-12-04; what they watched that the core did
+# not is now seven rules here, the last four calibrated the same day on a
+# production measurement (ADR-119 amendments 2026-12-04).
+# ============================================================================
+
+groups:
+  # ===== AVAILABILITY — the service, its database, its cache =====
+  - name: core_availability
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job="lia-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: api
+          tier: core
+        annotations:
+          summary: "LIA API is down"
+          description: "Prometheus cannot scrape the API metrics endpoint (api:9091) for 2 minutes. The application is very likely unreachable for users."
+          runbook: "docs/runbooks/alerts/ServiceDown.md"
+
+      - alert: DatabaseDown
+        expr: up{job="postgresql"} == 0 or pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: postgresql
+          tier: core
+        annotations:
+          summary: "PostgreSQL is down"
+          description: "postgres-exporter is unreachable or reports pg_up == 0 for 2 minutes. Checkpoints, auth and all persistence are failing."
+          runbook: "docs/runbooks/alerts/DatabaseDown.md"
+
+      # PostgreSQL refuses every new connection once max_connections is reached
+      # ("sorry, too many clients already"), and pg_up stays at 1 while it does:
+      # the exporter keeps its own. The application's worst case is sized under
+      # the limit at boot (infrastructure/database/connection_budget.py), so a
+      # count that stays this high comes from pools held at their ceiling or
+      # from clients the budget does not know: migrations, a console left open,
+      # another stack. Counted over every database, since the limit is the
+      # cluster's.
+      - alert: PostgresConnectionsNearLimit
+        expr: |
+          100 * sum(pg_stat_database_numbackends) / max(pg_settings_max_connections)
+            > 85
+        for: 10m
+        labels:
+          severity: warning
+          component: postgresql
+          tier: core
+        annotations:
+          summary: "PostgreSQL connections near max_connections"
+          description: "{{ $value | humanize }} % of PostgreSQL's max_connections have been in use for 10 minutes (threshold: 85 %). At 100 % every new connection is refused and the API fails widely, while DatabaseDown stays silent. Read which clients hold them before raising the limit."
+          runbook: "docs/runbooks/alerts/PostgresConnectionsNearLimit.md"
+
+      - alert: RedisDown
+        expr: up{job="redis"} == 0 or redis_up == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: redis
+          tier: core
+        annotations:
+          summary: "Redis is down"
+          description: "redis-exporter is unreachable or reports redis_up == 0 for 2 minutes. Cache, rate limiting and background run streams are failing."
+          runbook: "docs/runbooks/alerts/RedisDown.md"
+
+  # ===== HOST RESOURCES — disk, memory, container health =====
+  - name: core_resources
+    interval: 30s
+    rules:
+      - alert: DiskSpaceCritical
+        # A read-only filesystem is full by construction (WSL's read-only system
+        # image reads 100%): nothing can fill it, so it is not watched.
+        expr: |
+          (
+            (
+              1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})
+            ) * 100 > 90
+          )
+          unless node_filesystem_readonly == 1
+        for: 5m
+        labels:
+          severity: critical
+          component: storage
+          tier: core
+        annotations:
+          summary: "Disk space critical on {{ $labels.mountpoint }}"
+          description: "{{ $value | humanize }}% of {{ $labels.mountpoint }} is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
+          runbook: "docs/runbooks/alerts/DiskSpaceCritical.md"
+
+      # The HOST's memory, as the kernel counts what it can still hand out:
+      # MemAvailable includes the page cache it can reclaim, so a busy file cache
+      # is not a shortage. Every container shares this memory whatever its own
+      # limit says: ContainerMemoryNearLimit judges each one against its limit,
+      # OOMKillDetected sees the kill, and only this rule adds up the sum. The
+      # in-app self-check reads the same figure under the same name
+      # (`memory_usage`, degraded at DIAGNOSTICS_CHECK_MEMORY_USAGE_WARN): one
+      # incident, whichever observer sees it first. Measured on production over 7
+      # days (2026-12-04, 16 GB): median 56 %, 99th percentile 70 %, never above
+      # 70 % for 10 minutes; one peak reached 92 % for a minute, and the 2 GB of
+      # swap filled during it.
+      - alert: HighMemoryUsage
+        expr: |
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+            > 99
+        for: 15m
+        labels:
+          severity: warning
+          component: host
+          tier: core
+        annotations:
+          summary: "Host memory is {{ $value | printf \"%.0f\" }} % used"
+          description: "The host has had more than 99 % of its memory in use for 15 minutes, page cache not counted (MemAvailable). Past this the kernel swaps, then kills: every container shares this memory, whatever its own limit says. Find which container grew on dashboard 03 (Memory by container) before restarting anything."
+          runbook: "docs/runbooks/alerts/HighMemoryUsage.md"
+
+      # working_set, NOT usage. `container_memory_usage_bytes` is RSS + page
+      # cache, and the kernel reclaims page cache instead of OOM-killing — so on
+      # a container doing heavy file I/O it sits near its limit indefinitely
+      # without ever being at risk. Prometheus is the worst case: its TSDB mmaps
+      # up to `--storage.tsdb.retention.size` (2 GB in prod) against a 512 MB
+      # cgroup, so its cache fills the limit by design. `working_set` is
+      # `usage - inactive_file`, which IS what the kernel uses for the OOM
+      # decision — the quantity this alert claims to predict.
+      #
+      # The `> 0` guard sits on the DENOMINATOR, not on the quotient: a
+      # container with no compose memory limit reports the metric as 0, and
+      # x/0 is +Inf in PromQL — which passes any `quotient > 0` filter and
+      # fired this alert permanently for every unlimited container (measured
+      # 2026-08-16: the 7 demo-instance services without `mem_limit`).
+      # `(limit > 0)` drops the zero-limit series before the division instead.
+      #
+      # MINUS the ACTIVE page cache (2026-11-10). The working set still counts
+      # file pages the kernel holds as active, and a large binary is mapped
+      # active for as long as nothing ages it: Alloy (507 MB on disk) showed
+      # 98% of its 256 MB for an hour with 122 MB of anonymous memory, then
+      # fell to 46% in one minute while its usage stayed at 251 MB — the pages
+      # had only moved to the inactive list. cgroup v2 counts shmem and tmpfs
+      # on the anonymous lists, so what remains is exactly what a reclaim
+      # cannot drop. The `or ... * 0` fallback subtracts nothing for a
+      # container whose active-file series is missing: the alert then judges
+      # the working set, as before, rather than going silent.
+      - alert: ContainerMemoryNearLimit
+        expr: |
+          (
+            (
+              container_memory_working_set_bytes{name=~"lia.*"}
+              - (
+                container_memory_total_active_file_bytes{name=~"lia.*"}
+                or container_memory_working_set_bytes{name=~"lia.*"} * 0
+              )
+            )
+            / (container_spec_memory_limit_bytes{name=~"lia.*"} > 0)
+          ) * 100 > 95
+        for: 10m
+        labels:
+          severity: warning
+          component: container
+          tier: core
+        annotations:
+          summary: "Container {{ $labels.name }} near its memory limit"
+          description: "{{ $labels.name }} holds {{ $value | humanize }}% of its compose memory limit in memory the kernel cannot drop for 10 minutes (threshold: 95%). The figure is the working set minus the ACTIVE page cache: anonymous memory, shared memory and kernel memory — what stands between the container and an OOM kill once every file page has been reclaimed."
+          runbook: "docs/runbooks/alerts/ContainerMemoryNearLimit.md"
+
+      - alert: ContainerRestartLoop
+        expr: |
+          changes(container_start_time_seconds{name=~"lia.*"}[30m]) >= 3
+        for: 0m
+        labels:
+          severity: critical
+          component: container
+          tier: core
+        annotations:
+          summary: "Container {{ $labels.name }} is restart-looping"
+          description: "{{ $labels.name }} restarted {{ $value | humanize }} times in 30 minutes (threshold: 3). Likely crash loop or OOM kill cycle."
+          runbook: "docs/runbooks/alerts/ContainerDown.md"
+
+      # The kernel's own count, NOT cAdvisor's `container_oom_events_total`:
+      # that counter lives with the container's cgroup, and a kill of the main
+      # process ends the cgroup before the next scrape reads it. Measured
+      # 2026-11-10 on a 32 MB container killed on purpose: node_vmstat_oom_kill
+      # went 0 -> 1, cAdvisor no longer knew the container. One kill restarts
+      # one container once, which ContainerRestartLoop (three starts) never
+      # sees. The counter names no victim: the runbook reads it in the kernel
+      # log.
+      - alert: OOMKillDetected
+        expr: |
+          increase(node_vmstat_oom_kill[15m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: host
+          tier: core
+        annotations:
+          summary: "The kernel OOM-killed a process"
+          description: "The kernel killed {{ $value | printf \"%.0f\" }} process(es) for lack of memory in the last 15 minutes, in a container that reached its limit or on the host itself. The counter names no victim: the kernel log does."
+          runbook: "docs/runbooks/alerts/OOMKillDetected.md"
+
+      # The HEAP of one worker, by pid. cAdvisor sees the container; four
+      # uvicorn workers live inside it and prometheus_client's multiprocess
+      # mode exports no process_* metric, so a container climbing from 2.5 to
+      # 5.3 GB over two days (measured 2026-09-08 → 09-10) could not be blamed
+      # on a process. lia_worker_memory_bytes is read by each worker from its
+      # own /proc/self/status (multiprocess_mode="liveall": one series per live
+      # worker, gone when the worker is). kind="anon" ONLY: file-backed pages
+      # are shared libraries the kernel reclaims, shmem is the metrics mmap —
+      # neither says what the process holds. `max by (pid)` keeps the label
+      # the runbook needs and drops the kind.
+      - alert: ApiWorkerMemoryHigh
+        expr: |
+          max by (pid) (lia_worker_memory_bytes{kind="anon"}) / 1048576 > 3072
+        for: 10m
+        labels:
+          severity: warning
+          component: api
+          tier: core
+        annotations:
+          summary: "API worker {{ $labels.pid }} holds {{ $value | printf \"%.0f\" }} MB of heap"
+          description: "Worker process {{ $labels.pid }} has held {{ $value | printf \"%.0f\" }} MB of anonymous memory (heap: Python objects, model weights, ONNX arenas) for 10 minutes (threshold: 3072 MB). One worker far above its peers has loaded something the others have not — a second STT recognizer, measured at ~0.8 GB each — or leaks. Compare with voice_stt_recognizers_loaded on dashboard 03."
+          runbook: "docs/runbooks/alerts/ApiWorkerMemoryHigh.md"
+
+  # ===== API QUALITY — error rate, SSE latency =====
+  - name: core_api
+    interval: 30s
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total[5m]))
+          ) * 100 > 5.0
+          and sum(rate(http_requests_total[5m])) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          component: api
+          tier: core
+        annotations:
+          summary: "High HTTP 5xx error rate"
+          description: "{{ $value | humanize }}% of requests returned 5xx over 5 minutes (threshold: 5.0%, evaluated only above 0.01 req/s to avoid low-traffic noise)."
+          runbook: "docs/runbooks/alerts/HighErrorRate.md"
+
+      # A p95 needs observations: below 20 (= 1 / (1 - 0.95)) the quantile's
+      # rank 0.95*N exceeds N-1, so the « p95 » of a histogram IS its slowest
+      # observation — one slow turn, not a degradation. Measured on production
+      # 2026-10-18: one to two observations per 10 minutes, every one a morning
+      # routine above 90 s, fired this alert daily for a month. Routines are no
+      # longer observed (streaming/latency_sli); the floor makes the quantile
+      # mean what it says.
+      - alert: SSELatencyP95High
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(sse_time_to_first_token_seconds_bucket[10m])) by (le)
+          ) > 60
+          and sum(increase(sse_time_to_first_token_seconds_count[10m])) >= 20
+        for: 10m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "SSE time-to-first-token p95 degraded"
+          description: "TTFT p95 is {{ $value | humanize }}s over 10 minutes (threshold: 60s — set above the measured production baseline; tighten it after the latency optimization work lands — evaluated only over at least 20 turns a person waited for, below which a p95 is the slowest single turn)."
+          runbook: "docs/runbooks/alerts/AgentsTTFTViolation.md"
+
+      # Both Redis-backed HTTP abuse controls fail OPEN: the global ceiling
+      # and temporary scan bans. A healthy Redis exporter does not prove the
+      # API can use either guard (pool saturation, timeouts and auth can fail).
+      # Count failed guard operations, not unique requests: check/record and
+      # the global ceiling may each fail on the same request.
+      - alert: GlobalRateLimitDegraded
+        expr: |
+          (
+            (sum(rate(http_rate_limit_degraded_total[5m])) or vector(0))
+            +
+            (sum(rate(http_scan_degraded_total[5m])) or vector(0))
+          ) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+          component: api
+          tier: core
+        annotations:
+          summary: "HTTP abuse protection degraded — Redis checks failing open"
+          description: "{{ $value | humanize }} guard operations/s are failing open because the API cannot use Redis for its global rate limit or temporary HTTP scan bans (threshold: 0.01 operations/s over 5 minutes). The counter counts failed operations, not unique requests; inspect the HTTP dashboard to identify the affected guard."
+          runbook: "docs/runbooks/alerts/GlobalRateLimitDegraded.md"
+
+      # 2026-08-20 postmortem (incident of 08-14/15): one client's EventSource
+      # churn pinned pooled Redis connections for hours — MaxConnectionsError
+      # across SSE, caches, scheduler leadership — and nothing fired: the only
+      # pool alert lived in the legacy alerts.yml Prometheus never loaded, and
+      # its threshold (>142.5 on a 0-100 utilisation ratio) could never be true
+      # (the file left on 2026-12-04). This rule
+      # watches the direct signal instead: the global HTTP limiter runs on
+      # every request, so MaxConnectionsError recorded there means the pool is
+      # really exhausted — not merely busy.
+      - alert: RedisConnectionPoolExhaustion
+        expr: |
+          sum(increase(redis_rate_limit_errors_total{error_type="MaxConnectionsError"}[10m])) > 50
+        for: 0m
+        labels:
+          severity: critical
+          component: redis
+          tier: core
+        annotations:
+          summary: "Redis connection pool exhausted — API degrading"
+          description: "{{ $value | humanize }} MaxConnectionsError in 10 minutes at the rate limiter (threshold: 50). Every Redis-backed path (SSE streams, caches, rate limiting, scheduler leadership) is failing intermittently: raise REDIS_MAX_CONNECTIONS or find what is pinning connections."
+          runbook: "docs/runbooks/alerts/RedisConnectionPoolExhaustion.md"
+
+      # AC-028 / ADR-304. Every connection of the application engine starts with two
+      # server-side bounds (DATABASE_LOCK_TIMEOUT_MS, DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS).
+      # Each one that ends a statement or a session names a caller holding a lock or a
+      # transaction too long: zero is the honest threshold.
+      - alert: DatabaseBoundReached
+        expr: |
+          sum by (bound) (increase(db_bound_reached_total[15m])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: postgresql
+          tier: core
+        annotations:
+          summary: "A PostgreSQL bound ended a statement or a session ({{ $labels.bound }})"
+          description: "{{ $value | humanize }} statement(s) or session(s) ended by the application engine's {{ $labels.bound }} bound in 15 minutes. lock_timeout: a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS. idle_in_transaction_timeout: a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304). statement_timeout: a statement outlived a timeout its caller set. Find the caller with database_bound_reached in the API log."
+          runbook: "docs/runbooks/alerts/DatabaseBoundReached.md"
+
+      # A turn a person or a routine ran in the conversation graph that ended on
+      # an error instead of an answer, read from the decision register (ADR-263):
+      # its outcome is derived from what happened, `failed` when the turn raised.
+      # Each failure is said to the person, who retries; nothing said the turns
+      # KEPT failing. Measured on production over 90 days (2026-12-04): 13 failed
+      # turns in five hours. The two incidents (2026-09-11 and 09-14) reached three
+      # failures within the hour with most turns failing (3 of 3, 3 of 4); outside
+      # those two days no hour held more than one. The floor is on the failures
+      # themselves, not on the volume: an instance serving a few turns an hour
+      # never fills a volume floor, and three failures in a hundred turns are noise
+      # where three in four are an outage. Out-of-turn runs (`direct`, `subagent`)
+      # are background work with failure modes and alerts of their own.
+      - alert: ChatTurnsFailing
+        expr: |
+          round(sum(increase(lia_decisions_total{outcome="failed", execution_mode=~"pipeline|react|auto"}[1h])))
+            >= 5
+          and
+          100 * sum(increase(lia_decisions_total{outcome="failed", execution_mode=~"pipeline|react|auto"}[1h]))
+            / sum(increase(lia_decisions_total{execution_mode=~"pipeline|react|auto"}[1h]))
+            > 50
+        for: 0m
+        labels:
+          severity: critical
+          component: agents
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} conversation turns failed in the last hour"
+          description: "{{ $value | printf \"%.0f\" }} turns run in the conversation graph ended on an error instead of an answer in the last hour (threshold: 5), more than 50 % of that hour's turns. People read an error message where the answer should be, and routines that run unattended fail with nobody to see it. The API log names the exception of each one (new_service_architecture_error, chat_run_producer_error: error_type); LLMAPIFailureRateHigh firing beside it points at the model provider."
+          runbook: "docs/runbooks/alerts/ChatTurnsFailing.md"
+
+      # The same register for the runs outside the graph — a briefing, a mail
+      # analysis, an assist, a coach's reply — each counted under the surface its
+      # row is filed under, `failed` when the run raised after it started spending.
+      # A surface that breaks fails for everyone who uses it, and only the register
+      # knew: the log lines that say why are kept seven days. Measured on
+      # production over 45 days (2026-12-04, 37 surfaces): one six-hour window
+      # held three failures or more with more than a quarter of its surface's runs
+      # failing — the language coach on 2026-11-24 (6 of 6, an answer bound that
+      # only the JSON schema published, fixed the next day). Two windows of the
+      # tool assists (6 of 14, 4 of 5) did too, but those runs had answered
+      # « nothing of the kind », which the register filed as failures until
+      # 2026-12-04. The translation of News titles failed 2 to 11 % of its runs,
+      # a defect of its own under the share.
+      - alert: OutOfTurnRunsFailing
+        expr: |
+          round(sum by (surface) (increase(lia_out_of_turn_runs_total{outcome="failed"}[6h])))
+            >= 5
+          and
+          100 * sum by (surface) (increase(lia_out_of_turn_runs_total{outcome="failed"}[6h]))
+            / sum by (surface) (increase(lia_out_of_turn_runs_total[6h]))
+            > 25
+        for: 0m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} {{ $labels.surface }} runs failed in 6 hours"
+          description: "{{ $value | printf \"%.0f\" }} runs of the surface {{ $labels.surface }} ended on an error after they started spending, in the last 6 hours (threshold: 5), more than 25 % of its runs. What it does on request or in the background fails for everyone who uses it, and the log lines that say why are kept seven days: read that surface's failure events in the API log (error_type), and its rows in agent_decisions (route = the surface, outcome = failed)."
+          runbook: "docs/runbooks/alerts/OutOfTurnRunsFailing.md"
+
+      # A failed model call is retried, answered by another form of the call or
+      # told to the person, one turn at a time: nothing said that MOST of them
+      # were failing. The only rule on it sat in the legacy file Prometheus
+      # never loaded (removed 2026-12-04), under the name the in-app self-check
+      # still mirrors (`llm_failure_rate`, critical at
+      # DIAGNOSTICS_CHECK_LLM_FAILURE_RATE_CRIT). The alert takes that name,
+      # that measure and that threshold, so the alert and the check describe
+      # ONE incident. A share needs a floor: three failures out of four calls
+      # at night are not an outage.
+      - alert: LLMAPIFailureRateHigh
+        expr: |
+          (
+            100 * sum(increase(llm_api_errors_total[30m]))
+            / sum(increase(llm_api_calls_total[30m]))
+          ) > 50
+          and sum(increase(llm_api_calls_total[30m])) >= 50
+        for: 10m
+        labels:
+          severity: critical
+          component: llm
+          tier: core
+        annotations:
+          summary: "Most model calls are failing"
+          description: "{{ $value | humanize }} % of model calls failed over the last 30 minutes (threshold: 50 %, on at least 50 calls). Chat turns, briefings and background writers are answering from fallbacks or not at all. The kind of error says where to look: a refused key, a retired model, a provider outage, a rate limit."
+          runbook: "docs/runbooks/alerts/LLMAPIFailureRateHigh.md"
+
+      # ADR-220. A completed LLM call whose result carries no token usage is a
+      # hole in the ledger: token_usage_logs, the daily spend ceiling and every
+      # cost dashboard silently miss that spend. This is exactly how a missing
+      # `stream_usage` ask on one provider branch stayed invisible for months —
+      # accounting only survived because the provider sent usage unrequested.
+      # Zero is the honest threshold: no paid call may complete unaccounted.
+      - alert: LLMCallsWithoutUsage
+        expr: |
+          sum by (node_name) (increase(llm_calls_without_usage_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "LLM calls completing without token usage on {{ $labels.node_name }}"
+          description: "{{ $value | humanize }} LLM call(s) on node {{ $labels.node_name }} completed without usage metadata in the last hour (threshold: 0). Their spend reached no ledger: token_usage_logs, the instance spend ceiling and the cost dashboards did not see it."
+          runbook: "docs/runbooks/alerts/LLMCallsWithoutUsage.md"
+
+      # A paid Google Maps Platform call (Places, Routes, Geocoding, Weather,
+      # Static Maps, Street View) made where NO TrackingContext was accounting
+      # for it. The counter used to « do nothing » without one, so every
+      # paid call outside a chat turn — the heartbeat's departure advice, the
+      # briefing's weather, a meeting's reverse geocoding, the image proxies —
+      # left no ledger row (measured 2026-09-19: 3 020 usage rows, none
+      # outside a turn). Every out-of-turn surface now opens its own
+      # accounting; this alert is the proof, and zero is the honest threshold.
+      - alert: GoogleApiCallsUnaccounted
+        expr: |
+          sum by (api_name) (increase(google_api_calls_unaccounted_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: connectors
+          tier: core
+        annotations:
+          summary: "Google Maps Platform calls completing unaccounted on {{ $labels.api_name }}"
+          description: "{{ $value | humanize }} paid Google {{ $labels.api_name }} call(s) were made with no accounting context in the last hour (threshold: 0). The deployment paid them and no ledger received them: google_api_usage_logs, the person's statistics, the instance spend ceiling and the cost dashboards did not see it."
+          runbook: "docs/runbooks/alerts/GoogleApiCallsUnaccounted.md"
+
+      # ADR-306 amendment 2026-11-24. A provider refused the SHAPE of a structured
+      # request (a grammar it could not compile: « Schema is too complex for
+      # compilation », measured that day) and the door sent it once in the form with
+      # no grammar: `form_rescued` when that form answered, `form_refused` when it
+      # failed too and the feature lost its answer. Either names a schema to fix at
+      # its source (OutputSchema); zero is the honest threshold.
+      - alert: StructuredOutputFormRefused
+        expr: |
+          sum by (provider, schema) (increase(llm_structured_output_outcomes_total{outcome=~"form_rescued|form_refused"}[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: llm
+          tier: core
+        annotations:
+          summary: "{{ $labels.provider }} refused the request shape of {{ $labels.schema }}"
+          description: "{{ $value | humanize }} structured call(s) for {{ $labels.schema }} had their request form refused by {{ $labels.provider }} in the last hour (threshold: 0). The door sent each once without a grammar; a form_refused outcome means the feature got no answer."
+          runbook: "docs/runbooks/alerts/StructuredOutputFormRefused.md"
+
+      # ADR-362. A streamed Claude response says which of its prompt-cache
+      # writes were for the hour at its START only, and LIA copies that
+      # breakdown into the stream's usage (providers/anthropic_hooks). A start
+      # that reports writes without it prices every one of them at the
+      # five-minute rate: an hour-long write is under-billed by 0.75x the input
+      # price in token_usage_logs and in every ceiling that reads it. Zero is the
+      # honest threshold: the vendor's stream carries the breakdown (measured
+      # 2026-10-22), so a series means the stream changed shape.
+      - alert: LLMCacheWriteLifetimeUnreported
+        expr: |
+          sum by (model) (increase(llm_cache_write_breakdown_missing_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "Streamed Claude responses writing to the prompt cache without their lifetime on {{ $labels.model }}"
+          description: "{{ $value | humanize }} streamed response(s) of {{ $labels.model }} reported prompt-cache writes without saying which were for the hour in the last hour (threshold: 0). Their writes were priced at the five-minute rate: an hour-long write is under-billed in token_usage_logs, the instance spend ceiling and the cost dashboards."
+          runbook: "docs/runbooks/alerts/LLMCacheWriteLifetimeUnreported.md"
+
+  # ===== SPEND — the instance's daily ceiling (ADR-272) =====
+  # Past INSTANCE_DAILY_BUDGET_EUR every platform-paid model call is refused,
+  # for every account, until the next UTC day: the request paths say so to the
+  # person, the background paths skip. That is the ceiling working — and the
+  # whole instance pausing with nobody told. The same verdict is returned when
+  # the ledger cannot be READ (fail-closed, `instance_budget_unavailable`), so
+  # the alert also catches a pause no money explains. Zero is the honest
+  # threshold: one refusal is the pause.
+  - name: core_spend
+    interval: 1m
+    rules:
+      - alert: InstanceSpendCeilingReached
+        expr: |
+          sum(increase(usage_limit_check_total{result="blocked_instance_budget"}[15m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: billing
+          tier: core
+        annotations:
+          summary: "The instance's daily spend ceiling is refusing model calls"
+          description: "{{ $value | humanize }} model call(s) were refused in 15 minutes because the instance's daily spend ceiling is reached, or because its ledger could not be read. Every account is paused until the next UTC day or until the ceiling is raised. The log event `instance_daily_budget_blocked` says which of the two it is."
+          runbook: "docs/runbooks/alerts/InstanceSpendCeilingReached.md"
+
+  # ===== SYSTEM KNOWLEDGE — the FAQ the assistant answers about itself from =====
+  - name: core_system_knowledge
+    interval: 60s
+    rules:
+      # Earned its place in the core tier: this indexation failed on 69 boots
+      # across 14 days (a shared Gemini quota exhausted by the boot itself) and
+      # nothing said so. The only trace was a WARNING that was swallowed, plus a
+      # misfiled database_session_error. The assistant kept answering questions
+      # about itself from a knowledge base that no longer matched the product.
+      #
+      # Two failures in six hours, not one: a single transient rejection now
+      # self-heals on the next boot, and the corpus that keeps serving in the
+      # meantime is the previous one, intact — not an empty space.
+      - alert: SystemKnowledgeIndexationFailing
+        expr: |
+          sum by (space_name) (increase(rag_system_indexation_total{status="error"}[6h])) >= 2
+        for: 15m
+        labels:
+          severity: warning
+          component: rag
+          tier: core
+        annotations:
+          summary: "System knowledge base is no longer being updated"
+          description: "{{ $value | humanize }} indexation failures for space '{{ $labels.space_name }}' in the last 6 hours. The previous corpus is still served, so answers are stale rather than absent — check the embedding provider quota first (docs/knowledge/*.md changes will not reach users until this clears)."
+          runbook: "docs/runbooks/alerts/SystemKnowledgeIndexationFailing.md"
+
+      # An embedding that never lands is a memory never written and a message
+      # never indexed — a loss the user is never told about, because every
+      # caller degrades to a warning and answers anyway.
+      #
+      # Measured 2026-09-01: 11 failures out of 24 calls (46 %) went unnoticed
+      # for half an hour. The metric was on two dashboards; nobody was looking
+      # at them, which is the difference between visibility and an alert.
+      #
+      # Read on OUTCOMES, not on provider calls: with retries enabled one
+      # recovered failure is two attempts, and alerting on attempts would fire
+      # on incidents that repaired themselves. `or vector(0)` keeps the panel
+      # green rather than "No data" while the counter has never fired.
+      - alert: EmbeddingOperationsFailing
+        expr: |
+          (
+            sum(increase(embedding_call_outcomes_total{outcome="failed"}[30m]))
+            or vector(0)
+          ) >= 3
+        for: 10m
+        labels:
+          severity: warning
+          component: llm
+          tier: core
+        annotations:
+          summary: "Embeddings are failing after their retries"
+          description: "{{ $value | humanize }} embedding operations gave up in the last 30 minutes. Each one silently costs a turn its RAG context, its journal context, its memory extraction or its message indexing — answers keep flowing, degraded. Check the provider quota first, then whether the scheduler is bursting."
+          runbook: "docs/runbooks/alerts/EmbeddingOperationsFailing.md"
+
+      # A worker whose semantic tool selector holds no embeddings ranks no tool:
+      # the planner gets no domain scores, the ReAct loop binds by fallback, and
+      # every answer still flows, so nobody notices. Measured 2026-11-25: one
+      # refusal at boot left three workers of four unranked for six hours, and
+      # nothing said so. A worker now retries in the background (ADR-163
+      # amendment 2026-11-26), so a boot-time refusal heals within minutes; one
+      # still not ready after 30 minutes has a provider or a key that keeps
+      # refusing. `livemin` exports the least ready live worker, so one is enough.
+      - alert: SemanticToolSelectorNotReady
+        expr: min(semantic_tool_selector_ready) == 0
+        for: 30m
+        labels:
+          severity: warning
+          component: llm
+          tier: core
+        annotations:
+          summary: "An API worker has run without semantic tool ranking for 30 minutes"
+          description: "At least one live API worker has no tool embeddings: its turns run without semantic tool ranking (no domain scores for the planner, ReAct binding by fallback). It retries in the background with a growing wait; still not ready after 30 minutes, the embeddings provider keeps refusing. Read its semantic_tool_selector_retry_failed lines, then the embedding failures."
+          runbook: "docs/runbooks/alerts/SemanticToolSelectorNotReady.md"
+
+      # A source sync the reaper keeps "recovering" is not a crash, it is a
+      # lease nobody returns. From 2026-09-04 to 2026-11-10 every Gmail push
+      # left its label sources SYNCING (the release was computed from a row
+      # loaded before the lease), the reaper replayed a full label sync five
+      # minutes later, and nothing said so: 236 recoveries and 127,585 thread
+      # reads in 24 hours, each logged as a recovered worker crash. A real
+      # crash recovers a source once; a deployment interrupts at most the sync
+      # running at that instant. Documents are left out: their retries are
+      # bounded by `rag_job_max_attempts` and a failed burst requeues many at
+      # once, legitimately.
+      - alert: RagSourceRecoveryLoop
+        expr: |
+          sum by (job_type) (
+            increase(rag_jobs_recovered_total{job_type=~"sync|mail_sync", outcome="requeued"}[6h])
+          ) >= 5
+        for: 30m
+        labels:
+          severity: warning
+          component: rag
+          tier: core
+        annotations:
+          summary: "RAG source syncs are recovered over and over ({{ $labels.job_type }})"
+          description: "The reaper re-drove {{ $value | printf \"%.0f\" }} stuck {{ $labels.job_type }} source syncs in the last 6 hours (threshold: 5). Each recovery replays a full sync against the provider. A lease that is never returned looks exactly like this."
+          runbook: "docs/runbooks/alerts/RagSourceRecoveryLoop.md"
+
+  # ===== BACKUP & PUBLIC PATH — blackbox probes =====
+  - name: core_backup_tunnel
+    interval: 60s
+    rules:
+      - alert: BackupFailed
+        expr: probe_success{job="blackbox-backup"} == 0
+        for: 15m
+        labels:
+          severity: critical
+          component: backup
+          tier: core
+        annotations:
+          summary: "PostgreSQL backup sidecar unhealthy"
+          description: "The postgres-backup healthcheck webhook (HEALTHCHECK_PORT) has been failing for 15 minutes: the last scheduled pg_dump failed or the sidecar is down. Restore capability is at risk."
+          runbook: "docs/runbooks/alerts/BackupFailed.md"
+
+      - alert: PublicEndpointDown
+        expr: probe_success{job="blackbox-public"} == 0
+        for: 3m
+        labels:
+          severity: critical
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "Public endpoint unreachable (tunnel down?)"
+          description: "The end-to-end probe of the public URL has failed for 3 minutes. Cloudflare edge, the cloudflared tunnel (host systemd) or the web frontend is down. Users cannot reach LIA."
+          runbook: "docs/runbooks/alerts/PublicEndpointDown.md"
+
+      - alert: CertificateExpirySoon
+        expr: |
+          (probe_ssl_earliest_cert_expiry{job="blackbox-public"} - time()) / 86400 < 14
+        for: 1h
+        labels:
+          severity: warning
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "Public TLS certificate expires soon"
+          description: "The certificate served on the public URL expires in {{ $value | humanize }} days (threshold: 14). Cloudflare normally auto-renews edge certificates — a stuck renewal needs manual attention."
+          runbook: "docs/runbooks/alerts/PublicEndpointDown.md"
+
+  # ===== THE TUNNEL'S TRAFFIC — what users actually receive (ADR-119 amendment 2026-11-20) =====
+  # cloudflared runs on the host, outside this network: the host's
+  # lia-tunnel-metrics timer relays its counters and the outage periods of its
+  # journal through node-exporter's textfile collector, every minute. Before it
+  # the tunnel was read by the daily report alone: on 2026-11-19 it answered
+  # 849 server errors and saw three outages while every rule stayed silent.
+  - name: core_tunnel_traffic
+    interval: 60s
+    rules:
+      # Both origins, whatever answers: the web's 5xx included, which no API
+      # metric counts (HighErrorRate reads the API alone). The sum is written
+      # from the first run on: a code's own series appears with its first
+      # occurrence, which `increase()` never counts.
+      #
+      # A deployment recreates the API and the web, and while the API boots the
+      # web answers 500 to every request it relays to it — on 2026-11-19, 846
+      # Gmail pushes, all inside the three deployments' switches. Planned, and
+      # said by the deployment itself: while an origin container is younger than
+      # the grace and has not restarted since it was created, 5xx are left out —
+      # whatever the other origin does, since the tunnel's errors carry no
+      # origin. A container that restarted (its own series, a new value) is
+      # never excused, and the decision reads the CURRENT samples: a failed
+      # cAdvisor scrape removes the grace, it never grants one. `for` outlasts
+      # the minute or two between the old container's stop and the new one's
+      # first scrape.
+      - alert: TunnelServerErrorRate
+        expr: |
+          (
+            (
+              sum(increase(lia_tunnel_server_errors_total[15m]))
+              /
+              sum(increase(lia_tunnel_requests_total[15m]))
+            ) * 100 > 2
+          )
+          and on()
+          (
+            sum(increase(lia_tunnel_server_errors_total[15m])) >= 10
+          )
+          unless on()
+          (
+            (time() - container_start_time_seconds{name=~"lia-(api|web)-.+"}) < 1200
+            unless
+            changes(container_start_time_seconds{name=~"lia-(api|web)-.+"}[25m]) > 0
+          )
+        for: 3m
+        labels:
+          severity: critical
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "Users receive server errors through the tunnel"
+          description: "{{ $value | printf \"%.1f\" }}% of the requests the tunnel served over 15 minutes were answered 5xx by the API or the web (threshold: 2%, from 10 errors; left out while an origin container recreated less than 1200 s ago has not restarted)."
+          runbook: "docs/runbooks/alerts/TunnelServerErrorRate.md"
+
+      # An outage period is what the daily report lists: failures on an
+      # unreachable origin, two minutes apart or less, are one period. A
+      # deployment opens one or two; more than the threshold in an hour is an
+      # origin that keeps falling. Counted from the samples themselves:
+      # `increase()` extrapolates to the window's edges, and three periods read
+      # 3.05 over an hour sampled every minute. The exporter counts a period
+      # only within the hour this rule reads (OUTAGE_COUNT_HORIZON_MINUTES, held
+      # equal by test_tunnel_metrics_wiring_guard.py): periods read late after a
+      # stopped timer are the daily report's, never « this hour ». A single long
+      # outage is ONE period: PublicEndpointDown and ServiceDown watch that one.
+      - alert: TunnelOriginOutagesRepeated
+        expr: |
+          (lia_tunnel_origin_outages_total - lia_tunnel_origin_outages_total offset 1h) > 3
+        for: 0m
+        labels:
+          severity: critical
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "The tunnel keeps losing an origin"
+          description: "The tunnel could not reach the API or the web {{ $value | printf \"%.0f\" }} separate times in the last hour (threshold: 3; a deployment accounts for one or two)."
+          runbook: "docs/runbooks/alerts/TunnelOriginOutagesRepeated.md"
+
+      # The two alerts above read what the host's timer writes: a timer that
+      # stopped, a source it can no longer read, or a file that vanished would
+      # leave them silent. A host without cloudflared never gets the timer
+      # (deploy.sh, step 4/7) and never had the file, so it stays silent; a
+      # node-exporter that is down is ObservabilityScrapeTargetMissing's.
+      - alert: TunnelMetricsStale
+        expr: |
+          (time() - node_textfile_mtime_seconds{file=~".*/lia_tunnel\\.prom"}) > 300
+          or
+          min by (source) (lia_tunnel_source_up) == 0
+          or
+          node_textfile_scrape_error == 1
+          or
+          (
+            absent(node_textfile_mtime_seconds{file=~".*/lia_tunnel\\.prom"})
+            and on()
+            count(last_over_time(lia_tunnel_source_up[1d])) > 0
+            and on()
+            count(up{job="node"} == 1) > 0
+          )
+        for: 5m
+        labels:
+          severity: warning
+          component: tunnel
+          tier: core
+        annotations:
+          summary: "The tunnel's traffic is no longer read"
+          description: "{{ if $labels.source }}The host's lia-tunnel-metrics timer cannot read the tunnel's {{ $labels.source }}{{ else }}The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished{{ end }}: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
+          runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
+
+  # ===== META — the alerting chain watches itself =====
+  - name: core_meta
+    interval: 30s
+    rules:
+      - alert: AlertmanagerDown
+        expr: up{job="alertmanager"} == 0
+        for: 5m
+        labels:
+          severity: critical
+          component: observability
+          tier: core
+        annotations:
+          summary: "Alertmanager is down — notifications are NOT being delivered"
+          description: "Prometheus cannot scrape Alertmanager for 5 minutes. Alerts still evaluate but no email leaves the box. Visible in Prometheus UI and the logwatch daily digest only."
+          runbook: "docs/runbooks/alerts/AlertmanagerDown.md"
+
+      # Alertmanager up and refusing to deliver. The self-diagnostics webhook
+      # is left out on purpose: its target is the API, so it fails whenever
+      # the API is the thing that is down (2026-11-09: 22 failures, all
+      # `no such host` or `connection refused`, during the 53 minutes of
+      # ServiceDown) and says nothing about a human channel. This alert cannot
+      # travel on the channel it reports as broken: it reaches a second
+      # channel when one is configured, the in-app incident, and the daily
+      # report.
+      - alert: AlertNotificationsFailing
+        expr: |
+          sum by (integration) (
+            increase(alertmanager_notifications_failed_total{integration=~"email|slack|pagerduty"}[15m])
+          ) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: observability
+          tier: core
+        annotations:
+          summary: "Alert notifications by {{ $labels.integration }} are failing"
+          description: "Alertmanager failed to deliver {{ $value | printf \"%.0f\" }} notification(s) by {{ $labels.integration }} in the last 15 minutes. Alerts still evaluate; whoever relies on that channel is not told."
+          runbook: "docs/runbooks/alerts/AlertNotificationsFailing.md"
+
+      # The pipeline components joined on 2026-10-03: nothing told that Alloy,
+      # Loki, Tempo or Grafana had stopped — and the self-diagnosis reads Loki.
+      - alert: ObservabilityScrapeTargetMissing
+        expr: up{job=~"node|cadvisor|blackbox|loki|alloy|tempo|grafana"} == 0
+        for: 10m
+        labels:
+          severity: warning
+          component: observability
+          tier: core
+        annotations:
+          summary: "Scrape target {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been unreachable for 10 minutes. What reads it is blind meanwhile: resource and probe alerts (node, cadvisor, blackbox), the logs every search and diagnosis reads (alloy, loki), the traces (tempo), the dashboards (grafana)."
+          runbook: "docs/runbooks/alerts/ContainerDown.md"
+
+      # Log lines lost on their way to Loki: dropped by Alloy once its retries
+      # ran out, or refused by Loki. A line older than Loki accepts is not
+      # counted — Alloy re-reads a container's old log after its positions are
+      # reset, and those lines were stored the first time.
+      - alert: LogsNotDelivered
+        expr: |
+          (
+            (sum(increase(loki_write_dropped_entries_total{job="alloy"}[15m])) or vector(0))
+            + (sum(increase(loki_discarded_samples_total{job="loki", reason!="greater_than_max_sample_age"}[15m])) or vector(0))
+          ) > 0
+        labels:
+          severity: warning
+          component: observability
+          tier: core
+        annotations:
+          summary: "Log lines are lost before Loki stores them"
+          description: "{{ $value | humanize }} log line(s) were dropped by Alloy or refused by Loki over 15 minutes. Those lines are gone: every Loki search, the dashboards and the self-diagnosis evidence miss them."
+          runbook: "docs/runbooks/alerts/LogsNotDelivered.md"
+
+  # ===== EXECUTION LEDGER (ADR-263) — is the register telling the truth? =====
+  # Both alerts answer the same question from two sides: an effect the system
+  # performed but cannot account for. The ledger exists so nobody has to trust
+  # the executor; an unnoticed gap in it defeats the whole point.
+  - name: core_effect_ledger
+    interval: 30s
+    rules:
+      # A row still CLAIMED means a turn died between claiming an effect and
+      # recording its outcome: the action may or may not have happened, and
+      # nothing will ever say which. DB-backed gauge (Prometheus cannot see
+      # rows), refreshed periodically by the API.
+      - alert: EffectLedgerClaimedOrphans
+        expr: |
+          max(lia_effect_claimed_orphans) > 5
+        for: 15m
+        labels:
+          severity: warning
+          component: effects
+          tier: core
+        annotations:
+          summary: "{{ $value | humanize }} effect(s) stuck in CLAIMED"
+          description: "Effects claimed but never closed for 15 minutes (threshold: 5). A turn died between the claim and its outcome, so the register cannot say whether the action happened."
+          runbook: "docs/runbooks/alerts/EffectLedgerClaimedOrphans.md"
+
+      # The register itself failing, or effects performed with no row at all.
+      # Either way the account of what the assistant did is incomplete.
+      - alert: EffectLedgerUnavailable
+        expr: |
+          (
+            sum(rate(lia_effect_ledger_failures_total[5m]))
+            + sum(rate(lia_effect_unrecorded_total[5m]))
+          ) > 0.2
+        for: 5m
+        labels:
+          severity: critical
+          component: effects
+          tier: core
+        annotations:
+          summary: "The effect ledger is failing to record what the assistant does"
+          description: "{{ $value | printf \"%.3f\" }} ledger failures or unrecorded effects per second over 5 minutes (threshold: 0.2). Confirmed actions are being refused for want of a record, or performed without one."
+          runbook: "docs/runbooks/alerts/EffectLedgerUnavailable.md"
+
+      # No purge job ships with the two transparency registers: the owner's
+      # arbitration is to keep everything until the account is deleted, and to
+      # build a purge the day a MEASUREMENT asks for one. This alert is that
+      # day arriving. It is a disk-space warning, not an incident: nothing is
+      # broken, a decision is due.
+      - alert: TransparencyRegisterGrowth
+        expr: |
+          max by (table) (lia_ledger_bytes) > 268435456
+        for: 1h
+        labels:
+          severity: warning
+          component: effects
+          tier: core
+        annotations:
+          summary: "Register {{ $labels.table }} holds {{ $value | humanize1024 }}B"
+          description: "The transparency register {{ $labels.table }} occupies more than 268435456 bytes, indexes included. No purge exists by design; this is the measurement that says whether one is now needed."
+          runbook: "docs/runbooks/alerts/TransparencyRegisterGrowth.md"
+
+      # The register is only trustworthy if it is COMPLETE. A turn consulting
+      # capabilities with no register open means a code path executes the graph
+      # without publishing a collector — the traceability is silently partial,
+      # and nothing else would say so. No threshold file: the acceptable value
+      # is zero, in every environment, and a threshold would invite raising it.
+      - alert: TransparencyRegisterNotOpen
+        expr: |
+          sum(increase(lia_treatments_uncollected_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+          component: effects
+          tier: core
+        annotations:
+          summary: "Consultations were recorded by nobody"
+          description: "A turn consulted capabilities while no register was open. Some code path runs the agent graph without publishing the collector, so the consultation register is incomplete for those turns — and a register that is quietly partial is worse than none."
+          runbook: "docs/runbooks/alerts/TransparencyRegisterNotOpen.md"
+
+      # ===== SEALING (ADR-263 lot 5) =====
+      # A break is the ONE signal this whole mechanism exists to produce: a
+      # register row or a chain entry was altered outside the application. No
+      # threshold file, for the same reason as TransparencyRegisterNotOpen —
+      # the acceptable value is zero in every environment, and a threshold
+      # would invite raising it after the first false alarm.
+      - alert: LedgerChainBroken
+        expr: |
+          sum(increase(lia_ledger_chain_breaks_total[15m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: effects
+          tier: core
+        annotations:
+          summary: "A transparency register was altered outside the application"
+          description: "The tamper-evident chain stopped verifying. A register row was rewritten or deleted, or a chain entry was. Verify the affected accounts through /admin/effects/chain/verify and treat this as a security event until proven otherwise."
+          runbook: "docs/runbooks/alerts/LedgerChainBroken.md"
+
+      # The notary stalled. Nothing is broken and nothing is lost — the rows
+      # stay pending and the next pass takes them — but every pending row is a
+      # row whose alteration would currently leave no trace, so the WINDOW is
+      # what this watches, never the backlog's size alone.
+      - alert: LedgerNotaryStalled
+        expr: |
+          max(lia_ledger_chain_lag_seconds) > 900
+        for: 10m
+        labels:
+          severity: warning
+          component: effects
+          tier: core
+        annotations:
+          summary: "The oldest unsealed register row is {{ $value | humanizeDuration }} old"
+          description: "The notary has not sealed the registers for longer than 900 seconds. The registers are still complete and readable; what is suspended is the ability to PROVE they were not altered since."
+          runbook: "docs/runbooks/alerts/LedgerNotaryStalled.md"
+
+  # ===== LEARNING — a habit path that records nothing is a broken path (ADR-214) =====
+  - name: core_learning
+    interval: 1m
+    rules:
+      # Three counters, three questions. product_outcomes_total{action, E3} is
+      # the ROUTER's own count of human actionable turns (the same value the
+      # dashboard derives from; automated runs write none) — "was there
+      # traffic the ledger should have learned from?". recurrence_ledger_writes
+      # _total{written} is counted by the WRITE itself, not by the gate that
+      # hands it to the background — so a gate refusing every turn AND a Redis
+      # swallowing every write both read as zero (measured 2026-09-11: the
+      # gate read an attribute the producer never declared and recorded
+      # nothing for weeks under green dashboards). The feature_disabled outcome
+      # keeps a deliberately switched-off ledger silent, and the user_disabled
+      # write outcome keeps an account that switched learning OFF silent too —
+      # a refusal of the person's own is not a starved ledger — and the
+      # feature_disabled WRITE outcome covers the operator's switch flipped
+      # after boot (the extraction gate reads the deployment ceiling only).
+      # `or vector(0)` is
+      # load-bearing: a labelled counter that never fired exposes NO series,
+      # and without the fallback the comparison is empty and the alert can
+      # never fire — the exact silence it exists to break.
+      - alert: RecurrenceLedgerSilent
+        expr: |
+          (
+            sum(increase(product_outcomes_total{result_type="action", evidence="E3"}[7d])) > 20
+          )
+          and
+          (
+            (sum(increase(recurrence_ledger_writes_total{outcome="written"}[7d])) or vector(0)) == 0
+          )
+          and
+          (
+            (sum(increase(post_response_extraction_scheduled_total{kind="recurrence", outcome="feature_disabled"}[7d])) or vector(0)) == 0
+          )
+          and
+          (
+            (sum(increase(recurrence_ledger_writes_total{outcome="user_disabled"}[7d])) or vector(0)) == 0
+          )
+          and
+          (
+            (sum(increase(recurrence_ledger_writes_total{outcome="feature_disabled"}[7d])) or vector(0)) == 0
+          )
+        for: 1h
+        labels:
+          severity: warning
+          component: habits
+          tier: core
+        annotations:
+          summary: "Recurrence ledger recorded nothing in 7 days ({{ $value | humanize }} human actionable turns)"
+          description: "Over 7 days more than 20 human actionable turns were produced and the recurrence ledger wrote none of them, while the feature is not switched off. Recurring-request habits cannot form: the ledger is starved. Read recurrence_ledger_writes_total by outcome (redis_unavailable / failed = the store; nothing at all = the gate) and post_response_extraction_scheduled_total{kind=\"recurrence\"} by outcome — a not_applicable-only distribution means resolve_actionable_domain no longer matches what the router writes to state."
+          runbook: "docs/runbooks/alerts/RecurrenceLedgerSilent.md"
+
+      # Weather alerts (2026-11-20): facts were met and claimed, and not one reached
+      # a channel the person finds later. A dispatcher, a push gateway or an archive
+      # write is failing for every person; the claims keep each fact from repeating.
+      # `or vector(0)` is load-bearing: a labelled counter that never fired exposes
+      # no series, and the comparison would be empty.
+      - alert: WeatherAlertsNotDelivered
+        expr: |
+          (
+            (sum(increase(weather_alert_notifications_total{outcome="failed"}[6h])) or vector(0)) > 0
+          )
+          and
+          (
+            (sum(increase(weather_alert_notifications_total{outcome="delivered"}[6h])) or vector(0)) == 0
+          )
+        for: 30m
+        labels:
+          severity: warning
+          component: weather_alerts
+          tier: core
+        annotations:
+          summary: "Weather alerts met facts in 6 h and delivered none ({{ $value | humanize }})"
+          description: "Over 6 hours the weather alerts sweep claimed facts (a person's rule met, an authority's alert) and none reached a channel the person finds later (archive, push, external channel). Read weather_alert_notifications_total by outcome on the proactive dashboard, then the dispatcher's own metrics and the sweep's logs (weather_alerts_sweep_person_failed)."
+          runbook: "docs/runbooks/alerts/WeatherAlertsNotDelivered.md"
+
+      # Inbox analysis (2026-11-24): the sweep asked its models about mails and not one
+      # answer was usable. The slot's model is gone, refused or misconfigured, and every new
+      # mail spends its attempts and ends « failed ». `or vector(0)` is load-bearing: a
+      # labelled counter that never fired exposes no series.
+      - alert: MailAnalysisModelFailing
+        expr: |
+          (
+            (sum(increase(mail_analysis_steps_total{step=~"sort|brief", outcome="failed"}[6h])) or vector(0)) > 0
+          )
+          and
+          (
+            (sum(increase(mail_analysis_steps_total{step=~"sort|brief", outcome="succeeded"}[6h])) or vector(0)) == 0
+          )
+        for: 30m
+        labels:
+          severity: warning
+          component: mail_analysis
+          tier: core
+        annotations:
+          summary: "The inbox analysis asked its models in 6 h and got no usable answer ({{ $value | humanize }})"
+          description: "Over 6 hours the inbox analysis sweep asked the mail_analysis_sort or mail_analysis_brief slot about mails and not one answer was usable: each mail counts an attempt and ends failed. Read mail_analysis_steps_total by step on the proactive dashboard, the sweep's logs (mail_analysis_sort_failed, mail_analysis_brief_failed, by error_type) and the two slots' model in the LLM configuration."
+          runbook: "docs/runbooks/alerts/MailAnalysisModelFailing.md"
+
+      # ADR-298: the egress proxy is the ONLY door a network sandbox run has.
+      # Gated on the API's own gauge: without the skill-sandbox overlay there
+      # is no proxy, and its absence is a configuration, not an incident. The
+      # probe series is absent on such an install, so the gauge comparison
+      # comes first and `or vector(0)` lets a missing probe read as down.
+      - alert: SandboxEgressProxyDown
+        expr: |
+          (max(lia_python_sandbox_egress_enabled) == 1)
+          and
+          ((max(probe_success{job="blackbox-egress"}) or vector(0)) == 0)
+        for: 5m
+        labels:
+          severity: warning
+          component: sandbox
+          tier: core
+        annotations:
+          summary: "Sandbox egress proxy is down while network runs are enabled"
+          description: "This deployment offers network sandbox runs (ADR-298) but the egress proxy's /healthz has not answered for 5m. Every run that declares a host is refused (python_sandbox_egress_runs_total{outcome=\"proxy_unavailable\"}) and the model is told to answer with what it has: the capability is silently gone for every account. Check `docker compose ps egress` and its log (the CA is minted at start; a missing management.token means the config volume is not shared)."
+          runbook: "docs/runbooks/alerts/SandboxEgressProxyDown.md"
+
+  # ===== PUSH WAKES — a queued wake nobody serves (ADR-261, ADR-304) =====
+  - name: core_push
+    interval: 1m
+    rules:
+      # push_wakes_enqueued_total counts what the webhook path QUEUED,
+      # push_wakes_total every wake the sweep SERVED whatever its outcome
+      # (cooldown and stale included). Wakes queued and none served is a
+      # sweep that does not run: blocked (one transaction held for 22 minutes
+      # on 2026-09-22), skipped by APScheduler, or leaderless. The served side
+      # reads `or vector(0)`: a counter that never fired exposes no series,
+      # and « nothing served since boot » was precisely that incident.
+      - alert: PushWakeSweepStalled
+        expr: |
+          (sum(increase(push_wakes_enqueued_total[30m])) > 0)
+          and on()
+          ((sum(increase(push_wakes_total[30m])) or vector(0)) == 0)
+        for: 5m
+        labels:
+          severity: warning
+          component: push
+          tier: core
+        annotations:
+          summary: "Push wakes are queued and none is served"
+          description: "{{ $value | humanize }} wake(s) were queued over 30m and the heartbeat wake sweep served none. The sweep is not running — blocked on a call that does not return, skipped by APScheduler (max_instances), or with no scheduler leader. Queued wakes expire with their payload; mail watches and push-driven indexing wait for the next pass."
+          runbook: "docs/runbooks/alerts/PushWakeSweepStalled.md"
+
+  # ===== DISCUSSIONS — durable cleanup and recovery =====
+  - name: core_conversation_lifecycle
+    interval: 1m
+    rules:
+      # A discussion's state is checkpointed to PostgreSQL after every graph step
+      # and read back when its next turn starts. A save that fails loses what the
+      # turn did for the next one (a question it asked, the plan it built); a load
+      # that fails refuses the turn rather than start it without its history. Both
+      # are raised to the turn, which the person reads as an error message: nothing
+      # named the cause. Two refusals are the fence working, not the store failing,
+      # and are left out: a write of a discussion reset meanwhile
+      # (`retired_runtime`) and a write of a run that lost its authority
+      # (`execution_revoked`, ADR-378). Measured on production over 7 days
+      # (2026-12-04): 1,355 saves and 454 loads, none failed (the API log agrees).
+      # Zero is the honest threshold, in every environment: no threshold file.
+      - alert: CheckpointOperationsFailing
+        expr: |
+          sum by (operation) (
+            increase(checkpoint_errors_total{error_type!~"retired_runtime|execution_revoked"}[15m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: conversations
+          tier: core
+        annotations:
+          summary: "Conversation checkpoint {{ $labels.operation }} operations are failing"
+          description: "{{ $value | printf \"%.0f\" }} checkpoint {{ $labels.operation }} operation(s) failed in 15 minutes, a write refused to a reset discussion or a revoked run not counted. A failed save loses what its turn did for the next one (a question it asked, the plan it built); a failed load refuses the turn. Read checkpoint_save_failed and checkpoint_load_failed in the API log: the error type, the SQLSTATE and the table say whether it is the database, a lock or the payload."
+          runbook: "docs/runbooks/alerts/CheckpointOperationsFailing.md"
+
+      - alert: ConversationCleanupDelayed
+        expr: |
+          (max(conversation_cleanup_operations{state="needs_attention"}) > 0)
+          or
+          (max((time() - conversation_cleanup_oldest_timestamp_seconds)
+            and (conversation_cleanup_operations > 0)) > 900)
+        for: 5m
+        labels:
+          severity: warning
+          component: conversations
+          tier: core
+        annotations:
+          summary: "A retired discussion runtime still needs cleanup"
+          description: "An operation needs operator attention or its cleanup has been pending for over 900 seconds. Inspect the durable operation and its current phase."
+          runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+
+      - alert: ConversationExecutionRecoveryRequired
+        expr: max(conversation_executions_recovering) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: conversations
+          tier: core
+        annotations:
+          summary: "A discussion execution remains in recovery"
+          description: "An unresolved graph or Live worker still occupies an account slot. Establish that its exact worker boots have stopped before closing the reservation."
+          runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+
+      # A worker killed outright (SIGKILL after the grace period, the OOM killer, a
+      # segfault, a power cut) runs no close: the work it held — a turn, a Live
+      # session, a coaching or training slot, an account's file writer — kept its
+      # resource occupied until an operator recovered it. Since the ADR-378
+      # amendment of 2026-12-04 the next person who needs that resource frees it,
+      # once PostgreSQL attests the worker's liveness session is gone. Each such
+      # recovery is a worker that died in the middle of work: the resource is free,
+      # but WHY the worker died is an operator's question. A worker that stops
+      # cleanly closes its own work (ADR-117 amendment of the same day) and never
+      # counts here. Every kind of work exists at zero from boot. Zero is the honest
+      # threshold, in every environment: no threshold file.
+      - alert: OrphanWorkRecovered
+        expr: sum by (work) (increase(lia_orphan_work_recovered_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: api
+          tier: core
+        annotations:
+          summary: "{{ $labels.work }} work left by a dead worker was freed in the last hour"
+          description: "{{ $value | printf \"%.0f\" }} {{ $labels.work }} claim(s) held by a worker that died outright were freed in the last hour, once PostgreSQL attested the worker's session gone: the resources are usable again, the work was interrupted. Find why the worker died — out-of-memory kill, segfault, SIGKILL after the stop grace period — in the container's events and the API log (orphan_work_recovered names the boot)."
+          runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+
+      - alert: ConversationCleanupSnapshotStale
+        expr: |
+          ((time() - (max(conversation_cleanup_snapshot_timestamp_seconds) or vector(0)))
+            > 900)
+          and on() (max(up{job="lia-api"}) == 1)
+        for: 5m
+        labels:
+          severity: warning
+          component: conversations
+          tier: core
+        annotations:
+          summary: "The discussion cleanup snapshot is stale"
+          description: "A reachable API has not published a fresh cleanup snapshot for over 900 seconds. Inspect the scheduler leader and failed cleanup sweeps."
+          runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+
+  # ===== RADIO — a newsroom that stops filing stories (ADR-324) =====
+  - name: core_radio
+    interval: 1m
+    rules:
+      # radio_newsroom_last_run_timestamp_seconds is stamped by every newsroom
+      # tick that ran to its END — a pass, or a tick with the radio switched
+      # off (an operator's switch is not a stall) — and by nothing else: never
+      # at boot (uvicorn recycles its workers, and a boot stamp would hide a
+      # stall), never by a failed pass. Its AGE therefore covers both ways the
+      # newsroom falls silent: every pass failing, and the job not running.
+      # The series only exists where the deployment ships the radio.
+      - alert: RadioNewsroomStalled
+        expr: |
+          (time() - max(radio_newsroom_last_run_timestamp_seconds)) > 3600
+        for: 10m
+        labels:
+          severity: warning
+          component: radio
+          tier: core
+        annotations:
+          summary: "The radio newsroom last ran to its end {{ $value | humanizeDuration }} ago"
+          description: "No newsroom tick has ended for longer than 3600 seconds: every pass failed, or the job is not running (no scheduler leader, a pass blocked on the database). No new story is filed: sessions air what the newsroom already holds, then no news at all. Read radio_newsroom_passes_total by outcome — failed means radio_newsroom_pass_failed in the API log, with the database facts; nothing at all means the scheduler."
+          runbook: "docs/runbooks/alerts/RadioNewsroomStalled.md"
+
+  # Durable SMS notices never depend on a language-model run or quiet hours.
+  - name: core_phone_ingestion
+    interval: 1m
+    rules:
+      - alert: PhoneIngestionDeliveryUncertain
+        expr: sum(increase(ingestion_delivery_outcomes_total{outcome="unknown"}[15m])) > 0
+        for: 1m
+        labels:
+          severity: warning
+          component: ingestion
+          tier: core
+        annotations:
+          summary: "A phone notice has an uncertain delivery result"
+          description: "The worker will not resend automatically. Inspect the content-free delivery state and effect attempt chain; a transport acceptance does not prove a device displayed or read it."
+          runbook: "docs/runbooks/alerts/PhoneIngestionDeliveryUncertain.md"
+
+  # The product dashboard's figures are as fresh as the hourly rollup that
+  # computes them in PostgreSQL (ADR-178): a rollup that stops leaves every
+  # number of dashboard 26 standing, stale, with nothing to say so. Moved here
+  # from the unloaded alerts-product.yml (audit AC-006): staleness needs no
+  # production baseline, the product behaviour alerts do.
+  - name: core_product
+    interval: 1m
+    rules:
+      - alert: ProductAggregatesStale
+        expr: |
+          (time() - max(product_metrics_last_refresh_timestamp_seconds)) > 10800
+        for: 15m
+        labels:
+          severity: warning
+          component: product
+          tier: core
+        annotations:
+          summary: "The product aggregates were last refreshed {{ $value | humanizeDuration }} ago"
+          description: "No product rollup has completed for longer than 10800 seconds: every run failed, or the job is not running (no scheduler leader). Every figure of dashboard 26 is as old as its last refresh. Read background_job_errors_total{job_name=\"product_analytics_rollup\"} — a failed run logs product_rollup_failed in the API; nothing at all means the scheduler."
+          runbook: "docs/runbooks/alerts/ProductAggregatesStale.md"
+
+  # ===== ACCOUNT SECURITY (ADR-363) =====
+  # The reset route is public by nature, and a page asks for nothing more than
+  # an address: on 2026-10-23 a script aimed it at the administrator's account
+  # from rotating addresses, and nothing told anyone — the owner found out from
+  # the e-mails. The counters carry a bounded outcome only, never an account.
+  - name: core_auth
+    interval: 1m
+    rules:
+      - alert: PasswordResetAbuse
+        expr: |
+          (round(sum(increase(password_reset_requests_total{outcome="throttled"}[1h]))) > 20)
+          or
+          (round(sum(increase(password_reset_requests_total{outcome="refused_superuser"}[1h]))) > 0)
+        for: 5m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | humanize }} password-reset requests refused in the last hour"
+          description: "Over the last hour, more than 20 password-reset requests were refused by an account's own e-mail budget, or at least one named an administrator account (never sent a link). Someone is aiming the reset route at an account: nothing was sent past the budget, so the account is not taken by this alone. Read the API's password_reset_throttled and password_reset_refused events, and the client addresses in ip_rate_limit_exceeded; block the source at the edge if it persists."
+          runbook: "docs/runbooks/alerts/PasswordResetAbuse.md"
+
+      - alert: RegistrationBurst
+        expr: |
+          round(
+            (sum(increase(user_registrations_total{status="success"}[1h])) or vector(0))
+            + (sum(increase(oauth_user_creation_total[1h])) or vector(0))
+          ) > 50
+        for: 5m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | humanize }} accounts created in the last hour"
+          description: "More than 50 accounts were created in the last hour, password and Google sign-ups together. A new account stays inactive until an administrator activates it, but each password sign-up sends a verification e-mail to the address it names. Sort the admin user list by creation date, read the user_registered and new_user_created_via_oauth events, delete the throwaway accounts and block the source at the edge if it persists."
+          runbook: "docs/runbooks/alerts/RegistrationBurst.md"
+
+      - alert: TurnstileUnavailable
+        expr: |
+          round(sum(increase(turnstile_verifications_total{outcome="unavailable"}[15m]))) > 10
+        for: 5m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | humanize }} bot checks Cloudflare did not answer in the last 15 minutes"
+          description: "Cloudflare Turnstile did not answer more than 10 bot checks in 15 minutes: sign-ins proceed unverified, while sign-ups and password-reset requests are refused until it answers. Read the API's turnstile_siteverify_unanswered and turnstile_siteverify_refused_the_server events — the second means the instance's own secret or request is wrong (TURNSTILE_SECRET_KEY)."
+          runbook: "docs/runbooks/alerts/TurnstileUnavailable.md"
+
+      # An OAuth callback is refused before any token is exchanged when the API
+      # does not hold its state (expired, already spent, forged, or issued for
+      # another provider) or holds it without its PKCE verifier
+      # (core/oauth/flow_handler). One refused state is a person who lingered on
+      # the consent screen; several in an hour are sign-in and connector
+      # authorisations broken for everyone (states lost with Redis, a redirect
+      # reaching another instance) or someone replaying callbacks. A missing
+      # verifier is never a person: a flow stored its state without it. Measured
+      # on production over 7 days (2026-12-04): 27 callbacks validated, none
+      # refused, and the API log holds no refusal either.
+      - alert: OAuthCallbacksRefused
+        expr: |
+          round(sum by (provider) (increase(oauth_state_validation_total{result="failed"}[1h])))
+            >= 10
+          or
+          round(sum by (provider) (increase(oauth_pkce_validation_total{result="failed"}[1h]))) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} {{ $labels.provider }} OAuth callbacks refused in the last hour"
+          description: "In the last hour, at least 10 {{ $labels.provider }} OAuth callbacks carried a state the API does not hold (expired, already spent, forged, or another provider's), or one carried a state stored without its PKCE verifier. No token was exchanged for them. Sign-in and connector authorisations may be failing for everyone, or someone is replaying callbacks: read oauth_invalid_state, oauth_provider_mismatch and oauth_missing_code_verifier in the API log."
+          runbook: "docs/runbooks/alerts/OAuthCallbacksRefused.md"

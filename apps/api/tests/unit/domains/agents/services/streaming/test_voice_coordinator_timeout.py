@@ -6,6 +6,13 @@ cancelled them and voiced the answer again through the direct path — and nothi
 so the dashboard's « Fallbacks » panel showed a clean turn. The wait running out
 is now ``voice_fallback_total{reason="timeout"}``, the reason the metric already
 documented and nothing produced.
+
+Measured on Docker dev 2026-12-04: an Ollama speech model answered 500 to every
+sentence; once the wait ran out, the direct path asked it the same sentences again,
+one by one, each failing on its own bound, and the turn held its account for
+minutes after the answer. A voice whose engine went DOWN (a sentence sent once a
+failure was known failed too) is now never voiced again; one that only stalled, or
+failed a single sentence, still is, its direct attempt stopping once the engine is down.
 """
 
 from __future__ import annotations
@@ -62,9 +69,16 @@ class _VoiceService:
 
     drains: list[asyncio.Task[None]] = []
     direct_texts: list[str] = []
+    direct_stops: list[bool] = []
+    #: Whether the progressive path's engine went down before it stalled.
+    engine_failed = False
 
     def __init__(self, **_: Any) -> None:
         pass
+
+    @property
+    def engine_down(self) -> bool:
+        return _VoiceService.engine_failed
 
     async def start_progressive_chat_stream(
         self, user_language: str, chunk_queue: asyncio.Queue[Any], max_sentences: int | None = None
@@ -74,9 +88,15 @@ class _VoiceService:
         return _Streamer(), drain
 
     async def stream_direct_tts(
-        self, text: str, user_language: str, max_sentences: int
+        self,
+        text: str,
+        user_language: str,
+        max_sentences: int,
+        *,
+        stop_when_engine_down: bool = False,
     ) -> AsyncIterator[VoiceAudioChunk]:
         _VoiceService.direct_texts.append(text)
+        _VoiceService.direct_stops.append(stop_when_engine_down)
         yield VoiceAudioChunk(audio_base64="SUQz", phrase_index=0, phrase_text=text, is_last=True)
 
     async def close(self) -> None:
@@ -90,6 +110,8 @@ def stalled_voice(monkeypatch: pytest.MonkeyPatch) -> type[_VoiceService]:
 
     _VoiceService.drains = []
     _VoiceService.direct_texts = []
+    _VoiceService.direct_stops = []
+    _VoiceService.engine_failed = False
     monkeypatch.setattr(coordinator_module, "_should_start_voice", listening)
     monkeypatch.setattr(voice_service_module, "VoiceCommentService", _VoiceService)
     monkeypatch.setattr(coordinator_module.settings, "voice_parallel_timeout_seconds", 0.05)
@@ -137,6 +159,8 @@ async def test_a_progressive_voice_that_never_finishes_is_counted_then_voiced_di
     assert drain.cancelled()
     # The answer was still voiced, through the direct path, and its cost committed.
     assert stalled_voice.direct_texts == ["Bonjour, voici la réponse."]
+    # That attempt asks no sentence of an engine once it is down.
+    assert stalled_voice.direct_stops == [True]
     assert [chunk.type for chunk in chunks] == [
         "voice_comment_start",
         "voice_audio_chunk",
@@ -145,3 +169,33 @@ async def test_a_progressive_voice_that_never_finishes_is_counted_then_voiced_di
     assert chunks[-1].metadata is not None
     assert chunks[-1].metadata["source"] == "direct_tts_chat_mode"
     assert tracker.commits == 1
+
+
+async def test_a_progressive_voice_whose_engine_is_down_is_never_voiced_again(
+    stalled_voice: type[_VoiceService],
+) -> None:
+    """The wait running out once the engine is down ends the turn's voice there."""
+    stalled_voice.engine_failed = True
+    counter = voice_fallback_total.labels(reason="timeout")
+    before = counter._value.get()
+    tracker = _Tracker()
+    coordinator = _coordinator(tracker)
+
+    await coordinator.on_router_decision("conversation")
+    coordinator.feed_token("Bonjour, voici la réponse.")
+    coordinator.close_input()
+    chunks = [
+        chunk
+        async for chunk in coordinator.finalize(
+            response_content="Bonjour, voici la réponse.",
+            hitl_interrupted=False,
+            voice_context_registry=None,
+        )
+    ]
+
+    assert counter._value.get() == before + 1
+    (drain,) = stalled_voice.drains
+    assert drain.cancelled()
+    assert stalled_voice.direct_texts == []
+    assert chunks == []
+    assert tracker.commits == 0

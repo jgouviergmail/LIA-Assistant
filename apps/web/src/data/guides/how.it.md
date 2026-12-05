@@ -4,7 +4,7 @@
 
 **Versione**: 6.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v6.1.0
+**Applicazione**: LIA v6.2.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -59,7 +59,7 @@ Lo stack è volutamente classico:
 | Modelli | OpenAI, Anthropic, Google Gemini, DeepSeek, Perplexity, Qwen, e qualsiasi modello locale tramite Ollama |
 | Log | JSON strutturato, dati personali filtrati |
 
-Un modello locale gira senza costi di API, interamente a casa tua. L'API gira su più worker; un'elezione del leader in Redis riserva le attività pianificate a uno solo di essi. Ogni sottosistema opzionale si attiva con un flag, e la configurazione segue un'unica cascata: ciò che l'amministratore imposta nell'applicazione prevale sull'ambiente, che prevale sulle costanti del codice. Ho voluto un'unica cascata perché una costante che diverge in silenzio dalla configurazione reale produce i bug più difficili da vedere.
+Un modello locale gira senza costi di API, interamente a casa tua. L'API gira su più worker: un leader eletto in Redis esegue le attività pianificate, e PostgreSQL attesta un worker morto per liberarne il lavoro. Ogni sottosistema opzionale si attiva con un flag, e la configurazione segue un'unica cascata: ciò che l'amministratore imposta nell'applicazione prevale sull'ambiente, che prevale sulle costanti del codice. Ho voluto un'unica cascata perché una costante che diverge in silenzio dalla configurazione reale produce i bug più difficili da vedere.
 
 Un installer guidato fa qualche domanda, crea l'account amministratore senza scrivere segreti in chiaro, verifica che l'installazione funzioni davvero e sa riconfigurarla più tardi senza chiedere di nuovo le chiavi ([installare LIA](/it/faq#faq-self_hosting)).
 
@@ -223,9 +223,9 @@ Ci sono due limiti da conoscere. Queste misure non dimostrano da sole la conform
 
 ## 11. Osservare e misurare
 
-Il monitoraggio è integrato nel deployment: Prometheus e Grafana per le metriche, Loki per i log, Tempo per le tracce, Langfuse per le chiamate ai modelli, Alertmanager per gli alert. Il codice definisce centinaia di metriche, una trentina di dashboard sono fornite pronte all'uso, e l'emissione delle metriche è difensiva: una metrica che fallisce non fa cadere una richiesta.
+Il monitoraggio è integrato nel deployment: Prometheus e Grafana per le metriche, Loki per i log, Tempo per le tracce, Langfuse per le chiamate ai modelli, Alertmanager per gli alert. Il codice definisce centinaia di metriche, circa trentacinque dashboard sono fornite pronte all'uso, e l'emissione delle metriche è difensiva: una metrica che fallisce non fa cadere una richiesta.
 
-Ho messo anche il debug nell'interfaccia, perché un agente è difficile da debuggare: il pannello di debug mostra per ogni scambio l'intenzione, il piano, ogni strumento e ogni chiamata al modello, e si vede perché una richiesta è costata cara o perché è stato scelto un certo dominio senza aprire Grafana.
+Ho messo anche il debug nell'interfaccia, perché un agente è difficile da debuggare: aperto, il pannello di debug segue ogni scambio dal vivo, intenzione, piano, strumenti e chiamate al modello, e chiuso non costa nulla; si vede perché una richiesta è costata cara senza aprire Grafana.
 
 Sul fronte dei costi, ogni euro che la piattaforma paga per una persona è tracciato, mostrato, attribuito e conteggiato per lei, qualunque sia il modo in cui è stato speso. Accanto alle quote per account esiste un tetto di spesa dell'istanza, perché più account moltiplicati per la loro quota restano una spesa senza limite. Un operatore spegne una capacità senza ridistribuire: ciò che il deployment autorizza e ciò che l'operatore sceglie si combinano, e prevale il più piccolo dei due limiti.
 

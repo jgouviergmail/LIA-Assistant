@@ -5,6 +5,13 @@
 
 ## Contrats transverses des données consultées
 
+Le [diagnostic d'exécution](technical/DEBUG_PANEL_ARCHITECTURE.md) est une observation
+facultative à transport séparé. Sa visibilité possède les requêtes, minuteries et
+copies diagnostiques ; ses baux expirables bornent l'arrêt distribué. Les producteurs
+offrent leurs faits sans attente, sans nouvel appel modèle et sans écriture métier.
+Le panneau relit explicitement les registres et la facture existants ; les contextes,
+quotas, confirmations et le transport du chat conservent leurs propres contrats.
+
 [News](technical/NEWS.md) collecte hors du graphe, conserve des révisions immuables et prépare des traductions par compte. Le flux, le lecteur, le dashboard et les outils de l'assistant lisent les mêmes projections passives. Les opérations payantes passent par des revendications PostgreSQL et la comptabilité native ; les textes et les reçus financiers ont des cycles de rétention distincts ([ADR-402](architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md)).
 
 La qualification d'une source intervient après son autorisation et sa mise en
@@ -3780,10 +3787,10 @@ async with TrackingContext(user_id, run_id) as tracker:
 
 **Architecture 2-phase LLM** :
 
-| Phase | Modèle | Rôle |
+| Phase | Créneau LLM | Rôle |
 |-------|--------|------|
-| Decision | gpt-4.1-mini (T=0.3) | Structured output → skip \| notify |
-| Message | gpt-4.1-mini (T=0.7) | Réécriture personnalité + langue |
+| Decision | `heartbeat_decision` | Structured output → skip \| notify |
+| Message | `heartbeat_message` | Réécriture personnalité + langue |
 
 **Context Aggregator** (fetch parallèle `asyncio.gather`) :
 

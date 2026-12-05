@@ -12,7 +12,8 @@ Related docs:
 ## Architecture
 
 ```
-thresholds/{env}.env ──prepare_config.sh──► alerts-core.yml   (the core rules, committed)
+thresholds/{env}.env ──prepare_config.sh──► alerts-core.yml   (production render, committed;
+                                            alerts-core.development.yml for the dev stack)
                                                  │ rule_files
 Prometheus ◄── scrape: api, postgres, redis, node, cadvisor,
     │                  alertmanager, blackbox(-backup/-public),
@@ -54,7 +55,8 @@ infrastructure/observability/
 ├── blackbox/blackbox.yml                    # single http_2xx module
 └── prometheus/
     ├── prometheus.yml                       # alerting block + scrape jobs
-    ├── alerts-core.yml(.template)           # THE loaded rules (ADR-119)
+    ├── alerts-core.yml(.template)           # THE loaded rules (ADR-119), production render
+    ├── alerts-core.development.yml          # the same rules at development's thresholds
     ├── thresholds/{env}.env                 # ALERT_CORE_* live values
     └── tests/alerts_core_test.yml           # promtool unit tests
 
@@ -207,23 +209,49 @@ docker start lia-redis-dev   # resolved email ~2m later
 | No alerts at all | Prometheus UI `/alerts` (rules loaded?), `/targets` (alertmanager target up?), `up{job="alertmanager"}` |
 | AlertmanagerDown firing | See [AlertmanagerDown runbook](../runbooks/alerts/AlertmanagerDown.md) — this one cannot email you by definition |
 
-## Legacy alert catalog (NOT loaded)
+## The legacy alert catalog is gone (2026-12-04)
 
-The 2025-11 catalog (60 alerts in `alerts.yml`, 11 in `alert_rules.yml`, plus
-`prometheus/alerts/*.yml`) is **not** wired into `rule_files`: its rendered
-thresholds are corrupted (percentages above 100 — see
-[PROMETHEUS_THRESHOLDS.md](./PROMETHEUS_THRESHOLDS.md)). Recalibrate
-group by group before re-enabling; the templates are the source of truth for
-their PromQL.
+The 2025-11 catalog — `alerts.yml`, `alert_rules.yml` and `prometheus/alerts/*.yml`,
+121 alerts in all — was never wired into `rule_files` once alerting came back
+(ADR-119): its rendered thresholds were impossible (percentages above 100), eight of
+its `runbook_url` annotations pointed at a placeholder domain, and twenty-two of its
+rules read series nothing writes. It was removed with its templates and the eighty
+thresholds only it read. A file nothing loads is not a spare: it is where the next
+alert gets written by mistake (it happened once, v1.25.20), and
+`test_alerts_core_guard::test_no_rule_file_exists_that_prometheus_does_not_load` now
+refuses one.
 
-**Second blocker, measured 2026-08-27 — its runbook links go nowhere.** Eight
-`runbook_url` annotations in `alerts.yml` point at `https://docs.company.com/...`,
-a placeholder domain that has never existed. Re-enabling a group without fixing
-them hands the on-call a dead link at the worst possible moment.
+What it watched that the core did not, and that was worth a page, entered the core at
+the core's standard — template, thresholds in the three environments, `promtool`
+cases, runbook, evidence recipe:
 
-The loaded catalog does not have this problem, and not by luck: `alerts-core.yml`
-uses a `runbook` annotation holding an **in-repo path**, and
-`test_alerts_core_guard::test_alert_links_to_a_runbook_that_exists` fails when
-that file is missing. Any group promoted out of the legacy catalog must adopt the
-same convention — in-repo path, not external URL — so the guard covers it the day
-it starts firing. A recalibrated threshold with a dead runbook is half a control.
+| Alert | What it says | Was |
+|---|---|---|
+| `LLMAPIFailureRateHigh` | most model calls are failing | a 3 % rule nobody loaded; now the measure and the critical value of the in-app self-check |
+| `PostgresConnectionsNearLimit` | the cluster is near `max_connections` | two pool-utilisation rules on a series that no longer exists |
+| `InstanceSpendCeilingReached` | the instance refuses model calls | a daily-cost rule on a fixed amount; now the refusal itself |
+| `HighMemoryUsage` | the host's memory is nearly spent, page cache not counted | a rule nobody loaded; now the in-app self-check's measure and degraded value, held 15 minutes |
+| `ChatTurnsFailing` | conversation turns keep ending on an error | a streaming-error share on a counter almost nothing increments; now the decision register's verdict |
+| `CheckpointOperationsFailing` | a discussion's state cannot be saved or read | a slow-save rule on a latency no turn waits for; now the store's failures, its two fences apart |
+| `OAuthCallbacksRefused` | OAuth callbacks come back with a state the API does not hold | PKCE and state rules nobody loaded, at 5 per second; now per provider and per hour |
+| `OutOfTurnRunsFailing` | one feature that works outside the conversation keeps failing | nothing: the register counted those runs with no surface; now per surface, over six hours |
+
+The last five were calibrated the same day on production — seven days of Prometheus, ninety
+of the decision register and forty-five of its out-of-turn runs, quoted beside each value in
+`thresholds/production.env` (ADR-119 amendment 2026-12-04 b).
+
+The runbooks of legacy alerts that have no successor are kept as troubleshooting
+guides, each saying at its head that no alert carries its name
+([the runbook index](../runbooks/README.md) lists both, rendered from the rule file).
+
+Alertmanager's inhibitions were written for that catalog: they named alerts nothing
+loaded, and the one pair whose two alerts existed compared a label one of them never
+carries, so none ever silenced anything. They now pair a cause with the symptoms it
+explains — `ServiceDown` → `HighErrorRate`; `DatabaseDown` → `PostgresConnectionsNearLimit`,
+`CheckpointOperationsFailing`, `ChatTurnsFailing`; `RedisDown` → `OAuthCallbacksRefused`;
+`LLMAPIFailureRateHigh` → `ChatTurnsFailing` — and
+`test_alerts_core_guard::TestInhibitionsNameRealAlerts` refuses a name the core does not carry.
+
+A rule added to the core uses a `runbook` annotation holding an **in-repo path**, and
+`test_alerts_core_guard::test_alert_links_to_a_runbook_that_exists` fails when that
+file is missing: a threshold with a dead runbook is half a control.

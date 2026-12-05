@@ -57,6 +57,7 @@ from src.domains.agents.constants import (
     AgentResultStatus,
 )
 from src.domains.agents.context.runtime_context import runtime_user_id_str
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.models import MessagesState
 from src.domains.agents.nodes.initiative_plan import (
     _build_initiative_plan,
@@ -349,9 +350,9 @@ async def _load_memory_facts(user_id: str, execution_summary: str) -> list[str] 
 async def _load_user_interests(user_id: str) -> dict[str, Any]:
     """Load user interest profile for initiative context."""
     try:
-        from src.domains.interests.services import get_user_interests_for_debug
+        from src.domains.interests.services import get_user_interest_profile
 
-        return await get_user_interests_for_debug(user_id)
+        return await get_user_interest_profile(user_id)
     except Exception as exc:
         logger.debug("initiative_interests_load_failed", error_type=type(exc).__name__)
         return {"interests": [], "enabled": False}
@@ -757,7 +758,7 @@ async def initiative_node(
     state_update["registry"] = par_result.registry
     # current_turn_registry: NO reducer → explicit merge
     existing_ctr = state.get("current_turn_registry") or {}
-    state_update["current_turn_registry"] = {**existing_ctr, **par_result.registry}
+    state_update["current_turn_registry"] = merge_registry_items(existing_ctr, par_result.registry)
 
     # ── 12. Store initiative results for debug panel ─────────────────
     initiative_results = list(state.get(STATE_KEY_INITIATIVE_RESULTS, []))

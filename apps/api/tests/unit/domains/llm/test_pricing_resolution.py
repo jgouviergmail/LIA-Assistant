@@ -42,6 +42,7 @@ def _pricing_row(model_name: str, input_price: str, unit: str = "per_1m_tokens")
         cached_input_unit_price=None,
         audio_input_unit_price=None,
         audio_output_unit_price=None,
+        video_input_unit_price=None,
         pricing_unit=SimpleNamespace(value=unit),
         time_slots=None,
         # A catalogue row always carries its provider (NOT NULL): the index reads

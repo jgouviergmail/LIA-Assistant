@@ -28,6 +28,7 @@ from src.domains.training.live_routes import router as live_router
 from src.domains.training.mail_routes import router as mail_router
 from src.domains.training.model_config import require_http_contract
 from src.domains.training.notes import TrainingNotes
+from src.domains.training.recovery import release_dead_producers
 from src.domains.training.repository import TrainingRepository
 from src.domains.training.run_reads import read_run, recover_command
 from src.domains.training.run_schemas import RunRequest, RunView
@@ -55,6 +56,7 @@ from src.domains.users.models import User
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.rate_limiting.user_limiter import create_user_rate_limiter
+from src.infrastructure.streaming.live_orphans import release_dead_live_work
 
 router = APIRouter(prefix="/training", tags=["Training"], dependencies=[Depends(private_response)])
 router.include_router(live_router)
@@ -240,6 +242,10 @@ async def request_model_run(
     policy.require_purpose(payload.purpose)
     await enforce_usage_limit(user.id, layer=policy.slot_for(payload.purpose))
     snapshot = None
+    # What dead workers left in the way — a training slot, a Live session's unfinished
+    # work — is freed first, each in its own transaction (ADR-378 amendment 2026-12-04).
+    await release_dead_producers(user.id)
+    await release_dead_live_work(user.id)
     async with get_db_context() as db:
         result, producer = await TrainingExecutions(db).reserve(user.id, identity, payload)
         if producer is not None:

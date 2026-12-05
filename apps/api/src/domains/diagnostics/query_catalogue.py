@@ -23,7 +23,10 @@ from __future__ import annotations
 
 import re
 
+from src.domains.diagnostics.query_catalogue_accounts import ACCOUNT_QUERIES
+from src.domains.diagnostics.query_catalogue_capacity import CAPACITY_QUERIES
 from src.domains.diagnostics.query_catalogue_deliveries import DELIVERY_QUERIES
+from src.domains.diagnostics.query_catalogue_turns import TURN_QUERIES
 from src.domains.diagnostics.query_types import WINDOW as _WINDOW
 from src.domains.diagnostics.query_types import NamedQuery as NamedQuery
 from src.domains.diagnostics.query_types import QueryParam as QueryParam
@@ -55,9 +58,19 @@ EXTERNAL_METRICS_ALLOWLIST: dict[str, str] = {
         "Written every minute by the host's lia-tunnel-metrics timer for node-exporter's "
         "textfile collector: the Cloudflare tunnel's responses by status (ADR-119)."
     ),
+    "pg_stat_database_numbackends": (
+        "Produced by postgres-exporter: the backends connected to each database."
+    ),
+    "pg_settings_max_connections": (
+        "Produced by postgres-exporter: the cluster's max_connections setting."
+    ),
     "container_start_time_seconds": (
         "Produced by cAdvisor: when each container instance started (a recreation is a "
         "new series, a restart a new value)."
+    ),
+    "container_memory_working_set_bytes": (
+        "Produced by cAdvisor: the memory the kernel counts against each container "
+        "(its usage minus the inactive page cache)."
     ),
 }
 
@@ -69,6 +82,7 @@ _NON_METRIC_TOKENS: frozenset[str] = frozenset(
         "clamp_min",
         "api_name",
         "error_type",
+        "execution_mode",
         "job_name",
         "status_code",
         "window_minutes",
@@ -312,50 +326,8 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             lia_metrics=("background_job_errors_total",),
             external_metrics=(),
         ),
-        NamedQuery(
-            query_id="password_reset_outcomes",
-            title="Password-reset requests and link uses by outcome (ADR-363)",
-            promql_template=(
-                "label_replace(sum by (outcome) (increase("
-                "password_reset_requests_total[{window_minutes}m])),"
-                ' "side", "request", "", "")'
-                " or "
-                "label_replace(sum by (outcome) (increase("
-                "password_reset_confirmations_total[{window_minutes}m])),"
-                ' "side", "use", "", "")'
-            ),
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("password_reset_requests_total", "password_reset_confirmations_total"),
-            external_metrics=(),
-        ),
-        NamedQuery(
-            query_id="turnstile_outcomes",
-            title="Turnstile bot checks by door and outcome (ADR-364)",
-            promql_template=(
-                "sum by (action, outcome) (increase("
-                "turnstile_verifications_total[{window_minutes}m]))"
-            ),
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("turnstile_verifications_total",),
-            external_metrics=(),
-        ),
-        NamedQuery(
-            query_id="account_registrations",
-            title="Accounts created, password and Google sign-ups (ADR-363)",
-            promql_template=(
-                'label_replace(sum(increase(user_registrations_total{status="success"}'
-                '[{window_minutes}m])), "route", "password", "", "")'
-                " or "
-                "label_replace(sum(increase(oauth_user_creation_total[{window_minutes}m])),"
-                ' "route", "google", "", "")'
-            ),
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("user_registrations_total", "oauth_user_creation_total"),
-            external_metrics=(),
-        ),
+        *ACCOUNT_QUERIES,
+        *TURN_QUERIES,
         NamedQuery(
             query_id="dependency_up",
             title="Scrape-target availability",
@@ -365,17 +337,7 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             lia_metrics=(),
             external_metrics=("up",),
         ),
-        NamedQuery(
-            query_id="db_bounds_reached",
-            title="PostgreSQL bounds reached by bound (AC-028)",
-            promql_template=(
-                "sum by (bound) (increase(db_bound_reached_total[{window_minutes}m]))"
-            ),
-            params=(_WINDOW,),
-            unit="count",
-            lia_metrics=("db_bound_reached_total",),
-            external_metrics=(),
-        ),
+        *CAPACITY_QUERIES,
         NamedQuery(
             query_id="sandbox_egress_runs_by_outcome",
             title="Network sandbox runs by outcome (ADR-298)",
@@ -436,6 +398,15 @@ QUERY_CATALOGUE: dict[str, NamedQuery] = {
             params=(),
             unit="count",
             lia_metrics=("conversation_executions_recovering",),
+            external_metrics=(),
+        ),
+        NamedQuery(
+            query_id="orphan_work_recovered",
+            title="Work freed in the last hour because its worker died, by kind",
+            promql_template="sum by (work) (increase(lia_orphan_work_recovered_total[1h]))",
+            params=(),
+            unit="count",
+            lia_metrics=("lia_orphan_work_recovered_total",),
             external_metrics=(),
         ),
         NamedQuery(

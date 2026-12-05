@@ -16,6 +16,8 @@ from src.infrastructure.llm.typesafe_client import (
     TypeSafeClient,
     TypeSafeError,
 )
+from tests.helpers.billing_records import pending_calls
+from tests.helpers.debug_observation import observing
 
 pytestmark = pytest.mark.unit
 
@@ -240,7 +242,7 @@ async def test_http_scope_and_item_decisions_keep_one_charge_and_inspectable_hit
         patch.object(jev_runtime, "get_cached_usd_eur_rate", return_value=0.9),
         patch.object(jev_runtime, "begin_trace", AsyncMock(return_value=trace)),
         patch.object(jev_http.httpx, "AsyncClient", side_effect=mock_http),
-        patch("src.infrastructure.llm.jev_debug_store.save_trace", AsyncMock()) as save,
+        observing() as probe,
     ):
         async with tracker:
             attempt = await jev_runtime.choose_many_with_jev(
@@ -258,12 +260,12 @@ async def test_http_scope_and_item_decisions_keep_one_charge_and_inspectable_hit
     submitted = json.loads(requests[0].content)
     assert submitted["state"] == state
     assert set(submitted["questions"]) == {"item_0", "item_1", "reference_scope"}
-    calls = tracker.get_llm_calls_breakdown()
+    calls = pending_calls(tracker)
     assert len(calls) == 1 and calls[0]["status"] == "success"
     assert attempt.charge is not None and attempt.charge.input_tokens == 703
     assert attempt.charge.cost_usd == pytest.approx(703 * 0.042 / 1_000_000)
     assert calls[0]["cost_eur"] == attempt.charge.cost_eur
-    saved = save.call_args.args[1]
+    saved = JevCallTrace.model_validate_json(probe.bodies[-1])
     assert saved.action == ("fallback" if expected_keep is None else "selected")
     assert saved.outcome == ("uncertain" if expected_keep is None else "selected")
     assert saved.action_target == (

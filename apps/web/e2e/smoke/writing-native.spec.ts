@@ -9,7 +9,12 @@ import type { ApiNetworkGuard } from '../fixtures/api-network-guard';
 import { installDevHmr } from '../fixtures/dev-hmr';
 import { keepShot } from '../fixtures/evidence';
 import type { Page } from '@playwright/test';
-import type { WritingHistoryPage, WritingSnapshot } from '../../src/types/writing';
+import type {
+  WritingFigureCommand,
+  WritingFigureReceipt,
+  WritingHistoryPage,
+  WritingSnapshot,
+} from '../../src/types/writing';
 
 interface ProbeParagraph {
   nodeId: string;
@@ -348,6 +353,70 @@ test('formats only the selected text and paragraph in a native document', async 
     .toBe('Heading2');
   expect(writes.at(-1)?.paragraphs[0].alignment).toBe('center');
   expect(writes.at(-1)?.paragraphs[1].heading).not.toBe('Heading2');
+});
+
+test('shows a version whose heading the engine cannot mark on its formatted page, outlined', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  // Owner request 2026-12-04: the history shows the formatted page with its changes, even when
+  // only the formatting changed, and never the words beside it. A heading is a change the
+  // engine cannot write as a revision (measured): its paragraph is outlined on the saved page.
+  test.setTimeout(180_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  await mockApi(routes);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await body.click({ position: { x: 110, y: 110 } });
+  await page.keyboard.press('Control+Home');
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+  await page.getByRole('combobox', { name: 'Titre de section', exact: true }).selectOption('2');
+  await page.getByRole('button', { name: 'Enregistrer maintenant', exact: true }).click();
+  await expect
+    .poll(() => writes.at(-1)?.paragraphs[0].heading, { timeout: 20000 })
+    .toBe('Heading2');
+
+  await page.getByRole('tab', { name: 'Historique', exact: true }).click();
+  const second = page.getByRole('button', { name: /^Version 2 ·/ });
+  await second.click();
+  const changes = page.getByRole('region', { name: 'Modifications de cette version', exact: true });
+  const walk = changes.getByRole('status');
+  await expect(walk).toHaveText('Modification 1 sur 1', { timeout: 60000 });
+  await expect(
+    changes.getByText(
+      'Les paragraphes modifiés sont signalés en orange dans la marge, les paragraphes ajoutés en vert.'
+    )
+  ).toBeVisible();
+  const outlined = changes.locator('.writing-version-changed');
+  await expect(outlined.first()).toBeVisible();
+  await expect(outlined.first()).toContainText('Editable bookmarked paragraph');
+  // The page alone: never the words of the version told beside it.
+  await expect(changes.getByRole('group', { name: 'Contenu', exact: true })).toHaveCount(0);
+  await expect(changes.getByRole('document', { name: 'Version 2', exact: true })).toBeVisible();
+  await keepShot(page, 'history-word-heading-outlined.png');
+  const scan = await new AxeBuilder({ page }).include('main').analyze();
+  expect(
+    scan.violations.filter(item => ['critical', 'serious'].includes(item.impact ?? ''))
+  ).toEqual([]);
+
+  // Version 1 is read, then version 2 again: shown at once, still outlined.
+  await page.getByRole('button', { name: /^Version 1 ·/ }).click();
+  await expect(
+    page.getByRole('region', { name: 'Modifications de cette version', exact: true })
+  ).toHaveCount(1);
+  await second.click();
+  await expect(walk).toHaveText('Modification 1 sur 1', { timeout: 2000 });
+  await expect(outlined.first()).toBeVisible();
 });
 
 test('links the selected words of a native document, then takes the link off, its words kept', async ({
@@ -1078,4 +1147,295 @@ test('selects by touch: a long press takes the word, the finger draws whole word
   expect(await sent()).toEqual(drawn);
   expect(writes).toHaveLength(0);
   await input.detach();
+});
+
+/** The body's blocks in order, by the independent OOXML oracle. */
+function bodyOutline(raw: Uint8Array) {
+  const decode = (value: string) => Buffer.from(value, 'base64').toString('utf8');
+  return execFileSync('python3', ['fixtures/writing-native-probe.py', '--body'], {
+    input: raw,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean)
+    .map(line => {
+      const [kind, pictures = '', described = '', text = ''] = line.split('\t');
+      return {
+        kind,
+        pictures: Number(pictures),
+        described: decode(described).split('\n').filter(Boolean),
+        text: decode(text),
+      };
+    });
+}
+
+/** The picture the fixture document already holds: a real image a figure may deliver. */
+function fixturePicture() {
+  return execFileSync(
+    'python3',
+    [
+      '-c',
+      'import sys,io,zipfile; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); sys.stdout.buffer.write(z.read(next(n for n in z.namelist() if n.startswith("word/media/"))))',
+    ],
+    { input: Buffer.from(writingNativeFixture.native_editor.file_base64, 'base64') }
+  );
+}
+
+/** The figure routes of one document: every request kept, each receipt held until released. */
+function figureRoutes(id: string) {
+  const asked: WritingFigureCommand[] = [];
+  const released = new Set<number>();
+  const file = '5f0d1c7a-93b4-4a1e-8c55-2d6e7f809a1b';
+  const receipt = (job: number): WritingFigureReceipt => {
+    const command = asked[job - 1];
+    const done = released.has(job);
+    return {
+      id: `job-${job}`,
+      kind: command.kind,
+      state: done ? 'ready' : 'running',
+      figure: done
+        ? { attachment_id: file, mime_type: 'image/png', alt: command.description }
+        : null,
+      error_code: null,
+    };
+  };
+  const routes: MockRoute[] = [
+    {
+      url: `**/api/v1/writing/${id}/figures`,
+      method: 'POST',
+      handler: route => {
+        asked.push(route.request().postDataJSON() as WritingFigureCommand);
+        return route.fulfill({ status: 202, json: receipt(asked.length) });
+      },
+    },
+    {
+      url: new RegExp(`/api/v1/writing/${id}/figures/job-\\d+$`),
+      method: 'GET',
+      handler: route =>
+        route.fulfill({ json: receipt(Number(route.request().url().split('-').pop())) }),
+    },
+    {
+      url: `**/api/v1/attachments/${file}`,
+      method: 'GET',
+      handler: route => route.fulfill({ body: fixturePicture(), contentType: 'image/png' }),
+    },
+  ];
+  return { routes, asked, release: (job: number) => released.add(job) };
+}
+
+test('draws an image where the caret stood when it was asked for, and a chart of the selected cells after their table', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(180_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, packages, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  const figures = figureRoutes(id);
+  await mockApi([...routes, ...figures.routes]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
+  await expect(body).toBeVisible({ timeout: 60000 });
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+
+  // The caret stands at the start of the second paragraph when the image is asked for.
+  const second = await reached(page, 'Paragraph 2.');
+  await page.mouse.click(second.x + 1, second.y);
+  const tableTool = page.getByRole('button', { name: 'Insérer un tableau', exact: true });
+  await expect(tableTool).not.toHaveAttribute('aria-disabled', 'true');
+  const imageTool = page.getByRole('button', { name: 'Générer une image', exact: true });
+  await imageTool.click();
+  await expect(imageTool).toHaveAttribute('aria-expanded', 'true');
+  const imageForm = page.getByRole('form', { name: 'Générer une image', exact: true });
+  const generate = imageForm.getByRole('button', { name: 'Générer', exact: true });
+  // Nothing is asked for an image nobody described.
+  await expect(generate).toHaveAttribute('aria-disabled', 'true');
+  await imageForm.getByRole('textbox').fill('Un phare au crépuscule');
+  await expect(generate).not.toHaveAttribute('aria-disabled', 'true');
+  await keepShot(page, 'writing-native-figure-image.png');
+  const scan = await new AxeBuilder({ page })
+    .include('form')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
+    .analyze();
+  expect(scan.violations).toEqual([]);
+  await generate.click();
+  await expect.poll(() => figures.asked.length).toBe(1);
+  expect(figures.asked[0]).toMatchObject({ kind: 'image', description: 'Un phare au crépuscule' });
+  expect(figures.asked[0]).not.toHaveProperty('selection');
+  await expect(imageForm.getByRole('status')).toContainText('Génération de l’image');
+
+  // The person goes on elsewhere while the image is drawn: nothing was written yet...
+  const first = await reached(page, 'Paragraph 1.');
+  await page.mouse.click(first.x + 1, first.y);
+  expect(writes).toHaveLength(0);
+  // ... and the picture lands where it was asked for, with its words for who cannot see it.
+  figures.release(1);
+  await expect(imageForm.getByRole('status')).toHaveText('L’image a été insérée.', {
+    timeout: 30000,
+  });
+  await expect.poll(() => writes.at(-1)?.drawings, { timeout: 20000 }).toBe(2);
+  const withImage = bodyOutline(packages.at(-1)!);
+  expect(withImage.slice(0, 4).map(block => block.pictures)).toEqual([0, 0, 1, 0]);
+  expect(withImage[2].text.startsWith('Paragraph 2.')).toBe(true);
+  expect(withImage[2].described).toEqual(['Un phare au crépuscule']);
+
+  // Words that state no figure are nothing a chart could draw: it is said, and nothing is asked.
+  const word = await reached(page, 'Paragraph 1.');
+  await page.mouse.dblclick(word.x + 10, word.y);
+  const chartTool = page.getByRole('button', {
+    name: 'Graphique depuis la sélection',
+    exact: true,
+  });
+  await chartTool.click();
+  const chartForm = page.getByRole('form', { name: 'Graphique depuis la sélection', exact: true });
+  const create = chartForm.getByRole('button', { name: 'Créer le graphique', exact: true });
+  await expect(create).toHaveAttribute('aria-disabled', 'true');
+  await expect(chartForm).toContainText('Sélectionne d’abord un tableau ou une série de chiffres.');
+
+  // A figure typed in a cell a moment ago is read from the editor, whatever was last saved.
+  await page.mouse.click(word.x + 1, word.y);
+  await page.keyboard.press('Control+End');
+  let last = await reached(page, 'Last cell');
+  await page.mouse.click(last.x + 1, last.y);
+  await page.keyboard.type('42 ');
+  last = await reached(page, 'Last cell');
+  const cell = await painted(page, 'A retained table');
+  await page.mouse.move(cell.x + 4, cell.y);
+  await page.mouse.down();
+  await page.mouse.move(cell.x + 30, cell.y, { steps: 3 });
+  await page.mouse.move(last.x + last.width - 2, last.y, { steps: 10 });
+  // The engine follows a drag as its moves arrive, never from the release: end on a last
+  // short move and let it catch up before the button is released.
+  await page.mouse.move(last.x + last.width - 4, last.y, { steps: 4 });
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  // Whole cells are selected once the assistant's own pane says it cannot take them.
+  await expect(
+    page.getByText('LIA ne peut pas recevoir cette sélection', { exact: false })
+  ).toBeVisible();
+  await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+  await chartForm.getByRole('textbox').fill('Ventes en courbe');
+  figures.release(2);
+  await create.click();
+  await expect.poll(() => figures.asked.length).toBe(2);
+  // The selected cells travel row by row, every cell apart, as the page shows them now.
+  expect(figures.asked[1]).toMatchObject({
+    kind: 'chart',
+    description: 'Ventes en courbe',
+    selection: {
+      rows: [
+        ['A retained table', ''],
+        ['', '42 Last cell'],
+      ],
+    },
+  });
+  await expect(chartForm.getByRole('status')).toHaveText('Le graphique a été inséré.', {
+    timeout: 30000,
+  });
+  await expect.poll(() => writes.at(-1)?.drawings, { timeout: 20000 }).toBe(3);
+  const withChart = bodyOutline(packages.at(-1)!);
+  const table = withChart.findIndex(block => block.kind === 'tbl');
+  // The chart stands right after the data it draws; what followed the table follows it.
+  expect(withChart[table + 1]).toMatchObject({
+    kind: 'p',
+    pictures: 1,
+    described: ['Ventes en courbe'],
+  });
+  expect(withChart[table + 2]).toMatchObject({ kind: 'p', pictures: 1, described: [] });
+  expect(writes.at(-1)?.tables).toBe(1);
+  await keepShot(page, 'writing-native-figures.png', { fullPage: true });
+});
+
+test('says why a figure was refused and closes it from the keyboard, nothing inserted', async ({
+  page,
+  authenticate,
+  mockApi,
+  apiNetworkGuard,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  await authenticate({ language: 'fr' });
+  const { routes, writes, id, origin } = nativeRoutes(apiNetworkGuard, baseURL);
+  await ownNativeHmr(page, baseURL, origin);
+  let asked = 0;
+  await mockApi([
+    ...routes,
+    {
+      url: `**/api/v1/writing/${id}/figures`,
+      method: 'POST',
+      handler: route => {
+        asked += 1;
+        return route.fulfill({
+          status: 409,
+          json: { detail: { error_code: 'writing_assist_busy' } },
+        });
+      },
+    },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('textbox', { name: 'Contenu', exact: true })).toBeVisible({
+    timeout: 60000,
+  });
+  await page
+    .locator('summary')
+    .filter({ hasText: /^Mise en forme$/ })
+    .click();
+  const second = await reached(page, 'Paragraph 2.');
+  await page.mouse.click(second.x + 1, second.y);
+  await expect(
+    page.getByRole('button', { name: 'Insérer un tableau', exact: true })
+  ).not.toHaveAttribute('aria-disabled', 'true');
+
+  // The whole request from the keyboard: open, describe, send.
+  const imageTool = page.getByRole('button', { name: 'Générer une image', exact: true });
+  await imageTool.focus();
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('form', { name: 'Générer une image', exact: true });
+  await form.getByRole('textbox').focus();
+  await page.keyboard.type('Un phare');
+  const generate = form.getByRole('button', { name: 'Générer', exact: true });
+  await page.keyboard.press('Tab');
+  await expect(generate).toBeFocused();
+  await expect(generate).not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+
+  const refusal = form.getByRole('alert');
+  await expect(refusal).toContainText('Une demande est déjà en cours.');
+  expect(asked).toBe(1);
+  // Closing the refusal keeps the keyboard in the request it answered.
+  await page.keyboard.press('Tab');
+  await expect(refusal.getByRole('button', { name: 'Fermer', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(refusal).toHaveCount(0);
+  await expect(generate).toBeFocused();
+  // The description is still there for another try, and nothing was written.
+  await expect(form.getByRole('textbox')).toHaveValue('Un phare');
+  expect(writes).toHaveLength(0);
+
+  // On a phone the same two commands stand in the document's Format panel, and their form
+  // fits the screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => scrollTo(0, 1000));
+  const dock = page.getByRole('navigation', { name: 'Outils du document' });
+  await dock.getByRole('button', { name: 'Format', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Format', exact: true });
+  await panel.getByRole('button', { name: 'Graphique depuis la sélection', exact: true }).click();
+  const phoneForm = panel.getByRole('form', { name: 'Graphique depuis la sélection', exact: true });
+  await expect(phoneForm.getByRole('button', { name: 'Créer le graphique' })).toBeVisible();
+  const fits = await phoneForm.evaluate(form => {
+    const box = form.getBoundingClientRect();
+    return (
+      box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth
+    );
+  });
+  expect(fits).toBe(true);
+  await keepShot(page, 'writing-native-figure-phone.png');
 });

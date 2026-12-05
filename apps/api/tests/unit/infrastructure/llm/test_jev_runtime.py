@@ -22,6 +22,7 @@ from src.infrastructure.llm.typesafe_client import (
     DecisionUsage,
     TypeSafeError,
 )
+from tests.helpers.billing_records import pending_calls
 
 pytestmark = pytest.mark.unit
 QUESTION = ChoiceQuestion(instructions="Select.", criteria={"a": "A", "none": "Unclear"})
@@ -112,7 +113,7 @@ async def test_paid_result_is_recorded_once_with_its_own_model_and_tariff(invali
     assert attempt.charge is not None
     assert attempt.charge.cost_usd == pytest.approx(0.000042)
     assert attempt.charge.cost_eur == pytest.approx(0.0000378)
-    calls = tracker.get_llm_calls_breakdown()
+    calls = pending_calls(tracker)
     assert len(calls) == 1
     assert calls[0]["model_name"] == "jev-1.13.0"
     assert calls[0]["call_type"] == "decision"
@@ -197,9 +198,9 @@ async def test_native_call_joins_matching_chat_accounting_without_closing_it() -
                 question=QUESTION,
             )
             assert current_tracker.get() is parent
-            assert len(parent.get_llm_calls_breakdown()) == 1
-            assert parent.get_llm_calls_breakdown()[0]["cost_eur"] == pytest.approx(0.0000378)
-    assert isolated.get_llm_calls_breakdown() == []
+            assert len(pending_calls(parent)) == 1
+            assert pending_calls(parent)[0]["cost_eur"] == pytest.approx(0.0000378)
+    assert pending_calls(isolated) == []
 
 
 async def test_batch_cost_is_recorded_once_and_all_answers_reach_consumer() -> None:
@@ -235,7 +236,7 @@ async def test_batch_cost_is_recorded_once_and_all_answers_reach_consumer() -> N
                 questions={"q0": QUESTION, "q1": QUESTION},
             )
     assert set(result.answers) == {"q0", "q1"}
-    calls = tracker.get_llm_calls_breakdown()
+    calls = pending_calls(tracker)
     assert len(calls) == 1
     assert calls[0]["cost_eur"] == pytest.approx(0.0000378)
     assert calls[0]["tokens_out"] == 40
@@ -289,7 +290,7 @@ async def test_cancellation_after_paid_response_does_not_drop_the_pending_charge
                 tracker._lock.release()
             with pytest.raises(asyncio.CancelledError):
                 await task
-            assert len(tracker.get_llm_calls_breakdown()) == 1
+            assert len(pending_calls(tracker)) == 1
 
 
 def call_scoped(http):
@@ -346,7 +347,7 @@ async def test_client_close_cannot_erase_an_already_received_bill(cancelled: boo
                     state="x",
                     question=QUESTION,
                 )
-            calls = tracker.get_llm_calls_breakdown()
+            calls = pending_calls(tracker)
             assert len(calls) == 1
             assert calls[0]["tokens_in"] == 100
 
@@ -412,7 +413,7 @@ async def test_real_transport_stream_cleanup_accounts_received_usage_once(
             else:
                 attempt = await request
                 assert attempt.outcome == "transport_error" and attempt.answer is None
-            calls = tracker.get_llm_calls_breakdown()
+            calls = pending_calls(tracker)
             assert len(calls) == 1
             assert calls[0]["tokens_in"] == 321
             assert calls[0]["tokens_out"] == 18
@@ -459,4 +460,4 @@ async def test_a_single_noul_goes_through_the_batch_door_and_reaches_nouls() -> 
     one.assert_not_awaited()
     assert many.call_args.kwargs["questions"] == {"selection": question}
     assert result.answer is None and result.nouls["selection"].noul == 0.08
-    assert len(tracker.get_llm_calls_breakdown()) == 1
+    assert len(pending_calls(tracker)) == 1

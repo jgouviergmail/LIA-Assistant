@@ -6,9 +6,10 @@ doubles. What none of them executes is the LEDGER's life in the table: the
 re-arm stored on the row, the run history the daily cap counts. A key lost in
 that round trip is a trigger that fires twice, or never again — silently.
 
-Each of the six condition types goes through the same five checks, the
-executor's own gate and repository against the real schema, only the SOURCE
-replaced (the provider is not what is under test):
+Each condition type goes through the same five checks, the executor's own
+gate and repository against the real schema, only the SOURCE replaced (the
+provider is not what is under test) — a health level apart, whose second fact
+is another DAY and has its own test:
 
 1. a first fact fires and is served by a run that answered;
 2. the same fact seen again fires nothing, re-arms, and writes no run row;
@@ -23,35 +24,48 @@ from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.config import settings
+from src.core.local_day import local_today
 from src.core.time_utils import now_utc
 from src.domains.briefing.exceptions import ConnectorAccessError
 from src.domains.briefing.schemas import (
     AgendaData,
     AgendaEventItem,
+    BirthdaysData,
     DocumentItem,
     DocumentsData,
     ForecastAlert,
     ForecastAlertKind,
+    HealthData,
+    HealthSummaryItem,
     MailItem,
     MailsData,
     TaskItem,
     TasksData,
 )
-from src.domains.scheduled_actions.models import ScheduledActionRun, ScheduledRunOutcome
+from src.domains.connectors.birthdays import BirthdayItem
+from src.domains.scheduled_actions.models import (
+    CONDITION_TYPES,
+    ScheduledActionRun,
+    ScheduledRunOutcome,
+)
 from src.domains.scheduled_actions.repository import ScheduledActionRepository
 from src.domains.scheduled_actions.runs import record_run
 from src.domains.scheduled_actions.schemas import ConditionConfig, ScheduledActionCreate
 from src.domains.scheduled_actions.service import ScheduledActionService
 from src.domains.users.models import User
+from src.domains.workboard.summary_queries import TicketNeed
 from src.infrastructure.scheduler.page_reading import PageReading
 from src.infrastructure.scheduler.scheduled_action_executor import _condition_gate, _next_trigger
 
@@ -115,6 +129,58 @@ def _alert(kind: ForecastAlertKind, in_hours: int) -> ForecastAlert:
     )  # fmt: skip
 
 
+def _articles(*titles: str) -> SimpleNamespace:
+    """The News door's page: each article by its place in the feed."""
+    return SimpleNamespace(
+        items=tuple(
+            SimpleNamespace(id=UUID(int=index), title=title, source_label="Le Monde")
+            for index, title in enumerate(titles, start=1)
+        )
+    )
+
+
+def _received(*senders: str) -> SimpleNamespace:
+    """The SMS door's signal: each message by its sender."""
+    return SimpleNamespace(
+        messages=[
+            SimpleNamespace(id=UUID(int=index), display_name=sender, sender=sender)
+            for index, sender in enumerate(senders, start=1)
+        ]
+    )
+
+
+def _need(index: int, *, waiting: bool = False, late: bool = False) -> TicketNeed:
+    return TicketNeed(
+        ticket_id=UUID(int=index),
+        title=f"Ticket {index}",
+        due_at=ANCHOR - timedelta(days=1) if late else None,
+        waiting=waiting,
+        late=late,
+    )
+
+
+def _birthdays(*people: tuple[str, int]) -> BirthdaysData:
+    return BirthdaysData(
+        items=[
+            BirthdayItem(
+                contact_name=name, date_iso="--01-01", days_until=days, contact_id=f"people/{name}"
+            )
+            for name, days in people
+        ]
+    )
+
+
+def _steps(today: float) -> HealthData:
+    return HealthData(
+        items=[
+            HealthSummaryItem(
+                kind="steps", value_today=today, value_avg_window=None, unit="steps",
+                window_days=14, days_with_data=1,
+            )  # fmt: skip
+        ]
+    )
+
+
 TRIGGERS: dict[str, _Trigger] = {
     "task_overdue": _Trigger(
         config=ConditionConfig(type="task_overdue"),
@@ -176,7 +242,58 @@ TRIGGERS: dict[str, _Trigger] = {
         old_label="Prix : 349,99 €",
         new_label="Plus que 2 en stock",
     ),
+    # ADR-322 amendment 2026-12-04: what LIA keeps itself, and the contact book.
+    "news_match": _Trigger(
+        config=ConditionConfig(type="news_match", query="climat"),
+        fetcher="fetch_news_matches",
+        target="src.domains.briefing.news_card.fetch_news_matches",
+        first=lambda: _articles("Accord sur le climat"),
+        second=lambda: _articles("Accord sur le climat", "Climat : la COP s'ouvre"),
+        old_label="Accord sur le climat",
+        new_label="Climat : la COP s'ouvre",
+    ),
+    "sms_received": _Trigger(
+        config=ConditionConfig(type="sms_received"),
+        fetcher="read_sms_signal",
+        target="src.domains.sms.summary.read_sms_signal",
+        first=lambda: _received("Marie"),
+        second=lambda: _received("Marie", "MaBanque"),
+        old_label="Marie",
+        new_label="MaBanque",
+    ),
+    "ticket_needs_me": _Trigger(
+        config=ConditionConfig(type="ticket_needs_me"),
+        fetcher="fetch_board_needs",
+        target="src.domains.briefing.workboard_card.fetch_board_needs",
+        first=lambda: [_need(1, waiting=True)],
+        second=lambda: [_need(1, waiting=True), _need(2, late=True)],
+        old_label="Ticket 1",
+        new_label="Ticket 2 (late since",
+    ),
+    "birthday_upcoming": _Trigger(
+        config=ConditionConfig(type="birthday_upcoming", within_days=7),
+        fetcher="fetch_birthdays",
+        first=lambda: _birthdays(("Paul", 2)),
+        second=lambda: _birthdays(("Paul", 2), ("Marie", 5)),
+        old_label="Paul",
+        new_label="Marie (in 5 day(s)",
+    ),
 }
+
+#: A level reached is ONE fact a day: its second fact is another day, in its own test.
+_STEPS_GOAL = _Trigger(
+    config=ConditionConfig(type="health_threshold", metric="steps", direction="above", value=10000),
+    fetcher="fetch_health",
+    first=lambda: _steps(10432),
+    second=lambda: _steps(15000),
+    old_label="steps is 10432",
+    new_label="steps is 15000",
+)
+
+
+async def test_every_condition_type_lives_its_ledger_on_a_real_server() -> None:
+    """A type added without its checks here would never meet the table it writes."""
+    assert set(TRIGGERS) | {_STEPS_GOAL.config.type} == CONDITION_TYPES
 
 
 @asynccontextmanager
@@ -200,6 +317,8 @@ def _source(trigger: _Trigger, answer: Callable[[], Any] | Exception) -> Iterato
         patch(trigger.target or f"{_FETCHERS}.{trigger.fetcher}", fetch),
         patch(f"{_EVALUATORS}.out_of_turn_spend", MagicMock(side_effect=_nothing)),
         patch(f"{_EVALUATORS}.record_surface_consultations"),
+        # The SMS door is asked only where the deployment keeps SMS at all.
+        patch.object(settings, "sms_enabled", True),
     ):
         yield
 
@@ -421,3 +540,51 @@ async def test_a_line_matching_a_filter_at_last_is_a_first_report(
     _action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
     assert gate is not None and gate.note is not None
     assert _FIRST_REPORT in gate.note
+
+
+async def test_a_health_level_is_told_once_a_day(async_session: AsyncSession) -> None:
+    """ADR-322 amendment 2026-12-04: reached today, told once; reached tomorrow, told again."""
+    user_id, action_id = await _routine(async_session, _STEPS_GOAL)
+
+    action, gate = await _check(async_session, _STEPS_GOAL, action_id, user_id, _STEPS_GOAL.first)
+    assert gate is not None and gate.note is not None
+    assert _STEPS_GOAL.old_label in gate.note
+    await _serve(async_session, action, gate, succeeded=True)
+
+    # More steps the same day: the same goal, already told.
+    _action, gate = await _check(async_session, _STEPS_GOAL, action_id, user_id, _STEPS_GOAL.second)
+    assert gate is None
+    assert len((await _ledger(async_session, action_id))["seen"]) == 1
+
+    # The next day reaches it too: a new fact, filed under the person's own day.
+    tomorrow = now_utc() + timedelta(days=1)
+    with patch(f"{_EVALUATORS}.now_utc", return_value=tomorrow):
+        _action, gate = await _check(
+            async_session, _STEPS_GOAL, action_id, user_id, _STEPS_GOAL.second
+        )
+    assert gate is not None and gate.note is not None
+    assert _STEPS_GOAL.new_label in gate.note
+    assert local_today(tomorrow, ZoneInfo("Europe/Paris")).isoformat() in gate.note
+
+
+async def test_a_ticket_that_needs_the_person_again_is_told_again(
+    async_session: AsyncSession,
+) -> None:
+    """A board is read as it stands: a question answered, then asked again, is news again."""
+    trigger = TRIGGERS["ticket_needs_me"]
+    user_id, action_id = await _routine(async_session, trigger)
+
+    action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
+    assert gate is not None and gate.note is not None
+    assert "Ticket 1 (waiting on you)" in gate.note
+    await _serve(async_session, action, gate, succeeded=True)
+
+    # Answered: the ticket leaves the set, nothing runs — and its need is forgotten.
+    _action, gate = await _check(async_session, trigger, action_id, user_id, lambda: [])
+    assert gate is None
+    assert (await _ledger(async_session, action_id))["seen"] == []
+
+    # LIA asks again: a need the person was never told of.
+    _action, gate = await _check(async_session, trigger, action_id, user_id, trigger.first)
+    assert gate is not None and gate.note is not None
+    assert "Ticket 1 (waiting on you)" in gate.note

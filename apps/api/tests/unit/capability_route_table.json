@@ -1005,6 +1005,27 @@
     "peers"
    ]
   },
+  "/plugins": {
+   "GET": []
+  },
+  "/plugins/import": {
+   "POST": []
+  },
+  "/plugins/import-from-url": {
+   "POST": []
+  },
+  "/plugins/{plugin_id}": {
+   "DELETE": []
+  },
+  "/plugins/{plugin_id}/keys": {
+   "GET": []
+  },
+  "/plugins/{plugin_id}/keys/{name}": {
+   "DELETE": [],
+   "PUT": [
+    "skills"
+   ]
+  },
   "/psyche/expression": {
    "GET": [
     "psyche"
@@ -1395,6 +1416,15 @@
   },
   "/skills/reload": {
    "POST": [
+    "skills"
+   ]
+  },
+  "/skills/{skill_id}/keys": {
+   "GET": []
+  },
+  "/skills/{skill_id}/keys/{name}": {
+   "DELETE": [],
+   "PUT": [
     "skills"
    ]
   },
@@ -2579,6 +2609,12 @@
    "POST": []
   },
   "/writing/{document_id}/exports/{receipt_id}": {
+   "GET": []
+  },
+  "/writing/{document_id}/figures": {
+   "POST": []
+  },
+  "/writing/{document_id}/figures/{job_id}": {
    "GET": []
   },
   "/writing/{document_id}/file": {

@@ -49,6 +49,7 @@ from src.infrastructure.channels.telegram.waiting_keyboard import (
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.streaming.run_admission import (
+    hand_over_execution,
     owned_execution,
     release_unstarted_execution,
 )
@@ -128,6 +129,8 @@ def start_channel_turn(
     # A new turn owns its admission, never borrows the caller's authority.
     with run_authority_scope(None):
         task = asyncio.create_task(run_owned(), name=f"channel-waiting-turn-{admission.stream_id}")
+    # Answerable from this step on: a shutdown stop cancels it even before it starts.
+    hand_over_execution(admission, task)
     _turns.add(task)
 
     def finished(done: asyncio.Task[None]) -> None:

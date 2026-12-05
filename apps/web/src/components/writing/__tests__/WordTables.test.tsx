@@ -1,9 +1,33 @@
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { expect, it, vi } from 'vitest';
 import { fireEvent, renderWithProviders, screen, userEvent, within } from '@/__tests__/test-utils';
+import { listOffsets } from '@/lib/writing/word-paragraphs';
+import { paintWordContent } from '@/lib/writing/word-paint';
+import { buildWordStructure, syncWordStructure } from '@/lib/writing/word-structure-dom';
 import type { NativeWordNode, WordBlock } from '@/types/writing';
 import { NativeWordLayout } from '../NativeWordLayout';
 import { WordParagraphs } from '../WordParagraphs';
-import { WordPreview } from '../WordPreview';
+
+/** The paragraphs painted alone, as the Word surface paints them (no field, no controls). */
+function Painted({ blocks }: { blocks: readonly WordBlock[] }) {
+  const layout = useContext(NativeWordLayout);
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!body.current) return;
+    const rows = buildWordStructure(body.current, blocks, layout?.structure);
+    const offsets = listOffsets(blocks);
+    for (const [index, block] of blocks.entries())
+      paintWordContent(
+        rows[index],
+        block,
+        offsets[index],
+        layout?.paragraphs[block.id],
+        layout?.pictureLabels
+      );
+    syncWordStructure(body.current);
+  }, [blocks, layout]);
+  return <div ref={body} />;
+}
 
 const blocks: WordBlock[] = [
   'Before',
@@ -50,10 +74,10 @@ const structure: NativeWordNode[] = [
   { kind: 'paragraph', id: 6 },
 ];
 
-it('renders native table cells and merges in preview while retaining every paragraph identity', () => {
+it('renders native table cells and merges while retaining every paragraph identity', () => {
   renderWithProviders(
     <NativeWordLayout.Provider value={{ paragraphs: [], structure }}>
-      <WordPreview blocks={blocks} />
+      <Painted blocks={blocks} />
     </NativeWordLayout.Provider>
   );
   const table = screen.getByRole('table');
@@ -140,7 +164,7 @@ it('draws a right-aligned TOC leader without adding or deleting source character
         ],
       }}
     >
-      <WordPreview blocks={[paragraph]} />
+      <Painted blocks={[paragraph]} />
     </NativeWordLayout.Provider>
   );
   expect(container.textContent).toBe(text);
@@ -164,7 +188,7 @@ it('suppresses only retained legacy property controls while preserving the store
         ],
       }}
     >
-      <WordPreview blocks={[{ id: 0, text, editable: false, heading: null }]} />
+      <Painted blocks={[{ id: 0, text, editable: false, heading: null }]} />
     </NativeWordLayout.Provider>
   );
   expect(container.textContent).toBe(text);
@@ -192,7 +216,7 @@ it('renders an embedded image at its source boundary without changing the editab
         ],
       }}
     >
-      <WordPreview blocks={[{ id: 0, text: 'ABCD', editable: false, heading: null }]} />
+      <Painted blocks={[{ id: 0, text: 'ABCD', editable: false, heading: null }]} />
     </NativeWordLayout.Provider>
   );
   const image = screen.getByRole('img', { name: 'Diagram' });

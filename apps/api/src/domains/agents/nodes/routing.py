@@ -11,6 +11,7 @@ from typing import Literal
 
 import structlog
 
+from src.core.debug_observation import observe
 from src.domains.agents.analysis.query_intelligence_helpers import get_qi_attr
 from src.domains.agents.constants import (
     NODE_APPROVAL_GATE,
@@ -900,6 +901,21 @@ def route_from_react_call_model(
 
     iteration_budget = react_iteration_budget(state)
     exit_reason = react_exit_reason(state)
+    observe(
+        "snapshot",
+        "react_limit",
+        lambda: {
+            "iteration": iteration,
+            "iteration_budget": iteration_budget,
+            "iteration_ceiling": settings.react_agent_max_iterations,
+            "starting_budget": state.get("react_max_iterations_effective"),
+            "productive_iterations": state.get("react_productive_iterations"),
+            "compute_seconds": state.get("react_elapsed_seconds"),
+            "tool_seconds": state.get("react_tool_seconds"),
+            "tool_budget_seconds": settings.react_tool_budget_seconds,
+            "exit_reason": exit_reason,
+        },
+    )
     # ADR-263 lot 8: the turn's record learns WHY it stopped short, read from
     # the one predicate that decides it — never recomputed here, which would be
     # a third opinion on the same question (ADR-248 invariant 2).

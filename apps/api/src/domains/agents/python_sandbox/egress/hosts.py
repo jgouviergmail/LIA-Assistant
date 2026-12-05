@@ -2,7 +2,7 @@
 
 The model declares the hosts a script will reach. Before any container
 starts, each one is validated into the exact form the proxy matches, then
-classified into one of four statuses — and the status decides everything
+classified into one of five statuses — and the status decides everything
 downstream: whether a credential travels, whether the turn's data travels,
 and whether the person must be asked first.
 
@@ -17,8 +17,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Set
+from dataclasses import dataclass, field
 from enum import Enum
 
 from src.domains.agents.python_sandbox.egress.registry import AuthMethod
@@ -37,6 +37,9 @@ class HostStatus(str, Enum):
     CONNECTOR = "connector"
     OPERATOR = "operator"
     GRANT = "grant"
+    #: The person typed a key for this host in the screen of the skill whose
+    #: command runs (ADR-327 amendment 2026-12-04): permitted for that skill.
+    SKILL_KEY = "skill_key"
     UNKNOWN = "unknown"
 
 
@@ -57,6 +60,24 @@ class ConnectorHost:
     auth_method: AuthMethod
     auth_name: str
     auth_prefix: str
+
+
+@dataclass(frozen=True, slots=True)
+class RunKey:
+    """A key the person typed for the skill whose command runs.
+
+    Attributes:
+        name: The environment variable the command reads — it holds a token.
+        host: The only host the proxy swaps the token on.
+        header_name: The header the key may travel in (the query is covered too).
+        value: The real key. Written for the proxy alone; never logged, never
+            shown (``repr`` leaves it out).
+    """
+
+    name: str
+    host: str
+    header_name: str
+    value: str = field(repr=False)
 
 
 @dataclass(frozen=True)
@@ -134,18 +155,22 @@ def classify_hosts(
     connectors: Mapping[str, ConnectorHost],
     operator_hosts: set[str],
     grants: Mapping[str, bool],
+    key_hosts: Set[str] = frozenset(),
 ) -> HostDecision:
     """Give every declared host its status.
 
     A connector host wins over a grant on the same name (it brings the
     credential a grant never does); the operator's list comes next; a grant
-    last; whatever is left is unknown.
+    after it; then a host the person typed a key for, in the screen of the
+    skill whose command runs — permitted for that run WITHOUT the turn's data,
+    which only a grant on the same host widens; whatever is left is unknown.
 
     Args:
         hosts: Normalised declared hosts.
         connectors: Hosts of the person's ACTIVE API-key connectors.
         operator_hosts: The deployment's allowlist.
         grants: ``{host: share_turn_data}`` — the person's past decisions.
+        key_hosts: Hosts of the keys the person typed for the running skill.
 
     Returns:
         The decision.
@@ -163,6 +188,9 @@ def classify_hosts(
         elif host in grants:
             statuses[host] = HostStatus.GRANT
             share = share and grants[host]
+        elif host in key_hosts:
+            statuses[host] = HostStatus.SKILL_KEY
+            share = False
         else:
             statuses[host] = HostStatus.UNKNOWN
             unknown.append(host)
@@ -180,6 +208,7 @@ __all__ = [
     "HostDecision",
     "HostStatus",
     "InvalidHost",
+    "RunKey",
     "classify_hosts",
     "normalize_hosts",
 ]

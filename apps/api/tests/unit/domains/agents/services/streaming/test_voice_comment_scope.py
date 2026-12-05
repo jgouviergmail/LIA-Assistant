@@ -83,6 +83,8 @@ class _VoiceComment:
     speaks_of_records: list[bool] = []
     #: The personality each comment was written in.
     personalities: list[str] = []
+    #: Its engine is never down here (the coordinator reads it after an early end).
+    engine_down = False
 
     def __init__(self, **_: object) -> None:
         _VoiceComment.created += 1
@@ -101,7 +103,12 @@ class _VoiceComment:
         yield VoiceAudioChunk(audio_base64="SUQz", phrase_index=0, phrase_text="ok", is_last=True)
 
     async def stream_direct_tts(
-        self, text: str, user_language: str, max_sentences: int
+        self,
+        text: str,
+        user_language: str,
+        max_sentences: int,
+        *,
+        stop_when_engine_down: bool = False,
     ) -> AsyncIterator[VoiceAudioChunk]:
         _VoiceComment.read_aloud.append(text)
         yield VoiceAudioChunk(audio_base64="SUQz", phrase_index=0, phrase_text=text, is_last=True)

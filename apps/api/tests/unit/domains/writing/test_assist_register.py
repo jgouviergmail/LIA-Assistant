@@ -260,6 +260,33 @@ async def test_a_cancelled_request_is_filed_interrupted_and_stays_cancelled(
     assert harness.closed == [("unknown", "writing_assist_unknown")]
 
 
+async def test_a_stop_that_lands_while_the_act_is_filed_is_not_lost(
+    harness: _Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The register write finishes through the stop, and the run that was stopped ends
+    cancelled: ``write_through_cancellation`` answers that one arrived, and its caller says so."""
+    filing = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_file(decision: TurnDecision) -> None:
+        filing.set()
+        await release.wait()
+        harness.decisions.append(decision)
+
+    monkeypatch.setattr(assist_runner, "record_decision_once", slow_file)
+    task = asyncio.create_task(assist_runner.run_writing_assist(_dispatch(), _model(), "fr"))
+    await asyncio.wait_for(filing.wait(), timeout=10)
+
+    task.cancel()
+    await asyncio.sleep(0)  # delivered while the register write is still running
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    # Published before the stop: the act is filed once, as what it was.
+    assert _only(harness.decisions).outcome is DecisionOutcome.ANSWERED
+
+
 async def test_a_request_that_lost_its_authority_reads_and_files_nothing(
     harness: _Harness,
 ) -> None:

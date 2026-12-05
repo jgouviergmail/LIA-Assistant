@@ -4,7 +4,8 @@
  * checklist with its micro-celebration, empty-chat starters, PWA install, the
  * notice that names an SMS's sender while the phone's stays content-free, a
  * ticket history naming both ends of every hand-over, a first look that marks
- * nothing read, and the home page's health dials.
+ * nothing read, the home page's health dials, and a Live camera that says it is
+ * on and leaves with the standby.
  * Timer-driven micro-demos; last phase = resting frame.
  */
 
@@ -29,6 +30,7 @@ import {
   Play,
   Square,
   AudioLines,
+  Camera,
   Mic,
   Moon,
   Music,
@@ -820,6 +822,73 @@ function LiveStandbyScene({ active, labels }: SceneProps) {
       <Cursor
         className={cn(
           'right-[22%] top-[52%]',
+          phase === 'tap' ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+        )}
+      />
+    </div>
+  );
+}
+
+type CameraPhase = 'off' | 'tap' | 'on' | 'asleep';
+const CAMERA_STEPS: readonly TimelineStep<CameraPhase>[] = [
+  { at: 0, state: 'off' },
+  { at: 900, state: 'tap' },
+  { at: 1400, state: 'on' },
+  { at: 3300, state: 'asleep' },
+];
+
+/**
+ * The Live camera (ADR-299 amendment 2026-12-04): off at every start, it opens
+ * at one press, and a preview with a red dot says that LIA sees it; when the
+ * session goes on standby the camera goes with it. Resting frame: on standby,
+ * the camera off.
+ */
+function CameraWitnessScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(CAMERA_STEPS, { active });
+  const on = phase === 'on';
+  const asleep = phase === 'asleep';
+  return (
+    <div className={cn(STAGE, 'gap-2')}>
+      <div
+        className={cn(
+          'relative flex h-12 w-20 items-center justify-center rounded-md border border-border bg-background shadow-sm transition-opacity duration-500',
+          on ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        <Users className="h-5 w-5 text-muted-foreground" />
+        <span
+          className={cn(
+            'absolute left-1 top-1 h-1.5 w-1.5 rounded-full bg-destructive',
+            on && active && 'motion-safe:animate-pulse'
+          )}
+        />
+      </div>
+      <div
+        className={cn(
+          'flex w-full max-w-[230px] items-center gap-1.5 rounded-md border px-2 py-1.5 text-px-10 transition-colors duration-500',
+          asleep ? 'border-border bg-background' : 'border-primary/30 bg-primary/5'
+        )}
+      >
+        {asleep ? (
+          <Moon className="h-3 w-3 shrink-0 text-muted-foreground" />
+        ) : (
+          <AudioLines className="h-3 w-3 shrink-0 text-primary" />
+        )}
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate',
+            asleep ? 'text-muted-foreground' : 'text-primary'
+          )}
+        >
+          {asleep ? labels.asleep : on ? labels.sees : labels.show}
+        </span>
+        <MiniChip pressed={phase === 'tap' || on} className="px-1.5 py-0">
+          <Camera className="h-2.5 w-2.5" />
+        </MiniChip>
+      </div>
+      <Cursor
+        className={cn(
+          'right-[22%] top-[64%]',
           phase === 'tap' ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
         )}
       />
@@ -1639,7 +1708,9 @@ function TickInPlaceScene({ active, labels }: SceneProps) {
         <TickSkeletonRow />
         {settled && (
           <>
-            <span className="mt-1 text-px-9 font-semibold text-muted-foreground">{labels.done}</span>
+            <span className="mt-1 text-px-9 font-semibold text-muted-foreground">
+              {labels.done}
+            </span>
             {row}
           </>
         )}
@@ -1672,6 +1743,7 @@ export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   wake_phrase: WakePhraseScene,
   live_band: LiveBandScene,
   live_standby: LiveStandbyScene,
+  camera_witness: CameraWitnessScene,
   radio_companion: RadioCompanionScene,
   music_makes_way: MusicMakesWayScene,
   voices_react: VoicesReactScene,

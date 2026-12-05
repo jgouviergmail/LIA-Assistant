@@ -1,40 +1,24 @@
-"""Run-level in-memory collectors shared by every TrackingContext of a run.
+"""Bounded committed TTS/Google records required by archive and discussion billing.
 
-All TrackingContext instances sharing the same ``run_id`` publish their
-committed records here, so the debug panel can show EVERY LLM / Google API /
-image-generation / TTS call of a run (pipeline + background tasks) in a
-single view, on a single timeline (``anchor_run_start`` / ``run_offset_ms``).
-
-Lifecycle:
-    - Populated by ``TrackingContext._persist_to_database()`` after each commit
-    - Read by the ``get_*_breakdown()`` methods and ``get_tts_debug``
-    - Cleaned up by ``cleanup_run(run_id)`` once the debug panel has been
-      emitted (``TrackingContext.cleanup_run_records`` delegates here)
-
-Safety: these module-level dicts are safe under asyncio's single-threaded
-cooperative model (no yield point between dict mutation operations). If the
-server moves to multi-threaded workers, they MUST become thread-safe
-structures (e.g. threading.Lock or per-request storage).
+LLM/image diagnostic copies are deliberately absent. Their authoritative rows
+are persisted by accounting; optional observations consume the priced record
+at creation. Run anchors are also used by persisted timing metadata.
 """
 
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from src.core.constants import RUN_RECORDS_MAX_RUNS
 
 if TYPE_CHECKING:
     from src.domains.chat.service import (
         GoogleApiRecord,
-        ImageGenerationRecord,
-        TokenUsageRecord,
         TTSUsageRecord,
     )
 
-_run_records: dict[str, list[TokenUsageRecord]] = {}
 _run_google_api_records: dict[str, list[GoogleApiRecord]] = {}
-_run_image_generation_records: dict[str, list[ImageGenerationRecord]] = {}
 _run_tts_records: dict[str, list[TTSUsageRecord]] = {}
 # Run-level t0 (epoch seconds), anchored by the FIRST TrackingContext of the
 # run. Every started_offset_ms is measured against it so pipeline and
@@ -86,9 +70,7 @@ def cleanup_run(run_id: str) -> None:
     Args:
         run_id: The pipeline run_id to clean up.
     """
-    _run_records.pop(run_id, None)
     _run_google_api_records.pop(run_id, None)
-    _run_image_generation_records.pop(run_id, None)
     _run_tts_records.pop(run_id, None)
     _run_started_at.pop(run_id, None)
 
@@ -103,42 +85,8 @@ def evict_excess_runs() -> list[str]:
         The evicted run_ids (for the caller to log).
     """
     evicted: list[str] = []
-    while len(_run_records) > RUN_RECORDS_MAX_RUNS:
-        oldest_run_id = next(iter(_run_records))
+    while len(_run_google_api_records) > RUN_RECORDS_MAX_RUNS:
+        oldest_run_id = next(iter(_run_google_api_records))
         cleanup_run(oldest_run_id)
         evicted.append(oldest_run_id)
     return evicted
-
-
-def get_tts_debug(run_id: str) -> dict[str, Any] | None:
-    """Voice-synthesis debug payload for the panel (None when no TTS ran).
-
-    TTS spend was tracked and billed but invisible in the debug panel; this
-    read powers the ``voice`` family of the ``debug_metrics_update`` channel.
-    Non-destructive on purpose: the records are still needed by the archive
-    backfill, and ``cleanup_run`` releases them afterwards.
-
-    Args:
-        run_id: The pipeline run whose TTS calls to expose.
-
-    Returns:
-        Aggregate + per-call breakdown, or None when the run had no paid TTS.
-    """
-    records = _run_tts_records.get(run_id)
-    if not records:
-        return None
-    return {
-        "total_calls": len(records),
-        "total_characters": sum(r.characters for r in records),
-        "total_cost_eur": round(float(sum(r.cost_eur for r in records)), 6),
-        "calls": [
-            {
-                "provider": r.provider,
-                "model": r.model,
-                "characters": r.characters,
-                "cost_eur": float(r.cost_eur),
-                "duration_ms": r.duration_ms,
-            }
-            for r in records
-        ],
-    }

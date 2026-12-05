@@ -63,11 +63,16 @@ from src.core.recurrence import (
     rearm_after,
 )
 from src.domains.scheduled_actions.models import (
+    CONDITION_TYPE_BIRTHDAY_UPCOMING,
     CONDITION_TYPE_CALENDAR_EVENT,
     CONDITION_TYPE_DOCUMENT_ADDED,
+    CONDITION_TYPE_HEALTH_THRESHOLD,
     CONDITION_TYPE_MAIL_MATCH,
+    CONDITION_TYPE_NEWS_MATCH,
     CONDITION_TYPE_PAGE_CHANGE,
+    CONDITION_TYPE_SMS_RECEIVED,
     CONDITION_TYPE_TASK_OVERDUE,
+    CONDITION_TYPE_TICKET_NEEDS_ME,
     CONDITION_TYPE_WEATHER_CHANGE,
     CONDITION_TYPES,
     TriggerKind,
@@ -94,8 +99,9 @@ class ConditionCheck:
     source_ttl_setting: str | None = None
 
 
-#: The cadence of every condition type. The four connector sources share one
-#: setting; the forecast has its own, slower one.
+#: The cadence of every condition type. The four connector sources and LIA's own
+#: records share one setting; the forecast, a watched page and the contact book
+#: each have their own, slower one.
 CONDITION_CHECKS: Final[Mapping[str, ConditionCheck]] = MappingProxyType(
     {
         CONDITION_TYPE_TASK_OVERDUE: ConditionCheck("scheduled_actions_condition_check_minutes"),
@@ -109,6 +115,17 @@ CONDITION_CHECKS: Final[Mapping[str, ConditionCheck]] = MappingProxyType(
         CONDITION_TYPE_WEATHER_CHANGE: ConditionCheck("scheduled_actions_weather_check_minutes"),
         # A public page, read at its own pace (ADR-387).
         CONDITION_TYPE_PAGE_CHANGE: ConditionCheck("scheduled_actions_page_check_minutes"),
+        # LIA's own records: local reads, no provider behind them.
+        CONDITION_TYPE_NEWS_MATCH: ConditionCheck("scheduled_actions_condition_check_minutes"),
+        CONDITION_TYPE_SMS_RECEIVED: ConditionCheck("scheduled_actions_condition_check_minutes"),
+        CONDITION_TYPE_HEALTH_THRESHOLD: ConditionCheck(
+            "scheduled_actions_condition_check_minutes"
+        ),
+        CONDITION_TYPE_TICKET_NEEDS_ME: ConditionCheck("scheduled_actions_condition_check_minutes"),
+        # The whole contact book, for a fact that changes with the day.
+        CONDITION_TYPE_BIRTHDAY_UPCOMING: ConditionCheck(
+            "scheduled_actions_birthday_check_minutes"
+        ),
     }
 )
 

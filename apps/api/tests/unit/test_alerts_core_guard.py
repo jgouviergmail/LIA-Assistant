@@ -1,11 +1,12 @@
 """Guards on the alerting core — the file Prometheus actually loads (ADR-119).
 
 Written after a security alert shipped in v1.25.20 that could never fire. It was
-added to ``alerts.yml``, which is BOTH a generated artifact (``prepare_config.sh``
-re-renders it from ``alerts.yml.template``, silently discarding hand edits) AND
+added to ``alerts.yml``, which was BOTH a generated artifact (``prepare_config.sh``
+re-rendered it from ``alerts.yml.template``, silently discarding hand edits) AND
 commented out of ``prometheus.yml``'s ``rule_files``. Documentation, CHANGELOG
 and ADR all claimed the control existed. Every test was green, because no test
-looked at whether an alert was reachable at all.
+looked at whether an alert was reachable at all. The unloaded files themselves
+were deleted on 2026-12-04; a guard below refuses a new one.
 
 These guards close that class:
 
@@ -14,7 +15,10 @@ These guards close that class:
 * an alert with no promtool test case is caught;
 * a threshold declared for one environment but not the others is caught, which
   would otherwise only surface as a ``StrictUndefined`` crash at deploy time on
-  whichever environment was forgotten.
+  whichever environment was forgotten;
+* an Alertmanager inhibition naming an alert the core does not define is caught:
+  until 2026-12-04 every one of them named the legacy catalog, and none ever
+  silenced anything.
 
 They do NOT re-test what promtool already covers (firing behaviour, rendered
 annotations) — that suite runs in the ``observability`` CI job.
@@ -22,6 +26,8 @@ annotations) — that suite runs in the ``observability`` CI job.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import pytest
@@ -35,14 +41,50 @@ REPO_ROOT = repo_root_or_skip()
 PROMETHEUS_DIR = REPO_ROOT / "infrastructure" / "observability" / "prometheus"
 CORE_TEMPLATE = PROMETHEUS_DIR / "alerts-core.yml.template"
 CORE_RENDERED = PROMETHEUS_DIR / "alerts-core.yml"
+CORE_RENDERED_DEVELOPMENT = PROMETHEUS_DIR / "alerts-core.development.yml"
 PROMTOOL_TESTS = PROMETHEUS_DIR / "tests" / "alerts_core_test.yml"
 THRESHOLDS_DIR = PROMETHEUS_DIR / "thresholds"
+ALERTMANAGER_TEMPLATE = (
+    REPO_ROOT / "infrastructure" / "observability" / "alertmanager" / "alertmanager.yml.template"
+)
 ENVIRONMENTS = ("production", "staging", "development")
 
-# The environment whose thresholds are committed as the rendered artifact.
-# prepare_config.sh renders per-environment at deploy time; the file in git is
-# the production render, and the promtool suite asserts production values.
+# The environment whose render the deployment ships: ``alerts-core.yml`` is the
+# production render, and the promtool suite asserts its values. The dev stack
+# loads the development render instead (``alerts-core.development.yml``, mounted
+# where prometheus.yml reads the core — ADR-119 amendment 2026-12-04 (b)); every
+# environment's thresholds are held complete below.
 RENDERED_ENVIRONMENT = "production"
+
+#: The render each stack loads, by the compose file that runs its Prometheus.
+STACK_RENDERS: dict[str, str] = {
+    "docker-compose.prod.yml": CORE_RENDERED.name,
+    "docker-compose.dev.yml": CORE_RENDERED_DEVELOPMENT.name,
+}
+
+
+def _rule_files_mounted(compose_file: str) -> dict[str, str]:
+    """What a stack mounts where ``prometheus.yml`` reads its rule files.
+
+    Args:
+        compose_file: A compose file at the repository root that runs Prometheus.
+
+    Returns:
+        The rule file name read inside the container -> the repository file mounted there.
+    """
+    document = yaml.safe_load((REPO_ROOT / compose_file).read_text(encoding="utf-8"))
+    config = yaml.safe_load((PROMETHEUS_DIR / "prometheus.yml").read_text(encoding="utf-8"))
+    rule_files = set(config["rule_files"])
+    mounted: dict[str, str] = {}
+    for service in document["services"].values():
+        if "prom/prometheus" not in str(service.get("image", "")):
+            continue
+        for volume in service.get("volumes", []):
+            source, _, target = str(volume).partition(":")
+            target = target.split(":")[0]
+            if target.startswith("/etc/prometheus/") and target.rsplit("/", 1)[-1] in rule_files:
+                mounted[target.rsplit("/", 1)[-1]] = source.rsplit("/", 1)[-1]
+    return mounted
 
 
 def _render(environment: str) -> str:
@@ -82,6 +124,39 @@ def _alert_names() -> list[str]:
     return [rule["alert"] for rule in _core_alerts()]
 
 
+#: An alertname pattern a list can enumerate: literals, optionally alternated and grouped.
+_LITERAL_NAMES = re.compile(r"^\(?([A-Za-z0-9_]+(?:\|[A-Za-z0-9_]+)*)\)?$")
+
+
+def unknown_inhibition_names(rules: Iterable[Mapping[str, Any]], known: Iterable[str]) -> list[str]:
+    """The alert names an inhibition reads that no core rule carries.
+
+    A pattern that is not a list of literals (``.*Latency.*``) cannot be checked
+    against the rule file and is reported whole: an inhibition names what it
+    silences.
+
+    Args:
+        rules: Alertmanager ``inhibit_rules`` entries.
+        known: The alert names the core defines.
+
+    Returns:
+        The unknown names and unenumerable patterns, sorted.
+    """
+    names: list[str] = []
+    for rule in rules:
+        for key in ("source_match", "target_match"):
+            value = (rule.get(key) or {}).get("alertname")
+            if value is not None:
+                names.append(str(value))
+        for key in ("source_match_re", "target_match_re"):
+            pattern = (rule.get(key) or {}).get("alertname")
+            if pattern is None:
+                continue
+            literal = _LITERAL_NAMES.match(str(pattern))
+            names.extend(literal.group(1).split("|") if literal else [str(pattern)])
+    return sorted(set(names) - set(known))
+
+
 class TestRenderedCoreMatchesItsTemplate:
     """The committed artifact must be the template's output, never a hand edit."""
 
@@ -102,6 +177,31 @@ class TestRenderedCoreMatchesItsTemplate:
             "Edit the TEMPLATE, then run ./prepare_config.sh production."
         )
 
+    def test_the_development_render_is_the_development_render_of_the_template(self):
+        """The dev stack loads its own thresholds, rendered from the same template.
+
+        Until 2026-12-04 every stack loaded the production render, so a Docker
+        Desktop machine near full memory paged for ``HighMemoryUsage`` at the
+        production value, and development.env was read by nothing.
+        """
+        expected = _render("development")
+        actual = CORE_RENDERED_DEVELOPMENT.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+        assert actual == expected, (
+            "alerts-core.development.yml is not the development render of the template. "
+            "Edit the TEMPLATE, then run ./prepare_config.sh development."
+        )
+
+    @pytest.mark.parametrize("compose_file", sorted(STACK_RENDERS))
+    def test_each_stack_loads_the_render_of_its_own_environment(self, compose_file: str):
+        """The core is read at /etc/prometheus/alerts-core.yml: each stack mounts its own."""
+        mounted = _rule_files_mounted(compose_file)
+
+        assert mounted.get(CORE_RENDERED.name) == STACK_RENDERS[compose_file], (
+            f"{compose_file} mounts {mounted.get(CORE_RENDERED.name)!r} as the core, "
+            f"not {STACK_RENDERS[compose_file]!r}"
+        )
+
     def test_no_unsubstituted_template_delimiter_survives(self):
         """A typo'd variable name must not ship as literal text.
 
@@ -109,10 +209,11 @@ class TestRenderedCoreMatchesItsTemplate:
         (``<<<VAR>>`` and the like) renders as-is and Prometheus would reject
         the rule file at load time — after deployment.
         """
-        content = CORE_RENDERED.read_text(encoding="utf-8")
+        for rendered in (CORE_RENDERED, CORE_RENDERED_DEVELOPMENT):
+            content = rendered.read_text(encoding="utf-8")
 
-        assert "<<<" not in content
-        assert ">>>" not in content
+            assert "<<<" not in content, rendered.name
+            assert ">>>" not in content, rendered.name
 
 
 class TestEveryCoreAlertIsWiredEndToEnd:
@@ -121,16 +222,46 @@ class TestEveryCoreAlertIsWiredEndToEnd:
     def test_the_core_file_is_the_one_prometheus_loads(self):
         """Guards against alerts landing in a rule file nobody loads.
 
-        ``alerts.yml`` and ``alert_rules.yml`` are rendered but commented out
-        of ``rule_files`` (ADR-119: their legacy thresholds are corrupted). An
-        alert added there is dead on arrival — the mistake this suite exists
-        for.
+        ``alerts.yml`` and ``alert_rules.yml`` were rendered and commented out
+        of ``rule_files`` for eleven months (ADR-119: their thresholds were
+        corrupted). An alert added there was dead on arrival — the mistake this
+        suite exists for. They were deleted on 2026-12-04: Prometheus loads the
+        recording rules and the core, and nothing else.
         """
         config = yaml.safe_load((PROMETHEUS_DIR / "prometheus.yml").read_text(encoding="utf-8"))
 
-        assert "alerts-core.yml" in config["rule_files"]
-        assert "alerts.yml" not in config["rule_files"]
-        assert "alert_rules.yml" not in config["rule_files"]
+        assert config["rule_files"] == ["recording_rules.yml", "alerts-core.yml"]
+
+    def test_no_rule_file_exists_that_prometheus_does_not_load(self):
+        """A rule file nobody loads is where an alert goes to never fire.
+
+        Every YAML rule file beside ``prometheus.yml`` is loaded, by a stack that
+        mounts it where ``prometheus.yml`` reads a rule file (the development
+        render is mounted as ``alerts-core.yml`` by the dev stack), with one
+        declared exception: ``alerts-product.yml``, prepared and held back by a
+        dated decision its own header states (ADR-178). A template renders to a
+        loaded file or does not exist.
+        """
+        config = yaml.safe_load((PROMETHEUS_DIR / "prometheus.yml").read_text(encoding="utf-8"))
+        loaded = set(config["rule_files"]) | {
+            source for stack in STACK_RENDERS for source in _rule_files_mounted(stack).values()
+        }
+        held_back = {"alerts-product.yml"}
+        present = {
+            path.name
+            for path in PROMETHEUS_DIR.glob("*.yml")
+            if path.name != "prometheus.yml"
+            and "groups" in (yaml.safe_load(path.read_text("utf-8")) or {})
+        }
+        templates = {
+            path.name.removesuffix(".template") for path in PROMETHEUS_DIR.glob("*.template")
+        }
+
+        assert present - loaded == held_back
+        assert templates <= loaded, f"a template renders to no loaded file: {templates - loaded}"
+        assert not [
+            path for path in PROMETHEUS_DIR.iterdir() if path.is_dir() and path.name == "alerts"
+        ]
 
     @pytest.mark.parametrize("rule", _core_alerts(), ids=_alert_names())
     def test_alert_links_to_a_runbook_that_exists(self, rule: dict[str, Any]):
@@ -203,3 +334,34 @@ class TestThresholdParityAcrossEnvironments:
         rendered = _render(environment)
 
         assert yaml.safe_load(rendered)["groups"], f"{environment} rendered no alert groups"
+
+
+class TestInhibitionsNameRealAlerts:
+    """An inhibition silences alerts by NAME: a name nothing carries silences nothing."""
+
+    def test_every_inhibition_names_alerts_the_core_defines(self):
+        document = yaml.safe_load(ALERTMANAGER_TEMPLATE.read_text(encoding="utf-8"))
+        rules = document.get("inhibit_rules", [])
+
+        assert rules, "the Alertmanager template declares no inhibition"
+        assert unknown_inhibition_names(rules, _alert_names()) == []
+
+    def test_a_name_the_core_does_not_carry_is_found(self):
+        rules = [
+            {"source_match": {"alertname": "Gone"}},
+            {"target_match_re": {"alertname": "(ServiceDown|AlsoGone)"}},
+        ]
+
+        assert unknown_inhibition_names(rules, ["ServiceDown"]) == ["AlsoGone", "Gone"]
+
+    def test_a_pattern_no_list_can_enumerate_is_reported_whole(self):
+        rules = [{"target_match_re": {"alertname": ".*Latency.*"}}]
+
+        assert unknown_inhibition_names(rules, ["SSELatencyP95High"]) == [".*Latency.*"]
+
+    def test_a_severity_only_inhibition_names_no_alert(self):
+        rules = [
+            {"source_match": {"severity": "critical"}, "target_match": {"severity": "warning"}}
+        ]
+
+        assert unknown_inhibition_names(rules, []) == []

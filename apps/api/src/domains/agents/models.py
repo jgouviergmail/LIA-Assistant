@@ -476,7 +476,6 @@ class MessagesState(TypedDict):
     # ADR-238: per-turn adaptive iteration budget (None = fixed historical cap).
     react_max_iterations_effective: int | None
     react_productive_iterations: int  # ADR-248: iterations that brought results back
-    react_scripts: list[dict[str, Any]]  # ADR-249: ephemeral scripts, admin debug only
     # ADR-327: the skills the loop ACTIVATED this turn (the tool's own answer
     # names them). The response node reads it so it never runs the skill
     # runner for a skill the loop already ran — in ReAct the loop is the
@@ -512,28 +511,6 @@ class MessagesState(TypedDict):
     # Contains: filtered_catalogue, used_template, used_panic_mode, tokens_used, etc.
     # Needed to extract filtered_catalogue for tool_selection debug metrics.
     planning_result: Any | None  # PlanningResult from SmartPlannerService
-
-    # Knowledge Enrichment (Brave Search): Results for debug panel
-    # Stores enrichment execution result from response_node for debug metrics emission.
-    # Contains: endpoint, keyword_used, results_count, from_cache, error, skip_reason
-    knowledge_enrichment_result: dict[str, Any] | None
-
-    # Memory Injection: Debug details for debug panel
-    # Stores injected memory details from response_node for tuning min_score/max_results.
-    # Contains: memories list (content, score, category), emotional_state, settings used
-    memory_injection_debug: dict[str, Any] | None
-
-    # RAG Spaces: Stores injected RAG chunk details from response_node for debug panel.
-    # Contains: spaces_searched, chunks_found, chunks_injected, chunks list
-    rag_injection_debug: dict[str, Any] | None
-
-    # Personal Journals: Stores injected journal entry details from response_node for debug panel.
-    # Contains: entries_found, entries_injected, total_chars_injected, entries list
-    journal_injection_debug: dict[str, Any] | None
-
-    # Personal Journals (Planner): Stores injected journal entry details from planner_node for debug.
-    # Contains: entries_found, entries_injected, total_chars_injected, entries list
-    journal_planner_injection_debug: dict[str, Any] | None
 
     # Personal Journals — deferred self-evaluation (T → T+1, ADR-079).
     # Lists the entry UUIDs that were actually injected at the previous turn so
@@ -771,14 +748,9 @@ def create_initial_state(
         tool_selection_result=None,  # ToolSelectionResult from router_node_v3 for debug panel
         planning_result=None,  # PlanningResult from planner_node_v3 for debug panel
         # Knowledge Enrichment (Brave Search)
-        knowledge_enrichment_result=None,  # Enrichment result for debug panel
         # Memory Injection debug (debug panel tuning)
-        memory_injection_debug=None,  # Memory injection metrics for debug panel
         # RAG Spaces debug (debug panel)
-        rag_injection_debug=None,  # RAG injection metrics for debug panel
         # Journal Injection debug (debug panel)
-        journal_injection_debug=None,  # Journal injection metrics for debug panel
-        journal_planner_injection_debug=None,  # Journal planner injection metrics for debug panel
         # Personal Journals deferred self-evaluation (ADR-079)
         injected_journal_ids=None,  # IDs of journal entries injected at this turn
         injected_journal_revisions=None,

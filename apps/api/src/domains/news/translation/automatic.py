@@ -2,8 +2,9 @@
 
 Two rhythms, on purpose. An article whose words are already in its reader's language costs
 nothing to show: it is shown in the pass that brings it (`prepare_arrived_originals`). What
-needs a model waits for the account's own sweep, which holds the one paid door
-(`prepare_news_metadata`).
+needs a model waits for the account's own sweep, which holds the paid door
+(`prepare_news_metadata`): each foreign title of its window is admitted while the allowance
+has room and the account's queue is not full (`NEWS_TRANSLATION_QUEUE_MAX`).
 """
 
 from collections.abc import Sequence
@@ -37,7 +38,7 @@ from src.core.constants import (
 from src.core.exceptions import BaseAPIException
 from src.core.i18n import normalize_language
 from src.domains.news.access import news_enabled
-from src.domains.news.job_state import NewsJobState, NewsWorkClass
+from src.domains.news.job_state import NewsWorkClass
 from src.domains.news.models import (
     NewsArticle,
     NewsArticleRevision,
@@ -281,25 +282,24 @@ async def take_metadata_candidates(
 
 
 async def _serve_account(candidates: Sequence[tuple[NewsReadContext, NewsContentRef]]) -> None:
-    """Prepare one account's window: every original at once, one paid translation at most.
+    """Prepare one account's window: every original at once, every translation it may pay.
 
-    The first article that needs a model is offered to the paid door. Once that door holds a
-    translation, or said no (budget, capacity, consent), the rest of the window is shown only
-    where it needs none: what the pass cannot pay for never costs a reader their own language.
+    Each article that needs a model is offered to the paid door, which admits it while the
+    allowance has room and the account's queue is not full. Once the door says no (budget,
+    queue, consent), the rest of the window is shown only where it needs none: what the pass
+    cannot pay for never costs a reader their own language.
     """
     paid_door_open = True
     for context, ref in candidates:
         try:
             if paid_door_open:
-                receipt = await ensure_translation(
+                await ensure_translation(
                     context,
                     ref,
                     part=TranslationPart.METADATA,
                     command_id=uuid4(),
                     work_class=NewsWorkClass.AUTOMATIC,
                 )
-                # A translation that waits holds the account's one automatic place.
-                paid_door_open = receipt.state == NewsJobState.SUCCEEDED
             else:
                 await ensure_original(
                     context,

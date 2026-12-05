@@ -103,7 +103,6 @@ apps/web/src/
 | `CHANNEL_OTP_MAX_ATTEMPTS` | `5` | Tentatives de code avant blocage, par chat |
 | `CHANNEL_OTP_BLOCK_TTL_SECONDS` | `900` | Durée du blocage après trop de tentatives |
 | `CHANNEL_RATE_LIMIT_PER_USER_PER_MINUTE` | `10` | Rate limit inbound |
-| `CHANNEL_RATE_LIMIT_GLOBAL_PER_SECOND` | `25` | Rate limit global bot |
 | `CHANNEL_MESSAGE_LOCK_TTL_SECONDS` | `120` | Borne de crash du verrou de tour (réarmé pendant le tour) |
 | `TELEGRAM_UPDATE_DEDUP_TTL_SECONDS` | `600` | Fenêtre pendant laquelle une mise à jour déjà vue est écartée |
 

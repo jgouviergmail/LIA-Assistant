@@ -252,7 +252,7 @@ def test_a_clamped_plan_no_longer_violates_the_manifest(raw_value: int):
 
     result = ValidationResult(is_valid=True)
     validator = PlanValidator(_Registry(manifest))
-    validator._validate_parameters(clamped, manifest, 0, result)
+    validator._validate_step_parameters(clamped, manifest, 0, result)
 
     assert result.is_valid, [issue.message for issue in result.errors]
 

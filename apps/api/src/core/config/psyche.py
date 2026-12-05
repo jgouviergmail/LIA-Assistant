@@ -32,7 +32,6 @@ from src.core.constants import (
     PSYCHE_MOOD_DECAY_RATE_DEFAULT,
     PSYCHE_PROACTIVE_JOY_PULSE_DEFAULT,
     PSYCHE_RELATIONSHIP_WARMTH_DECAY_DEFAULT,
-    PSYCHE_SELF_EFFICACY_PRIOR_WEIGHT_DEFAULT,
 )
 
 
@@ -204,19 +203,5 @@ class PsycheSettings(BaseSettings):
         description=(
             "Warmth decay rate per hour of absence. "
             "0.02 means warmth drops ~50% in ~35 hours of no interaction."
-        ),
-    )
-
-    # ========================================================================
-    # Self-Efficacy
-    # ========================================================================
-
-    psyche_self_efficacy_prior_weight: float = Field(
-        default=PSYCHE_SELF_EFFICACY_PRIOR_WEIGHT_DEFAULT,
-        ge=1.0,
-        le=20.0,
-        description=(
-            "Bayesian prior weight for self-efficacy updates. "
-            "Higher values = slower change (more conservative)."
         ),
     )

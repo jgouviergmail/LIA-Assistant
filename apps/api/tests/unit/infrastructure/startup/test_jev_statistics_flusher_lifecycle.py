@@ -57,7 +57,7 @@ def test_the_last_flush_follows_every_jev_caller_and_precedes_the_pools() -> Non
     """After the drains and the JEV client, before the checkpointer and the database."""
     source = inspect.getsource(shutdown.shutdown_application)
     flush = source.index("stop_jev_statistics_flusher(")
-    assert source.index("drain_chat_producers(") < flush
+    assert source.index("drain_held_executions(") < flush
     assert source.index("wait_all_background_tasks(") < flush
     assert source.index("close_jev_http_client()") < flush
     assert flush < source.index("cleanup_checkpointer()")

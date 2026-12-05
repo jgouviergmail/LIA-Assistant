@@ -16,7 +16,6 @@ from src.infrastructure.observability.metrics_redis import (
     redis_rate_limit_check_duration_seconds,
     redis_rate_limit_errors_total,
     redis_rate_limit_hits_total,
-    redis_sliding_window_requests_current,
 )
 
 
@@ -256,28 +255,6 @@ class TestRedisRateLimitMetrics:
         assert 0.005 in buckets  # 5ms
         assert 0.01 in buckets  # 10ms
 
-    def test_redis_sliding_window_requests_current_metric_exists(self):
-        """Test that redis_sliding_window_requests_current gauge is registered."""
-        assert redis_sliding_window_requests_current is not None
-        assert (
-            redis_sliding_window_requests_current._name == "redis_sliding_window_requests_current"
-        )
-        assert redis_sliding_window_requests_current._type == "gauge"
-
-    def test_redis_sliding_window_requests_current_has_key_prefix_label(self):
-        """Test that sliding window gauge has key_prefix label."""
-        assert "key_prefix" in redis_sliding_window_requests_current._labelnames
-
-    def test_redis_sliding_window_requests_current_set(self):
-        """Test setting redis_sliding_window_requests_current gauge value."""
-        metric = redis_sliding_window_requests_current.labels(key_prefix="user_emails_send")
-
-        # Set current window size
-        metric.set(42)
-
-        # Value should be 42
-        assert metric._value.get() == 42
-
     def test_redis_connection_pool_size_current_metric_exists(self):
         """Test that redis_connection_pool_size_current gauge is registered."""
         assert redis_connection_pool_size_current is not None
@@ -483,24 +460,6 @@ class TestMetricsIntegration:
 
         # Utilization should be 25%
         assert utilization == 25.0
-
-    def test_sliding_window_size_tracking(self):
-        """Test sliding window size gauge updates."""
-        key_prefix = "test_window_tracking"
-
-        # Simulate window size changes
-        redis_sliding_window_requests_current.labels(key_prefix=key_prefix).set(0)
-        assert redis_sliding_window_requests_current.labels(key_prefix=key_prefix)._value.get() == 0
-
-        # Window grows as requests arrive
-        redis_sliding_window_requests_current.labels(key_prefix=key_prefix).set(10)
-        assert (
-            redis_sliding_window_requests_current.labels(key_prefix=key_prefix)._value.get() == 10
-        )
-
-        # Window shrinks as old requests expire
-        redis_sliding_window_requests_current.labels(key_prefix=key_prefix).set(5)
-        assert redis_sliding_window_requests_current.labels(key_prefix=key_prefix)._value.get() == 5
 
 
 class TestMetricsCardinality:

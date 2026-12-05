@@ -75,7 +75,7 @@ function AccountAdminMCPServersSettings({ lng }: AdminMCPServersSettingsProps) {
           <RetryButton
             variant="link"
             className="h-auto p-0 pr-3"
-            busy={loading || refreshing}
+            busy={refreshing}
             onRetry={() => {
               void refetch().catch(() => {
                 if (isCurrent()) toast.error(t('settings.application_tools.sync_failed'));

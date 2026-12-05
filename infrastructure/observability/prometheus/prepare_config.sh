@@ -7,21 +7,36 @@
 # thresholds before starting Docker containers.
 #
 # Usage:
-#   ./prepare_config.sh [environment]
+#   ./prepare_config.sh [environment] [output]
 #
 # Arguments:
 #   environment: production | staging | development (default: development)
+#   output:      where to write the render (default: the file the environment's
+#                stack mounts; staging has none in this repository, so name one)
+#
+# Each environment renders to the file ITS stack loads (ADR-119 amendment
+# 2026-12-04 (b)), never to another's:
+#   production  -> alerts-core.yml              the deployment ships it as committed
+#   development -> alerts-core.development.yml  docker-compose.dev.yml mounts it
+#                                               where prometheus.yml reads the core
+# Until then every stack loaded the production render, and a run with no
+# argument wrote development thresholds over it.
 #
 # Process:
 #   1. Detects environment (from arg or $ENVIRONMENT)
 #   2. Loads thresholds from thresholds/{environment}.env
-#   3. Renders alert_rules.yml.template -> alert_rules.yml
-#   4. Renders alerts.yml.template -> alerts.yml
-#   5. Validates generated YAML syntax
+#   3. Renders alerts-core.yml.template -> the environment's render
+#   4. Checks the generated file
+#
+# alerts-core.yml is the only rule file with a template, and the only alert file
+# Prometheus loads (ADR-119). The legacy alerts.yml / alert_rules.yml and their
+# templates were deleted on 2026-12-04: nothing loaded them, their thresholds
+# had been left impossible by a blind multiplier, and an alert added to one of
+# them shipped once without ever being able to fire.
 #
 # Requirements:
 #   - Python 3.10+ with jinja2, pyyaml, python-dotenv
-#   - Template files: alert_rules.yml.template, alerts.yml.template
+#   - Template file: alerts-core.yml.template
 #   - Threshold files: thresholds/{production,staging,development}.env
 #
 # Author: Infrastructure Team
@@ -65,7 +80,7 @@ if [ ! -f "$THRESHOLD_FILE" ]; then
     exit 1
 fi
 
-echo -e "${GREEN}[1/5] Loading thresholds from: ${THRESHOLD_FILE}${NC}"
+echo -e "${GREEN}[1/3] Loading thresholds from: ${THRESHOLD_FILE}${NC}"
 # Count thresholds
 THRESHOLD_COUNT=$(grep -c "^ALERT_" "$THRESHOLD_FILE" || true)
 echo "      Found ${THRESHOLD_COUNT} threshold variables"
@@ -77,20 +92,8 @@ if [ ! -f "${SCRIPT_DIR}/render_alerts.py" ]; then
     exit 1
 fi
 
-# Check if templates exist
-ALERT_RULES_TEMPLATE="${SCRIPT_DIR}/alert_rules.yml.template"
-ALERTS_TEMPLATE="${SCRIPT_DIR}/alerts.yml.template"
+# Check if the template exists
 ALERTS_CORE_TEMPLATE="${SCRIPT_DIR}/alerts-core.yml.template"
-
-if [ ! -f "$ALERT_RULES_TEMPLATE" ]; then
-    echo -e "${RED}ERROR: Template not found: ${ALERT_RULES_TEMPLATE}${NC}"
-    exit 1
-fi
-
-if [ ! -f "$ALERTS_TEMPLATE" ]; then
-    echo -e "${RED}ERROR: Template not found: ${ALERTS_TEMPLATE}${NC}"
-    exit 1
-fi
 
 if [ ! -f "$ALERTS_CORE_TEMPLATE" ]; then
     echo -e "${RED}ERROR: Template not found: ${ALERTS_CORE_TEMPLATE}${NC}"
@@ -113,68 +116,39 @@ else
     exit 1
 fi
 
-echo -e "${GREEN}[2/5] Rendering alerts-core.yml (ADR-119 — the only rules loaded by Prometheus)${NC}"
+# The render each stack mounts; staging is loaded by no stack in this repository.
+case "$ENVIRONMENT" in
+    production) DEFAULT_OUTPUT="${SCRIPT_DIR}/alerts-core.yml" ;;
+    development) DEFAULT_OUTPUT="${SCRIPT_DIR}/alerts-core.development.yml" ;;
+    staging) DEFAULT_OUTPUT="" ;;
+esac
+OUTPUT_FILE="${2:-$DEFAULT_OUTPUT}"
+if [ -z "$OUTPUT_FILE" ]; then
+    echo -e "${RED}ERROR: no stack in this repository loads a ${ENVIRONMENT} render${NC}"
+    echo "Name where to write it: $0 ${ENVIRONMENT} <output-file>"
+    exit 1
+fi
+OUTPUT_NAME="$(basename "$OUTPUT_FILE")"
+
+echo -e "${GREEN}[2/3] Rendering ${OUTPUT_NAME} (ADR-119 — the only alert rules there are)${NC}"
 $PYTHON_CMD "${SCRIPT_DIR}/render_alerts.py" \
     --env-file "$THRESHOLD_FILE" \
     --template "$ALERTS_CORE_TEMPLATE" \
-    --output "${SCRIPT_DIR}/alerts-core.yml"
+    --output "$OUTPUT_FILE"
 
 if [ $? -ne 0 ]; then
-    echo -e "${RED}ERROR: Failed to render alerts-core.yml${NC}"
+    echo -e "${RED}ERROR: Failed to render ${OUTPUT_NAME}${NC}"
     exit 1
 fi
 echo ""
 
-echo -e "${GREEN}[3/5] Rendering alert_rules.yml (legacy — not loaded, ADR-119)${NC}"
-$PYTHON_CMD "${SCRIPT_DIR}/render_alerts.py" \
-    --env-file "$THRESHOLD_FILE" \
-    --template "$ALERT_RULES_TEMPLATE" \
-    --output "${SCRIPT_DIR}/alert_rules.yml"
-
-if [ $? -ne 0 ]; then
-    echo -e "${RED}ERROR: Failed to render alert_rules.yml${NC}"
-    exit 1
-fi
-echo ""
-
-echo -e "${GREEN}[4/5] Rendering alerts.yml (legacy — not loaded, ADR-119)${NC}"
-$PYTHON_CMD "${SCRIPT_DIR}/render_alerts.py" \
-    --env-file "$THRESHOLD_FILE" \
-    --template "$ALERTS_TEMPLATE" \
-    --output "${SCRIPT_DIR}/alerts.yml"
-
-if [ $? -ne 0 ]; then
-    echo -e "${RED}ERROR: Failed to render alerts.yml${NC}"
-    exit 1
-fi
-echo ""
-
-echo -e "${GREEN}[5/5] Validating generated files${NC}"
-# Check if files were created
-if [ -f "${SCRIPT_DIR}/alerts-core.yml" ]; then
-    ALERTS_CORE_LINES=$(wc -l < "${SCRIPT_DIR}/alerts-core.yml")
-    ALERTS_CORE_ALERTS=$(grep -c "alert:" "${SCRIPT_DIR}/alerts-core.yml" || true)
-    echo "      alerts-core.yml: ${ALERTS_CORE_LINES} lines, ${ALERTS_CORE_ALERTS} alerts (loaded by Prometheus)"
+echo -e "${GREEN}[3/3] Checking the generated file${NC}"
+if [ -f "$OUTPUT_FILE" ]; then
+    ALERTS_CORE_LINES=$(wc -l < "$OUTPUT_FILE")
+    ALERTS_CORE_ALERTS=$(grep -c "alert:" "$OUTPUT_FILE" || true)
+    echo "      ${OUTPUT_NAME}: ${ALERTS_CORE_LINES} lines, ${ALERTS_CORE_ALERTS} alerts (${ENVIRONMENT} thresholds)"
 else
-    echo -e "${RED}ERROR: alerts-core.yml was not generated${NC}"
-    exit 1
-fi
-
-if [ -f "${SCRIPT_DIR}/alert_rules.yml" ]; then
-    ALERT_RULES_LINES=$(wc -l < "${SCRIPT_DIR}/alert_rules.yml")
-    ALERT_RULES_ALERTS=$(grep -c "alert:" "${SCRIPT_DIR}/alert_rules.yml" || true)
-    echo "      alert_rules.yml: ${ALERT_RULES_LINES} lines, ${ALERT_RULES_ALERTS} alerts"
-else
-    echo -e "${RED}ERROR: alert_rules.yml was not generated${NC}"
-    exit 1
-fi
-
-if [ -f "${SCRIPT_DIR}/alerts.yml" ]; then
-    ALERTS_LINES=$(wc -l < "${SCRIPT_DIR}/alerts.yml")
-    ALERTS_COUNT=$(grep -c "alert:" "${SCRIPT_DIR}/alerts.yml" || true)
-    echo "      alerts.yml: ${ALERTS_LINES} lines, ${ALERTS_COUNT} alerts"
-else
-    echo -e "${RED}ERROR: alerts.yml was not generated${NC}"
+    echo -e "${RED}ERROR: ${OUTPUT_NAME} was not generated${NC}"
     exit 1
 fi
 
@@ -183,13 +157,11 @@ echo "==========================================================================
 echo -e "${GREEN}SUCCESS${NC} - Prometheus configuration prepared for ${ENVIRONMENT}"
 echo "================================================================================"
 echo ""
-echo "Files generated:"
-echo "  - ${SCRIPT_DIR}/alerts-core.yml (${ALERTS_CORE_ALERTS} alerts) — loaded by Prometheus (ADR-119)"
-echo "  - ${SCRIPT_DIR}/alert_rules.yml (${ALERT_RULES_ALERTS} alerts) — legacy, NOT loaded"
-echo "  - ${SCRIPT_DIR}/alerts.yml (${ALERTS_COUNT} alerts) — legacy, NOT loaded"
+echo "File generated:"
+echo "  - ${OUTPUT_FILE} (${ALERTS_CORE_ALERTS} alerts, ${ENVIRONMENT} thresholds) (ADR-119)"
 echo ""
 echo "Next steps:"
-echo "  1. Review generated files"
-echo "  2. Start Docker containers: docker-compose up -d"
-echo "  3. Verify Prometheus loaded alerts: http://localhost:9090/alerts"
+echo "  1. Review the generated file"
+echo "  2. Restart the stack's Prometheus, or reload it (POST /-/reload)"
+echo "  3. Verify Prometheus loaded the alerts: http://localhost:9090/alerts"
 echo ""

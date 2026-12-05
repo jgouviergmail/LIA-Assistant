@@ -16,12 +16,16 @@ import { renderWithProviders, screen, waitFor, userEvent } from '@/__tests__/tes
 
 // Nested capability controls need a stable instance configuration; this
 // fixture tests the component, not useAppConfig's network/error lifecycle.
+// Two of them, each the same object on every render: an instance that offers
+// the skills, and one whose operator switched them off.
+const { instance } = vi.hoisted(() => ({ instance: { skillsOffered: true } }));
 vi.mock('@/hooks/useAppConfig', async importOriginal => {
   const original = await importOriginal<typeof import('@/hooks/useAppConfig')>();
   const { appConfigFixture } = await import('@/__tests__/fixtures/app-config');
-  const config = appConfigFixture();
+  const offered = appConfigFixture({ features: { skills_enabled: true } });
+  const withdrawn = appConfigFixture({ features: { skills_enabled: false } });
   const useAppConfig: typeof original.useAppConfig = (enabled = true) => ({
-    config: enabled ? config : null,
+    config: enabled ? (instance.skillsOffered ? offered : withdrawn) : null,
     loading: false,
     error: null,
   });
@@ -35,6 +39,22 @@ vi.mock('@/hooks/usePlugins', async importOriginal => {
 });
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
+// The keys panel has tests of its own (SkillKeysPanel.test.tsx): here, WHOSE keys it is given.
+vi.mock('@/components/settings/skill-keys/SkillKeysPanel', () => ({
+  SkillKeysPanel: ({
+    scope,
+    offered,
+  }: {
+    scope: { kind: string; id: string };
+    offered: boolean;
+  }) => (
+    <div
+      data-testid="skill-keys"
+      data-scope={`${scope.kind}:${scope.id}`}
+      data-offered={String(offered)}
+    />
+  ),
+}));
 
 import { PluginsSettings } from '../PluginsSettings';
 import type {
@@ -95,7 +115,10 @@ function renderSection() {
   return renderWithProviders(<PluginsSettings lng="en" />);
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  instance.skillsOffered = true;
+});
 
 describe('PluginsSettings', () => {
   it('reports saved import with pending predecessor-file cleanup', async () => {
@@ -154,6 +177,40 @@ describe('PluginsSettings', () => {
     expect(screen.getByText('v1.2.0')).toBeInTheDocument();
     expect(screen.getByText('settings.plugins.skills_count')).toBeInTheDocument();
     expect(screen.getByText('settings.plugins.servers_count')).toBeInTheDocument();
+  });
+
+  it('opens the keys every skill of a plugin reads — for a plugin that installed skills', async () => {
+    usePlugins.mockReturnValue(
+      hook({
+        plugins: [plugin(), plugin({ id: 'p-2', name: 'servers.only', skill_names: [] })],
+      })
+    );
+    renderSection();
+    const user = userEvent.setup();
+
+    // A key is read by a skill's command: of the two plugins, the one that
+    // installed a skill alone offers its keys.
+    const open = screen.getAllByRole('button', { name: 'settings.skills.keys.open_aria' });
+    expect(open).toHaveLength(1);
+    await user.click(open[0]);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    // The PLUGIN's scope: typed once, read by all its skills.
+    expect(screen.getByTestId('skill-keys')).toHaveAttribute('data-scope', 'plugin:p-1');
+    expect(screen.getByTestId('skill-keys')).toHaveAttribute('data-offered', 'true');
+  });
+
+  it('still opens the keys of a plugin once the skills are switched off, the act withdrawn', async () => {
+    // A plugin's keys are its skills' keys: their switch closes keeping one, never
+    // the keys already kept (ADR-280) — the door is read here and passed down.
+    instance.skillsOffered = false;
+    usePlugins.mockReturnValue(hook());
+    renderSection();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'settings.skills.keys.open_aria' }));
+
+    expect(await screen.findByTestId('skill-keys')).toHaveAttribute('data-offered', 'false');
   });
 
   it('uninstalls through an explicit confirmation dialog', async () => {

@@ -25,6 +25,7 @@ from uuid import UUID
 
 from langchain.tools import ToolRuntime
 from langchain_core.tools import InjectedToolArg, tool
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.config import settings
 from src.core.constants import (
@@ -65,6 +66,7 @@ from src.domains.skills.command_network import (
 from src.domains.skills.command_outputs import Delivery, deliver_outputs
 from src.domains.skills.command_sandbox import SandboxTimeout, SandboxUnavailable, run_command
 from src.domains.skills.executor import EgressSpec
+from src.domains.skills.keys_service import keys_for_run
 from src.domains.skills.tool_scope import as_external, scope_refusal
 from src.domains.skills.trust import is_third_party, reads_as_external
 from src.infrastructure.observability.decorators import track_tool_metrics
@@ -343,6 +345,22 @@ async def _network(
             message="A network run needs the conversation's context: declare no hosts.",
             error_code="CONFIGURATION_ERROR",
         )
+    try:
+        # The keys the person typed for this skill, read on a short session of
+        # their own — closed before any container starts (ADR-304).
+        keys = await keys_for_run(context.user_id, entry)
+    except (SQLAlchemyError, OSError) as exc:
+        # Unread, they cannot be assumed absent: their hosts would be refused
+        # as « unknown », a reason that is not the true one (ADR-303).
+        logger.warning("skill_command_keys_unreadable", error_type=type(exc).__name__)
+        skill_command_egress_total.labels(outcome=OUTCOME_REFUSED).inc()
+        return None, UnifiedToolOutput.failure(
+            message=(
+                "The keys the person keeps for this skill could not be read: "
+                "the command did not run. Try again."
+            ),
+            error_code="DEPENDENCY_ERROR",
+        )
     decided = await plan_command_network(
         hosts,
         skill_name=skill_name,
@@ -350,6 +368,7 @@ async def _network(
         context=context,
         third_party=is_third_party(entry),
         turn_files=len(skill_turn_files()),
+        skill_keys=keys,
     )
     if isinstance(decided, NetworkRefusal):
         skill_command_egress_total.labels(outcome=decided.outcome).inc()

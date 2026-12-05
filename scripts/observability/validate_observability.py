@@ -78,9 +78,9 @@ def _iter_panel_exprs(panels: list[dict]) -> list[str]:
 def _live_rule_files() -> list[Path]:
     """The rule files actually loaded by prometheus.yml (its ``rule_files`` list).
 
-    Only the referenced files matter — the repo also carries standalone
-    Jinja templates (``alert_rules.yml``) and disabled legacy files that
-    Prometheus never reads. Glob patterns and commented entries are skipped.
+    Only the referenced files matter: the template beside them is rendered into
+    one of them, and ``alerts-product.yml`` is prepared, not loaded (ADR-178).
+    A glob entry is resolved to its concrete files.
     """
     config = PROM_DIR / "prometheus.yml"
     if not config.exists():

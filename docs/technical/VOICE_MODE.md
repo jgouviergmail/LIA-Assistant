@@ -31,8 +31,8 @@ Le Voice Mode de LIA est un système complet de saisie vocale avec :
 | **Wake Word** | Activation par « Dis LIA » — français seul pour l'instant, en **bêta** ; « LIA, stop » coupe la lecture | Classifieur openWakeWord par langue, ONNX Runtime Web dans un worker ([ADR-329](../architecture/ADR-329-Live-Standby-And-Multilingual-Wake-Word.md)) |
 | **Push-to-Talk** | Activation manuelle par clic/tap | Web Audio API |
 | **VAD** | Détection fin de parole automatique | Energy-based detection |
-| **STT** | Transcription multilingue | Sherpa-onnx Whisper Small (backend, `local` mode), or the `voice_transcription` slot's provider in `remote` mode — ElevenLabs, OpenAI or Fish Audio ([ADR-345](../architecture/ADR-345-Fish-Audio-Served-Whole-One-Door-One-Allowance-Cues-Each-Engine-Reads.md)) |
-| **TTS** | Synthèse vocale des réponses | Edge TTS / OpenAI / ElevenLabs / Gemini / Fish Audio, from the LLM catalogue (the `voice_tts` slot); LIA's own voices chosen per provider in Settings › Voice mode ([Voix de LIA](#voix-de-lia)) |
+| **STT** | Transcription multilingue | Sherpa-onnx Whisper Small (backend, `local` mode), or the `voice_transcription` slot's provider in `remote` mode — ElevenLabs, OpenAI or Fish Audio ([ADR-345](../architecture/ADR-345-Fish-Audio-Served-Whole-One-Door-One-Allowance-Cues-Each-Engine-Reads.md)), or the instance's own Ollama server ([ADR-267](../architecture/ADR-267-Ollama-Native-Provider-And-Discovered-Capabilities.md), amendment 2026-12-04) |
+| **TTS** | Synthèse vocale des réponses | Edge TTS / OpenAI / ElevenLabs / Gemini / Fish Audio / Ollama (the instance's own server), from the LLM catalogue (the `voice_tts` slot); LIA's own voices chosen per provider in Settings › Voice mode ([Voix de LIA](#voix-de-lia)) |
 
 Voice input remains separate from the output destination. The optional
 [speaking avatar](SPEAKING_AVATAR.md) receives already produced voice comments or
@@ -539,6 +539,7 @@ au mode wake-word, indépendamment du toggle `voice_mode_enabled` :
 |---------|--------|------|-------|-------|
 | **`local`** (default) | Sherpa-onnx Whisper Small INT8 (Python backend) | Gratuit | Reste sur le serveur LIA | Confidentialité maximum, qualité honnête |
 | **`remote`** | Le moteur du slot `voice_transcription` (cloud) : ElevenLabs Scribe, OpenAI ou Fish Audio `transcribe-1`/`-pro` (ADR-345) | Le tarif administré du modèle, à la durée d'audio | Transmis au fournisseur du slot, nommé à l'écran | Qualité supérieure, refacturable |
+| **`remote`**, slot sur Ollama | Un modèle du serveur Ollama de l'instance qui accepte l'audio (ADR-267, amendement 2026-12-04) | Rien : le serveur est celui de l'instance (`REMOTE_STT_FREE_PROVIDERS`) | Transmis à ce serveur, jamais à un fournisseur ; l'écran le dit (`stt_remote_billed: false`) | Qualité du modèle choisi, sans dépense |
 
 Le mot de réveil (frontend, un modèle par langue, ADR-329) reste local dans
 les deux cas — seul le segment de parole **après** la détection de la phrase
@@ -562,8 +563,10 @@ async def transcribe_pcm_int16_async(
 - **`local`** → singleton `SherpaSttService` (existant, inchangé pour le
   canal Telegram).
 - **`remote`** → le moteur du **fournisseur du slot** `voice_transcription`
-  (`build_remote_stt` : `ElevenLabsSttService`, `OpenAISttService` ou
-  `FishAudioSttService`), avec le modèle, le délai et la config du slot. Une
+  (`build_remote_stt` : `ElevenLabsSttService`, `OpenAISttService`,
+  `FishAudioSttService` ou `OllamaSttService`, le serveur de l'instance, dont
+  l'ADRESSE tient lieu de clé : `remote_stt_credential`), avec le modèle, le
+  délai et la config du slot. Une
   seule résolution le décide pour tous ses lecteurs (`core/remote_stt.py`,
   ADR-345) : le slot (son fournisseur reçoit l'audio), l'interrupteur de ce
   fournisseur (`ELEVENLABS_STT_ENABLED`, `FISHAUDIO_STT_ENABLED` ; OpenAI n'en a

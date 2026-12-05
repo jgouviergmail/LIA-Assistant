@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from src.core.debug_projection import project_observation
 from src.infrastructure.llm.typesafe_client import (
     ChoiceAnswer,
     ChoiceQuestion,
@@ -20,9 +21,14 @@ CONTEXT_CHARACTERS = 6000
 RESPONSE_CANDIDATES = 10
 TRACE_LIMIT = 30
 TRACE_TTL_SECONDS = 3600
+TRACE_BATCH_LIMIT = 24
+TRACE_LABEL_CHARACTERS = 180
 
 
 class ContextPreview(BaseModel):
+    source_limited: bool = Field(
+        default=False, description="Source projection was bounded before formatting."
+    )
     text: str = Field(max_length=CONTEXT_CHARACTERS, description="Formatted request preview.")
     original_characters: int = Field(ge=0, description="Length before the display limit.")
     omitted_characters: int = Field(ge=0, description="Characters not retained.")
@@ -49,6 +55,7 @@ class ChoicePreview(BaseModel):
 JevAction = Literal[
     "pending", "selected", "preview", "observed", "fallback", "aborted", "cancelled"
 ]
+JevResultOrigin = Literal["extraction_proposal", "classification"]
 
 
 class JevCallTrace(BaseModel):
@@ -65,13 +72,24 @@ class JevCallTrace(BaseModel):
     duration_ms: float = Field(
         default=0, ge=0, allow_inf_nan=False, description="Native path duration."
     )
+    question_count: int | None = Field(
+        default=None, ge=0, description="Exact submitted question count, before preview limits."
+    )
     context: ContextPreview = Field(description="Bounded state and question actually submitted.")
     observed_result: ContextPreview | None = Field(
-        default=None, description="Existing extractor model's proposal before write validation."
+        default=None, description="Bounded result reported by the consumer of the native decision."
+    )
+    observed_result_origin: JevResultOrigin | None = Field(
+        default=None, description="Producer and validation stage of the reported result."
     )
     response: ChoicePreview | None = Field(default=None, description="Validated provider response.")
     responses: dict[str, ChoicePreview] = Field(
-        default_factory=dict, max_length=24, description="Batch answers by their request key."
+        default_factory=dict,
+        max_length=TRACE_BATCH_LIMIT,
+        description="Batch answers by their request key.",
+    )
+    omitted_responses: int = Field(
+        default=0, ge=0, description="Batch answers outside this preview."
     )
     outcome: str = Field(
         default="pending", max_length=100, description="Safe result or failure code."
@@ -87,9 +105,12 @@ class JevCallTrace(BaseModel):
         default=None, max_length=240, description="Selected template or fallback slot."
     )
     decision_labels: dict[
-        Annotated[str, Field(max_length=100)], Annotated[str, Field(max_length=180)]
+        Annotated[str, Field(max_length=100)],
+        Annotated[str, Field(max_length=TRACE_LABEL_CHARACTERS)],
     ] = Field(
-        default_factory=dict, max_length=24, description="Bounded source titles by question key."
+        default_factory=dict,
+        max_length=TRACE_BATCH_LIMIT,
+        description="Bounded source titles by question key.",
     )
     input_tokens: int | None = Field(default=None, ge=0, description="Reported usage if available.")
     output_tokens: int | None = Field(
@@ -110,8 +131,16 @@ class JevTracePage(BaseModel):
 
 
 def context_preview(value: JsonValue) -> ContextPreview:
-    text = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)
+    if isinstance(value, str):
+        return ContextPreview(
+            text=value[:CONTEXT_CHARACTERS],
+            original_characters=len(value),
+            omitted_characters=max(0, len(value) - CONTEXT_CHARACTERS),
+        )
+    bounded, partial = project_observation({"value": value})
+    text = json.dumps(bounded.get("value"), ensure_ascii=False, indent=2, allow_nan=False)
     return ContextPreview(
+        source_limited=partial,
         text=text[:CONTEXT_CHARACTERS],
         original_characters=len(text),
         omitted_characters=max(0, len(text) - CONTEXT_CHARACTERS),
@@ -125,7 +154,8 @@ def criterion_label(criterion: Criterion | None, fallback: str) -> str:
     if isinstance(criterion, dict) and isinstance(criterion.get("what"), str):
         return str(criterion["what"])[:240]
     if criterion:
-        return json.dumps(criterion, ensure_ascii=False)[:240]
+        bounded, _ = project_observation({"criterion": criterion})
+        return json.dumps(bounded.get("criterion"), ensure_ascii=False)[:240]
     return fallback[:240]
 
 

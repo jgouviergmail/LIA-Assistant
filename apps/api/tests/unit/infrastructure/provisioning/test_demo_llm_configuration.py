@@ -25,24 +25,28 @@ import pytest
 pytestmark = pytest.mark.unit
 
 
-def _settings(provider: str = "deepseek", model: str = "deepseek-chat") -> MagicMock:
+def _settings(
+    provider: str = "deepseek", model: str = "deepseek-chat", reasoning_level: str = ""
+) -> MagicMock:
     fake = MagicMock()
     fake.demo_instance_llm_provider = provider
     fake.demo_instance_llm_model = model
+    fake.demo_instance_llm_reasoning_level = reasoning_level
     return fake
 
 
 class TestEveryTypeIsPointedAtTheConfiguredProvider:
     async def test_every_llm_type_of_the_registry_gets_an_override(self) -> None:
-        from src.domains.llm_config.constants import LLM_DEFAULTS
+        from src.domains.llm.models import LLMModelKindEnum
+        from src.domains.llm_config.constants import LLM_TYPES_REGISTRY
         from src.infrastructure.provisioning.demo_llm import build_demo_overrides
 
         overrides = build_demo_overrides(provider="deepseek", model="deepseek-chat")
 
+        # A chat model can neither speak nor transcribe: the speech slots keep their own.
+        speech = {LLMModelKindEnum.tts, LLMModelKindEnum.audio}
         text_types = {
-            name
-            for name, default in LLM_DEFAULTS.items()
-            if default.provider not in {"elevenlabs", "edge"}
+            name for name, meta in LLM_TYPES_REGISTRY.items() if meta.required_kind not in speech
         }
         assert set(overrides) == text_types, (
             "a type left out keeps its registry provider and fails whenever " "the graph reaches it"
@@ -206,3 +210,71 @@ class TestTheDebugPanelIsOpenedForVisitors:
         assert written == 0
         assert added == []
         assert existing.value == "false"
+
+
+class TestTheDemonstratorPinsItsEffort:
+    """Every chat slot runs the demonstrator's single model, at the effort its operator set.
+
+    The code defaults carry production's efforts (2026-12-05), sized for the models
+    production runs. Inherited by the demonstrator's single model they are rounded to its
+    nearest level — ``medium`` up to ``high`` on a model that offers none/low/high/max — so
+    the public demonstrator would think at length on nearly every slot.
+    """
+
+    @staticmethod
+    def _session(existing: list[object]) -> MagicMock:
+        session = MagicMock()
+        session.execute = AsyncMock(
+            return_value=MagicMock(scalars=lambda: MagicMock(all=lambda: existing))
+        )
+        session.flush = AsyncMock()
+        return session
+
+    async def _provision(self, session: MagicMock, reasoning_level: str) -> list[object]:
+        from src.infrastructure.provisioning.demo_llm import apply_demo_llm_configuration
+
+        with (
+            patch(
+                "src.infrastructure.provisioning.demo_llm.settings",
+                _settings(reasoning_level=reasoning_level),
+            ),
+            patch(
+                "src.infrastructure.provisioning.demo_llm.LLMConfigOverrideCache.invalidate_and_reload",
+                AsyncMock(),
+            ),
+        ):
+            await apply_demo_llm_configuration(session)
+        return [call.args[0] for call in session.add.call_args_list]
+
+    async def test_the_configured_effort_reaches_every_row(self) -> None:
+        from src.domains.llm_config.models import LLMConfigOverride
+        from src.infrastructure.provisioning.demo_llm import build_demo_overrides
+
+        held = {"level": "high", "budget_tokens": None, "exclude_from_output": False}
+        existing = LLMConfigOverride(
+            llm_type="response", provider="openai", model="x", reasoning_effort=held
+        )
+        session = self._session([existing])
+
+        added = await self._provision(session, "low")
+
+        expected = {"level": "low", "budget_tokens": None, "exclude_from_output": False}
+        assert existing.reasoning_effort == expected
+        assert added and all(row.reasoning_effort == expected for row in added)
+        assert len(added) + 1 == len(
+            build_demo_overrides(provider="deepseek", model="deepseek-chat")
+        )
+
+    async def test_an_empty_effort_leaves_the_rows_reasoning_alone(self) -> None:
+        from src.domains.llm_config.models import LLMConfigOverride
+
+        held = {"level": "high", "budget_tokens": None, "exclude_from_output": False}
+        existing = LLMConfigOverride(
+            llm_type="response", provider="openai", model="x", reasoning_effort=held
+        )
+        session = self._session([existing])
+
+        added = await self._provision(session, "")
+
+        assert existing.reasoning_effort == held
+        assert added and all(row.reasoning_effort is None for row in added)

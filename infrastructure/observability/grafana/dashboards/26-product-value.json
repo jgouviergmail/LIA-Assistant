@@ -1,153 +1,92 @@
 {
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
+  },
+  "description": "The product cockpit (ADR-178): how many people get a useful result, at what cost, and whether they come back. Technical causes are in the other dashboards.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "00 · Executive Scorecard",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
-      }
+      },
+      "id": 100,
+      "panels": [],
+      "title": "00 · Executive Scorecard",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Users with useful outcome (7d)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "NS-01 North Star: distinct users with >=1 validated E1/E2 outcome over 7 days. DB-backed gauge (exact dedup by result_id computed in SQL). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum(product_users_with_useful_outcome{window=\"7d\",evidence=\"any\"})",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "n/a",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 2,
-      "title": "Value penetration",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "NS-02: NS-01 users / eligible engaged users. DB-backed gauge. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 4,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum(product_value_penetration_ratio{window=\"7d\",device_class=\"all\"})",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "noValue": "n/a",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "Useful results per user (median)",
-      "type": "stat",
       "datasource": {
-        "type": "postgres",
-        "uid": "postgres-product-readonly"
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "description": "NS-03: daily median of validated outcomes per useful user — exact SQL over the read-only product_depth_daily view (a median is not derivable from bounded Prometheus series). n/a until product_outcomes has data.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 1
-      },
-      "targets": [
-        {
-          "rawSql": "SELECT day AS time, median_results AS value FROM product_depth_daily WHERE $__timeFilter(day) ORDER BY day",
-          "rawQuery": true,
-          "format": "time_series",
-          "refId": "A"
-        }
-      ],
+      "description": "NS-01 North Star: distinct users with >=1 validated E1/E2 outcome over 7 days. DB-backed gauge (exact dedup by result_id computed in SQL). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -158,42 +97,232 @@
               }
             ]
           },
-          "decimals": 1
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "id": 1,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(product_users_with_useful_outcome{window=\"7d\",evidence=\"any\"})",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Users with useful outcome (7d)",
+      "type": "stat"
     },
     {
-      "id": 4,
-      "title": "Activation at 7 days",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "NS-02: NS-01 users / eligible engaged users. DB-backed gauge. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(product_value_penetration_ratio{window=\"7d\",device_class=\"all\"})",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Value penetration",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres-product-readonly"
+      },
+      "description": "NS-03: daily median of validated outcomes per useful user — exact SQL over the read-only product_depth_daily view (a median is not derivable from bounded Prometheus series). n/a until product_outcomes has data.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres-product-readonly"
+          },
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day AS time, median_results AS value FROM product_depth_daily WHERE $__timeFilter(day) ORDER BY day",
+          "refId": "A"
+        }
+      ],
+      "title": "Useful results per user (median)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "ACT-02: signup cohort reaching a first E1/E2 outcome within 7 days. DB-backed gauge. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 12,
         "y": 1
       },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(product_activation_rate{window=\"7d\",path=\"all\",device_class=\"all\"})",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Activation at 7 days",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "postgres-product-readonly"
+      },
+      "description": "OUT-04 proxy: share of produced outcomes never corrected (1 - corrected/produced, latest day) — exact SQL over product_quality_daily. True retry-linked first_pass needs per-attempt lineage (documented deferral). n/a until outcomes accrue.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -203,46 +332,68 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 5,
-      "title": "First-pass rate (proxy)",
-      "type": "stat",
-      "datasource": {
-        "type": "postgres",
-        "uid": "postgres-product-readonly"
-      },
-      "description": "OUT-04 proxy: share of produced outcomes never corrected (1 - corrected/produced, latest day) — exact SQL over product_quality_daily. True retry-linked first_pass needs per-attempt lineage (documented deferral). n/a until outcomes accrue.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 16,
         "y": 1
       },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
-          "rawSql": "SELECT day AS time, 1 - corrected::float / NULLIF(produced, 0) AS value FROM product_quality_daily WHERE $__timeFilter(day) ORDER BY day",
-          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres-product-readonly"
+          },
           "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day AS time, 1 - corrected::float / NULLIF(produced, 0) AS value FROM product_quality_daily WHERE $__timeFilter(day) ORDER BY day",
           "refId": "A"
         }
       ],
+      "title": "First-pass rate (proxy)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "OUT-03 technical proxy (E3): successful agent executions / all executions. Live today from agent_success_rate_total; the final-outcome variant (E1/E2) arrives with product_outcomes (Phase 2). n/a = no execution in the window.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -252,42 +403,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 6,
-      "title": "E2E technical success (1h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "OUT-03 technical proxy (E3): successful agent executions / all executions. Live today from agent_success_rate_total; the final-outcome variant (E1/E2) arrives with product_outcomes (Phase 2). n/a = no execution in the window.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 20,
         "y": 1
       },
+      "id": 6,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(rate(agent_success_rate_total{outcome=\"success\"}[1h])) / sum(rate(agent_success_rate_total[1h]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "E2E technical success (1h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "RET-02: activated users producing a new useful outcome at J+7. DB-backed gauge. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -297,42 +462,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 7,
-      "title": "Useful retention D7",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "RET-02: activated users producing a new useful outcome at J+7. DB-backed gauge. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 0,
         "y": 5
       },
+      "id": 7,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(product_retention_rate{period=\"D7\",segment=\"all\"})",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Useful retention D7",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "COST-05: mean EUR cost of the outcomes validated in the last 7 days, computed in PostgreSQL by the hourly rollup (product_outcome_cost_eur_mean). EUR only — backfilled from message_token_summary. n/a while no outcome is validated yet.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -342,42 +521,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "currencyEUR"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 8,
-      "title": "Cost per useful outcome (7d)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "COST-05: mean EUR cost of the outcomes validated in the last 7 days, computed in PostgreSQL by the hourly rollup (product_outcome_cost_eur_mean). EUR only — backfilled from message_token_summary. n/a while no outcome is validated yet.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 4,
         "y": 5
       },
+      "id": 8,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(product_outcome_cost_eur_mean{window=\"7d\"})",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Cost per useful outcome (7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "OUT-16: median request-to-answer latency of the outcomes validated in the last 7 days, computed in PostgreSQL by the hourly rollup (product_outcome_latency_p50_seconds). n/a while no outcome is validated yet.",
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyEUR",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -387,42 +580,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 9,
-      "title": "Time to useful outcome (p50, 7d)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "OUT-16: median request-to-answer latency of the outcomes validated in the last 7 days, computed in PostgreSQL by the hourly rollup (product_outcome_latency_p50_seconds). n/a while no outcome is validated yet.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 8,
         "y": 5
       },
+      "id": 9,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(product_outcome_latency_p50_seconds{window=\"7d\"})",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Time to useful outcome (p50, 7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "UX-02: penetration ratio difference, mobile minus desktop (device_class derived from bounded session os_family, ADR-144). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -432,42 +639,69 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 10,
-      "title": "Mobile vs desktop gap (7d)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "UX-02: penetration ratio difference, mobile minus desktop (device_class derived from bounded session os_family, ADR-144). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 12,
         "y": 5
       },
+      "id": 10,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(product_value_penetration_ratio{window=\"7d\",device_class=\"mobile\"}) - sum(product_value_penetration_ratio{window=\"7d\",device_class=\"desktop\"})",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Mobile vs desktop gap (7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "SAT-02: thumbs_down / rated responses (7d). Live. Denominator is rated responses only — the result_presented denominator arrives Phase 2. n/a = nothing rated in the window.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -477,42 +711,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "percentunit"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 11,
-      "title": "Negative feedback rate (7d)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "SAT-02: thumbs_down / rated responses (7d). Live. Denominator is rated responses only — the result_presented denominator arrives Phase 2. n/a = nothing rated in the window.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 16,
         "y": 5
       },
+      "id": 11,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum(increase(response_feedback_total{verdict=\"thumbs_down\"}[7d])) / sum(increase(response_feedback_total[7d]))",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Negative feedback rate (7d)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "DQ-04: seconds since the last successful product aggregate refresh (SLA 2h — critical alert in Phase 5). Label refresh_job (never 'job', reserved by the Prometheus scrape). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -522,218 +770,216 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 12,
-      "title": "Product aggregates freshness",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "DQ-04: seconds since the last successful product aggregate refresh (SLA 2h — critical alert in Phase 5). Label refresh_job (never 'job', reserved by the Prometheus scrape). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 20,
         "y": 5
       },
-      "targets": [
-        {
-          "expr": "time() - max(product_metrics_last_refresh_timestamp_seconds)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "n/a",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 12,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "time() - max(product_metrics_last_refresh_timestamp_seconds > 0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Product aggregates freshness",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "01 · North Star & Value",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 9
-      }
+      },
+      "id": 101,
+      "panels": [],
+      "title": "01 · North Star & Value",
+      "type": "row"
     },
     {
-      "id": 13,
-      "title": "North Star trend (E1/E2)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "NS-01/NS-05 over time: users with useful outcome (7d rolling window), split by evidence level. Charts the DB-backed gauge; the exact per-ISO-week cohort table reads the exact SQL views live. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 10
       },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (evidence) (product_users_with_useful_outcome{window=\"7d\",evidence=~\"E1|E2\"})",
+          "instant": false,
           "legendFormat": "{{evidence}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "North Star trend (E1/E2)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "OUT-20: E1/E2 outcome volume by bounded domain (DOMAIN_REGISTRY vocabulary). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "custom": {
-            "fillOpacity": 10
-          }
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "id": 14,
-      "title": "Validated outcomes by domain (30d)",
-      "type": "barchart",
-      "datasource": "$datasource",
-      "description": "OUT-20: E1/E2 outcome volume by bounded domain (DOMAIN_REGISTRY vocabulary). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 12,
         "y": 10
       },
+      "id": 14,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "orientation": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (domain) (increase(product_outcomes_total{evidence=~\"E1|E2\"}[30d]))",
+          "instant": true,
           "legendFormat": "{{domain}}",
-          "refId": "A",
-          "instant": true
+          "range": false,
+          "refId": "A"
         }
       ],
+      "title": "Validated outcomes by domain (30d)",
+      "type": "barchart"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "NS-04: E1/E2 outcome volume by result_type (answer/action/preparation/artifact/automation_run/proactive_item/project_progress). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "orientation": "auto",
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      }
-    },
-    {
-      "id": 15,
-      "title": "Validated outcomes by result type (30d)",
-      "type": "barchart",
-      "datasource": "$datasource",
-      "description": "NS-04: E1/E2 outcome volume by result_type (answer/action/preparation/artifact/automation_run/proactive_item/project_progress). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 18,
         "y": 10
       },
-      "targets": [
-        {
-          "expr": "sum by (result_type) (increase(product_outcomes_total{evidence=~\"E1|E2\"}[30d]))",
-          "legendFormat": "{{result_type}}",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
+      "id": 15,
       "options": {
-        "orientation": "auto",
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (result_type) (increase(product_outcomes_total{evidence=~\"E1|E2\"}[30d]))",
+          "instant": true,
+          "legendFormat": "{{result_type}}",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Validated outcomes by result type (30d)",
+      "type": "barchart"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "02 · Activation Funnel",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 18
-      }
+      },
+      "id": 102,
+      "panels": [],
+      "title": "02 · Activation Funnel",
+      "type": "row"
     },
     {
-      "id": 16,
-      "title": "Funnel — signup to second useful week (7d)",
-      "type": "bargauge",
-      "datasource": "$datasource",
-      "description": "FUN-01..11: users currently at each funnel stage. DB-backed gauge per stage. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 19
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "targets": [
-        {
-          "expr": "sum by (stage) (product_funnel_users{window=\"7d\",device_class=\"all\"})",
-          "legendFormat": "{{stage}}",
-          "refId": "A",
-          "instant": true
-        }
-      ],
+      "description": "FUN-01..11: users currently at each funnel stage. DB-backed gauge per stage. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
@@ -743,100 +989,138 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 19
+      },
+      "id": 16,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 17,
-      "title": "Activation by path (7d)",
-      "type": "barchart",
-      "datasource": "$datasource",
-      "description": "ACT-07..11: activation rate by path (connector / demo / no-source). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 19
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true
       },
       "targets": [
         {
-          "expr": "sum by (path) (product_activation_rate{window=\"7d\",device_class=\"all\"})",
-          "legendFormat": "{{path}}",
-          "refId": "A",
-          "instant": true
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (stage) (product_funnel_users{window=\"7d\",device_class=\"all\"})",
+          "instant": true,
+          "legendFormat": "{{stage}}",
+          "range": false,
+          "refId": "A"
         }
       ],
+      "title": "Funnel — signup to second useful week (7d)",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "ACT-07..11: activation rate by path (connector / demo / no-source). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 19
+      },
+      "id": 17,
       "options": {
-        "orientation": "auto",
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        },
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (path) (product_activation_rate{window=\"7d\",device_class=\"all\"})",
+          "instant": true,
+          "legendFormat": "{{path}}",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Activation by path (7d)",
+      "type": "barchart"
     },
     {
-      "id": 18,
-      "title": "Signup → first value (ACT-03)",
-      "type": "timeseries",
       "datasource": {
-        "type": "postgres",
+        "type": "grafana-postgresql-datasource",
         "uid": "postgres-product-readonly"
       },
       "description": "P50/P95 seconds from signup to the first validated outcome, per weekly signup cohort — exact SQL over product_time_to_first_value. Anonymous pre-signup steps are NOT linkable by design (no identifier stored), so full inter-step times stop at signup. n/a until cohorts validate.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 18,
         "y": 19
       },
+      "id": 18,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
-          "rawSql": "SELECT cohort_week AS time, p50_seconds AS \"p50\", p95_seconds AS \"p95\" FROM product_time_to_first_value WHERE $__timeFilter(cohort_week) ORDER BY cohort_week",
-          "rawQuery": true,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "postgres-product-readonly"
+          },
           "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort_week AS time, p50_seconds AS \"p50\", p95_seconds AS \"p95\" FROM product_time_to_first_value WHERE $__timeFilter(cohort_week) ORDER BY cohort_week",
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Signup → first value (ACT-03)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 103,
-      "title": "03 · Agentic Quality",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -844,1007 +1128,1295 @@
         "x": 0,
         "y": 27
       },
+      "id": 103,
       "panels": [
         {
-          "id": 19,
-          "title": "Agent execution outcomes (1h rate)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "OUT technical quality (E3): agent executions by outcome (success/failure/partial_success), each turn judged on its own evidence; a turn that left no agent execution to read (a chat answer, a skill the response ran itself) is not counted. E1/E2 result quality arrives Phase 2.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 28
           },
+          "id": 19,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (outcome) (rate(agent_success_rate_total[1h]))",
+              "instant": false,
               "legendFormat": "{{outcome}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Agent execution outcomes (1h rate)",
+          "type": "timeseries"
         },
         {
-          "id": 20,
-          "title": "Turns per conversation (1h)",
-          "type": "heatmap",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "OUT-14: distribution of user-agent turns per conversation (conversation_turns_total histogram). Deep-dive: dashboard 09.",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
             "y": 28
           },
-          "targets": [
-            {
-              "expr": "sum by (le) (increase(conversation_turns_total_bucket[1h]))",
-              "legendFormat": "{{le}}",
-              "refId": "A",
-              "format": "heatmap"
-            }
-          ],
+          "id": 20,
           "options": {
             "calculate": false,
             "yAxis": {
               "unit": "short"
             }
-          }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (le) (increase(conversation_turns_total_bucket[1h]))",
+              "format": "heatmap",
+              "instant": false,
+              "legendFormat": "{{le}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Turns per conversation (1h)",
+          "type": "heatmap"
         },
         {
-          "id": 21,
-          "title": "Pipeline vs ReAct p95 (1h)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "OUT-21 (Partiel): pipeline per-stage p95 vs ReAct REASONING p95 — NOT the same unit of work. Two reasons, not one: stage vs whole run, AND the pipeline's figure includes its tool execution while react_agent_duration_seconds excludes it entirely (ADR-256). The comparison therefore flatters ReAct; read tool time from agent_tool_duration_seconds. Per-request-type normalization requires product_outcomes (Phase 2). Deep-dive: dashboards 15 & 20.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
             "y": 28
           },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(langgraph_stage_duration_seconds_bucket{execution_mode=\"pipeline\"}[1h])))",
+              "instant": false,
               "legendFormat": "pipeline stage p95",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(react_agent_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "react total p95",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Pipeline vs ReAct p95 (1h)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "03 · Agentic Quality",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 104,
-      "title": "04 · HITL & Drafts",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 28
+        "y": 36
       },
+      "id": 104,
       "panels": [
         {
-          "id": 22,
-          "title": "HITL decisions (1h)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "HITL-01..05: resolutions by action + approval rate recording rule. Deep-dive: dashboard 08.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 29
+            "y": 37
+          },
+          "id": 22,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "sum by (action) (increase(hitl_resolutions_total[1h]))",
-              "legendFormat": "{{action}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (decision) (increase(hitl_classification_method_total[1h]))",
+              "instant": false,
+              "legendFormat": "{{decision}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "business:hitl:approval_rate:1h",
+              "instant": false,
               "legendFormat": "approval rate (1h)",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "HITL decisions (1h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of the wait before the first token of a question the assistant asks (clarification, confirmation), by kind of question, over one-hour windows. Empty = no question streamed in the range.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 23,
-          "title": "HITL latency (1h windows)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "HITL-06/08: user decision wait p50/p95 and post-approval resumption p95. Rare family — 1h windows per rendering conventions.",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 29
+            "y": 37
           },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.50, sum by (le) (rate(hitl_wait_duration_seconds_bucket[1h])))",
-              "legendFormat": "wait p50",
-              "refId": "A"
-            },
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_wait_duration_seconds_bucket[1h])))",
-              "legendFormat": "wait p95",
-              "refId": "B"
-            },
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(hitl_resumption_duration_seconds_bucket[1h])))",
-              "legendFormat": "resumption p95",
-              "refId": "C"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
+          "id": 23,
           "options": {
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
             },
             "tooltip": {
-              "mode": "multi"
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
-        },
-        {
-          "id": 24,
-          "title": "Clarifications by reason (1d)",
-          "type": "barchart",
-          "datasource": "$datasource",
-          "description": "HITL-10: clarification requests by reason. Empty = zero events in the window (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 29
           },
           "targets": [
             {
-              "expr": "sum by (reason) (increase(hitl_clarification_requests_total[1d]))",
-              "legendFormat": "{{reason}}",
-              "refId": "A",
-              "instant": true
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le, type) (rate(hitl_question_ttft_seconds_bucket[1h])))",
+              "instant": false,
+              "legendFormat": "{{type}}",
+              "range": true,
+              "refId": "A"
             }
           ],
+          "title": "Question time to first token P95 (1h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL-10: clarification requests by reason. Empty = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 37
+          },
+          "id": 24,
           "options": {
-            "orientation": "auto",
             "legend": {
               "displayMode": "list",
               "placement": "bottom"
+            },
+            "orientation": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (reason) (increase(hitl_clarification_requests_total[1d]))",
+              "instant": true,
+              "legendFormat": "{{reason}}",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Clarifications by reason (1d)",
+          "type": "barchart"
         },
         {
-          "id": 25,
-          "title": "Drafts lifecycle (1d)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "HITL-15..17: drafts created vs executed by type + lifecycle p50 (creation to final action). Median edit iterations per draft = Phase 2 (DB — not derivable from the global counter). Deep-dive: dashboard 14.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 29
+            "y": 37
+          },
+          "id": 25,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (draft_type) (increase(registry_drafts_created_total[1d]))",
+              "instant": false,
               "legendFormat": "created {{draft_type}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (draft_type) (increase(registry_drafts_executed_total[1d]))",
+              "instant": false,
               "legendFormat": "executed {{draft_type}}",
+              "range": true,
               "refId": "B"
-            },
-            {
-              "expr": "histogram_quantile(0.50, sum by (le) (rate(registry_draft_lifecycle_duration_seconds_bucket[1h])))",
-              "legendFormat": "lifecycle p50 (s)",
-              "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Drafts lifecycle (1d)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "04 · HITL & Drafts",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 105,
-      "title": "05 · Engagement & Retention",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 29
+        "y": 45
       },
+      "id": 105,
       "panels": [
         {
-          "id": 26,
-          "title": "DAU / WAU (conversational)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "ENG-01/02 caveat: DB-backed gauges counting DISTINCT users on Conversation.updated_at (24h/7d) — conversational activity only, NOT the full engaged-user definition (routines, proactivity, projects — Phase 2). Deep-dive: dashboards 09 & 17.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 30
+            "y": 46
+          },
+          "id": 26,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "user_active_daily_gauge",
+              "instant": false,
               "legendFormat": "DAU",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "user_active_weekly_gauge",
+              "instant": false,
               "legendFormat": "WAU",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "DAU / WAU (conversational)",
+          "type": "timeseries"
         },
         {
-          "id": 27,
-          "title": "Weekly activation cohorts",
-          "type": "table",
           "datasource": {
-            "type": "postgres",
+            "type": "grafana-postgresql-datasource",
             "uid": "postgres-product-readonly"
           },
           "description": "RET-01..03: signup cohorts (ISO weeks, UTC) × weeks with a validated outcome — exact deduplicated SQL over the read-only cohort views. Empty until product_outcomes has data.",
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 30
-          },
-          "targets": [
-            {
-              "rawSql": "SELECT s.cohort_week, s.registered, a.active_week, a.users FROM product_signup_cohorts_weekly s LEFT JOIN product_activation_cohorts_weekly a ON a.cohort_week = s.cohort_week WHERE $__timeFilter(s.cohort_week) ORDER BY s.cohort_week DESC, a.active_week",
-              "rawQuery": true,
-              "format": "table",
-              "refId": "A"
-            }
-          ],
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 46
+          },
+          "id": 27,
           "options": {},
-          "transformations": []
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "postgres-product-readonly"
+              },
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT s.cohort_week, s.registered, a.active_week, a.users FROM product_signup_cohorts_weekly s LEFT JOIN product_activation_cohorts_weekly a ON a.cohort_week = s.cohort_week WHERE $__timeFilter(s.cohort_week) ORDER BY s.cohort_week DESC, a.active_week",
+              "refId": "A"
+            }
+          ],
+          "title": "Weekly activation cohorts",
+          "transformations": [],
+          "type": "table"
         },
         {
-          "id": 28,
-          "title": "Useful retention by period",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "RET-04/07: D1/D7/D30 useful-retention gauges. n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 30
+            "y": 46
+          },
+          "id": 28,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (period) (product_retention_rate{period=~\"D1|D7|D30\",segment=\"all\"})",
+              "instant": false,
               "legendFormat": "{{period}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Useful retention by period",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "05 · Engagement & Retention",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 106,
-      "title": "06 · Connectors",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 54
       },
+      "id": 106,
       "panels": [
         {
-          "id": 29,
-          "title": "Connector funnel (1d)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "CON-01/02/05: OAuth connector initiations vs successful activations (1d), plus per-type adoption gauges (0-1, right-hand flat series). The exact 'users with >=1 active connector / eligible' coverage is a cross-type DISTINCT (PostgreSQL, Phase 3). Deep-dive: dashboard 10.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 31
+            "y": 55
+          },
+          "id": 29,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(increase(oauth_initiate_total{flow_type=\"connector\"}[1d]))",
+              "instant": false,
               "legendFormat": "initiations (1d)",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(increase(oauth_connector_activation_total{status=\"success\"}[1d]))",
+              "instant": false,
               "legendFormat": "activations (1d)",
+              "range": true,
               "refId": "B"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "connector_activation_rate",
+              "instant": false,
               "legendFormat": "adoption {{connector_type}} (0-1)",
+              "range": true,
               "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Connector funnel (1d)",
+          "type": "timeseries"
         },
         {
-          "id": 30,
-          "title": "Connector API success ratio (1h)",
-          "type": "table",
-          "datasource": "$datasource",
-          "description": "CON-08: successful connector API requests / all requests, by connector type. Deep-dive: dashboard 10.",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 31
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (connector_type) (rate(connector_api_requests_total{status=\"success\"}[1h])) / sum by (connector_type) (rate(connector_api_requests_total[1h]))",
-              "legendFormat": "{{connector_type}}",
-              "refId": "A",
-              "instant": true,
-              "format": "table"
-            }
-          ],
+          "description": "CON-08: successful connector API requests / all requests, by connector type. Deep-dive: dashboard 10.",
           "fieldConfig": {
             "defaults": {
               "unit": "percentunit"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 55
+          },
+          "id": 30,
           "options": {},
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (connector_type) (rate(connector_api_requests_total{status=\"success\"}[1h])) / sum by (connector_type) (rate(connector_api_requests_total[1h]))",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "{{connector_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Connector API success ratio (1h)",
           "transformations": [
             {
               "id": "labelsToFields",
               "options": {}
             }
-          ]
+          ],
+          "type": "table"
         }
-      ]
+      ],
+      "title": "06 · Connectors",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 107,
-      "title": "07 · Routines & Proactivity",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 31
+        "y": 63
       },
+      "id": 107,
       "panels": [
         {
-          "id": 31,
-          "title": "Routines — creation & adoption",
-          "type": "table",
           "datasource": {
-            "type": "postgres",
+            "type": "grafana-postgresql-datasource",
             "uid": "postgres-product-readonly"
           },
           "description": "AUT-01/02/03: routines total vs enabled vs executed at least once, and distinct owners — exact SQL over product_routines_snapshot (scheduled_actions state). Deep-dive: dashboard 13.",
-          "gridPos": {
-            "h": 6,
-            "w": 8,
-            "x": 0,
-            "y": 32
-          },
-          "targets": [
-            {
-              "rawSql": "SELECT total, enabled, executed_at_least_once, users_with_routines FROM product_routines_snapshot",
-              "rawQuery": true,
-              "format": "table",
-              "refId": "A"
-            }
-          ],
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 6,
+            "w": 8,
+            "x": 0,
+            "y": 64
+          },
+          "id": 31,
           "options": {},
-          "transformations": []
+          "targets": [
+            {
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "postgres-product-readonly"
+              },
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT total, enabled, executed_at_least_once, users_with_routines FROM product_routines_snapshot",
+              "refId": "A"
+            }
+          ],
+          "title": "Routines — creation & adoption",
+          "transformations": [],
+          "type": "table"
         },
         {
-          "id": 32,
-          "title": "Routines — reliability",
-          "type": "table",
           "datasource": {
-            "type": "postgres",
+            "type": "grafana-postgresql-datasource",
             "uid": "postgres-product-readonly"
           },
           "description": "AUT-12/13/14: enabled routines currently failing, disabled ones that carry failures (auto-disable proxy — a manual disable after failures is indistinguishable, stated), and the worst consecutive-failure streak. Exact SQL over product_routines_snapshot.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 6,
             "w": 8,
             "x": 8,
-            "y": 32
+            "y": 64
           },
+          "id": 32,
+          "options": {},
           "targets": [
             {
-              "rawSql": "SELECT enabled_failing, disabled_with_failures, max_consecutive_failures FROM product_routines_snapshot",
-              "rawQuery": true,
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "postgres-product-readonly"
+              },
               "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT enabled_failing, disabled_with_failures, max_consecutive_failures FROM product_routines_snapshot",
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
-          "options": {},
-          "transformations": []
+          "title": "Routines — reliability",
+          "transformations": [],
+          "type": "table"
         },
         {
-          "id": 33,
-          "title": "Routines — usefulness & survival",
-          "type": "text",
-          "datasource": null,
           "gridPos": {
             "h": 6,
             "w": 8,
             "x": 16,
-            "y": 32
+            "y": 64
           },
+          "id": 33,
           "options": {
-            "mode": "markdown",
-            "content": "**AUT-09/17/18** — useful outputs (E1/E2) per routine, 4/12-week survival, cost per useful run.\n\nDeferred: executions do not record their run_id, so outcomes cannot be joined back to a specific routine yet (scheduler-channel outcomes are only attributable in aggregate)."
-          }
+            "content": "**AUT-09/17/18** — useful outputs (E1/E2) per routine, 4/12-week survival, cost per useful run.\n\nDeferred: executions do not record their run_id, so outcomes cannot be joined back to a specific routine yet (scheduler-channel outcomes are only attributable in aggregate).",
+            "mode": "markdown"
+          },
+          "title": "Routines — usefulness & survival",
+          "type": "text"
         },
         {
-          "id": 34,
-          "title": "Proactive tasks (1d)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "PRO-01/02: proactive tasks processed by type; failures aggregated. Deep-dive: dashboard 13.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 38
+            "y": 70
+          },
+          "id": 34,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (task_type) (increase(proactive_task_processed_total[1d]))",
+              "instant": false,
               "legendFormat": "processed {{task_type}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(increase(proactive_task_failed_total[1d]))",
+              "instant": false,
               "legendFormat": "failed (all)",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Proactive tasks (1d)",
+          "type": "timeseries"
         },
         {
-          "id": 35,
-          "title": "Proactive feedback (1d)",
-          "type": "barchart",
-          "datasource": "$datasource",
-          "description": "PRO-07/08: user feedback on proactive notifications (thumbs_up/thumbs_down/block). Empty = zero events (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 38
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (feedback_type) (increase(proactive_feedback_total[1d]))",
-              "legendFormat": "{{feedback_type}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
+          "description": "PRO-07/08: user feedback on proactive notifications (thumbs_up/thumbs_down/block). Empty = zero events (healthy).",
           "fieldConfig": {
             "defaults": {
               "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 70
+          },
+          "id": 35,
           "options": {
-            "orientation": "auto",
             "legend": {
               "displayMode": "list",
               "placement": "bottom"
+            },
+            "orientation": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (feedback_type) (increase(proactive_feedback_total[1d]))",
+              "instant": true,
+              "legendFormat": "{{feedback_type}}",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Proactive feedback (1d)",
+          "type": "barchart"
         }
-      ]
+      ],
+      "title": "07 · Routines & Proactivity",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 108,
-      "title": "08 · Search, Mobile & Perceived Performance",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 78
       },
+      "id": 108,
       "panels": [
         {
-          "id": 36,
-          "title": "Settings search (SEA)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "SEA-01/02/04: settings-search outcomes — results, zero_results, result_used (1d increases). n/a until client telemetry is enabled (NEXT_PUBLIC_PRODUCT_TELEMETRY) and events accrue. ",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 6,
             "w": 8,
             "x": 0,
-            "y": 33
+            "y": 79
+          },
+          "id": 36,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (outcome) (increase(product_search_total[1d]))",
+              "instant": false,
               "legendFormat": "{{outcome}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Settings search (SEA)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "UX-01/02: value penetration by device_class (derived from bounded session os_family, ADR-144 — tablet not distinguished). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10
-              }
+              },
+              "unit": "percentunit"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 37,
-          "title": "Mobile vs desktop penetration",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "UX-01/02: value penetration by device_class (derived from bounded session os_family, ADR-144 — tablet not distinguished). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
           "gridPos": {
             "h": 6,
             "w": 8,
             "x": 8,
-            "y": 33
+            "y": 79
+          },
+          "id": 37,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (device_class) (product_value_penetration_ratio{window=\"7d\",device_class=~\"mobile|desktop\"})",
+              "instant": false,
               "legendFormat": "{{device_class}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Mobile vs desktop penetration",
+          "type": "timeseries"
         },
         {
-          "id": 38,
-          "title": "Automated UX QA",
-          "type": "text",
-          "datasource": null,
           "gridPos": {
             "h": 6,
             "w": 8,
             "x": 16,
-            "y": 33
+            "y": 79
           },
+          "id": 38,
           "options": {
-            "mode": "markdown",
-            "content": "**UX-11..17** — touch targets, responsive regressions, theme parity, keyboard journeys.\n\nOut of v1 scope: no QA export mechanism exists (no Pushgateway, no publication pipeline) — revisit with a specified mechanism (ADR-178 correction #10)."
-          }
+            "content": "**UX-11..17** — touch targets, responsive regressions, theme parity, keyboard journeys.\n\nOut of v1 scope: no QA export mechanism exists (no Pushgateway, no publication pipeline) — revisit with a specified mechanism (ADR-178 correction #10).",
+            "mode": "markdown"
+          },
+          "title": "Automated UX QA",
+          "type": "text"
         },
         {
-          "id": 39,
-          "title": "Web Vitals p75 (LCP + CLS)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "PERF-17: LCP p75 (seconds) and CLS p75 (unitless ratio, right scale by magnitude) — INP deferred (documented). n/a until client telemetry is enabled (NEXT_PUBLIC_PRODUCT_TELEMETRY) and events accrue. ",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 39
+            "y": 85
+          },
+          "id": 39,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.75, sum by (le) (rate(product_web_vital_seconds_bucket{metric=\"lcp\"}[1d])))",
+              "instant": false,
               "legendFormat": "LCP p75 (s)",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.75, sum by (le) (rate(product_web_vital_ratio_bucket{metric=\"cls\"}[1d])))",
+              "instant": false,
               "legendFormat": "CLS p75",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Web Vitals p75 (LCP + CLS)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "PERF-01/09: SSE time-to-first-token p50/p95 and streaming errors (1d). Deep-dive: dashboards 07 & 15 (stage latency).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 40,
-          "title": "Perceived performance (1h)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "PERF-01/09: SSE time-to-first-token p50/p95 and streaming errors (1d). Deep-dive: dashboards 07 & 15 (stage latency).",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 39
+            "y": 85
+          },
+          "id": 40,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.50, sum by (le) (rate(sse_time_to_first_token_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "TTFT p50",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(sse_time_to_first_token_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "TTFT p95",
+              "range": true,
               "refId": "B"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(increase(sse_streaming_errors_total[1d]))",
+              "instant": false,
               "legendFormat": "streaming errors (1d)",
+              "range": true,
               "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Perceived performance (1h)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "08 · Search, Mobile & Perceived Performance",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 109,
-      "title": "09 · Cost & Efficiency",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 93
       },
+      "id": 109,
       "panels": [
         {
-          "id": 41,
-          "title": "Cost (EUR, DB-backed)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "COST-01: LLM cost 24h/7d from restart-safe DB-backed gauges (EUR, message_token_summary source) + proactive cost. Cost per useful outcome arrives Phase 2 (product_outcome_cost_eur). USD conversation metrics stay on dashboards 05/09 — never mixed (EUR-only contract). ",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10
+              },
+              "unit": "currencyEUR"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 34
+            "y": 94
+          },
+          "id": 41,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "llm_cost_last_24h",
+              "instant": false,
               "legendFormat": "LLM cost 24h (EUR)",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "llm_cost_last_7d",
+              "instant": false,
               "legendFormat": "LLM cost 7d (EUR)",
+              "range": true,
               "refId": "B"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(increase(proactive_cost_eur_total[1d]))",
+              "instant": false,
               "legendFormat": "proactive cost 1d (EUR)",
+              "range": true,
               "refId": "C"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR",
-              "custom": {
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Cost (EUR, DB-backed)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "09 · Cost & Efficiency",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 110,
-      "title": "10 · Data Quality",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
-      }
+        "y": 102
+      },
+      "id": 110,
+      "panels": [],
+      "title": "10 · Data Quality",
+      "type": "row"
     },
     {
-      "id": 42,
-      "title": "Product data quality checks",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "DQ-01..12: per-check quality ratios (dedup, orphans, missing dimensions, backend/aggregate reconciliation <1%). Freshness is on the scorecard (row 00). n/a while no outcome is validated yet — the pipeline is live (ADR-178): gauges refresh with the rollup (first run minutes after boot, then hourly). ",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 10
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 103
+      },
+      "id": 42,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (check) (product_data_quality_ratio)",
+          "instant": false,
           "legendFormat": "{{check}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "custom": {
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
+      "title": "Product data quality checks",
+      "type": "timeseries"
     },
     {
       "collapsed": false,
@@ -1852,7 +2424,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 111
       },
       "id": 111,
       "panels": [],
@@ -1860,11 +2432,15 @@
       "type": "row"
     },
     {
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Credential-less showroom funnel (P0 program): page views, mission starts, first decisions, completions and proof-drawer opens. Non-attributed by construction.",
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "unit": "short"
         },
         "overrides": []
       },
@@ -1872,13 +2448,31 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 37
+        "y": 112
       },
       "id": 112,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (event_type) (increase(product_client_events_total{channel=\"web_showroom\", event_type=~\"demo_viewed|demo_mission_started|demo_first_hitl_decided|demo_completed|demo_first_proof_opened\"}[1h]))",
+          "instant": false,
           "legendFormat": "{{event_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -1886,11 +2480,15 @@
       "type": "timeseries"
     },
     {
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Which mission engages (demo_mission_started_<id>) and which converts (demo_completed_<id>). Bounded per-mission vocabulary — no free-text label.",
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "unit": "short"
         },
         "overrides": []
       },
@@ -1898,18 +2496,42 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 37
+        "y": 112
       },
       "id": 113,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (event_type) (increase(product_client_events_total{channel=\"web_showroom\", event_type=~\"demo_mission_started_.+\"}[1h]))",
+          "instant": false,
           "legendFormat": "{{event_type}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (event_type) (increase(product_client_events_total{channel=\"web_showroom\", event_type=~\"demo_completed_.+\"}[1h]))",
+          "instant": false,
           "legendFormat": "{{event_type}}",
+          "range": true,
           "refId": "B"
         }
       ],
@@ -1917,11 +2539,15 @@
       "type": "timeseries"
     },
     {
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Whether visitors understand that refusing is a supported outcome: real decisions only (rejected/duplicate interactions emit nothing).",
       "fieldConfig": {
         "defaults": {
-          "custom": {}
+          "custom": {},
+          "unit": "short"
         },
         "overrides": []
       },
@@ -1929,13 +2555,31 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 37
+        "y": 112
       },
       "id": 114,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (event_type) (increase(product_client_events_total{channel=\"web_showroom\", event_type=~\"demo_hitl_confirm|demo_hitl_edit|demo_hitl_cancel\"}[1h]))",
+          "instant": false,
           "legendFormat": "{{event_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
@@ -1943,66 +2587,74 @@
       "type": "timeseries"
     },
     {
-      "id": 115,
-      "type": "row",
-      "title": "Journey timings (browser)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 120
       },
-      "panels": []
+      "id": 115,
+      "panels": [],
+      "title": "Journey timings (browser)",
+      "type": "row"
     },
     {
-      "id": 116,
-      "type": "timeseries",
-      "title": "Journey timings p75 — chat first token, dashboard first card / all cards / text",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Seconds a person waited, measured in the browser (spec 2026-10-21 O2): from sending to the first answer token, and from the dashboard's load to its first card, all its cards and its text. Runs beside the server-side SLI; SSELatencyP95High migrates only after two weeks of observation (ADR-119 amendment).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineInterpolation": "smooth",
+            "showPoints": "auto"
+          },
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 121
+      },
+      "id": 116,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.75, sum by (le, metric) (rate(product_client_timing_seconds_bucket[1d])))",
+          "instant": false,
           "legendFormat": "{{metric}} p75 (s)",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 10,
-            "showPoints": "auto"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Seconds a person waited, measured in the browser (spec 2026-10-21 O2): from sending to the first answer token, and from the dashboard's load to its first card, all its cards and its text. Runs beside the server-side SLI; SSELatencyP95High migrates only after two weeks of observation (ADR-119 amendment)."
+      "title": "Journey timings p75 — chat first token, dashboard first card / all cards / text",
+      "type": "timeseries"
     }
   ],
   "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
-  },
   "schemaVersion": 38,
   "tags": [
     "lia",
@@ -2014,16 +2666,29 @@
   "templating": {
     "list": [
       {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
         "current": {},
-        "hide": 0
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
       }
     ]
   },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
   "timezone": "browser",
   "title": "26 - Product Value, Activation & Retention",
   "uid": "26-product-value",
-  "version": 1
+  "version": 1,
+  "weekStart": ""
 }

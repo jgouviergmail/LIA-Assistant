@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -12,6 +12,8 @@ import pytest
 from pydantic import SecretStr
 from redis.asyncio import Redis
 
+from src.core.content_classification import EventClassification
+from src.domains.agents.services.qualification import observation as diagnostic
 from src.domains.agents.services.qualification import service
 from src.domains.chat.service import TrackingContext
 from src.domains.llm.pricing_service import ModelPrice
@@ -21,6 +23,8 @@ from src.domains.llm_config.jev_settings import DecisionConfiguration, JevSnapsh
 from src.infrastructure.llm import jev_http, jev_runtime
 from src.infrastructure.llm.decision_types import DecisionAttempt
 from src.infrastructure.llm.typesafe_client import ChoiceAnswer, NoulAnswer, NoulQuestion
+from tests.helpers.billing_records import pending_calls
+from tests.helpers.debug_observation import observing
 from tests.unit.domains.agents.services.test_classification_batches import observed
 
 pytestmark = pytest.mark.unit
@@ -87,6 +91,95 @@ def native_seams(monkeypatch: pytest.MonkeyPatch):
         "open_classification_cache",
         AsyncMock(return_value=service.ClassificationCache(None)),
     )
+
+
+@pytest.mark.parametrize("cached_count", [0, 4, 5])
+@pytest.mark.parametrize("visible", [False, True])
+async def test_five_events_explain_cached_results_without_inventing_native_calls(
+    monkeypatch: pytest.MonkeyPatch, cached_count: int, visible: bool
+) -> None:
+    instant = datetime.now(UTC)
+    values = [
+        observed(index, "event").model_copy(
+            update={"evidence_scope": "event", "evidence": {"summary": f"Appointment {index}"}}
+        )
+        for index in range(5)
+    ]
+    cached = {
+        value.identity: EventClassification(
+            evidence_scope="event",
+            category="personal",
+            evaluated_at=instant - timedelta(minutes=1),
+            valid_until=instant + timedelta(minutes=30),
+        )
+        for value in values[:cached_count]
+    }
+    cache = service.ClassificationCache(None)
+    monkeypatch.setattr(cache, "read", AsyncMock(return_value=cached))
+    monkeypatch.setattr(service, "open_classification_cache", AsyncMock(return_value=cache))
+    choose = AsyncMock(side_effect=successful)
+    monkeypatch.setattr(service, "choose_many_with_jev", choose)
+    freeze = MagicMock(wraps=diagnostic._cached_fact)
+    monkeypatch.setattr(diagnostic, "_cached_fact", freeze)
+    record = AsyncMock()
+    monkeypatch.setattr(service, "record_action", record)
+    with observing("test-run") as probe:
+        probe.visible = visible
+        result = await service.qualify_observations(
+            user_id=uuid4(),
+            provider="google_calendar",
+            source_scope="calendar-binding",
+            observations=values,
+            run_id="test-run",
+            timezone="UTC",
+            now=instant,
+        )
+    assert len(result) == 5
+    assert choose.await_count == (0 if cached_count == 5 else 1)
+    assert record.await_count == (choose.await_count if visible else 0)
+    if choose.await_count:
+        assert len(choose.call_args.kwargs["questions"]) == 5 - cached_count
+    events = probe.events
+    assert len(events) == (cached_count if visible else 0)
+    assert freeze.call_count == len(events)
+    assert [event.data["name"] for event in events] == [
+        f"Appointment {index}" for index in range(cached_count if visible else 0)
+    ]
+    for event in events:
+        assert event.phase == "jev_classification_cache"
+        assert event.data["source"] == "cache"
+        classification = event.data["result"]
+        assert isinstance(classification, dict) and classification["category"] == "personal"
+        assert event.data["tokens_in"] == event.data["tokens_out"] == 0
+        assert event.data["cost_eur"] == "0"
+
+
+async def test_each_native_batch_answer_names_its_appointment_lazily(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = AsyncMock()
+    monkeypatch.setattr(service, "record_action", record)
+    values = [
+        observed(index, "event").model_copy(
+            update={"evidence": {"summary": f"Appointment {index}"}}
+        )
+        for index in range(5)
+    ]
+    with observing("test-run"):
+        await service.qualify_observations(
+            user_id=uuid4(),
+            provider="google_calendar",
+            source_scope="calendar-binding",
+            observations=values,
+            run_id="test-run",
+            timezone="UTC",
+        )
+    labels = record.call_args.kwargs["decision_labels"]
+    assert callable(labels)
+    assert labels() == {f"i{index}_category": f"Appointment {index}" for index in range(5)}
+    origin, result = record.call_args.kwargs["observed_result"]
+    assert origin == "classification"
+    assert callable(result) and "professional" in result().text
 
 
 async def test_the_email_questions_share_one_operation_snapshot_and_one_native_charge(
@@ -228,7 +321,7 @@ async def test_real_native_transport_and_accounting_close_one_bill_even_for_an_u
         )
     assert bool(result) == (failure is None)
     assert len(requests) == 1 and len(requests[0]["questions"]) == 3
-    calls = tracker.get_llm_calls_breakdown()
+    calls = pending_calls(tracker)
     assert len(calls) == 1 and calls[0]["call_type"] == "decision"
     assert calls[0]["tokens_in"] == 1234 and calls[0]["tokens_out"] == 42
     assert calls[0]["cost_eur"] == pytest.approx(1234 * 0.042 / 1_000_000 * 0.9)

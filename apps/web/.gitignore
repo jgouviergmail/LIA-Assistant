@@ -62,3 +62,6 @@ certificates
 # PDF.js's worker and data, derived from the lockfile (scripts/copy-pdf-runtime.mjs).
 /public/pdfjs/
 /public/word/
+
+# Mutation-testing cache (vitest --cacheDir), a local proof artifact.
+/.tmp-mutant-cache/

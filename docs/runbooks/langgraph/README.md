@@ -81,7 +81,7 @@ Escalader immédiatement si:
 
 ### Grafana Dashboard Principal
 **11 - LangGraph Framework Observability**
-- URL: `http://localhost:3000/d/langgraph-framework-observability`
+- URL: `http://localhost:3000/d/15-langgraph-deep`
 - Sections: 5 (Graph Execution, Node Transitions, State, SubGraphs, Streaming)
 - Panels: 40+
 

@@ -21,9 +21,11 @@ storage:
     max_exemplars: 100000
 
 # Alerting re-enabled 2026-07-10 (ADR-119) after the 2026-01-16 shutdown.
-# Only the 14-alert core is loaded; the legacy alerts.yml (60 alerts) stays
-# disabled until its thresholds are recalibrated (rendered values were
-# corrupted — percentages above 100, see ADR-119).
+# alerts-core.yml is the only alert file there is: the legacy alerts.yml and
+# alert_rules.yml, never loaded since, were deleted on 2026-12-04 (rendered
+# thresholds corrupted — percentages above 100 — and 22 alerts reading series
+# that no longer existed). An alert is added to the core, with its runbook, its
+# promtool case and its evidence recipe, or it does not exist.
 alerting:
   alertmanagers:
     - static_configs:
@@ -32,9 +34,7 @@ alerting:
 
 rule_files:
   - "recording_rules.yml"
-  - "alerts-core.yml"             # Minimal viable core (ADR-119)
-  # - "alerts.yml"                # DISABLED - legacy, recalibrate before enabling (ADR-119)
-  # - "rules/*.yml"               # DISABLED - legacy custom alert rules
+  - "alerts-core.yml"             # The alerting core (ADR-119)
 
 # Scrape targets
 scrape_configs:
@@ -71,13 +71,14 @@ scrape_configs:
           service: 'cadvisor'
     # Keep-list (ADR-333 amendment 2026-10-12): the families the dashboards
     # and rules read. cAdvisor exposed 7,137 series on production and eight
-    # families were read; the rest cost head memory for nothing. The ninth,
-    # the active page cache, joined on 2026-11-10: ContainerMemoryNearLimit
-    # subtracts it from the working set. A panel
+    # families were read; the rest cost head memory for nothing. The active
+    # page cache joined on 2026-11-10: ContainerMemoryNearLimit subtracts it
+    # from the working set. container_last_seen left on 2026-12-04 with the
+    # legacy ContainerDown alert, its only reader. A panel
     # added on a dropped family fails test_pipeline_keep_lists_guard.
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: 'container_cpu_usage_seconds_total|container_last_seen|container_memory_total_active_file_bytes|container_memory_usage_bytes|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_spec_memory_limit_bytes|container_start_time_seconds'
+        regex: 'container_cpu_usage_seconds_total|container_memory_total_active_file_bytes|container_memory_usage_bytes|container_memory_working_set_bytes|container_network_receive_bytes_total|container_network_transmit_bytes_total|container_spec_memory_limit_bytes|container_start_time_seconds'
         action: keep
 
   # PostgreSQL, through postgres_exporter
@@ -90,10 +91,13 @@ scrape_configs:
           database: 'lia'
     # Keep-list (ADR-333 amendment 2026-10-12): postgres-exporter exposed
     # 3,590 series on production (one per table for every pg_stat_user_tables
-    # column) and four families were read.
+    # column). Three families are read: pg_up (DatabaseDown), the backends per
+    # database (dashboard 03) and, with them, the cluster's limit
+    # (PostgresConnectionsNearLimit). pg_stat_database_tup_fetched left on
+    # 2026-12-04: its only reader was a rule file nothing loaded.
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: 'pg_up|pg_settings_max_connections|pg_stat_database_numbackends|pg_stat_database_tup_fetched'
+        regex: 'pg_up|pg_settings_max_connections|pg_stat_database_numbackends'
         action: keep
 
   # Redis, through redis_exporter

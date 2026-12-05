@@ -425,7 +425,6 @@ async def planner_node_v3(
     # JOURNAL CONTEXT INJECTION (for planner reasoning)
     # =========================================================================
     journal_context = ""
-    journal_planner_debug: dict | None = None
     user_journals_enabled = (
         _c.journals_enabled if (_c := runtime_context_if_running()) is not None else False
     )
@@ -475,7 +474,6 @@ async def planner_node_v3(
                         session_id=thread_id_for_journal,
                     )
                     journal_context = journal_context_result or ""
-                    journal_planner_debug = planner_journal_debug_data
 
                 # User-model portrait — ambient diffusion (ADR-079 commit 3).
                 # Always full format for the planner since it informs reasoning.
@@ -632,7 +630,6 @@ async def planner_node_v3(
             STATE_KEY_EXECUTION_PLAN: planning_result.plan,
             STATE_KEY_PLANNING_RESULT: planning_result,
             STATE_KEY_VALIDATION_RESULT: validation_result,
-            "journal_planner_injection_debug": journal_planner_debug,
         }
         # BUG FIX 2026-01-14: Clear stale state after processing clarification
         # This prevents:
@@ -691,7 +688,6 @@ async def planner_node_v3(
             STATE_KEY_EXECUTION_PLAN: None,
             STATE_KEY_PLANNING_RESULT: planning_result,
             STATE_KEY_VALIDATION_RESULT: None,  # No plan = no validation needed
-            "journal_planner_injection_debug": journal_planner_debug,
         }
         # BUG FIX 2026-01-14: Clear stale state after processing clarification
         if should_clear_needs_replan:

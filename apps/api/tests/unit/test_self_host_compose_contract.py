@@ -269,8 +269,11 @@ def test_prometheus_probes_the_egress_proxy_health() -> None:
 
 
 #: Every compose file of the repository (the root ones discovered, so a new one is
-#: read), and every workflow's services and containers: one third-party image, one
-#: reference (the generalisation of the egress pin above, dependency lot 3).
+#: read), every workflow's services and containers, and the proxy the installer renders
+#: from a default written in Python: one third-party image, one reference (the
+#: generalisation of the egress pin above, dependency lot 3).
+_INSTALLER_COMPOSE = "scripts/install/compose.py"
+_INSTALLER_CADDY = re.compile(r"\$\{LIA_CADDY_IMAGE:-([^}]+)\}")
 _NESTED_COMPOSE_FILES = (
     "infrastructure/docker/compose.services.yml",
     "scripts/install/tests/runtime/docker-compose.disposable.yml",
@@ -300,7 +303,18 @@ def _image_references() -> list[tuple[tuple[str, str], str]]:
             container = job.get("container")
             if isinstance(container, dict) and container.get("image"):
                 found.append(((path.name, job_name), container["image"]))
+    # No compose file holds the installer's own proxy: read where it is written, or a
+    # bump of the demonstrator's Caddy that forgets it diverges under green guards
+    # (Dependabot #318 moved one reference of four, 2026-12-03).
+    found.append(((_INSTALLER_COMPOSE, "caddy"), _installer_caddy()))
     return found
+
+
+def _installer_caddy() -> str:
+    """The Caddy image an install runs when the operator names none."""
+    default = _INSTALLER_CADDY.search((ROOT / _INSTALLER_COMPOSE).read_text(encoding="utf-8"))
+    assert default, f"{_INSTALLER_COMPOSE} no longer renders a default Caddy image"
+    return default.group(1)
 
 
 def _repository(image: str) -> str:
@@ -347,13 +361,8 @@ def test_the_self_host_catalogue_pins_what_production_runs() -> None:
         )
     }
     production = _load("docker-compose.prod.yml")["services"]
-    caddy = re.search(
-        r"\$\{LIA_CADDY_IMAGE:-([^}]+)\}",
-        (ROOT / "scripts/install/compose.py").read_text(encoding="utf-8"),
-    )
-    assert caddy, "scripts/install/compose.py no longer renders a default Caddy image"
 
     expected = {
         service: production[service]["image"] for service in catalogue if service in production
-    } | {"caddy": caddy.group(1)}
+    } | {"caddy": _installer_caddy()}
     assert catalogue == expected

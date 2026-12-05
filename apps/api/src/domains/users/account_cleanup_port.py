@@ -17,6 +17,15 @@ class AccountCleanupPort(Protocol):
         """Remove exact account namespaces through the native Store API."""
         ...
 
+    async def release_orphan_work(self, owner: UUID) -> None:
+        """Free what workers killed outright left holding the account, before it is staged.
+
+        Its turn, its Live session and its file effects, each only once PostgreSQL attests
+        the worker's session gone (ADR-378 amendment 2026-12-04). Never raises: what cannot
+        be freed holds the erasure back, as it always did.
+        """
+        ...
+
 
 _cleanup: AccountCleanupPort | None = None
 

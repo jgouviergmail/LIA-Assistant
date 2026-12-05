@@ -159,7 +159,9 @@ describe('SETTINGS_SEARCH_META — describes the page it claims to describe', ()
     // 74 (2026-11-26): « Media » joined Preferences / Voice & Media, beside the radio:
     // the country of the TV guide and the cinema, the opening views, the favourite channels.
     // 75: News sources, topics, collection frequency and optional AI choices.
-    expect(TOKENS).toHaveLength(75);
+    // 76 (2026-12-04, ADR-046 amendment): « Job agenda » joined the administration,
+    // every background job, how often, and when it runs next.
+    expect(TOKENS).toHaveLength(76);
   });
 
   it.each(Object.keys(LOCALES) as LocaleCode[])(

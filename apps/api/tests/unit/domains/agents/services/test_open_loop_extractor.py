@@ -370,32 +370,12 @@ class TestExtractionDebugCache:
     the SSE generator pops the result after await_run_id_tasks and emits it
     as a debug_metrics_update chunk."""
 
-    def test_store_and_pop_roundtrip(self):
-        from src.domains.agents.services.open_loop_extractor import (
-            _store_extraction_debug,
-            pop_extraction_debug,
-        )
-
-        payload = {"items_parsed": 1, "opened": 1, "closed": 0, "skipped": 0, "items": []}
-        _store_extraction_debug("run-dbg-1", payload)
-
-        assert pop_extraction_debug("run-dbg-1") == payload
-        # Pop-once contract: a second pop returns None
-        assert pop_extraction_debug("run-dbg-1") is None
-
-    def test_pop_evicts_stale_entries(self):
-        import src.domains.agents.services.open_loop_extractor as mod
-
-        mod._store_extraction_debug("run-stale", {"items_parsed": 0})
-        with patch.object(mod._time, "monotonic", return_value=mod._time.monotonic() + 10_000):
-            assert mod.pop_extraction_debug("run-stale") is None
-
-    async def test_run_extraction_stores_debug(self):
+    @pytest.mark.parametrize("visible", [False, True])
+    async def test_run_extraction_publishes_only_when_visible(self, visible: bool) -> None:
         from contextlib import asynccontextmanager
 
         from src.domains.agents.services.open_loop_extractor import (
             _run_extraction,
-            pop_extraction_debug,
         )
 
         repo = MagicMock()
@@ -412,7 +392,11 @@ class TestExtractionDebugCache:
         extraction = OpenLoopExtraction(
             items=[OpenLoopItem(action="open", subject="envoyer le devis à Marie")]
         )
+        from tests.helpers.debug_observation import observing
+
+        owner_id = uuid4()
         with (
+            observing("run-dbg-2", owner_id=owner_id) as observer,
             patch("src.infrastructure.database.session.get_db_context", new=_db_ctx),
             patch(
                 "src.domains.open_loops.repository.OpenLoopRepository",
@@ -440,32 +424,24 @@ class TestExtractionDebugCache:
                 AsyncMock(),
             ),
         ):
+            observer.visible = visible
             await _run_extraction(
-                str(uuid4()),
+                str(owner_id),
                 [HumanMessage(content="je dois envoyer le devis à Marie")],
                 "thread-1",
                 "run-dbg-2",
                 zone=UTC,
             )
 
-        dbg = pop_extraction_debug("run-dbg-2")
-        assert dbg is not None
-        assert dbg["items_parsed"] == 1
-        assert dbg["opened"] == 1
+        repo.create.assert_awaited_once()
+        if not visible:
+            assert observer.events == []
+            return
+        facts = [event for event in observer.events if event.kind == "extraction"]
+        assert len(facts) == 1
+        dbg = facts[0].data
+        assert dbg["items_parsed"] == 1 and dbg["opened"] == 1
         assert dbg["items"][0]["subject"] == "envoyer le devis à Marie"
-        assert dbg["items"][0]["direction"] == "user_owes"
-
-    def test_store_evicts_stale_entries_without_any_pop(self):
-        """When the debug panel is never enabled, nothing ever pops: the
-        STORE side must run the TTL eviction too, or the cache grows for
-        the whole process lifetime (one entry per turn)."""
-        import src.domains.agents.services.open_loop_extractor as mod
-
-        mod._store_extraction_debug("run-old", {"items_parsed": 0})
-        with patch.object(mod._time, "monotonic", return_value=mod._time.monotonic() + 10_000):
-            mod._store_extraction_debug("run-new", {"items_parsed": 1})
-            assert "run-old" not in mod._extraction_debug_results
-            assert mod.pop_extraction_debug("run-new") == {"items_parsed": 1}
 
 
 @pytest.mark.unit

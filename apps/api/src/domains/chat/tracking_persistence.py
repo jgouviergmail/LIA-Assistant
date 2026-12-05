@@ -16,8 +16,6 @@ from src.domains.chat.batch_repository import UsageBatchRepository
 from src.domains.chat.repository import ChatRepository
 from src.domains.chat.run_records import (
     _run_google_api_records,
-    _run_image_generation_records,
-    _run_records,
     _run_tts_records,
     evict_excess_runs,
 )
@@ -64,12 +62,8 @@ def acknowledge_usage(tracker: TrackingContext, batch: UsageBatch) -> None:
     tracker._total_committed_records += len(batch.nodes)
     tracker._message_count_committed = True
     if tracker._publish_run_records:
-        _run_records.setdefault(tracker.run_id, []).extend(batch.nodes)
         _run_google_api_records.setdefault(tracker.run_id, []).extend(batch.google)
-        _run_image_generation_records.setdefault(tracker.run_id, []).extend(batch.images)
         _run_tts_records.setdefault(tracker.run_id, []).extend(batch.tts)
-    tracker._committed_records_copy.extend(batch.nodes)
-    tracker._committed_google_api_copy.extend(batch.google)
     del tracker._node_records[: len(batch.nodes)]
     del tracker._google_api_records[: len(batch.google)]
     del tracker._image_generation_records[: len(batch.images)]

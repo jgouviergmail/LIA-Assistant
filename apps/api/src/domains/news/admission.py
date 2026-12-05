@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.constants import NEWS_TRANSLATION_QUEUE_MAX
 from src.core.security.utils import encrypt_data
 from src.domains.news.ai.eligibility import require_assist_evidence
 from src.domains.news.ai.identity import evidence_key
@@ -25,6 +26,7 @@ from src.domains.news.job_state import (
     NewsJobReceipt,
     NewsJobRequest,
     NewsJobState,
+    NewsOperation,
     NewsWorkClass,
 )
 from src.domains.news.jobs_repository import NewsJobsRepository
@@ -170,7 +172,13 @@ class NewsAdmission:
         return await self.jobs.receipt(row)
 
     async def _check_automatic_backlog(self, owner: UUID, request: NewsJobRequest) -> None:
-        """One automatic job per account/function at a time; later work reads the current corpus.
+        """Bound an account's waiting automatic work, per function.
+
+        A reading of the feed reads the current corpus: one at a time, the next one reads
+        what arrived meanwhile. A title translation is one article's own work: up to
+        ``NEWS_TRANSLATION_QUEUE_MAX`` wait together, so how fast foreign titles become
+        readable no longer depends on how often a pass comes round. Their calls still leave
+        one at a time per account, the person's own requests first (``claim_due_jobs``).
 
         A job whose outcome is unknown is over: it is never sent again (its identity joins
         any identical request), and it does not hold its function. Counting it here froze
@@ -178,8 +186,14 @@ class NewsAdmission:
         """
         if request.work_class == NewsWorkClass.INTERACTIVE:
             return
-        current = await self.db.scalar(
-            select(NewsJob.id)
+        bound = (
+            NEWS_TRANSLATION_QUEUE_MAX
+            if request.operation == NewsOperation.TRANSLATE_METADATA
+            else 1
+        )
+        waiting = await self.db.scalar(
+            select(func.count())
+            .select_from(NewsJob)
             .where(
                 NewsJob.user_id == owner,
                 NewsJob.operation == request.operation,
@@ -187,10 +201,10 @@ class NewsAdmission:
                 NewsJob.work_class != NewsWorkClass.INTERACTIVE,
                 NewsJob.state.in_((NewsJobState.QUEUED, NewsJobState.RUNNING)),
             )
-            .limit(1)
         )
-        if current is not None:
-            refuse(NewsError.BUSY, 409)
+        if (waiting or 0) >= bound:
+            # Work nobody asked for, waiting its turn: an ordinary outcome, not a refusal.
+            refuse(NewsError.BUSY, 409, log_level="info")
 
     async def mark_call_dispatched(
         self, claim: NewsJobClaim, call_id: UUID, *, now: datetime

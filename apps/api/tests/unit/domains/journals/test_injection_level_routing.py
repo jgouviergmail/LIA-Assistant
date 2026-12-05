@@ -72,6 +72,65 @@ def _offline_injection_dependencies():
 
 @pytest.mark.unit
 class TestOperationalInjectionLevelRouting:
+    async def test_close_during_fetch_stops_detail_projection_but_keeps_revisions(self) -> None:
+        from src.domains.journals import context_builder
+        from tests.helpers.debug_observation import observing
+
+        entry = _entry("WHEN asked, be precise")
+        repo = MagicMock()
+        repo.get_recent_for_user = AsyncMock(return_value=[])
+        with observing() as observer:
+
+            async def close_during_fetch(
+                *args: object, **kwargs: object
+            ) -> list[tuple[SimpleNamespace, float]]:
+                observer.visible = False
+                return [(entry, 0.9)]
+
+            repo.search_by_relevance = AsyncMock(side_effect=close_during_fetch)
+            with (
+                patch.object(context_builder, "JournalEntryRepository", return_value=repo),
+                patch.object(context_builder, "track_injected_entries"),
+                patch.object(context_builder, "_debug_entry") as project,
+            ):
+                block, metadata, ids = await context_builder.build_journal_context(
+                    uuid4(),
+                    "q",
+                    _make_db(_user()),
+                    query_embedding=[0.1] * 1536,
+                    include_debug=True,
+                    run_id="run",
+                )
+            project.assert_not_called()
+            repo.search_by_relevance.assert_awaited_once()
+            assert not observer.visible
+            assert observer.events == []
+        assert block and entry.content in block
+        assert ids == [str(entry.id)]
+        assert metadata == {"injected_revisions": {str(entry.id): entry.revision}}
+
+    async def test_business_reader_keeps_entries_without_a_debug_viewer(self) -> None:
+        from src.domains.journals import context_builder
+
+        entry = _entry("WHEN asked, be precise")
+        repo = MagicMock(
+            search_by_relevance=AsyncMock(return_value=[(entry, 0.9)]),
+            get_recent_for_user=AsyncMock(return_value=[]),
+        )
+        with (
+            patch.object(context_builder, "JournalEntryRepository", return_value=repo),
+            patch.object(context_builder, "track_injected_entries"),
+        ):
+            block, metadata, ids = await context_builder.build_journal_context(
+                uuid4(),
+                "q",
+                _make_db(_user()),
+                query_embedding=[0.1] * 1536,
+                include_entries=True,
+            )
+        assert block and metadata and metadata["entries"][0]["content"] == entry.content
+        assert ids == [str(entry.id)]
+
     def test_exclude_levels_constant(self) -> None:
         """L0 (private feedstock) and L3 (carried by portrait) are excluded."""
         assert JOURNAL_OPERATIONAL_INJECTION_EXCLUDE_LEVELS == ["L0", "L3"]
@@ -192,7 +251,7 @@ class TestOperationalInjectionLevelRouting:
                 "report",
                 _make_db(user),
                 query_embedding=[0.1] * 1536,
-                include_debug=True,
+                include_entries=True,
             )
         assert block is None and ids == []
         assert debug["entries_injected"] == 0

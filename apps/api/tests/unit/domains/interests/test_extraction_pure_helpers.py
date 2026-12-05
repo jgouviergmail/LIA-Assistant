@@ -113,7 +113,8 @@ class TestCacheRoundTrip:
     """The systemic rule: every serialized field survives the round trip."""
 
     # Deliberately NOT cached — asserted below so the exclusion stays a choice.
-    NOT_CACHED = {"llm_duration_ms", "_raw_result"}
+    # The visible observer's client snapshot belongs only to the original call.
+    NOT_CACHED = {"llm_duration_ms", "_raw_result", "_observed_model"}
 
     def test_every_field_is_either_cached_or_explicitly_excluded(self) -> None:
         declared = {field.name for field in fields(InterestAnalysisResult)}

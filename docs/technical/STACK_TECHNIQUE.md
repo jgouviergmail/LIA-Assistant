@@ -21,7 +21,7 @@ Ce document constitue la **reference officielle** des versions de toutes les tec
 
 | Technologie | Version Requise | Notes |
 |-------------|-----------------|-------|
-| **Node.js** | >=24.0.0 (web, CI) · 26.10.0 dans les images API et bac à sable | Version épinglée par empreinte dans chaque Dockerfile |
+| **Node.js** | >=24.0.0 (web, CI) · 26.13.1 dans les images API et bac à sable | Version épinglée par empreinte dans chaque Dockerfile |
 | **pnpm** | 10.x | Workspace monorepo |
 | **Python** | 3.14 (`>=3.14,<3.15`) | async/await natif |
 
@@ -87,7 +87,7 @@ Ce document constitue la **reference officielle** des versions de toutes les tec
 
 | Technologie | Version | Role |
 |-------------|---------|------|
-| **SQLAlchemy** | 2.0.54 | ORM async |
+| **SQLAlchemy** | 2.0.59 | ORM async |
 | **Alembic** | 1.18.4 | Migrations |
 | **asyncpg** | 0.31.0 | PostgreSQL driver async |
 | **psycopg** | 3.3.x | PostgreSQL driver |

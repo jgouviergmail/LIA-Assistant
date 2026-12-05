@@ -15,7 +15,8 @@ HITL Flow:
     2. Draft returned as StandardToolOutput with requires_confirmation=True
     3. task_orchestrator detects draft, sets pending_draft_critique
     4. draft_critique_node presents draft to user via interrupt()
-    5. User: CONFIRM → execute_draft() | EDIT → update | CANCEL → discard
+    5. User: CONFIRM → the draft executor runs it (``services/draft_executor.py``)
+       | EDIT → the draft is rebuilt | CANCEL → discarded
 
 Usage:
     from src.domains.agents.drafts import (
@@ -39,10 +40,6 @@ Usage:
 Created: 2025-11-27
 """
 
-from src.domains.agents.drafts.action_models import (
-    DraftActionRequest,
-    DraftActionResult,
-)
 from src.domains.agents.drafts.contact_factories import (
     create_contact_delete_draft,
     create_contact_draft,
@@ -131,9 +128,6 @@ __all__ = [
     "SmsDraftInput",
     "SmsDraftRecipient",
     "ReminderDeleteDraftInput",
-    # Models - Request/Result
-    "DraftActionRequest",
-    "DraftActionResult",
     # Service
     "DraftService",
     # Convenience functions

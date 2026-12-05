@@ -881,7 +881,7 @@ def test_capture_activated_skill_without_debug_panel(streaming_service):
     which early-returns when debug_panel_enabled=False — the skill badge
     never appeared for non-admin users.
     """
-    assert streaming_service._debug_panel_enabled is False
+    assert not hasattr(streaming_service, "_debug_panel_enabled")
 
     chunk = {
         "routing_history": [],
@@ -996,27 +996,16 @@ def test_capture_activated_skill_ignored_in_react_mode(streaming_service):
     assert streaming_service.activated_skill_name is None
 
 
-def test_a_draft_decision_replayed_before_the_router_leaves_the_panel(streaming_service):
-    """The first values chunk replays the checkpoint, and a response that failed
-    never cleared its draft decision: the debug panel drew the PREVIOUS turn's
-    decision. The turn's first router decision drops it, like the skill badge."""
-    streaming_service._debug_panel_enabled = True
-    stale = {"action": "confirm", "draft_type": "email", "draft_id": "d-old"}
-    streaming_service._process_values_chunk(
-        {"routing_history": [], "messages": [], "draft_action_result": stale},
-        last_sent_routing=None,
-    )
-    assert streaming_service._cached_draft_action_result == stale
+def test_checkpoint_values_are_never_copied_for_diagnostics(streaming_service):
+    from tests.helpers.debug_observation import observing
 
-    routing = MagicMock(
-        intention="conversation", confidence=0.9, context_label="general", next_node="response"
-    )
-    streaming_service._process_values_chunk(
-        {"routing_history": [routing], "messages": [], "draft_action_result": None},
-        last_sent_routing=None,
-    )
-
-    assert streaming_service._cached_draft_action_result is None
+    with observing() as probe:
+        streaming_service._process_values_chunk(
+            {"routing_history": [], "messages": [], "draft_action_result": {"draft_id": "old"}},
+            last_sent_routing=None,
+        )
+        assert probe.events == []
+        assert not hasattr(streaming_service, "_cached_draft_action_result")
 
 
 # ============================================================================

@@ -1114,7 +1114,7 @@ def run_failfast_validations() -> None:
     _install_original_reprojectors()
 
     # Enforce the PostgreSQL connection budget (F004): fail-fast in production,
-    # warn in development. The shipped prod profile fits (168 ≤ 195 usable), so an
+    # warn in development. The shipped prod profile fits (176 ≤ 195 usable), so an
     # overcommit in production is a genuinely mis-sized deployment — booting it
     # would intermittently exhaust the server, so we refuse to start instead.
     from src.core.config import settings

@@ -22,7 +22,6 @@ from pydantic_settings import BaseSettings
 from src.core.constants import (
     IMAGE_GENERATION_ENABLED_DEFAULT,
     IMAGE_GENERATION_ENCODING_QUALITY_DEFAULT,
-    IMAGE_GENERATION_MAX_IMAGES_DEFAULT,
     IMAGE_GENERATION_RATE_LIMIT_CALLS_DEFAULT,
     IMAGE_GENERATION_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
     IMAGE_GENERATION_RESULT_DOWNLOAD_TIMEOUT_SECONDS_DEFAULT,
@@ -48,20 +47,6 @@ class ImageGenerationSettings(BaseSettings):
             "Global feature flag for AI image generation. "
             "When false, the generate_image tool is not registered and the "
             "image_generation domain is not available in the planner catalogue."
-        ),
-    )
-
-    # ========================================================================
-    # Generation Constraints
-    # ========================================================================
-
-    image_generation_max_images_per_request: int = Field(
-        default=IMAGE_GENERATION_MAX_IMAGES_DEFAULT,
-        ge=1,
-        le=4,
-        description=(
-            "Maximum number of images a single tool call can generate. "
-            "Higher values increase cost proportionally."
         ),
     )
 

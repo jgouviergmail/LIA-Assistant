@@ -28,7 +28,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 - [News : fonctionnement](./technical/NEWS.md), [guide utilisateur](./guides/GUIDE_NEWS.md), [reprise après incident](./runbooks/NEWS_RECOVERY.md) et [ADR-402](./architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md) — preuves locales et limites de qualification dans le journal ci-dessous.
 
 - [News : analyse](./superpowers/plans/2026-11-30-news-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-news-implementation-plan.md), [validation](./superpowers/plans/2026-11-30-news-validation.md), [arbitrages éprouvés](./superpowers/plans/2026-12-01-news-decisions-and-proofs.md) et [journal d’implémentation](./superpowers/plans/2026-12-01-news-implementation-evidence.md) — sources web/RSS, traduction obligatoire, aides IA contrôlées, lecteur responsive et carte du dashboard ; implémentation en cours, non livrée.
-- [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves](./superpowers/plans/2026-11-30-debug-panel-evidence.md) et [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) — chronologie réelle, observation uniquement lorsque le panneau est visible, contrôle distribué éprouvé sur Redis jetable ; conception prête pour TDD, sans code métier.
+- [Panneau de diagnostic : analyse](./superpowers/plans/2026-11-30-debug-panel-analysis.md), [plan TDD](./superpowers/plans/2026-11-30-debug-panel-plan.md), [preuves de conception](./superpowers/plans/2026-11-30-debug-panel-evidence.md), [simulations](./superpowers/plans/2026-11-30-debug-panel-simulations.md) et [journal d'implémentation](./superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md) — observation liée à la visibilité, chronologie réelle, qualification et limites mesurées lot par lot.
 - [Accès externe : analyse](./superpowers/plans/2026-11-29-external-access-analysis.md), [spécification](./superpowers/specs/2026-11-29-external-access-design.md) et [plan](./superpowers/plans/2026-11-29-external-access-plan.md) — clé personnelle et API REST pour Raccourcis, Android, ESP32 et serveurs, serveur MCP 2026-07-28 avec OAuth 2.1, guides d'intégration dans les réglages ; proposition, sans code métier.
 - [Entraînement : textes longs, fenêtre, cache et voix — analyse préalable](./superpowers/plans/2026-11-24-training-long-texts-robustness-analysis.md) — Quartier des langues et Théâtre : fenêtre d'historique à l'écrit, refus précoce d'une scène trop longue, cache des appels répétés, budget oral par modèle vocal, garde des bornes de sortie ; proposition sans code métier.
 - [Interface adjustments — 2026-11-21](./superpowers/plans/2026-11-21-interface-adjustments-progress.md) — dashboard, weather, SMS, native health page and navigation refinements.
@@ -78,7 +78,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [INTERACTIVE_PAGES.md](./technical/INTERACTIVE_PAGES.md) | Les pages interactives (ADR-370) : un jeu, un quiz ou un petit outil écrit par le modèle et exécuté dans la conversation, dans un cadre isolé, avec son fichier `.html` |
 | [PROVENANCE_AND_CAPABILITIES.md](./technical/PROVENANCE_AND_CAPABILITIES.md) | Provenance bornée des conclusions et carte des capacités (ADR-201, ADR-204) |
 | [DEMO_INSTANCE.md](./technical/DEMO_INSTANCE.md) | Démonstrateur libre : image standard isolée, plafond, capacités, purge nocturne, surface vérifiée (ADR-216→218) |
-| [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Panneau de debug : trace en ordre d'exécution, chronologie ancrée au run, waterfall LLM (ADR-209) |
+| [DEBUG_PANEL.md](./technical/DEBUG_PANEL.md) | Diagnostic facultatif : visibilité, chronologie, faits enregistrés, coûts, droits et rétention (ADR-209) |
 | [ADR_INDEX.md](./architecture/ADR_INDEX.md) | Architecture Decision Records (400 ADR files) |
 
 ### Pour les Product Managers
@@ -171,7 +171,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 | [BRIEFING_DOMAIN.md](./technical/BRIEFING_DOMAIN.md) | Today Briefing — bounded context autonome sans LangGraph (ADR-077) : fetchers `asyncio.gather`, cache Redis par section, endpoints split cards/synthesis | ✅ |
 | [AI_ACT_TRACEABILITY.md](./technical/AI_ACT_TRACEABILITY.md) | Traçabilité (ADR-263, lots 5 à 9) : ce que LIA enregistre, ce que le scellement par compte prouve — et, dit noir sur blanc, ce qu'il ne prouve pas ; la carte de l'article 12 lot par lot, la fenêtre publiée, l'exploitation du notaire ; les registres lus par le modèle avec des totaux exacts (`get_my_activity_tool`, ADR-318) | ✅ |
 | [DIAGNOSTICS_DOMAIN.md](./technical/DIAGNOSTICS_DOMAIN.md) | Auto-diagnostic (ADR-247, ADR-266, ADR-361) : lecture Prometheus/Loki/Alertmanager qui ne lève jamais, catalogue de requêtes borné, auto-contrôle leader, sonde de sortie qui nomme l'étape fautive et confirme une coupure sur des essais espacés, mémoire d'incidents, diagnostic LLM budgété sur un dossier de preuves collecté au moment du diagnostic (recettes par clé de corrélation, échec ouvert source par source), advisor de dégradations sur le chemin de réponse | ✅ |
-| [DEBUG_PANEL_ARCHITECTURE.md](./technical/DEBUG_PANEL_ARCHITECTURE.md) | Debug Panel — flow des métriques de scoring (domaines, outils, intents) pour le tuning des thresholds | ✅ |
+| [DEBUG_PANEL_ARCHITECTURE.md](./technical/DEBUG_PANEL_ARCHITECTURE.md) | Observation passive : baux, transport indépendant, propriétaires, bornage et arrêt distribué | ✅ |
 
 ### Agents & Outils
 
@@ -326,7 +326,7 @@ Cette documentation couvre l'intégralité du projet **LIA** : un assistant IA c
 |----------|-------------|--------|
 | [OBSERVABILITY_AGENTS.md](./technical/OBSERVABILITY_AGENTS.md) | Stack Prometheus/Grafana/Loki/Tempo | ✅ |
 | [METRICS_REFERENCE.md](./technical/METRICS_REFERENCE.md) | 500+ métriques documentées | ✅ |
-| [GRAFANA_DASHBOARDS.md](./technical/GRAFANA_DASHBOARDS.md) | 34 dashboards Grafana | ✅ |
+| [GRAFANA_DASHBOARDS.md](./technical/GRAFANA_DASHBOARDS.md) | 35 dashboards Grafana | ✅ |
 | [GUIDE_OBSERVABILITY.md](./guides/GUIDE_OBSERVABILITY.md) | Guide observabilité quickstart | ✅ |
 | [GRAFANA_LANGFUSE_DASHBOARD.md](./technical/GRAFANA_LANGFUSE_DASHBOARD.md) | Intégration Grafana + Langfuse | ✅ |
 | [ALERTING.md](./technical/ALERTING.md) | Chaîne d'alerte (ADR-119) : Alertmanager e-mail, validation, troubleshooting | ✅ |
@@ -585,7 +585,7 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [DatabaseDown.md](./runbooks/alerts/DatabaseDown.md) | Base de données indisponible |
 | [ContainerDown.md](./runbooks/alerts/ContainerDown.md) | Container Docker down |
 | [HighCPUUsage.md](./runbooks/alerts/HighCPUUsage.md) | Utilisation CPU élevée |
-| [HighMemoryUsage.md](./runbooks/alerts/HighMemoryUsage.md) | Utilisation mémoire élevée (niveau **hôte**) |
+| [HighMemoryUsage.md](./runbooks/alerts/HighMemoryUsage.md) | Mémoire de l'**hôte** presque épuisée, cache de pages non compté, tenue 15 minutes — même mesure et même seuil que l'auto-contrôle (ADR-119) |
 | [ContainerMemoryNearLimit.md](./runbooks/alerts/ContainerMemoryNearLimit.md) | Conteneur proche de sa limite Compose — `working_set`, pas `usage` (ADR-119) |
 | [ApiWorkerMemoryHigh.md](./runbooks/alerts/ApiWorkerMemoryHigh.md) | Un worker uvicorn dont le tas dépasse le plafond — par `pid`, `anon` seulement (ADR-283) |
 | [DiskSpaceCritical.md](./runbooks/alerts/DiskSpaceCritical.md) | Espace disque critique |
@@ -598,7 +598,8 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 | [TunnelOriginOutagesRepeated.md](./runbooks/alerts/TunnelOriginOutagesRepeated.md) | Le tunnel perd une origine plus souvent qu'un déploiement ne l'explique (ADR-119) |
 | [TunnelMetricsStale.md](./runbooks/alerts/TunnelMetricsStale.md) | Le minuteur `lia-tunnel-metrics` n'écrit plus : les deux alertes du tunnel sont aveugles |
 | [AlertmanagerDown.md](./runbooks/alerts/AlertmanagerDown.md) | Chaîne de notification down (méta, ADR-119) |
-| [PKCEValidationFailures.md](./runbooks/alerts/PKCEValidationFailures.md) | Échecs de validation PKCE (OAuth) |
+| [OAuthCallbacksRefused.md](./runbooks/alerts/OAuthCallbacksRefused.md) | Retours OAuth refusés avant tout échange de jeton : état inconnu ou vérificateur PKCE absent, par fournisseur (ADR-119) |
+| [PKCEValidationFailures.md](./runbooks/alerts/PKCEValidationFailures.md) | Guide de dépannage PKCE (OAuth) ; l'alerte est `OAuthCallbacksRefused` |
 
 ### Alertes Base de Données
 
@@ -606,17 +607,22 @@ Les ADR-001 à ADR-008 n'ont pas de fichier dédié : ils sont documentés inlin
 |---------|-------------|
 | [CriticalDatabaseConnections.md](./runbooks/alerts/CriticalDatabaseConnections.md) | Connexions DB critiques |
 | [HighDatabaseConnections.md](./runbooks/alerts/HighDatabaseConnections.md) | Connexions DB élevées |
-| [CheckpointSaveSlowCritical.md](./runbooks/alerts/CheckpointSaveSlowCritical.md) | Checkpoint lent |
+| [PostgresConnectionsNearLimit.md](./runbooks/alerts/PostgresConnectionsNearLimit.md) | Connexions PostgreSQL proches de `max_connections`, toutes bases comptées (ADR-119) |
+| [CheckpointOperationsFailing.md](./runbooks/alerts/CheckpointOperationsFailing.md) | Sauvegardes ou lectures de l'état d'une discussion en échec, hors clôtures voulues (ADR-119, ADR-378) |
+| [CheckpointSaveSlowCritical.md](./runbooks/alerts/CheckpointSaveSlowCritical.md) | Guide de dépannage : checkpoint lent ; l'alerte est `CheckpointOperationsFailing` |
 
 ### Alertes LLM & Agents
 
 | Runbook | Description |
 |---------|-------------|
 | [LLMAPIFailureRateHigh.md](./runbooks/alerts/LLMAPIFailureRateHigh.md) | Taux échec API LLM |
+| [ChatTurnsFailing.md](./runbooks/alerts/ChatTurnsFailing.md) | Tours de conversation qui finissent sur une erreur, lus dans le registre des décisions (ADR-119, ADR-263) |
+| [OutOfTurnRunsFailing.md](./runbooks/alerts/OutOfTurnRunsFailing.md) | Une fonction hors conversation (assistance, briefing, coach, portrait, débrief d'appel) qui échoue, par surface (ADR-119, ADR-263) |
+| [InstanceSpendCeilingReached.md](./runbooks/alerts/InstanceSpendCeilingReached.md) | Le plafond de dépense journalier de l'instance refuse des appels de modèle (ADR-272) |
 | [DailyCostBudgetExceeded.md](./runbooks/alerts/DailyCostBudgetExceeded.md) | Budget quotidien dépassé |
 | [AgentsRouterLatencyHigh.md](./runbooks/alerts/AgentsRouterLatencyHigh.md) | Latence router élevée |
 | [AgentsRouterLowConfidenceHigh.md](./runbooks/alerts/AgentsRouterLowConfidenceHigh.md) | Confiance router faible |
-| [AgentsStreamingErrorRateHigh.md](./runbooks/alerts/AgentsStreamingErrorRateHigh.md) | Erreurs streaming |
+| [AgentsStreamingErrorRateHigh.md](./runbooks/alerts/AgentsStreamingErrorRateHigh.md) | Guide de dépannage : erreurs de streaming ; l'alerte est `ChatTurnsFailing` |
 | [AgentsTTFTViolation.md](./runbooks/alerts/AgentsTTFTViolation.md) | Violation TTFT |
 | [HighConversationResetRate.md](./runbooks/alerts/HighConversationResetRate.md) | Taux reset conversations |
 
@@ -689,7 +695,7 @@ section ne référence.
 | FastAPI | 0.163.2 | Framework API |
 | LangGraph | 1.2.14 | Orchestration multi-agents |
 | langchain-core | 1.5.6 | Core abstractions |
-| SQLAlchemy | 2.0.54 | ORM async |
+| SQLAlchemy | 2.0.59 | ORM async |
 | PostgreSQL | 16 + pgvector | Database + vector search |
 | redis (client Python) | 8.0.1 | Cache, sessions, rate limiting (serveur Redis 7.4) |
 | Pydantic | 2.14.3 | Validation données |
@@ -716,7 +722,7 @@ section ne référence.
 | Technologie | Usage |
 |-------------|-------|
 | Prometheus | 700+ métriques |
-| Grafana | 34 dashboards |
+| Grafana | 35 dashboards |
 | Loki | Logs agrégés |
 | Tempo | Traces distribuées |
 | Langfuse | LLM observability |

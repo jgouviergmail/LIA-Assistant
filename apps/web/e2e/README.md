@@ -219,6 +219,13 @@ docker run --rm --network container:lia-web-dev -e E2E_BASE_URL=http://127.0.0.1
   sh -c "npm ci --no-audit --no-fund && npx playwright test --reporter=list"
 ```
 
+The build writes into a tracked file: `next build` adds the type globs of the
+dist dir it builds into to `apps/web/tsconfig.json`'s `include`, here
+`.next-e2e/types/**/*.ts` and `.next-e2e/dev/types/**/*.ts`. Delete those two
+lines once the build is done. `scripts/audit/tsconfig_dist_dirs.py` refuses
+any dist dir but `.next` there, in the pre-commit hook (on the file the commit
+carries) and in the backend unit suite.
+
 A subset runs by naming its files after `npx playwright test`, as the showroom
 recipe below does. To keep the host's own install (Windows `.cmd` shims and
 all) out of the container's `npm ci`, mount a named volume over the package's

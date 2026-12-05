@@ -32,6 +32,17 @@ class NewsProviderBackpressure(NewsCallNotSent):
         self.retry_after = retry_after
 
 
+class NewsCallCancelledBeforeStart(NewsCallNotSent):
+    """The executor was stopped before the provider call began: nothing left, nothing refused it.
+
+    The reservation is released like any unsent attempt, the work waits for another one, and
+    the run that was stopped stays cancelled (the cancellation is its cause).
+    """
+
+    def __init__(self) -> None:
+        super().__init__("news_cancelled_before_start")
+
+
 async def close_unsent_attempt(
     claim: NewsJobClaim,
     call_id: UUID,

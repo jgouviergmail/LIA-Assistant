@@ -15,7 +15,12 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import BaseModel
 
 from src.core.config import get_settings, settings
-from src.core.constants import CALENDAR_WINDOW_READ_MAX, DEFAULT_USER_DISPLAY_TIMEZONE
+from src.core.constants import (
+    CALENDAR_WINDOW_READ_MAX,
+    DEFAULT_USER_DISPLAY_TIMEZONE,
+    GOOGLE_CALENDAR_DETAILS_FIELDS,
+    GOOGLE_CALENDAR_REQUIRED_FIELDS,
+)
 from src.core.i18n import get_locale_for_language
 from src.core.time_utils import normalize_to_rfc3339, now_utc
 from src.domains.agents.calendar.catalogue_manifests import (
@@ -86,6 +91,7 @@ from src.domains.agents.tools.draft_source_preview import (
     capture_preview_destination,
     capture_preview_source,
 )
+from src.domains.agents.tools.field_projection import projected_fields
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.runtime_helpers import (
@@ -183,10 +189,6 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         **kwargs: Any,
     ) -> dict[str, Any]:
         """Execute search events API call - business logic only."""
-        from src.core.constants import (
-            GOOGLE_CALENDAR_DETAILS_FIELDS,
-            GOOGLE_CALENDAR_REQUIRED_FIELDS,
-        )
         from src.domains.connectors.preferences.owner_defaults import (
             CALENDAR_PREFERENCE,
             read_owner_preference_name,
@@ -220,10 +222,9 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
 
         # Apply default fields and ensure required fields are always included
         # Architecture v2.0: Always return full details (unified tool)
-        fields_to_use = fields if fields else GOOGLE_CALENDAR_DETAILS_FIELDS
-        for required_field in GOOGLE_CALENDAR_REQUIRED_FIELDS:
-            if required_field not in fields_to_use:
-                fields_to_use = [required_field] + list(fields_to_use)
+        fields_to_use = projected_fields(
+            fields, GOOGLE_CALENDAR_DETAILS_FIELDS, GOOGLE_CALENDAR_REQUIRED_FIELDS
+        )
 
         # CRITICAL FIX: Always default time_min to NOW if not specified
         # This prevents returning past events from 2017!
@@ -354,6 +355,7 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             "locale": locale,
             "truncated": truncated,
             "search": search,
+            "coverage": list(fields_to_use),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -388,6 +390,7 @@ class SearchEventsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             locale=locale,
             calendar_id=calendar_id,
             truncated=truncated,
+            coverage=result.get("coverage"),
         )
         search = result.get("search")
         if not search:
@@ -474,17 +477,12 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         requested_calendar: str | None = None,
     ) -> dict[str, Any]:
         """Execute single event details fetch."""
-        from src.core.constants import (
-            GOOGLE_CALENDAR_DETAILS_FIELDS,
-            GOOGLE_CALENDAR_REQUIRED_FIELDS,
-        )
 
         # Apply default fields and ensure required fields are always included
         # IMPORTANT: Always include "summary" to ensure event titles are displayed
-        fields_to_use = fields if fields else GOOGLE_CALENDAR_DETAILS_FIELDS
-        for required_field in GOOGLE_CALENDAR_REQUIRED_FIELDS:
-            if required_field not in fields_to_use:
-                fields_to_use = [required_field] + list(fields_to_use)
+        fields_to_use = projected_fields(
+            fields, GOOGLE_CALENDAR_DETAILS_FIELDS, GOOGLE_CALENDAR_REQUIRED_FIELDS
+        )
 
         # Resolve default calendar from user preferences
         calendar_id = await resolve_event_calendar(
@@ -513,6 +511,7 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             "locale": locale,
             "mode": "single",
             "calendar_id": calendar_id,
+            "coverage": list(fields_to_use),
         }
 
     async def _execute_batch(
@@ -529,16 +528,10 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
         """
         import asyncio
 
-        from src.core.constants import (
-            GOOGLE_CALENDAR_DETAILS_FIELDS,
-            GOOGLE_CALENDAR_REQUIRED_FIELDS,
-        )
-
         # Apply default fields
-        fields_to_use = fields if fields else GOOGLE_CALENDAR_DETAILS_FIELDS
-        for required_field in GOOGLE_CALENDAR_REQUIRED_FIELDS:
-            if required_field not in fields_to_use:
-                fields_to_use = [required_field] + list(fields_to_use)
+        fields_to_use = projected_fields(
+            fields, GOOGLE_CALENDAR_DETAILS_FIELDS, GOOGLE_CALENDAR_REQUIRED_FIELDS
+        )
 
         # Resolve default calendar from user preferences
         calendar_id = await resolve_event_calendar(
@@ -588,6 +581,7 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             "mode": "batch",
             "errors": errors if errors else None,
             "calendar_id": calendar_id,
+            "coverage": list(fields_to_use),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -623,6 +617,7 @@ class GetEventDetailsTool(ToolOutputMixin, ConnectorTool[GoogleCalendarClient]):
             user_timezone=user_timezone,
             locale=locale,
             calendar_id=calendar_id,
+            coverage=result.get("coverage"),
         )
 
         # Build enhanced message based on mode

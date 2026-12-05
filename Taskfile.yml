@@ -1311,7 +1311,7 @@ tasks:
     cmds:
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
           --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
-          check rules /cfg/recording_rules.yml /cfg/alerts-core.yml
+          check rules /cfg/recording_rules.yml /cfg/alerts-core.yml /cfg/alerts-core.development.yml
       - cmd: docker run --rm -v "{{.ROOT_DIR}}/infrastructure/observability/prometheus:/cfg"
           --entrypoint promtool prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
           test rules /cfg/tests/alerts_core_test.yml
@@ -1486,7 +1486,7 @@ tasks:
         platforms: [linux, darwin]
 
   lint:observability:
-    desc: Validate Grafana dashboards + Prometheus rules (structural, F025; every series read has a producer, AC-006)
+    desc: Validate Grafana dashboards + Prometheus rules (structural, F025; every series read has a producer, AC-006; the dashboard conventions, ADR-333; the runbook index is the rule file, ADR-119)
     cmds:
       - cmd: apps/api/.venv/Scripts/python scripts/observability/validate_observability.py
         platforms: [windows]
@@ -1496,6 +1496,38 @@ tasks:
         platforms: [windows]
       - cmd: apps/api/.venv/bin/python scripts/audit/measure_metric_coverage.py --producers
         platforms: [linux, darwin]
+      - cmd: apps/api/.venv/Scripts/python scripts/observability/dashboard_lint.py
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/observability/dashboard_lint.py
+        platforms: [linux, darwin]
+      - cmd: apps/api/.venv/Scripts/python scripts/observability/runbook_index.py
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/observability/runbook_index.py
+        platforms: [linux, darwin]
+
+  # What a machine can decide of a dashboard is decided here, never by hand: the
+  # skeleton, the datasource references, the panel ids and positions, the query
+  # mode of a single figure, the zero fallback, the file's canonical text. Add a
+  # panel with its `w` and `h` at the end of its row, then run this.
+  dashboards:fix:
+    desc: Rewrite every Grafana dashboard in its canonical form, then report what only a person can repair (ADR-333)
+    cmds:
+      - cmd: apps/api/.venv/Scripts/python scripts/observability/dashboard_lint.py --fix
+        platforms: [windows]
+      - cmd: apps/api/.venv/bin/python scripts/observability/dashboard_lint.py --fix
+        platforms: [linux, darwin]
+
+  # Grafana loads its provisioned dashboards at start, and when asked. The 10-second
+  # re-read its provider declares did not pick up a changed file on the development
+  # stack (measured 2026-12-04, twice, 45 s each): ask, do not wait. The credentials
+  # are the container's own and never leave it.
+  dashboards:reload:
+    desc: Make the development Grafana load the dashboard files as they stand (ADR-333)
+    cmds:
+      - >-
+        docker compose -f docker-compose.dev.yml exec -T grafana sh -c
+        'curl -fsS -X POST -u "$GF_SECURITY_ADMIN_USER:$GF_SECURITY_ADMIN_PASSWORD"
+        http://127.0.0.1:3000/api/admin/provisioning/dashboards/reload'
 
   lint:cycles:
     desc: Ratchet runtime domain import cycles (shrink-only; fails on new cycles — F009)
@@ -1521,6 +1553,21 @@ tasks:
       # test code obeys the production contracts. A module joins once typed and
       # never leaves (MyPy only checks src otherwise).
       TYPED_TESTS: >-
+        tests/helpers/debug_observation.py tests/helpers/observation_process.py
+        tests/helpers/debug_execution.py
+        tests/unit/infrastructure/observability/test_debug_callback_flow.py
+        tests/unit/infrastructure/observability/test_debug_execution_contract.py
+        tests/unit/infrastructure/llm/test_jev_debug_flow.py
+        tests/unit/domains/llm_config/test_jev_registry.py
+        tests/integration/test_jev_debug.py
+        tests/unit/core/test_debug_observation.py tests/unit/core/test_debug_observation_port.py
+        tests/unit/infrastructure/debug_observation
+        tests/integration/infrastructure/debug_observation
+        tests/integration/domains/agents/test_debug_history.py
+        tests/unit/domains/agents/api/test_debug_history_lifetime.py
+        tests/unit/domains/agents/api/test_debug_observations.py
+        tests/unit/domains/agents/services/streaming/test_observation.py
+        tests/unit/domains/agents/services/test_memory_observation.py
         tests/unit/domains/world/test_optional_game_metadata.py
         tests/unit/infrastructure/mcp/test_oauth_http.py
         tests/unit/infrastructure/mcp/test_oauth_pinned_requests.py
@@ -1544,8 +1591,26 @@ tasks:
         tests/unit/infrastructure/proactive/test_private_session_discussion.py
         tests/unit/test_discussion_source_read_mark_guard.py
         tests/unit/domains/radio/test_private_sessions_reader.py
+        tests/integration/infrastructure/streaming/test_orphan_recovery.py
+        tests/integration/infrastructure/streaming/test_orphan_recovery_process.py
+        tests/integration/infrastructure/streaming/test_orphan_recovery_reset.py
+        tests/fixtures/liveness_worker.py
+        tests/unit/infrastructure/streaming/test_orphan_recovery_callers.py
+        tests/unit/infrastructure/streaming/test_admission_gate.py
+        tests/unit/infrastructure/database/test_worker_liveness_guard.py
+        tests/unit/infrastructure/startup/test_worker_liveness_lifecycle.py
+        tests/fixtures/worker_liveness.py
+        tests/unit/infrastructure/database/test_orphan_work_guard.py
+        tests/integration/infrastructure/database/test_dead_boots_door.py
+        tests/integration/domains/focus/test_focus_orphans.py
+        tests/integration/domains/training/test_training_orphans.py
+        tests/integration/infrastructure/streaming/test_live_orphans.py
+        tests/integration/infrastructure/test_file_work_orphans.py
+        tests/unit/domains/voice/test_engine_watch.py
         tests/unit/domains/agents/effects/test_decision_filers_guard.py
         tests/unit/infrastructure/scheduler/test_news_decisions.py
+        tests/unit/domains/news/test_translation_figures.py
+        tests/unit/domains/news/test_refusal_levels.py
         tests/integration/test_checkpointer.py
         tests/integration/test_sms_display_qualification.py
         tests/_git_sandbox.py tests/_repo_paths.py tests/_routes.py

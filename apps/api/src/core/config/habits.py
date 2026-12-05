@@ -29,7 +29,6 @@ from src.core.constants import (
     HABITS_MAX_HABITS_PER_KIND_DEFAULT,
     HABITS_MIN_NEFF_WEEKDAY_DEFAULT,
     HABITS_MIN_NEFF_WEEKEND_DEFAULT,
-    HABITS_PRESENCE_CLIENT_THROTTLE_MINUTES_DEFAULT,
     HABITS_PRESENCE_LAST_TTL_DAYS_DEFAULT,
     HABITS_PRESENCE_MIN_DEFAULT,
     HABITS_PROFILE_JOB_HOUR_UTC_DEFAULT,
@@ -313,13 +312,6 @@ class HabitsSettings(BaseSettings):
         "Requires habits_enabled. ON by default since 2026-09-11 (Q5): a person who "
         "reads without typing is present, and a rhythm learned from typed turns "
         "alone silenced two accounts that only read.",
-    )
-    habits_presence_client_throttle_minutes: int = Field(
-        default=HABITS_PRESENCE_CLIENT_THROTTLE_MINUTES_DEFAULT,
-        ge=1,
-        le=120,
-        description="Minimum minutes between two presence pings from one client "
-        "(published to the frontend; the server banks at most one hour per local hour).",
     )
     habits_presence_last_ttl_days: int = Field(
         default=HABITS_PRESENCE_LAST_TTL_DAYS_DEFAULT,

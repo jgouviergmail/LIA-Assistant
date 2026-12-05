@@ -28,6 +28,7 @@ from src.domains.focus.policy import settle_interval
 from src.domains.focus.repository import FocusRepository, apply_timing, database_now, timing
 from src.infrastructure.account_exports import get_account_exports
 from src.infrastructure.database.owner_lock import INSTANCE_OWNER, hold_owner_lock
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,9 @@ class FocusAttempts:
                 run_id=run_id,
                 owner_token=token,
                 worker_boot_id=WORKER_BOOT_ID,
+                # The server attests, in this very transaction, that this boot holds its
+                # liveness lock: only then is the slot freed once the boot is gone.
+                liveness_attested=await boot_holds_its_lock(self.db, WORKER_BOOT_ID),
                 phase="reserved",
                 outcome="pending",
                 focus_revision=authority.focus_revision,

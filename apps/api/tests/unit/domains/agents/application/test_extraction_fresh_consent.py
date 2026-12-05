@@ -124,10 +124,6 @@ async def test_optout_during_paid_model_preserves_accounting_and_refuses_late_wr
             return_value=SimpleNamespace(model="test-model"),
         ),
         patch(
-            "src.domains.agents.services.memory_extractor.tokens_from_response",
-            return_value=SimpleNamespace(prompt=3, cached=0, completion=2),
-        ),
-        patch(
             "src.domains.agents.services.memory_extractor.start_extraction_observation",
             return_value=MagicMock(),
         ),

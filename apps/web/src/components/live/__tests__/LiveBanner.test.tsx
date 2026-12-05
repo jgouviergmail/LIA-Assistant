@@ -1,7 +1,9 @@
 /**
  * LiveBanner — a status line above the thread (ADR-299, spec A11): a named
  * region, live captions, mute / stop / end reachable by
- * keyboard, nothing while idle, and an unexpected ending told once.
+ * keyboard, nothing while idle, and an unexpected ending told once. Where the
+ * session's model sees, the camera: offered beside the microphone, its preview
+ * and witness while on, a refusal told once (ADR-299 amendment 2026-12-04).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -19,6 +21,8 @@ const session = {
   startTraining: vi.fn(async () => {}),
   end: vi.fn(async () => {}),
   toggleMute: vi.fn(),
+  toggleCamera: vi.fn(async () => {}),
+  switchCamera: vi.fn(async () => {}),
   extend: vi.fn(async () => true),
   declineExtension: vi.fn(),
   standby: vi.fn(async () => {}),
@@ -40,6 +44,115 @@ function asleep(wakeWord: 'listening' | 'loading' | 'unavailable' = 'listening')
   store.enterStandby({ at: Date.now(), deadline: Date.now() + 3_600_000 });
   store.setWakeWord(wakeWord, wakeWord === 'listening' ? 'Dis LIA' : null);
 }
+
+/** The policy the API publishes for a session whose model sees. */
+const VIDEO = {
+  frame_interval_ms: 1000,
+  max_edge_px: 768,
+  jpeg_quality: 0.7,
+  resolution: 'medium' as const,
+};
+
+describe('the camera of a live session', () => {
+  beforeEach(() => {
+    useLiveStore.getState().reset();
+    vi.clearAllMocks();
+    // jsdom has no MediaStream: a bare one stands in, its identity all the preview reads.
+    vi.stubGlobal('MediaStream', class {});
+  });
+
+  it('is not offered where the session published no policy', () => {
+    live();
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'live.camera.toggle' })).toBeNull();
+  });
+
+  it('is offered beside the microphone, off until the person turns it on', async () => {
+    live();
+    useLiveStore.getState().setVideo(VIDEO);
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+
+    const control = screen.getByRole('button', { name: 'live.camera.toggle' });
+    expect(control).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('live-camera-preview')).toBeNull();
+    await userEvent.click(control);
+    expect(session.toggleCamera).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows what LIA sees while on, with its witness and the other camera', async () => {
+    live();
+    useLiveStore.getState().setVideo(VIDEO);
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    const stream = new MediaStream();
+
+    act(() =>
+      useLiveStore
+        .getState()
+        .setCamera({ status: 'on', facing: 'user', stream, canSwitch: true, refusal: null })
+    );
+
+    expect(screen.getByRole('button', { name: 'live.camera.toggle' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    const preview = screen.getByLabelText('live.camera.preview');
+    expect(preview).toHaveProperty('srcObject', stream);
+    expect(screen.getByText('live.camera.on_notice')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'live.camera.switch' }));
+    expect(session.switchCamera).toHaveBeenCalledTimes(1);
+
+    // Off, the preview leaves and lets go of the stream.
+    act(() =>
+      useLiveStore
+        .getState()
+        .setCamera({ status: 'off', facing: 'user', stream: null, canSwitch: true, refusal: null })
+    );
+    expect(screen.queryByTestId('live-camera-preview')).toBeNull();
+    expect(preview).toHaveProperty('srcObject', null);
+  });
+
+  it('opens nothing more while the camera opens, the press refused', async () => {
+    live();
+    useLiveStore.getState().setVideo(VIDEO);
+    useLiveStore
+      .getState()
+      .setCamera({
+        status: 'starting',
+        facing: 'user',
+        stream: null,
+        canSwitch: false,
+        refusal: null,
+      });
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+
+    const control = screen.getByRole('button', { name: 'live.camera.toggle' });
+    expect(control).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(control);
+    expect(session.toggleCamera).not.toHaveBeenCalled();
+  });
+
+  it('is not offered asleep: a sleeping session holds no camera', () => {
+    asleep();
+    useLiveStore.getState().setVideo(VIDEO);
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'live.camera.toggle' })).toBeNull();
+  });
+
+  it.each(['denied', 'unavailable'] as const)('tells a refusal once, by its kind (%s)', refusal => {
+    live();
+    useLiveStore.getState().setVideo(VIDEO);
+    renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
+
+    act(() =>
+      useLiveStore
+        .getState()
+        .setCamera({ status: 'off', facing: 'user', stream: null, canSwitch: false, refusal })
+    );
+
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith(`live.camera.${refusal}`);
+  });
+});
 
 describe('LiveBanner', () => {
   beforeEach(() => {
@@ -298,6 +411,7 @@ describe('LiveBanner', () => {
       tokens: {
         textIn: 1029,
         audioIn: 198,
+        videoIn: 0,
         textOut: 20,
         audioOut: 48,
         thoughts: 115,
@@ -329,7 +443,15 @@ describe('LiveBanner', () => {
       null
     );
     store.reportUsage({
-      tokens: { textIn: 100, audioIn: 50, textOut: 10, audioOut: 20, thoughts: 0, context: 180 },
+      tokens: {
+        textIn: 100,
+        audioIn: 50,
+        videoIn: 0,
+        textOut: 10,
+        audioOut: 20,
+        thoughts: 0,
+        context: 180,
+      },
     });
     renderWithProviders(<LiveBanner session={session} onStopAll={vi.fn()} />);
     expect(screen.getByTestId('live-meter')).toHaveTextContent('live.meter.cost_unavailable');

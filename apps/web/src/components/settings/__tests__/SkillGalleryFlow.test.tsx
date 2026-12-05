@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+import { appConfigFixture } from '@/__tests__/fixtures/app-config';
 import { renderWithProviders, screen } from '@/__tests__/test-utils';
 import apiClient from '@/lib/api-client';
 
@@ -17,6 +18,22 @@ vi.mock('@/hooks/useSkills', async importOriginal => {
   return { ...original, useSkills };
 });
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// The keys panel has tests of its own (SkillKeysPanel.test.tsx): here, WHOSE keys it is given.
+vi.mock('@/components/settings/skill-keys/SkillKeysPanel', () => ({
+  SkillKeysPanel: ({
+    scope,
+    offered,
+  }: {
+    scope: { kind: string; id: string };
+    offered: boolean;
+  }) => (
+    <div
+      data-testid="skill-keys"
+      data-scope={`${scope.kind}:${scope.id}`}
+      data-offered={String(offered)}
+    />
+  ),
+}));
 const { useAppConfig } = vi.hoisted(() => ({ useAppConfig: vi.fn() }));
 vi.mock('@/hooks/useAppConfig', async importOriginal => {
   const original = await importOriginal<typeof import('@/hooks/useAppConfig')>();
@@ -94,7 +111,29 @@ describe('SkillsSettings gallery', () => {
     // Undeclared channels ⇒ the "text" default chip + the undeclared note.
     expect(screen.getByText('settings.skills.gallery.channel_text')).toBeInTheDocument();
     expect(screen.getByText('settings.skills.gallery.channels_undeclared')).toBeInTheDocument();
+    // An older API names no id: there is nothing to keep a key under.
+    expect(screen.queryByTestId('skill-keys')).toBeNull();
   });
+
+  it.each(['user', 'admin'] as const)(
+    'the detail sheet holds the keys of ITS skill, for a %s skill too (a shared one keeps each person their own)',
+    async scope => {
+      useSkills.mockReturnValue(hook({ skills: [skill({ scope, skill_id: 'skill-42' })] }));
+      useAppConfig.mockReturnValue({
+        config: appConfigFixture({ features: { skills_enabled: true } }),
+        loading: false,
+        error: null,
+      });
+      const { user } = renderSkills();
+      await user.click(screen.getByText(`settings.skills.${scope}_section_title`));
+      await user.click(
+        screen.getByRole('button', { name: /settings\.skills\.gallery\.open_details/ })
+      );
+      expect(screen.getByTestId('skill-keys')).toHaveAttribute('data-scope', 'skill:skill-42');
+      // The skills' door, read by the section and passed down: keeping a key is their act.
+      expect(screen.getByTestId('skill-keys')).toHaveAttribute('data-offered', 'true');
+    }
+  );
 
   it('a third-party skill is marked and says it runs isolated (ADR-327)', async () => {
     useSkills.mockReturnValue(hook({ skills: [skill({ provenance: 'library', skill_id: 's1' })] }));

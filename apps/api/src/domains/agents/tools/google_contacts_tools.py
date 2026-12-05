@@ -28,6 +28,7 @@ Pattern:
 """
 
 import time
+from collections.abc import Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -37,6 +38,7 @@ from langchain_core.tools import InjectedToolArg
 from pydantic import BaseModel, Field
 
 from src.core.config import get_settings
+from src.core.constants import GOOGLE_CONTACTS_ALL_FIELDS, GOOGLE_CONTACTS_REQUIRED_FIELDS
 from src.core.field_names import (
     FIELD_CACHED_AT,
     FIELD_ERROR_TYPE,
@@ -73,6 +75,7 @@ from src.domains.agents.tools.draft_source_preview import (
     require_preview_record,
 )
 from src.domains.agents.tools.exceptions import ToolValidationError
+from src.domains.agents.tools.field_projection import projected_fields
 from src.domains.agents.tools.mixins import ToolOutputMixin
 from src.domains.agents.tools.output import UnifiedToolOutput
 from src.domains.agents.tools.validation_helpers import (
@@ -103,6 +106,9 @@ _CONTACT_SELECTION = SemanticDisposition(
 # ============================================================================
 # FIELD NAME NORMALIZATION (Manifest-Based)
 # ============================================================================
+
+
+_ReadMask = tuple[list[str], list[str] | None]
 
 
 def normalize_field_names(tool_name: str, fields: list[str] | None) -> list[str] | None:
@@ -175,6 +181,23 @@ def normalize_field_names(tool_name: str, fields: list[str] | None) -> list[str]
         normalized.append(normalized_field)
 
     return normalized
+
+
+def _read_mask(fields: list[str] | None, required: Sequence[str] = ()) -> _ReadMask:
+    """The fields a contacts read asks for, and the mask the People API receives.
+
+    The read mask is also the coverage the reading declares to the registry's
+    merge door (ADR-022 amendment 2026-12-04).
+
+    Args:
+        fields: The caller's fields; None or empty selects every field.
+        required: Fields the reading's card cannot be drawn without.
+
+    Returns:
+        The projection, and its People API normalization.
+    """
+    fields_to_use = projected_fields(fields, GOOGLE_CONTACTS_ALL_FIELDS, required)
+    return fields_to_use, normalize_field_names("get_contacts_tool", fields_to_use)
 
 
 # ============================================================================
@@ -513,8 +536,6 @@ class SearchContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         """Execute search contacts API call - business logic only."""
         import re
 
-        from src.core.constants import GOOGLE_CONTACTS_ALL_FIELDS
-
         settings = get_settings()
 
         query: str = kwargs[FIELD_QUERY]
@@ -584,12 +605,7 @@ class SearchContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         # Apply default fields BEFORE normalization
         # IMPORTANT: Always include "names" field to ensure contact names are displayed
         # Otherwise users see "Inconnu" when planner requests specific fields like ["addresses"]
-        fields_to_use = fields if fields else GOOGLE_CONTACTS_ALL_FIELDS
-        if fields_to_use and "names" not in fields_to_use:
-            fields_to_use = ["names"] + list(fields_to_use)
-
-        # Normalize field names
-        normalized_fields = normalize_field_names("get_contacts_tool", fields_to_use)
+        fields_to_use, normalized_fields = _read_mask(fields, GOOGLE_CONTACTS_REQUIRED_FIELDS)
 
         # Execute API call with timing
         api_start = time.time()
@@ -695,6 +711,8 @@ class SearchContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             "from_cache": from_cache,
             FIELD_CACHED_AT: cached_at,
             "notice": address_search_notice,  # None if not an address search
+            # The read mask sent — search_contacts' cache is keyed by it.
+            "coverage": list(normalized_fields or []),
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -736,6 +754,7 @@ class SearchContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             contacts=contacts,
             query=query,
             from_cache=from_cache,
+            coverage=result.get("coverage"),
         )
 
 
@@ -795,7 +814,6 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             Dict with formatted response (passed to formatter)
         """
         from src.core.config import get_settings
-        from src.core.constants import GOOGLE_CONTACTS_ALL_FIELDS
 
         settings = get_settings()
 
@@ -844,12 +862,7 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         # Apply default fields BEFORE normalization
         # IMPORTANT: Always include "names" field to ensure contact names are displayed
         # Otherwise users see "Inconnu" when planner requests specific fields like ["addresses"]
-        fields_to_use = fields if fields else GOOGLE_CONTACTS_ALL_FIELDS
-        if fields_to_use and "names" not in fields_to_use:
-            fields_to_use = ["names"] + list(fields_to_use)
-
-        # Normalize field names (user-friendly → Google API field masks)
-        normalized_fields = normalize_field_names("get_contacts_tool", fields_to_use)
+        fields_to_use, normalized_fields = _read_mask(fields, GOOGLE_CONTACTS_REQUIRED_FIELDS)
 
         # Track API call start
         api_start = time.time()
@@ -859,7 +872,8 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         # and searches across all name fields (displayName, givenName, familyName, etc.)
         if query:
             # Use normalized fields (already has LIST_FIELDS default applied)
-            search_fields = normalized_fields
+            # The read mask sent is its coverage — search_contacts' cache is keyed by it.
+            search_fields = coverage = normalized_fields
 
             # Use Google's searchContacts API for server-side filtering
             search_results = await client.search_contacts(
@@ -916,6 +930,8 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             has_more = bool(results.get("nextPageToken"))
             from_cache = results.get("from_cache", False)
             cached_at = results.get(FIELD_CACHED_AT)
+            # Its cache is keyed by the fields read: a cached page carries them too.
+            coverage = list(list_fields or [])
 
         # Track results count
         contacts_results_count.labels(operation="list").observe(len(contacts_list))
@@ -948,6 +964,7 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             "has_more": has_more,
             "from_cache": from_cache,
             FIELD_CACHED_AT: cached_at,
+            "coverage": coverage,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -968,6 +985,7 @@ class ListContactsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             contacts=contacts,
             query=None,  # List operation doesn't use query
             from_cache=from_cache,
+            coverage=result.get("coverage"),
         )
 
         # Add pagination info to metadata
@@ -1035,7 +1053,6 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             Dict with formatted response (passed to formatter)
         """
         from src.core.config import get_settings
-        from src.core.constants import GOOGLE_CONTACTS_ALL_FIELDS
 
         settings = get_settings()
 
@@ -1110,10 +1127,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
         user_provided_fields = fields is not None
 
         # Apply default fields BEFORE normalization (to ensure normalize gets non-None input)
-        fields_to_use = fields if fields else GOOGLE_CONTACTS_ALL_FIELDS
-
-        # Normalize field names (user-friendly → Google API field masks)
-        normalized_fields = normalize_field_names("get_contacts_tool", fields_to_use)
+        fields_to_use, normalized_fields = _read_mask(fields)
 
         # Handle batch mode
         if resource_names:
@@ -1189,6 +1203,8 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             "mode": "single",
             "from_cache": result.get("from_cache", False),
             FIELD_CACHED_AT: result.get(FIELD_CACHED_AT),
+            # The person fields read — get_person's cache is keyed by them.
+            "coverage": list(normalized_fields or []),
         }
 
     async def _execute_batch(
@@ -1328,6 +1344,9 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             "from_cache": any_cached(cache_flags.values()),
             "cache_flags": cache_flags,
             FIELD_CACHED_AT: None,
+            # A contact found by the name fallback was read with the search defaults:
+            # a batch that mixed two projections declares none.
+            "coverage": None if fallback_tasks else normalized_fields,
         }
 
     def format_registry_response(self, result: dict[str, Any]) -> UnifiedToolOutput:
@@ -1351,6 +1370,7 @@ class GetContactDetailsTool(ToolOutputMixin, ConnectorTool[GooglePeopleClient]):
             query=None,  # Details operation doesn't use query
             from_cache=from_cache,
             cache_flags=result.get("cache_flags"),
+            coverage=result.get("coverage"),
         )
 
         # Add mode-specific metadata

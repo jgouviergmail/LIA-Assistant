@@ -88,7 +88,11 @@ def test_no_draft_based_tool_is_hitl_required(registry: AgentRegistry) -> None:
 
 def test_hitl_required_set_is_within_allowlist(registry: AgentRegistry) -> None:
     """No tool outside the allowlist may require a pre-execution HITL interrupt."""
-    hitl_tools = set(registry.get_tools_requiring_hitl())
+    hitl_tools = {
+        manifest.name
+        for manifest in registry.list_tool_manifests()
+        if manifest.permissions.hitl_required
+    }
     unexpected = hitl_tools - HITL_REQUIRED_ALLOWLIST
     assert not unexpected, (
         "These tools set hitl_required=True but are not in HITL_REQUIRED_ALLOWLIST. "

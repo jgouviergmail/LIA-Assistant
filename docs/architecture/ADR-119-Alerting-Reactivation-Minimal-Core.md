@@ -366,3 +366,149 @@ covered (no core alert reads one).
 The same day, `SemanticToolSelectorNotReady` joins the core: a gauge, `livemin`, read with no
 range function, held at 0 for 30 minutes by an API worker whose tool selector the boot left
 unready and whose background recovery keeps meeting refusals (ADR-163 amendment 2026-11-26).
+
+## Amendment 2026-12-04 — the legacy rule files leave; three blind spots enter the core
+
+**Measured.** Nine files sat beside the core and were loaded by nothing: `alerts.yml`,
+`alert_rules.yml`, four files under `alerts/`, and three templates — 121 alerts in all.
+Twenty-two of them read series nothing writes (twelve before this work, ten more once three
+recording rules were renamed the day before); their thresholds had been rendered by a blind
+multiplier (CPU above 142.5 %, a disk fuller than 147 %); eight pointed their runbook at a
+placeholder domain. Each environment's threshold file carried eighty lines only they read,
+`prepare_config.sh` rendered them on every run, and `render_alerts.py --dry-run` wrote
+`alerts.yml`. The consequences section of this ADR had left them « as they are », and one alert
+had since been written into the wrong file (v1.25.20). The runbook index listed twenty names:
+nine alerts of the core, eleven names no loaded rule carried, and none of the forty-two other
+alerts that could page.
+
+**Decided.**
+
+1. **One rule file.** The nine files, their thresholds and the two keep-list entries only they
+   read (`container_last_seen`, `pg_stat_database_tup_fetched`) are removed. `prepare_config.sh`
+   and `render_alerts.py` render `alerts-core.yml` and nothing else; a dry run writes nothing.
+   `test_alerts_core_guard::test_no_rule_file_exists_that_prometheus_does_not_load` refuses a
+   rule file Prometheus does not load, `alerts-product.yml` excepted by declaration (prepared,
+   decided under ADR-178).
+2. **What they watched that the core did not was judged alert by alert, and three entered the
+   core at its standard** — template, thresholds in the three environments, `promtool` cases
+   that fire and that stay silent, runbook, evidence recipe, series at zero:
+   - `LLMAPIFailureRateHigh` — the share of model calls failing over 30 minutes, from a floor
+     of calls, held 10 minutes. It takes the name the in-app self-check `llm_failure_rate`
+     already mirrored, its two counters and its critical value: an alert and a self-check
+     describe one incident. Its two families are exempt from the zero export with a written
+     reason (a sustained share over labels nobody can enumerate).
+   - `PostgresConnectionsNearLimit` — the cluster's backends against `max_connections`, held
+     10 minutes. `pg_up` stays at 1 while PostgreSQL refuses connections, so `DatabaseDown`
+     never saw it. The threshold sits above what the boot-time connection budget allows the
+     application to hold for long.
+   - `InstanceSpendCeilingReached` — the instance refusing a model call
+     (`usage_limit_check_total{result="blocked_instance_budget"}`), zero as the threshold. The
+     same verdict is returned when the ledger cannot be read, so the alert also catches a pause
+     no money explains. Every verdict of the counter is exported at zero.
+3. **The runbook index is the rule file, rendered** (`scripts/observability/runbook_index.py`,
+   in `task lint:observability`; `test_runbook_index_guard.py`): every alert that can fire with
+   its severity, component, summary and runbook. A runbook no rule points at is kept as a
+   troubleshooting guide and says so at its head; one a rule does point at may not.
+
+**Not added, and why.** Each of these is a real question with no threshold a repository can
+answer; they need a baseline read on production first:
+
+- host memory — the self-check `memory_usage` raises incidents under `HighMemoryUsage`, which
+  no rule carries; the core watches containers, a worker's heap and the kernel's kills;
+- the share of chat turns that end in a failure, and of checkpoint saves that fail;
+- OAuth callbacks refused on their state or their PKCE verifier;
+- Redis memory — no `maxmemory` is configured, so there is nothing to be near.
+
+**What this does not do.** The three thresholds were not measured on production: one is a
+declared budget's margin, one the in-app check's critical value, one zero. `alerts-product.yml`
+stays prepared and unloaded until its own decision.
+
+## Amendment 2026-12-04 (b) — four alerts calibrated on production, and inhibitions that silence something
+
+**Measured.** The four questions the morning's amendment left open for want of a baseline
+were read on production the same day, read-only: seven days of Prometheus (its retention),
+ninety days of the decision register (`agent_decisions`), seven days of Loki for the log
+lines behind each counter, each read beside a witness event known to occur.
+
+- **Host memory** (16 GB): median 56 %, 99th percentile 70 %, never above 70 % for ten
+  minutes; one peak reached 92 % for a minute, during which the 2 GB of swap filled. No OOM
+  kill. Development's host, Docker Desktop's virtual machine, held 98 % for fifteen minutes.
+- **Conversation turns**: 13 failed out of about 2,500, twelve in ReAct, all in five hours.
+  The two incidents (2026-09-11, 2026-09-14) reached three failures within the hour with most
+  turns failing; no other day held more than one failure in an hour. Out-of-turn runs failed
+  at about 2 % (88 of them a news translation that failed after its model call succeeded,
+  reported to the owner, not alerted).
+- **Checkpoints**: 1,355 saves and 454 loads, none failed, none in the log either.
+- **OAuth**: 27 callbacks validated, none refused, none in the log either.
+
+**Decided.**
+
+1. **Four rules enter the core at its standard** — template, thresholds in the three
+   environments, `promtool` cases that fire and that stay silent, runbook, evidence recipe,
+   series at zero:
+   - `HighMemoryUsage` (warning) — `MemAvailable` against `MemTotal`, above 85 % for 15
+     minutes. It takes the name the self-check `memory_usage` already mirrored, its measure and
+     its degraded value: one incident, whichever observer sees it first. `development.env`
+     sets 99, which the dev stack loads since point 6 below.
+   - `ChatTurnsFailing` (critical) — at least three turns of the conversation graph ending
+     `failed` within the hour AND more than half of that hour's turns. The floor is on the
+     failures, not the volume: an instance serving a few turns an hour never fills a volume
+     floor. It fires on both incidents and on nothing else in ninety days.
+   - `CheckpointOperationsFailing` (warning) — any checkpoint save or load failing in 15
+     minutes, zero in every environment. Two refusals are the fence working and are left out:
+     a write to a discussion reset meanwhile, and a write of a run that lost its authority,
+     which was filed `unknown` until today and is now `execution_revoked` (ADR-378). The
+     latency is not alerted: with asynchronous durability a slow save delays no answer.
+   - `OAuthCallbacksRefused` (warning) — per provider, three callbacks in an hour whose state
+     the API does not hold, or one state stored without its PKCE verifier.
+2. **Each reads series that exist from boot**: the decision outcomes of the graph's modes
+   (`effects/decision_recorder.py`), every checkpoint error type and operation
+   (`instrumented_checkpointer.py`, now a declared `Literal`), every provider's validations
+   (`core/oauth/flow_handler.py`, from the provider classes).
+3. **Alertmanager's inhibitions pair a cause with the symptoms it explains.** Until today they
+   named the legacy catalog — `PostgreSQLDown`, `ContainerDown`, `RedisConnectionsHigh`… — and
+   the one pair whose two alerts existed compared a `service` label `HighErrorRate` never
+   carries: none ever silenced anything. They are now `ServiceDown` → `HighErrorRate`,
+   `DatabaseDown` → `PostgresConnectionsNearLimit`, `CheckpointOperationsFailing`,
+   `ChatTurnsFailing`, `RedisDown` → `OAuthCallbacksRefused`, `LLMAPIFailureRateHigh` →
+   `ChatTurnsFailing`, and the critical-over-warning rule;
+   `test_alerts_core_guard::TestInhibitionsNameRealAlerts` refuses a name the core does not
+   carry (proven against the former template: thirteen names and patterns refused).
+4. **The diagnostics evidence names the container**: a per-container memory query feeds the
+   recipes of `HighMemoryUsage`, `ContainerMemoryNearLimit` and `OOMKillDetected`, whose
+   comment already promised it.
+5. **The runs outside the graph get their surface, and a rule of their own.** A share over
+   every out-of-turn surface at once would hide the one that broke, and the register's counter
+   carried no surface: `lia_out_of_turn_runs_total{surface, outcome}` now counts each filing
+   of a `direct` run under the route its row is filed under (37 values in 45 days of
+   production, all named by the code; `unrouted` when a filer names none). Its series are
+   exported at zero by a surface's first filing — the surface is only known there
+   (`EXPORTED_BY_PRODUCER`). `OutOfTurnRunsFailing` (warning) fires per surface on at least
+   three failures in six hours AND more than a quarter of that surface's runs. Measured on 45
+   days: one window met both, the language coach's six refused answers of 2026-11-24 (its
+   cause proven that day: an answer bound only the JSON schema published). Two tool-assist
+   windows did too, and reading them found a defect of the register rather than of the
+   assists: the seven « event from this mail » runs filed `failed` had each written 122 to 146
+   tokens — an empty form, `found: false` — against 486 to 592 for the six that filled one.
+   « Nothing of the kind » is an answer, filed `answered` since (ADR-263 amendment
+   2026-12-04). The News title translation, failing 2 to 11 % of its runs, stays under the
+   share: a defect of its own, followed by its own lot. Two panels on dashboard 28 show the
+   failures by surface and the volume they are read against; the World's accounted door now
+   logs which check refused an answer (`world_call_failed`, a code, never the words), so the
+   next refused lot can be explained within Loki's seven days.
+6. **Each stack loads the render of its own environment.** Every stack loaded the committed
+   production render, so the development thresholds were read by nothing, a full Docker
+   Desktop machine paged for `HighMemoryUsage` at production's 85 %, and
+   `EffectLedgerClaimedOrphans` fired on development's leftover claims at production's zero.
+   `./prepare_config.sh development` now renders `alerts-core.development.yml`, committed
+   beside the production render and mounted by `docker-compose.dev.yml` where
+   `prometheus.yml` reads the core; a run with no argument no longer writes development's
+   values over the production render, and a staging render (no stack here loads one) is
+   written only where it is named. `test_alerts_core_guard.py` holds each committed render
+   equal to its environment's render of the template and each stack mounting its own, read
+   from the compose files (proven against a mutant declaration); `task test:alerts` and the
+   CI check both renders with promtool. Measured on the recreated dev Prometheus: 59 rules,
+   `HighMemoryUsage` at 99, `EffectLedgerClaimedOrphans` at 5.
+
+**Still not added.** Redis memory: no `maxmemory` is configured, so there is nothing to be
+near.

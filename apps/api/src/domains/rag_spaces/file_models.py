@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Boolean, CheckConstraint, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from src.infrastructure.database.models import BaseModel
+from src.infrastructure.database.models import BaseModel, liveness_attested_column
 
 
 class RAGFileStatus(StrEnum):
@@ -43,6 +43,9 @@ class RAGFileIntent(BaseModel):
     owner_token: Mapped[UUID | None] = mapped_column(nullable=True)
     identity_digest: Mapped[str | None] = mapped_column(String, nullable=True)
     allow_unobserved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Whether the server saw the writing or removing boot holding its liveness lock when
+    # it claimed the path; read only while that boot owns it (ADR-378 amendment 2026-12-04).
+    liveness_attested: Mapped[bool] = liveness_attested_column()
 
     __table_args__ = (
         UniqueConstraint("user_id", "space_id", "filename", name="uq_rag_file_intent_path"),

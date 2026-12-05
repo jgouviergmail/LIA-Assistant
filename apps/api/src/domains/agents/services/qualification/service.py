@@ -28,6 +28,7 @@ from src.core.content_classification import (
     ContentClassification,
     EmailClassification,
 )
+from src.core.debug_observation import observer_present
 from src.core.exceptions import UsageLimitExceededError
 from src.domains.agents.prompts.prompt_loader import PromptName, load_prompt
 from src.domains.agents.services.qualification.batches import (
@@ -42,6 +43,7 @@ from src.domains.agents.services.qualification.cache import (
 from src.domains.agents.services.qualification.contracts import (
     ClassificationObservation,
 )
+from src.domains.agents.services.qualification.observation import decision_labels, observe_cached
 from src.domains.agents.services.qualification.policy import classify_answers
 from src.domains.llm_config.jev_gates import gate_defaults
 from src.domains.llm_config.jev_registry import JevUsage
@@ -200,6 +202,7 @@ async def _coalesced(
 ) -> dict[str, ContentClassification]:
     cached = await cache.read(keys, values, datetime.now(UTC))
     if len(cached) == len(keys):
+        observe_cached(operation.run_id, operation.usage.value, values, cached)
         return cached
     if cache.client is None:
         return {**cached, **await _build(operation, cache, keys, values, cached)}
@@ -215,6 +218,7 @@ async def _coalesced(
         logger.debug("classification_claim_unavailable", error_type=type(exc).__name__)
         return {**cached, **await _build(operation, cache, keys, values, cached)}
     if token is None:
+        observe_cached(operation.run_id, operation.usage.value, values, cached)
         return cached
     async with held_claim(
         cache.client,
@@ -234,6 +238,7 @@ async def _build(
     values: list[ClassificationObservation],
     cached: dict[str, ContentClassification],
 ) -> dict[str, ContentClassification]:
+    observe_cached(operation.run_id, operation.usage.value, values, cached)
     config = operation.snapshot.configuration
     if config is None:
         return {}
@@ -277,14 +282,20 @@ async def _evaluate(
             perf_counter() - started
         )
         await cache.write(keys, accepted, operation.now)
+        if not observer_present(operation.user_id, "jev"):
+            return accepted
         await record_action(
             operation.user_id,
             attempt.diagnostic,
             action="preview" if accepted else "aborted",
             outcome=outcome,
             target=operation.usage.value,
-            observed_result=context_preview(
-                {key: value.model_dump(mode="json") for key, value in accepted.items()}
+            decision_labels=lambda: decision_labels(batch),
+            observed_result=(
+                "classification",
+                lambda: context_preview(
+                    {key: value.model_dump(mode="json") for key, value in accepted.items()}
+                ),
             ),
         )
         return accepted

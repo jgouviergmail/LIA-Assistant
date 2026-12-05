@@ -41,11 +41,8 @@ describe('chatReducer — SEND_MESSAGE', () => {
     expect(next.streaming.sseStatus).toBe('connecting');
   });
 
-  it('clears stale per-request state (debug metrics, screenshot, compaction)', () => {
+  it('clears stale per-request state (screenshot, compaction)', () => {
     const state = frozenState({
-      currentDebugMetrics: {
-        query_info: { original_query: 'q' },
-      } as ChatState['currentDebugMetrics'],
       browserScreenshot: { image_base64: 'abc', url: 'https://x', title: 't' },
       compaction: { phase: 'done' },
     });
@@ -55,7 +52,6 @@ describe('chatReducer — SEND_MESSAGE', () => {
       payload: { message: makeMessage('u-2') },
     });
 
-    expect(next.currentDebugMetrics).toBeNull();
     expect(next.browserScreenshot).toBeNull();
     expect(next.compaction).toBeNull();
   });
@@ -79,7 +75,7 @@ describe('chatReducer — SEND_MESSAGE', () => {
 });
 
 describe('chatReducer — CLEAR_MESSAGES', () => {
-  it('resets messages, status, streaming, totals, registry and debug state', () => {
+  it('resets messages, status, streaming, totals, and registry', () => {
     const state = frozenState({
       messages: [makeMessage('u-1'), makeMessage('a-1', 'assistant')],
       status: 'streaming',
@@ -105,10 +101,6 @@ describe('chatReducer — CLEAR_MESSAGES', () => {
           meta: { source: 'google_contacts', timestamp: '2026-07-09T00:00:00Z' },
         },
       },
-      currentDebugMetrics: { query_info: {} } as ChatState['currentDebugMetrics'],
-      debugMetricsHistory: [
-        { id: 'h1', timestamp: new Date(), query: 'q', metrics: {} },
-      ] as ChatState['debugMetricsHistory'],
       browserScreenshot: { image_base64: 'x', url: 'https://x', title: 't' },
     });
 
@@ -124,8 +116,6 @@ describe('chatReducer — CLEAR_MESSAGES', () => {
     });
     expect(next.totals).toEqual(initialChatState.totals);
     expect(next.registry).toEqual({});
-    expect(next.currentDebugMetrics).toBeNull();
-    expect(next.debugMetricsHistory).toEqual([]);
     expect(next.browserScreenshot).toBeNull();
   });
 });

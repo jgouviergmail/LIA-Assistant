@@ -7,7 +7,8 @@
 -- Gemini Nano Banana 2.1 image model joined, read on their vendors' pages, and the
 -- tariff an administrator had saved again that night was carried; on 2026-12-02
 -- GPT-Live-1.1, Gemini 4 Neon and Fish Audio S3 Pro joined, read on their
--- vendors' pages)
+-- vendors' pages; on 2026-12-04 Gemini 4 Live, Qwen4 Max and Qwen4 35B-A3B
+-- joined, read on theirs)
 -- Prices in USD per the unit each row declares (per_1m_tokens for text
 -- models, per_audio_hour for speech models — the unit travels with the row
 -- since 2026-08-15; the previous generation hardcoded per_1m_tokens and
@@ -268,6 +269,14 @@ INSERT INTO llm_models (
     ('gemini', 'gemini-3.1-pro-preview', 1048576, 65536, true, true, false, true, true, true, true, true, false, false, 'chat', '["low", "medium", "high"]'::jsonb, 'gemini_3_x_pro', true),
     ('gemini', 'gemini-3.8-live', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
     ('gemini', 'gemini-3.8-live-extended-thinking', 8192, 4096, true, true, false, true, false, false, false, false, false, false, 'realtime', NULL, NULL, true),
+    -- Gemini 4 Live (released 2026-12-02), read 2026-12-04 on its model page
+    -- (aistudio.google.com/docs/models/gemini-4-live) and the Live API's model
+    -- comparison: text, image, audio and video in, text and audio out, 131 072
+    -- tokens in and 65 536 out, function calling, no structured outputs, thinking
+    -- configurable. It replaces both 3.8 Live models. LIA runs its fast default
+    -- mode alone (no level sent: domains/live/providers/gemini.py says why).
+    -- Mirrored by migration d4f7a2c9e1b3.
+    ('gemini', 'gemini-4-live', 131072, 65536, true, false, false, true, true, true, false, false, false, false, 'realtime', NULL, NULL, true),
     ('gemini', 'gemini-3.5-flash', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, false),
     ('gemini', 'gemini-3.5-flash-lite', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, false),
     ('gemini', 'gemini-3.6-flash', 1048576, 65536, true, true, false, true, true, true, true, true, true, true, 'chat', '["minimal", "low", "medium", "high"]'::jsonb, NULL, true),
@@ -345,6 +354,17 @@ INSERT INTO llm_models (
     ('qwen', 'qwen3.8-flash', 991808, 131072, true, true, false, true, true, true, true, true, false, true, 'chat', NULL, 'qwen3_8', true),
     ('qwen', 'qwen3.8-max', 991808, 131072, true, true, false, true, true, true, true, true, false, true, 'chat', NULL, 'qwen3.8_max', true),
     ('qwen', 'qwen3-max', 258048, 65536, true, true, false, true, false, true, true, true, false, true, 'chat', NULL, 'qwen3_max', true),
+    -- Qwen4, read 2026-12-04 on the Model Studio model pages
+    -- (alibabacloud.com/help/en/model-studio/qwen4-max and /qwen4-35b-a3b), the
+    -- Germany (Frankfurt) region, Global scope: text, image and video in, text out,
+    -- streaming, function calling, structured output, hybrid thinking, implicit and
+    -- explicit cache, a 1 000 000-token context. qwen4-max states its limits
+    -- exactly (991 808 in, 131 072 out without thinking) and its sampling defaults
+    -- (temperature, top_p, presence_penalty). qwen4-35b-a3b states « 991K » and
+    -- « 128K », read here in thousands: the row never claims more than the page;
+    -- its sampling flags are the family's. Mirrored by migration d4f7a2c9e1b3.
+    ('qwen', 'qwen4-max', 991808, 131072, true, true, false, true, true, true, true, true, false, true, 'chat', NULL, NULL, true),
+    ('qwen', 'qwen4-35b-a3b', 991000, 128000, true, true, false, true, true, true, true, true, false, true, 'chat', NULL, NULL, true),
     -- Qwen Image 3.0 (ADR-305), so the image slot can name them (ADR-244's
     -- referential rule). kind 'image': the window and sampling columns are the
     -- placeholders no reader consults for an image model — what the model
@@ -429,6 +449,13 @@ WHERE model_name IN ('gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-carbon', 'gemini-
 UPDATE llm_models
 SET capability_provenance = 'verified'
 WHERE model_name = 'gemini-4-neon'
+  AND model_name IN (SELECT model_name FROM _lia_inserted_models)
+  AND capability_provenance = 'declared';
+
+-- Read on their vendors' pages on 2026-12-04 (migration d4f7a2c9e1b3 carries them).
+UPDATE llm_models
+SET capability_provenance = 'verified'
+WHERE model_name IN ('gemini-4-live', 'qwen4-max', 'qwen4-35b-a3b')
   AND model_name IN (SELECT model_name FROM _lia_inserted_models)
   AND capability_provenance = 'declared';
 
@@ -581,6 +608,11 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('gemini-3.8-live', 0.750000, NULL, 4.500000, 'per_1m_tokens', '2026-10-19T10:26:52.499878+00:00', true),
     ('gemini-3.8-live-extended-thinking', 0.750000, NULL, 4.500000, 'per_1m_tokens', '2026-09-19T14:00:00+00:00', false),
     ('gemini-3.8-live-extended-thinking', 0.750000, NULL, 4.500000, 'per_1m_tokens', '2026-10-19T10:26:58.02004+00:00', true),
+    -- Gemini 4 Live, read 2026-12-04 on its model page and the pricing page: the
+    -- paid tier, 3.8 Live's token prices (« Token pricing stays the same »), text
+    -- 0.75 in and 4.50 out, thinking included; no context caching, so no cached
+    -- price. Its audio and image rates are set by the blocks at the end of this file.
+    ('gemini-4-live', 0.750000, NULL, 4.500000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
     ('gemini-3.5-flash', 1.500000, 1.000000, 9.000000, 'per_1m_tokens', '2026-05-21T17:57:32.004506+00:00', false),
     ('gemini-3.5-flash', 1.500000, 0.150000, 9.000000, 'per_1m_tokens', '2026-05-21T19:34:39.408402+00:00', false),
     ('gemini-3.5-flash-lite', 0.300000, 0.030000, 2.500000, 'per_1m_tokens', '2026-08-05T19:29:06.78327+00:00', false),
@@ -732,6 +764,17 @@ INSERT INTO _lia_pricing_bundle VALUES
     ('qwen3.8-max', 1.650000, 0.206000, 4.951000, 'per_1m_tokens', '2026-08-15T07:27:33.89626+00:00', true),
     ('qwen3-max', 0.359000, 0.240000, 1.434000, 'per_1m_tokens', '2026-04-03T20:03:46.404402+00:00', false),
     ('qwen3-max', 0.359000, 0.071800, 1.434000, 'per_1m_tokens', '2026-09-23T00:00:00+00:00', true),
+    -- Qwen4, Germany (Frankfurt) region, Global scope, read 2026-12-04 on the model
+    -- pages and alibabacloud.com/help/en/model-studio/model-pricing (« only the
+    -- Original prices », no promotion): one tier up to 1M input tokens, thinking
+    -- and non-thinking alike, output including the chain of thought. Both models
+    -- have an implicit cache, so LIA marks nothing (providers/qwen_chat.py) and a
+    -- cached token is an implicit hit: 0.003 on qwen4-35b-a3b (its page), 0.071 on
+    -- qwen4-max -- a rate its pages leave to the Model Studio console (« do not
+    -- follow the generic ratios »), read there the same day at the Global scope's
+    -- 1.413 / 4.24 grid, where an explicit read costs the same 0.071.
+    ('qwen4-max', 1.413000, 0.071000, 4.240000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
+    ('qwen4-35b-a3b', 0.057000, 0.003000, 0.339000, 'per_1m_tokens', '2026-12-04T00:00:00+00:00', true),
     ('gpt-4o-mini-transcribe', 0.003000, NULL, 0.000000, 'per_audio_minute', '2026-09-02T12:00:00+00:00', false),
     ('gpt-4o-mini-transcribe', 0.003000, NULL, 0.000000, 'per_audio_minute', '2026-10-19T10:27:07.358335+00:00', true),
     ('gpt-4o-transcribe-diarize', 0.006000, NULL, 0.000000, 'per_audio_minute', '2026-09-02T12:00:00+00:00', false),
@@ -939,15 +982,44 @@ WHERE m.id = p.model_id AND m.model_name = 'deepseek-v4-pro' AND p.is_active;
 -- tier bills audio at 3.00 in / 12.00 out. GPT-Live is billed by the minute
 -- (per_audio_minute above) and declares no audio pair. Migration
 -- f1a3c5e7b9d2 writes the same values; a guard test holds the two equal.
+-- Gemini 4 Live (read 2026-12-04, the same pair) by migration d4f7a2c9e1b3.
 -- ============================================================================
 UPDATE llm_model_pricing p
 SET audio_input_unit_price = 3.000000,
     audio_output_unit_price = 12.000000
 FROM llm_models m
 WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gemini-4-live',
     'gemini-3.8-live',
     'gemini-3.8-live-extended-thinking',
     'gemini-3.1-flash-live-preview',
+    'gemini-2.5-flash-native-audio-preview-09-2025',
+    'gemini-2.5-flash-native-audio-preview-12-2025',
+    'gemini-2.5-flash-native-audio-latest'
+);
+
+-- ============================================================================
+-- Image and video input rates (ADR-299 amendment 2026-12-04) — a live model
+-- that sees bills the person's camera at a rate of its own, per million
+-- tokens. Set HERE, on the active row, by absolute values (idempotent). Read
+-- on 2026-12-04 from ai.google.dev/gemini-api/docs/pricing: 1.00 on the 3.8
+-- live tier, 3.00 on 2.5 Flash native audio (« audio / video »); the retired
+-- 3.1 Flash Live preview is left without. Migration c63f9e1ad2b8 writes the
+-- same values; a guard test holds the two equal. Gemini 4 Live (1.00, read the
+-- same day on its model page) by migration d4f7a2c9e1b3.
+-- ============================================================================
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 1.000000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
+    'gemini-4-live',
+    'gemini-3.8-live',
+    'gemini-3.8-live-extended-thinking'
+);
+UPDATE llm_model_pricing p
+SET video_input_unit_price = 3.000000
+FROM llm_models m
+WHERE m.id = p.model_id AND p.is_active AND m.model_name IN (
     'gemini-2.5-flash-native-audio-preview-09-2025',
     'gemini-2.5-flash-native-audio-preview-12-2025',
     'gemini-2.5-flash-native-audio-latest'

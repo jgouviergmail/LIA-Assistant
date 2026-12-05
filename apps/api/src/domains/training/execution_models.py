@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.domains.training.errors import TrainingFailure
-from src.infrastructure.database.models import BaseModel
+from src.infrastructure.database.models import BaseModel, liveness_attested_column
 
 ExecutionOutcome = Literal["answered", "revoked", "cancelled", "failed", "not_sent", "unknown"]
 UsageState = Literal["pending", "available", "unavailable", "not_sent"]
@@ -40,6 +40,7 @@ class TrainingExecution(BaseModel):
     usage_state: Mapped[UsageState] = mapped_column(String(16), nullable=False, default="pending")
     decision_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     operator_closed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    liveness_attested: Mapped[bool] = liveness_attested_column()
 
     __table_args__ = (
         CheckConstraint("revision > 0", name="ck_training_execution_revision"),

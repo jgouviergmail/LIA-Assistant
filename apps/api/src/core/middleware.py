@@ -27,6 +27,7 @@ from src.core.application_device_identity import APPLICATION_DEVICE_HEADER
 from src.core.client_ip import UNKNOWN_CLIENT_IP, resolve_client_ip
 from src.core.config import settings
 from src.core.constants import (
+    DEBUG_OBSERVATION_TOKEN_HEADER,
     GEOIP_COUNTRY_LOCAL,
     MAX_REQUEST_BODY_EXEMPT_PATHS,
     RATE_LIMIT_GLOBAL_EXEMPT_PATHS,
@@ -738,6 +739,7 @@ def setup_middleware(app: FastAPI) -> None:
             # list of OAuth paths in the web client, and a path allowlist rots.
             NATIVE_CLIENT_HEADER,
             APPLICATION_DEVICE_HEADER,
+            DEBUG_OBSERVATION_TOKEN_HEADER,
             # The Turnstile widget's token on the password doors (ADR-364): those
             # JSON POSTs already pay a preflight, so allowing it costs nothing.
             TURNSTILE_TOKEN_HEADER,

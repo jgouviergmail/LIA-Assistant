@@ -14,6 +14,7 @@ import type {
   LLMTypeConfig,
   LLMTypeConfigUpdate,
   ModelCapabilities,
+  ProviderModelsMetadata,
   ReasoningEffortValue,
 } from '@/types/llm-config';
 import {
@@ -138,7 +139,14 @@ export function stableStringify(obj: unknown): string {
 
 /** The TTS providers the voice pickers / tuning blocks know about — every one
  * ``GET /admin/voice/voices`` lists (``VoiceProviderName``). */
-export const TTS_PROVIDERS = ['edge', 'openai', 'elevenlabs', 'gemini', 'fishaudio'] as const;
+export const TTS_PROVIDERS = [
+  'edge',
+  'openai',
+  'elevenlabs',
+  'gemini',
+  'fishaudio',
+  'ollama',
+] as const;
 export type TtsProvider = (typeof TTS_PROVIDERS)[number];
 
 /** Provider whose TTS tuning block should render, or null (non-TTS type or
@@ -149,6 +157,36 @@ export function resolveTtsProvider(
 ): TtsProvider | null {
   if (!isTts) return null;
   return TTS_PROVIDERS.find(known => known === provider) ?? null;
+}
+
+/** What the voice catalogue of a slot is asked with, or null while nothing can
+ * be listed: the provider — and, for Ollama, the slot's model, whose voices are
+ * its own. Only a speech model the server LISTED is asked about: no model chosen
+ * yet, no list; and a name being typed (the server lists no speech model) is
+ * never asked letter by letter — its pickers stay free-text. */
+export function voiceCatalogueRequest(
+  provider: TtsProvider | null,
+  model: string | null | undefined,
+  serverSpeechModels: readonly string[]
+): { provider: TtsProvider; model?: string } | null {
+  if (!provider) return null;
+  if (provider !== 'ollama') return { provider };
+  return model && serverSpeechModels.includes(model) ? { provider, model } : null;
+}
+
+/** The TTS tuning once the slot's MODEL changed. Kept as it is — a provider's
+ * models share their voices — except on Ollama, where the voices are the model's:
+ * a name of the former model is none of the new one's, and the pickers (which
+ * list the new model's) would show no choice while the save still carried it. */
+export function ttsConfigAfterModelChange(
+  provider: TtsProvider | null,
+  config: TTSProviderConfig
+): TTSProviderConfig {
+  if (provider !== 'ollama') return config;
+  const kept = { ...config };
+  delete kept.voice_male;
+  delete kept.voice_female;
+  return kept;
 }
 
 // --- Form lifecycle ------------------------------------------------------------
@@ -315,15 +353,38 @@ export function isFieldModified(
 
 // --- Model catalogue ---------------------------------------------------------------
 
-/** Backend-authoritative model gate: exact required_kind match + every
- * required capability supported. Covers chat / image / audio / realtime /
- * tts / embedding (voice_transcription targets kind='audio'). */
+/** Whether a model is of a kind the slot runs: its own kind — or, for a
+ * transcription slot (`audio`), a chat model whose server says it takes audio in.
+ * The web twin of the API's `serves_kind`, on the field the API publishes. */
+export function modelIsOfKind(m: ModelCapabilities, requiredKind: LLMModelKind): boolean {
+  return m.kind === requiredKind || (requiredKind === 'audio' && m.supports_audio_input === true);
+}
+
+/** The providers a slot may choose, in the catalogue's order: those listing a
+ * model of its kind, then those whose own server holds their catalogue and
+ * could hold one — nothing discovered it yet, it is asked once chosen. */
+export function offeredProviders(
+  metadata: ProviderModelsMetadata,
+  requiredKind: LLMModelKind
+): string[] {
+  const listed = Object.entries(metadata.providers)
+    .filter(([, models]) => models.some(m => modelIsOfKind(m, requiredKind)))
+    .map(([provider]) => provider);
+  const live = Object.entries(metadata.live_catalogues ?? {})
+    .filter(([provider, kinds]) => kinds.includes(requiredKind) && !listed.includes(provider))
+    .map(([provider]) => provider);
+  return [...listed, ...live];
+}
+
+/** Backend-authoritative model gate: the slot's kind + every required
+ * capability supported. Covers chat / image / audio / realtime / tts /
+ * embedding (voice_transcription targets kind='audio'). */
 export function modelMatchesRequirements(
   m: ModelCapabilities,
   requiredKind: LLMModelKind,
   requiredCaps: string[]
 ): boolean {
-  if (m.kind !== requiredKind) return false;
+  if (!modelIsOfKind(m, requiredKind)) return false;
   if (requiredCaps.includes('vision') && !m.supports_vision) return false;
   if (requiredCaps.includes('tools') && !m.supports_tools) return false;
   if (requiredCaps.includes('structured_output') && !m.supports_structured_output) return false;

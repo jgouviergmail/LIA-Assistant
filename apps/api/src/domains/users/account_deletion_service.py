@@ -302,6 +302,11 @@ def build_purge_statements(user_id: UUID) -> list[tuple[str, Delete]]:
         # ticket somebody else owns never names one of these — a category is
         # its ticket's OWNER's — so no other account's board is touched.
         by_user("workboard_categories", column="owner_user_id"),
+        # The keys typed for a skill or a plugin (ADR-327 amendment 2026-12-04).
+        # BEFORE their skills and plugins, whose cascade would take the person's
+        # own ones uncounted; those typed for a SYSTEM skill hang on the account
+        # alone, and the user row is soft-deleted — no cascade ever fires for them.
+        by_user("skill_keys"),
         by_user("user_skill_states"),
         by_user("skills", column="owner_id"),
         by_user("user_mcp_servers"),
@@ -414,6 +419,11 @@ class AccountDeletionService:
                 already deleted, or is a superuser.
         """
         counts: dict[str, int] = {}
+
+        # What a worker killed outright left holding the account would hold its
+        # erasure back for good: freed first, before any lock, once PostgreSQL attests
+        # the worker gone (ADR-378 amendment 2026-12-04).
+        await account_cleanup().release_orphan_work(user_id)
 
         # =====================================================================
         # STEP 0 — Validate and lock

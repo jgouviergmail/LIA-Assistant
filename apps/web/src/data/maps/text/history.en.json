@@ -325,8 +325,8 @@
     },
     "46": {
       "title": "Scheduled background jobs",
-      "summary": "Exchange rates, memory cleanup, sending reminders: some jobs must run on their own. An asynchronous scheduler launches them on cron expressions, shuts down cleanly and publishes its metrics.",
-      "src": "c380e75a9b5a"
+      "summary": "Exchange rates, memory cleanup, sending reminders: some jobs must run on their own. An asynchronous scheduler launches them on cron expressions, shuts down cleanly and publishes its metrics. An agenda shows administrators each job, how often it runs and when it runs next, as published by the one process that runs them.",
+      "src": "de76320cb097"
     },
     "47": {
       "title": "Google Workspace, one integration",
@@ -690,8 +690,8 @@
     },
     "119": {
       "title": "Alerts that really wake you up",
-      "summary": "Alerting had been switched off without a written decision. A minimal core of vital alerts is back, evaluated by Prometheus and sent by email, each with its own runbook.",
-      "src": "cf0390f395b3"
+      "summary": "Alerting had been switched off without a written decision. A minimal core of vital alerts is back, evaluated by Prometheus and sent by email, each with its own runbook. The core also covers failing turns, checkpoints, refused OAuth callbacks and saturated connections: each alert enters with its test cases, and each environment loads its own thresholds.",
+      "src": "9c76d167303f"
     },
     "120": {
       "title": "“My brother's place” no longer leads just anywhere",
@@ -1140,8 +1140,8 @@
     },
     "209": {
       "title": "A chronological debug panel",
-      "summary": "The debug panel showed the steps out of order. Every call now carries the instant it happened, measured from the start of the run, and the panel follows the real execution order.",
-      "src": "0dc2c461cf6c"
+      "summary": "Attempts and invocations stay distinct in received event order. Observation follows visibility, unknown durations and costs remain unknown, and ledgers are read explicitly without changing the assistant's work.",
+      "src": "7010311a9b91"
     },
     "210": {
       "title": "An action is never replayed",
@@ -1170,8 +1170,8 @@
     },
     "215": {
       "title": "Install LIA on your own machine",
-      "summary": "A guided installer builds the application locally or uses digest-verified images, and never reads a secret from anywhere but standard input.",
-      "src": "7634d82b6e82"
+      "summary": "A guided installer builds the application locally or uses digest-verified images, and never reads a secret from anywhere but standard input. A fresh install starts from the model configuration production runs: the code's defaults are that configuration, and no row is written for them.",
+      "src": "1387152a94ba"
     },
     "216": {
       "title": "A ceiling for the whole instance",
@@ -1430,8 +1430,8 @@
     },
     "267": {
       "title": "Ollama as a native provider",
-      "summary": "Ollama is served by its native client, and its server itself declares what its models can do: tools, vision, reasoning, context size.",
-      "src": "2bbcee96c172"
+      "summary": "Ollama is served by its native client, and its server itself declares what its models can do: tools, vision, reasoning, context size. The instance's own server can also read answers aloud and transcribe speech, with its model's voices, billing nothing.",
+      "src": "c6c6d244a021"
     },
     "268": {
       "title": "One recurrence engine, a reminder that repeats",
@@ -1590,8 +1590,8 @@
     },
     "299": {
       "title": "Live mode: talking in real time",
-      "summary": "A voice model listens and answers in the same breath, on your own key; every request for data or action is delegated to LIA's engine, under the same rules as the chat.",
-      "src": "df0c01b409f7"
+      "summary": "A voice model listens and answers in the same breath, on your own key; every request for data or action is delegated to LIA's engine, under the same rules as the chat. With a model that sees, the person can also show it their camera: still images, one a second at most, only during the session and off at every start.",
+      "src": "ab6c711cfeac"
     },
     "300": {
       "title": "A second Live provider",
@@ -1705,8 +1705,8 @@
     },
     "322": {
       "title": "A routine has a single clock",
-      "summary": "A routine follows either a schedule or a condition — never both: the person first chooses when it runs, and only that choice's fields are shown. A routine waiting for something no longer has hours: LIA checks the condition itself, day and night, until an optional last day. It runs only on something new, never twice for the same thing, within a daily limit.",
-      "src": "6e761628bbd0"
+      "summary": "A routine follows either a schedule or a condition — never both: the person first chooses when it runs, and only that choice's fields are shown. A routine waiting for something no longer has hours: LIA checks the condition itself, day and night, until an optional last day. It runs only on something new, never twice for the same thing, within a daily limit. A condition can also watch what LIA keeps itself — a News article, an SMS received, a health measure, a Workboard ticket — or a contact's birthday.",
+      "src": "62c6a219587a"
     },
     "323": {
       "title": "Every sentence in your language",
@@ -1730,8 +1730,8 @@
     },
     "327": {
       "title": "A skill from elsewhere is read as data, and the library installs what was read",
-      "summary": "Skills can be searched on skills.sh or at a GitHub address, read one by one before being installed, and kept up to date; the install takes exactly the commit that was read, every file verified. A skill written elsewhere runs apart, with its own files only: never the person's connectors, no image or web content in its answers. A skill can run its own commands in a throwaway copy of its folder, the network only towards permitted hosts, and one the chat writes enters only on the person's click.",
-      "src": "26f9206a5fb1"
+      "summary": "Skills can be searched on skills.sh or at a GitHub address, read one by one before being installed, and kept up to date; the install takes exactly the commit that was read, every file verified. A skill written elsewhere runs apart, with its own files only: never the person's connectors, no image or web content in its answers. A skill can run its own commands in a throwaway copy of its folder, the network only towards permitted hosts, and one the chat writes enters only on the person's click. A person can give a skill, or all of a plugin's skills, their own API keys: encrypted, never shown again, each sent to one host alone.",
+      "src": "ec59ac290032"
     },
     "328": {
       "title": "The heartbeat has no daily quota: every pass reaches the decision",
@@ -1760,8 +1760,8 @@
     },
     "333": {
       "title": "Logs, traces and metrics answer each other, and the observation pipeline watches itself",
-      "summary": "A log line opens its request's trace, a trace opens its logs and metrics, a latency point opens the example that produced it: links measured broken in production now work. The pipeline carrying these signals is watched in turn, with an alert when logs go missing, and every dashboard follows one convention: a week of history and a shared menu.",
-      "src": "9180ad307663"
+      "summary": "A log line opens its request's trace, a trace opens its logs and metrics, a latency point opens the example that produced it: links measured broken in production now work. The pipeline carrying these signals is watched in turn, with an alert when logs go missing, and every dashboard follows one convention: a week of history and a shared menu. A check reads what each panel queries and refuses one that states what its series do not say; every metric reaches a panel.",
+      "src": "53c1fc8975ac"
     },
     "334": {
       "title": "A personal speaking avatar, with one audible output — proposed design",
@@ -1980,8 +1980,8 @@
     },
     "378": {
       "title": "Main stays permanent and each discussion gets its own runtime",
-      "summary": "A badge opens Main and named discussions with independent histories and usage figures. Automatic messages keep arriving in Main, and account preferences and learning are shared. Reset and deletion retire the exact runtime and leave a receipt for its cleanup.",
-      "src": "3d0c881877ab"
+      "summary": "A badge opens Main and named discussions with independent histories and usage figures. Automatic messages keep arriving in Main, and account preferences and learning are shared. Reset and deletion retire the exact runtime and leave a receipt for its cleanup. A process killed mid-work no longer holds anything: PostgreSQL attests that it is dead, and what it held is freed by the next one who needs it.",
+      "src": "9533597a7c92"
     },
     "379": {
       "title": "A listed e-mail says whether it was answered",
@@ -2080,8 +2080,8 @@
     },
     "398": {
       "title": "Writing proposals need revision authority",
-      "summary": "LIA drafts against a saved version. The person reviews the proposed passage before it becomes an edit, and the original and prior versions remain available.",
-      "src": "759c7a5e1f42"
+      "summary": "LIA drafts against a saved version. The person reviews the proposed passage before it becomes an edit, and the original and prior versions remain available. In a Word document, LIA also places an image or a chart of the selected figures, and the history shows each version on its formatted page.",
+      "src": "bea6b96f32a2"
     },
     "399": {
       "title": "Each mail judged once",
@@ -2100,8 +2100,8 @@
     },
     "402": {
       "title": "News: chosen sources and accountable costs",
-      "summary": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed.",
-      "src": "b0028a73e975"
+      "summary": "News gathers your sources, subjects and kept copies in a feed readable in your language. Words already in that language stay unchanged. Each AI assist is chosen, its quoted evidence is checked and its cost recorded; an unknown provider outcome is never automatically replayed. The account's budget is the one lever for everything News pays, and paid work keeps up with a heavy feed.",
+      "src": "310e99af5778"
     }
   }
 }

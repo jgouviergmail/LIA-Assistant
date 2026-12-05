@@ -47,8 +47,9 @@ def _measurer():
 def measured() -> tuple[dict[str, str], list[str], list[str]]:
     """(defined metrics, uncovered metrics, baseline) — measured once per module."""
     measurer = _measurer()
-    defined = measurer.metrics_defined_in_code()
-    uncovered = measurer.uncovered_metrics(defined)
+    definitions = measurer.metric_definitions()
+    defined = {name: definition.file for name, definition in definitions.items()}
+    uncovered = measurer.uncovered_metrics(defined, definitions=definitions)
     baseline = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))["uncovered"]
     return defined, uncovered, baseline
 
@@ -144,6 +145,71 @@ class TestMeasurementLogic:
         measurer = _measurer()
 
         assert measurer.uncovered_metrics({"foo": "x.py"}, corpus="rate(prefix_foo[5m])") == ["foo"]
+
+    def test_a_counter_declared_without_its_suffix_is_covered_by_the_series_it_exposes(
+        self, tmp_path: Path
+    ) -> None:
+        """``Counter("foo")`` is exposed as ``foo_total``: a panel on that series covers it.
+
+        Four counters sat in the baseline as blind while a dashboard drew them,
+        because the search knew the histogram suffixes and not this one.
+        """
+        measurer = _measurer()
+        (tmp_path / "metrics_sample.py").write_text(
+            "from prometheus_client import Counter, Gauge\n"
+            'bare = Counter("bare_events", "doc")\n'
+            'level = Gauge("level", "doc")\n',
+            encoding="utf-8",
+        )
+        definitions = measurer.metric_definitions(tmp_path)
+        defined = {name: definition.file for name, definition in definitions.items()}
+        corpus = "sum(rate(bare_events_total[5m])) + level_total"
+
+        assert measurer.uncovered_metrics(defined, corpus=corpus, definitions=definitions) == [
+            "level"
+        ], "a gauge is never exposed with _total: `level_total` is another series"
+        assert measurer.uncovered_metrics(defined, corpus=corpus) == ["bare_events", "level"]
+
+    def test_the_definitions_carry_kind_labels_and_the_worker_mode(self, tmp_path: Path) -> None:
+        """The dashboard guard reads labels and kinds here: one walk, one door."""
+        measurer = _measurer()
+        (tmp_path / "core").mkdir()
+        (tmp_path / "core" / "field_names.py").write_text(
+            'FIELD_NODE_NAME = "node_name"\n', encoding="utf-8"
+        )
+        (tmp_path / "metrics_sample.py").write_text(
+            "from prometheus_client import Counter, Gauge, Histogram\n"
+            "from core.field_names import FIELD_NODE_NAME\n"
+            'calls = Counter("calls_total", "doc", ["model", FIELD_NODE_NAME])\n'
+            'wait = Histogram("wait_seconds", "doc", labelnames=["stage"])\n'
+            'held = Gauge("held", "doc", multiprocess_mode="liveall")\n'
+            'opaque = Counter("opaque_total", "doc", LABELS)\n',
+            encoding="utf-8",
+        )
+
+        found = measurer.metric_definitions(tmp_path)
+
+        assert found["calls_total"].labels == ("model", "node_name")
+        assert found["calls_total"].series == ("calls_total",)
+        assert found["calls_total"].variable == "calls"
+        assert found["wait_seconds"].labels == ("stage",)
+        assert found["wait_seconds"].series == (
+            "wait_seconds_bucket",
+            "wait_seconds_count",
+            "wait_seconds_sum",
+        )
+        assert (found["held"].kind, found["held"].multiprocess_mode) == ("Gauge", "liveall")
+        assert found["opaque_total"].labels is None, "an unreadable label list is said, not guessed"
+
+    def test_a_file_the_interpreter_cannot_parse_stops_the_measurement(
+        self, tmp_path: Path
+    ) -> None:
+        """Skipped in silence, 327 files of this tree vanished under an older interpreter."""
+        measurer = _measurer()
+        (tmp_path / "broken.py").write_text("def broken(:\n", encoding="utf-8")
+
+        with pytest.raises(RuntimeError, match="does not parse under Python"):
+            measurer.metric_definitions(tmp_path)
 
     def test_ast_extraction_catches_multiline_constructors(self, tmp_path: Path) -> None:
         """Metrics are declared across several lines — a regex over source misses them."""

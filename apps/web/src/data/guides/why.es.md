@@ -4,7 +4,7 @@
 
 **Versión**: 7.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.1.0
+**Aplicación**: LIA v6.2.0
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
@@ -51,7 +51,7 @@ Sin configurar nada, tienes Wikipedia, la lectura de páginas web, los lugares c
 
 Mantienes pulsado el micrófono, o dices «Dis LIA» para hablar con las manos libres. Esta palabra de activación se reconoce en tu dispositivo, no sale nada antes de que se oiga; por ahora solo existe en francés, en beta. «LIA, stop» corta su voz. Tu dictado se transcribe en tu servidor o mediante un motor remoto, según tu ajuste.
 
-El **modo Live** abre una conversación de voz en tiempo real con tu propia clave de Gemini Live, GPT-Live o ElevenLabs. La voz lleva la conversación y confía cada petición a LIA, que la trata como un mensaje normal; en Live directo, lee tus datos sin actuar, y en ambos habla con la personalidad que elegiste. Un silencio pone la sesión en reposo sin facturar nada, y eres tú quien la termina. Un avatar parlante experimental puede acompañar la voz con tu propia clave de Simli; mientras su conexión siga abierta, los silencios también se facturan. Lo que funciona con tus propias claves se te muestra, pero LIA no lo registra ni lo contabiliza ([la voz](/es/faq#faq-voice_mode)).
+El **modo Live** abre una conversación de voz en tiempo real con tu propia clave de Gemini Live, GPT-Live o ElevenLabs. La voz lleva la conversación, puede ver tu cámara si se la muestras, y confía cada petición a LIA, que la trata como un mensaje normal; en Live directo, lee tus datos sin actuar, y en ambos habla con la personalidad que elegiste. Un silencio pone la sesión en reposo sin facturar nada, y eres tú quien la termina. Un avatar parlante experimental puede acompañar la voz con tu propia clave de Simli; mientras su conexión siga abierta, los silencios también se facturan. Lo que funciona con tus propias claves se te muestra, pero LIA no lo registra ni lo contabiliza ([la voz](/es/faq#faq-voice_mode)).
 
 ### Crear y guardar
 

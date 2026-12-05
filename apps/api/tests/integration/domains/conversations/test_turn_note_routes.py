@@ -14,12 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.config import settings
 from src.core.constants import CONVERSATION_OWNER_LOCK_SCOPE
 from src.core.conversation_execution import RunAdmission, RunEnd
-from src.domains.agents.api.background_runner import drain_chat_producers
 from src.domains.agents.utils.hitl_store import HITLStore
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
 from src.domains.conversations.waiting_models import WaitingMessage, WaitingStatus
 from src.infrastructure.database.owner_lock import hold_owner_lock
-from src.infrastructure.streaming.run_admission import owned_execution
+from src.infrastructure.streaming.run_admission import await_held_executions, owned_execution
 from tests.fixtures.chat_http import HttpHarness
 from tests.fixtures.chat_http import http as http
 
@@ -176,8 +175,7 @@ async def test_a_closed_answer_refuses_a_note(http: HttpHarness, async_engine: A
     assert refused.status_code == 409
     assert refused.json()["detail"]["error"] == "waiting_note_closed"
     # The release sent the waiting message as the next turn (ADR-384): let it settle.
-    _, pending = await drain_chat_producers(timeout=5)
-    assert pending == 0
+    assert await await_held_executions(timeout=5)
 
 
 async def test_no_note_joins_while_a_question_waits_for_its_answer(

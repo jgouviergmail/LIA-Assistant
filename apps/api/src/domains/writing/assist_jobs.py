@@ -17,6 +17,8 @@ from src.core.constants import (
     WRITING_ASSIST_RECENT_RECEIPTS,
     WRITING_ASSIST_RUN_PREFIX,
     WRITING_ASSIST_WITHDRAWN_IN_FLIGHT_MAX,
+    WRITING_FIGURE_KIND_ASSIST,
+    WRITING_FIGURE_KINDS,
     WRITING_MICROS_PER_EUR,
 )
 from src.domains.writing.assist_schemas import NOTE_OPERATIONS, AssistCommand, AssistReceipt
@@ -56,11 +58,13 @@ def assist_run_id(job_id: UUID) -> str:
 def assist_receipt(job: WritingAssistJob, now: datetime) -> AssistReceipt:
     """Project the persisted outcome and the effective expiry of a live job."""
     expired = job.state == "running" and job.deadline_at <= now
+    # A finished figure published a picture, never a proposal.
+    proposed = job.state == "ready" and job.kind not in WRITING_FIGURE_KINDS
     return AssistReceipt.model_validate(
         {
             "id": job.id,
             "state": "unknown" if expired else job.state,
-            "proposal_id": job.id if job.state == "ready" else None,
+            "proposal_id": job.id if proposed else None,
             "error_code": "writing_assist_unknown" if expired else job.error_code,
         }
     )
@@ -187,6 +191,7 @@ class WritingJobs:
             command_id=command.command_id,
             fingerprint=digest,
             state="running",
+            kind=WRITING_FIGURE_KIND_ASSIST,
             cost_micros=cost_micros,
             deadline_at=now + timedelta(seconds=timeout + WRITING_ASSIST_LEASE_GRACE_SECONDS),
         )
@@ -203,13 +208,22 @@ class WritingJobs:
             scope_protected=scope_intersects_protection(content, anchor),
         )
 
-    async def _owned(self, owner: UUID, document: UUID, job: UUID) -> WritingAssistJob:
+    async def _owned(
+        self,
+        owner: UUID,
+        document: UUID,
+        job: UUID,
+        *,
+        kinds: tuple[str, ...] = (WRITING_FIGURE_KIND_ASSIST,),
+    ) -> WritingAssistJob:
+        """The owner's job of one of ``kinds``: an assist's routes never reach a figure."""
         await self.documents.repository.owned(owner, document)
         row = await self.db.scalar(
             select(WritingAssistJob).where(
                 WritingAssistJob.id == job,
                 WritingAssistJob.document_id == document,
                 WritingAssistJob.user_id == owner,
+                WritingAssistJob.kind.in_(kinds),
             )
         )
         if row is None:
@@ -222,13 +236,17 @@ class WritingJobs:
         return assist_receipt(row, datetime.now(UTC))
 
     async def recent(self, owner: UUID, document: UUID) -> list[AssistReceipt]:
-        """Find the latest receipts after opening the workspace on another device."""
+        """Find the latest receipts after opening the workspace on another device.
+
+        A figure is no proposal to reconnect to: its own receipt is read by its own route.
+        """
         await self.documents.repository.owned(owner, document)
         jobs = await self.db.scalars(
             select(WritingAssistJob)
             .where(
                 WritingAssistJob.user_id == owner,
                 WritingAssistJob.document_id == document,
+                WritingAssistJob.kind == WRITING_FIGURE_KIND_ASSIST,
             )
             .order_by(WritingAssistJob.created_at.desc(), WritingAssistJob.id.desc())
             .limit(WRITING_ASSIST_RECENT_RECEIPTS)
@@ -267,9 +285,22 @@ class WritingJobs:
         self, dispatch: WritingDispatch, state: Literal["failed", "unknown"], reason: str
     ) -> None:
         """Close a dispatched generation without reviving a withdrawn request."""
+        await self.close_job(dispatch.owner, dispatch.job, state, reason)
+
+    async def close_job(
+        self, owner: UUID, job: UUID, state: Literal["failed", "unknown"], reason: str
+    ) -> None:
+        """Close one job that published nothing, whatever it was to produce.
+
+        Args:
+            owner: The account the job belongs to.
+            job: The job.
+            state: How it ended.
+            reason: The bounded code its receipt carries.
+        """
         row = await self.db.scalar(
             select(WritingAssistJob)
-            .where(WritingAssistJob.id == dispatch.job, WritingAssistJob.user_id == dispatch.owner)
+            .where(WritingAssistJob.id == job, WritingAssistJob.user_id == owner)
             .with_for_update()
         )
         if row is None or row.finished_at is not None:

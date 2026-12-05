@@ -16,6 +16,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.domains.skills.keys_repository import SkillKeyRepository
 from src.domains.skills.models import (
     MANAGED_PROVENANCES,
     Skill,
@@ -257,6 +258,20 @@ class SkillPreferenceService:
             if captures_managed(existing.provenance, provenance):
                 raise ValueError(f"Skill '{name}' is managed by another channel")
             if provenance is not None and not is_system:
+                if existing.provenance != provenance.value and owner_id is not None:
+                    # The bytes change hands: a key the person typed for the other
+                    # author's skill is not this one's to carry (ADR-327 amendment
+                    # 2026-12-04). The same channel again keeps them: an update.
+                    forgotten = await SkillKeyRepository(self.db).forget_skill(
+                        owner_id, existing.id
+                    )
+                    if forgotten:
+                        logger.info(
+                            "skill_keys_forgotten_on_provenance_change",
+                            owner_id=str(owner_id),
+                            keys=forgotten,
+                            provenance=provenance.value,
+                        )
                 existing.provenance = provenance.value
                 # New external bytes resolve trust anew; ordinary chat edits
                 # (provenance=None) retain the explicitly granted peer policy.

@@ -500,39 +500,6 @@ class TestRelationship:
 
 
 # =============================================================================
-# Layer 5 — Self-Efficacy
-# =============================================================================
-
-
-class TestSelfEfficacy:
-    """Tests for PsycheEngine.update_self_efficacy()."""
-
-    def test_success_increases_score(self) -> None:
-        """Success should increase domain score."""
-        efficacy = {"technical": {"score": 0.5, "weight": 5.0}}
-        updated = PsycheEngine.update_self_efficacy(efficacy, "technical", True, 10.0)
-        assert updated["technical"]["score"] > 0.5
-
-    def test_failure_decreases_score(self) -> None:
-        """Failure should decrease domain score."""
-        efficacy = {"technical": {"score": 0.5, "weight": 5.0}}
-        updated = PsycheEngine.update_self_efficacy(efficacy, "technical", False, 10.0)
-        assert updated["technical"]["score"] < 0.5
-
-    def test_new_domain_initialized(self) -> None:
-        """New domain should be initialized with defaults."""
-        updated = PsycheEngine.update_self_efficacy({}, "new_domain", True, 10.0)
-        assert "new_domain" in updated
-        assert updated["new_domain"]["score"] > 0.5  # Success from default 0.5
-
-    def test_weight_capped(self) -> None:
-        """Weight growth should be capped."""
-        efficacy = {"technical": {"score": 0.5, "weight": 50.0}}
-        updated = PsycheEngine.update_self_efficacy(efficacy, "technical", True, 10.0)
-        assert updated["technical"]["weight"] <= 20.0  # prior_weight * 2
-
-
-# =============================================================================
 # Mood-Congruent Recall
 # =============================================================================
 

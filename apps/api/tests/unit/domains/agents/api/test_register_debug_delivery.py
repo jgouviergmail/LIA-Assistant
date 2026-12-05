@@ -18,6 +18,7 @@ from tests.agents.test_agent_service_stream_characterization import (
     _router,
     _token,
 )
+from tests.helpers.debug_observation import observing
 
 pytestmark = pytest.mark.unit
 
@@ -57,18 +58,17 @@ async def test_registers_reach_the_debug_panel_after_the_recorders_close(
     harness = Harness(
         script=[_record_evidence, _router("actionable"), _token("Answer")],
         user_execution_mode="auto",
+        run_id="observed-run",
     )
 
-    chunks = await harness.run(monkeypatch)
+    with observing("observed-run") as observer:
+        observer.visible = debug_enabled
+        chunks = await harness.run(monkeypatch)
 
     assert harness.raised is None
     assert current_turn() is None
     assert chunks[-1].type == "done"
-    snapshots = [
-        chunk.metadata["registers"]
-        for chunk in chunks
-        if chunk.type == "debug_metrics_update" and "registers" in chunk.metadata
-    ]
+    snapshots = [event.data for event in observer.events if event.phase == "registers_pending"]
     if not debug_enabled:
         assert snapshots == []
         return
@@ -89,13 +89,12 @@ async def test_registers_reach_the_debug_panel_after_the_recorders_close(
             }
         ],
         "count": 1,
+        "truncated": False,
         "failed_count": 0,
     }
-    assert snapshot["verdicts"] == {
-        "entries": [{"kind": "reasoning_coerced", "detail": "high->medium"}],
-        "count": 1,
-        "dropped": 0,
-    }
+    verdicts = [event for event in observer.events if event.phase == "reasoning_coerced"]
+    assert len(verdicts) == 1 and verdicts[0].data["detail"] == "high->medium"
+    assert all(chunk.type not in {"debug_metrics", "debug_metrics_update"} for chunk in chunks)
 
 
 async def test_a_failed_register_snapshot_does_not_prevent_the_answer(
@@ -106,12 +105,11 @@ async def test_a_failed_register_snapshot_does_not_prevent_the_answer(
         "src.domains.system_settings.debug_access.can_read_debug", AsyncMock(return_value=True)
     )
     capture = Mock(side_effect=RuntimeError("synthetic snapshot failure"))
-    monkeypatch.setattr(
-        "src.domains.agents.services.streaming.register_debug.registers_debug", capture
-    )
-    harness = Harness(script=[_router("conversation"), _token("Answer")])
+    monkeypatch.setattr("src.domains.agents.api.service.registers_debug", capture)
+    harness = Harness(script=[_router("conversation"), _token("Answer")], run_id="observed-run")
 
-    chunks = await harness.run(monkeypatch)
+    with observing("observed-run"):
+        chunks = await harness.run(monkeypatch)
 
     assert harness.raised is None
     capture.assert_called_once_with()

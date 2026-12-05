@@ -569,6 +569,7 @@ class GeminiRetrievalEmbeddings(Embeddings):
 
         await persist_embedding_tokens(
             model_name=self.model_name,
+            provider="google",
             token_count=token_count,
             cost_usd=cost_usd,
             operation=operation,
@@ -718,6 +719,7 @@ class GeminiRetrievalEmbeddings(Embeddings):
             safe_fire_and_forget(
                 persist_embedding_tokens(
                     model_name=self.model_name,
+                    provider="google",
                     token_count=token_count,
                     cost_usd=cost_usd,
                     operation=operation,

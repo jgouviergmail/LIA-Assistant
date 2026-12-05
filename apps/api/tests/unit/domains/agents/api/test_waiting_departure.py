@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.core.conversation_execution import (
+    AdmissionsClosed,
     ExecutionKind,
     ExecutionPhase,
     RunAdmission,
@@ -60,9 +61,11 @@ class Harness:
         self.reserved = 0
         self.pending: set[UUID] = set()
         self.busy = False
+        self.stopping = False
         self.user: Any = SimpleNamespace(id=OWNER, is_active=True)
         repository = MagicMock()
         repository.claim = AsyncMock(side_effect=self._claim)
+        self.repository = repository
         db = MagicMock()
         db.get = AsyncMock(side_effect=lambda *_: self.user)
 
@@ -80,6 +83,8 @@ class Harness:
 
         async def reserve(target: ConversationRef, **kwargs: Any) -> RunAdmission | RunBusy:
             self.reserved += 1
+            if self.stopping:
+                raise AdmissionsClosed()
             if self.busy:
                 return RunBusy(target, ExecutionKind.GRAPH, ExecutionPhase.RUNNING, "r", "s")
             return replace(_admission(target), relayed=kwargs["relayed"])
@@ -134,6 +139,15 @@ async def test_a_busy_account_stops_the_departure_without_claiming(harness: Harn
     harness.busy = True
     assert (await waiting_departure.depart(OWNER, _candidate())).outcome is Departure.BUSY
     assert harness.started == [] and harness.released == []
+
+
+async def test_a_stopping_worker_leaves_the_message_waiting_unclaimed(harness: Harness) -> None:
+    """A worker whose shutdown drain began reserves nothing: the message waits as if busy."""
+    harness.stopping = True
+    assert (await waiting_departure.depart(OWNER, _candidate())).outcome is Departure.BUSY
+    assert harness.reserved == 1
+    assert harness.started == [] and harness.on_channel == [] and harness.released == []
+    harness.repository.claim.assert_not_awaited()
 
 
 async def test_an_edit_that_won_the_claim_releases_the_slot(harness: Harness) -> None:

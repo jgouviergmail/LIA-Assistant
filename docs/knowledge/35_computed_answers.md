@@ -115,13 +115,13 @@ Your account holds a limited number of permissions, shown as **Account capacity*
 
 ## Can I see the code a script ran?
 
-The answer never shows it: you get the result, not the plumbing. The code is in the **debug panel**, under **Sandboxed scripts** — what the script was for, its full source, and the beginning of its output or error.
+The answer never shows it: you get the result, not the plumbing. The code is in the chat's **Execution diagnostics** panel, on the script's step — what the script was for, its full source, and its output or error. The panel follows a request while it is open: open it before asking.
 
-**👀 Who can open it:**
+**👀 Who can read it:**
 • an administrator, when the debug panel is enabled
-• any other user only if the administrator allows users to access the debug panel **and** you turn on **Debug Panel** in your own settings
+• another user can open the panel only if the administrator allows users to access it **and** you turn on **Debug Panel** in your own settings; the script's code then stays masked, shown to administrators only
 
-Hiding the code would protect nothing — the model wrote it — and would make the result impossible to check. A script that reached the network also appears in your **Registers**, as an action LIA performed.
+For an administrator, hiding the code would protect nothing — the model wrote it — and would make the result impossible to check. A script that reached the network also appears in your **Registers**, as an action LIA performed.
 
 ## Does LIA trust what a script returns?
 

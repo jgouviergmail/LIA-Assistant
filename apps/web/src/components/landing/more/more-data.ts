@@ -1,5 +1,5 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 139 cards in
+ * Single source of truth for the "/more" small-attentions page: 141 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
@@ -30,6 +30,7 @@ import {
   BarChart3,
   BellRing,
   Bookmark,
+  Camera,
   CalendarRange,
   CalendarX,
   ChevronsDownUp,
@@ -260,6 +261,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'network_grants',
       'skill_library',
       'known_servers',
+      'version_on_its_page',
     ],
   },
   {
@@ -292,6 +294,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'health_dials',
       'live_band',
       'live_standby',
+      'camera_witness',
       'radio_companion',
       'music_makes_way',
       'voices_react',
@@ -361,6 +364,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   mail_standing: Inbox,
   routine_says_why: CalendarX,
   known_servers: PlugZap,
+  version_on_its_page: History,
   ticket_lanes: SquareKanban,
   skills_usage: BarChart3,
   slash_commands: SlashSquare,
@@ -426,6 +430,7 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   wake_phrase: Mic,
   live_band: AudioLines,
   live_standby: Moon,
+  camera_witness: Camera,
   radio_companion: RadioSet,
   music_makes_way: Music,
   voices_react: Laugh,
@@ -500,6 +505,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   mail_standing: ['answered', 'drafted', 'received'],
   routine_says_why: ['ran', 'skipped', 'missed'],
   known_servers: ['title', 'add', 'installed'],
+  version_on_its_page: ['version', 'added', 'removed', 'formatting'],
   ticket_lanes: ['lane', 'unfiled', 'ticket'],
   skills_usage: ['used', 'unused', 'off', 'keep'],
   day_timeline: ['morning', 'afternoon', 'live'],
@@ -574,6 +580,7 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   wake_phrase: ['listening', 'beta', 'heard', 'stop'],
   live_band: ['status', 'you', 'working', 'lia', 'meter'],
   live_standby: ['live', 'asleep', 'wake'],
+  camera_witness: ['show', 'sees', 'asleep'],
   radio_companion: ['news', 'day', 'source', 'timer'],
   music_makes_way: ['voice', 'music'],
   voices_react: ['news', 'debate', 'chuckle'],

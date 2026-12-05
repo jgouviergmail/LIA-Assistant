@@ -51,7 +51,11 @@ class RuntimeCleanupPort(Protocol):
     """Native runtime adapters return an explicit result, never inferred success."""
 
     async def prepare_owner(self, owner: UUID) -> None:
-        """Bind legacy Live occupancy before any source is retired, with no SQL transaction held."""
+        """Bind legacy Live occupancy and free a dead worker's graph, with no SQL transaction held.
+
+        Runs before any source is retired; a graph whose worker boot PostgreSQL attests
+        is gone no longer refuses the reset (ADR-378 amendment 2026-12-04).
+        """
         ...
 
     async def purge_checkpoint(self, target: ConversationRef) -> bool:

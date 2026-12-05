@@ -190,10 +190,23 @@ class TestASnapshotOfOnePage:
     def _snapshot(self, seen: list[str]) -> ConditionLedger:
         return ConditionLedger.read({"seen": seen}, condition_type="page_change")
 
-    def test_only_a_page_is_read_as_a_snapshot(self) -> None:
+    def test_a_page_and_a_board_are_read_as_snapshots_and_nothing_else(self) -> None:
         assert self._snapshot([]).snapshot is True
+        assert ConditionLedger.read({"seen": []}, condition_type="ticket_needs_me").snapshot
         assert ConditionLedger.read({"seen": []}, condition_type="mail_match").snapshot is False
         assert ConditionLedger.read({"seen": []}).snapshot is False
+
+    def test_a_ticket_that_needs_the_person_again_is_told_again(self) -> None:
+        # ADR-322 amendment 2026-12-04: answered, a question leaves the board without
+        # news; asked again, it is a need the person was never told of.
+        board = ConditionLedger.read(
+            {"seen": ["t1:waiting", "t2:late"]}, condition_type="ticket_needs_me"
+        )
+        answered = board.after_check(at=AT, present=["t2:late"], fired=False)
+
+        again = ConditionLedger.read(answered, condition_type="ticket_needs_me")
+
+        assert again.new_keys(["t1:waiting", "t2:late"]) == ["t1:waiting"]
 
     def test_a_served_reading_remembers_exactly_what_the_page_shows(self) -> None:
         stored = self._snapshot(["in stock", "price"]).after_check(

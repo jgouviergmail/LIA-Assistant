@@ -90,8 +90,9 @@ export interface LLMAgentConfig {
 
 // --- LLM Type Config ---
 
-/** Visual power tier for admin color-coding. */
-export type PowerTier = 'critical' | 'high' | 'medium' | 'low';
+/** The weight of the model a slot needs, declared per slot by the API registry (never
+ * read from the model configured) and drawn as the admin card's tint. */
+export type PowerTier = 'low' | 'medium' | 'high';
 
 /** Kind of model an LLM type expects. Drives the ?kinds= query param when
  * the frontend fetches /llm-config/metadata. */
@@ -158,6 +159,9 @@ export interface ModelCapabilities {
   supports_tools: boolean;
   supports_structured_output: boolean;
   supports_vision: boolean;
+  /** The model's own server says it takes audio in (Ollama's `audio`
+   * capability): a chat model that does may fill a transcription slot. */
+  supports_audio_input?: boolean;
   is_reasoning_model: boolean;
 
   // The RESOLVED reasoning profile (ADR-245), never the catalogue's own
@@ -191,6 +195,11 @@ export interface ModelCapabilities {
 
 export interface ProviderModelsMetadata {
   providers: Record<string, ModelCapabilities[]>;
+  /** Providers whose catalogue is their own server's (Ollama), when configured,
+   * each with the kinds a model it holds could be of. Such a provider is offered
+   * to a slot of one of those kinds even with no model listed: what the server
+   * holds is asked once it is chosen. */
+  live_catalogues?: Record<string, LLMModelKind[]>;
 }
 
 // --- Voice picker (admin TTS) ---
@@ -208,7 +217,7 @@ export interface VoiceOption {
 
 /** Response shape for ``GET /admin/voice/voices?provider=X``. */
 export interface VoicesResponse {
-  provider: 'edge' | 'openai' | 'elevenlabs' | 'gemini' | 'fishaudio';
+  provider: 'edge' | 'openai' | 'elevenlabs' | 'gemini' | 'fishaudio' | 'ollama';
   voices: VoiceOption[];
   source: 'static' | 'live';
 }

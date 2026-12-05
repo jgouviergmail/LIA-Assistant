@@ -1,8 +1,8 @@
 """Dependency watch: what the pull-request gates cannot see, read on a schedule.
 
 Dependency programme, lot 4 (ADR-331, doctrine 2: what a gate cannot see is not
-safe, it is unseen). ``task deps:watch`` reads five sources the gates never
-consult, against the exact versions the repository pins:
+safe, it is unseen). ``task deps:watch`` reads six sources the gates never
+consult, the first five against the exact versions the repository pins:
 
 - the security advisories each dependency's OWN repository publishes. The review
   of 2026-09-30 found twenty whose range held a locked version and none of them
@@ -22,7 +22,12 @@ consult, against the exact versions the repository pins:
   gate that is muted never reports again, so nothing said when its reason
   ended: on 2026-11-23 two ignored advisories had muted nothing for a month —
   one withdrawn, one whose corrected range the lockfile had left — under a
-  green weekly run.
+  green weekly run;
+- the code-scanning alerts left open on the default branch (amendment
+  2026-12-03). An alert is raised after a push, where no gate stands, and waits
+  in a tab: twenty-two were open that day, thirteen of them for five days. It
+  is fixed, or dismissed on GitHub with its written reason (ADR-326) — never
+  accepted here.
 
 Every finding is accepted in ``dependency_watch_accepted.json`` — reason, owner,
 review date — or the run fails; so does an acceptance past its date, or one that
@@ -93,6 +98,9 @@ KINDS = frozenset(
 #: An exception the repository declares that mutes nothing any more. Deliberately
 #: outside KINDS: it leaves the manifest, it is never accepted.
 UNUSED = "unused-exception"
+#: A code-scanning alert nobody has decided. Outside KINDS as well: it is fixed, or
+#: dismissed on GitHub with its written reason (ADR-326) — this register is no third door.
+OPEN_ALERT = "code-scanning-alert"
 
 #: Every Python lockfile of the repository: the API's three, the wake-word
 #: toolbox's two, and the reference that toolbox installs without dependencies.
@@ -1730,6 +1738,57 @@ def dismissed_advisories(
     return dismissed, cover
 
 
+def _open_alert(alert: Mapping[str, Any]) -> Finding:
+    """One open alert as facts alone: its rule, its place, its number, its severity."""
+    rule = alert["rule"]
+    location = alert["most_recent_instance"]["location"]
+    severity = rule.get("security_severity_level") or rule.get("severity") or "unrated"
+    return Finding(
+        OPEN_ALERT,
+        f"{rule['id']} at {location['path']}:{location['start_line']}",
+        f"{severity}: fix it, or dismiss it on GitHub with its written reason",
+        f"#{alert['number']}",
+    )
+
+
+def open_code_scanning_alerts(
+    repository: str | None, get: Get, token: str | None
+) -> tuple[list[Finding], Coverage]:
+    """The code-scanning alerts left open on the default branch.
+
+    An alert is raised after a push, where no pull-request gate stands, and waits
+    in a tab until somebody opens it: on 2026-12-03 twenty-two were open, thirteen
+    since the push of 28 November. Each is a finding no acceptance can carry — it
+    is fixed, or dismissed on GitHub with its written reason, and a dismissed
+    alert is no longer open. A workflow reads them with ``security-events: read``.
+
+    Args:
+        repository: ``owner/name`` on GitHub.
+        get: The HTTP reader.
+        token: GitHub's API token, when there is one.
+
+    Returns:
+        One finding per open alert, and whether the listing was read. A listing
+        the token cannot read, or whose rows are not what an alert is, is named
+        unread, never taken for « nothing open ».
+    """
+    cover = Coverage("open code-scanning alerts")
+    if not repository:
+        cover.count("code-scanning alerts", "no repository is named")
+        return [], cover
+    url = f"https://api.github.com/repos/{repository}/code-scanning/alerts?state=open&per_page=100"
+    try:
+        alerts = _github_listing(url, get, _github_headers(token))
+        if alerts is None:
+            raise LookupError("HTTP 404")
+        findings = sorted({_open_alert(alert) for alert in alerts})
+    except Exception as failure:  # noqa: BLE001 - named in the report
+        cover.count(repository, f"{type(failure).__name__}: {failure}")
+        return [], cover
+    cover.count(repository, None)
+    return findings, cover
+
+
 def _judged_here(alert: Dismissal) -> bool:
     """Whether the inventory holds the file an alert was raised on.
 
@@ -2228,6 +2287,9 @@ def scan(
     dismissed, alerts = dismissed_advisories(inv.repository, get, token)
     coverage.append(alerts)
     found, cover = declared_findings(inv, acceptances, findings, get, token, dismissed)
+    findings += found
+    coverage.append(cover)
+    found, cover = open_code_scanning_alerts(inv.repository, get, token)
     findings += found
     coverage.append(cover)
     products: dict[str, Any] = {}

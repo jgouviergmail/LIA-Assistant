@@ -1,92 +1,72 @@
 {
-  "title": "02 - SLO Tracking",
-  "uid": "02-slo-tracking",
-  "tags": [
-    "lia",
-    "slo",
-    "reliability"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Service-level objectives of the API, the agents, the model calls and the database, each computed over the window chosen at the top. Production keeps seven days of metrics: a longer window would silently read seven.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "options": [],
-        "refresh": 1,
-        "regex": "",
-        "skipUrlSync": false
-      },
-      {
-        "name": "slo_window",
-        "type": "custom",
-        "query": "7d,14d,30d",
-        "current": {
-          "text": "30d",
-          "value": "30d",
-          "selected": true
-        },
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "options": [
-          {
-            "text": "7d",
-            "value": "7d",
-            "selected": false
-          },
-          {
-            "text": "14d",
-            "value": "14d",
-            "selected": false
-          },
-          {
-            "text": "30d",
-            "value": "30d",
-            "selected": true
-          }
-        ],
-        "skipUrlSync": false
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "title": "API SLOs",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -94,26 +74,34 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "API SLOs",
+      "type": "row"
     },
     {
-      "id": 2,
-      "title": "Availability (target 99.9%)",
-      "type": "stat",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 4,
-        "x": 0,
-        "y": 1
-      },
+      "description": "Share of HTTP requests answered without a 5xx over the window, weighted by traffic: the five-minute error and request rates summed over the window, never an average of five-minute ratios. Target 99.9 %. « n/a » = no request in the window.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "decimals": 2,
+          "decimals": 3,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -123,10 +111,6 @@
               },
               {
                 "color": "orange",
-                "value": 98
-              },
-              {
-                "color": "yellow",
                 "value": 99
               },
               {
@@ -134,53 +118,293 @@
                 "value": 99.9
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2,
       "options": {
-        "graphMode": "area",
         "colorMode": "background",
+        "graphMode": "none",
         "justifyMode": "auto",
-        "textMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "expr": "api:slo:availability:ratio_5m * 100",
-          "legendFormat": "Availability"
+          "expr": "(1 - sum_over_time(http_requests:errors:rate5m[$slo_window]) / sum_over_time(http_requests:rate5m[$slo_window])) * 100",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
       ],
-      "description": "AVAILABILITY SLOs API availability (success rate) SLO target = 99.9% (3 nines)."
+      "title": "Availability over $slo_window (target 99.9%)",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "title": "Error Budget Trend",
-      "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 4,
-        "y": 1
-      },
+      "description": "What is left of the 0.1 % of requests the 99.9 % objective allows to fail, over the window. 100 % = no 5xx at all; 0 % = the objective is exactly met; below 0 % = it is broken. « n/a » = no request in the window.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 25
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 1
+      },
+      "id": 22,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "(1 - (sum_over_time(http_requests:errors:rate5m[$slo_window]) / sum_over_time(http_requests:rate5m[$slo_window])) / 0.001) * 100",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Error budget remaining over $slo_window",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Share of HTTP requests answered in under 500 ms over the window, all endpoints together (the `le=\"0.5\"` bucket of the request-duration histogram over its count). Streaming endpoints hold their connection for a whole answer and weigh this figure down: the bars beside it name them. « n/a » = no request in the window.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 90
+              },
+              {
+                "color": "green",
+                "value": 95
+              }
+            ]
+          },
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "id": 23,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(http_request_duration_seconds_bucket{le=\"0.5\"}[$slo_window])) / sum(increase(http_request_duration_seconds_count[$slo_window])) * 100",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Requests under 500 ms over $slo_window",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How fast the last hour consumed the error budget: the hour's 5xx ratio over the 0.1 % allowed. 1 = exactly the pace the objective tolerates; above 1 the budget is being spent faster than it is earned; 0 = no 5xx in the hour. « n/a » = no request in the hour.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 1
+      },
+      "id": 24,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "api:slo:error_budget:burn_rate_1h",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Error budget burn rate (1h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The error budget left at each instant, over the window that ends there. A step down is an episode of 5xx entering the window; the same step up, one window later, is that episode leaving it. Empty = no request yet.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "decimals": 1,
+          "max": 100,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -190,54 +414,59 @@
               }
             ]
           },
-          "custom": {
-            "thresholdsStyle": {
-              "mode": "line"
-            }
-          }
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "id": 3,
       "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
         }
       },
       "targets": [
         {
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "expr": "api:slo:error_budget:remaining_30d * 100",
-          "legendFormat": "Error Budget %"
+          "expr": "(1 - (sum_over_time(http_requests:errors:rate5m[$slo_window]) / sum_over_time(http_requests:rate5m[$slo_window])) / 0.001) * 100",
+          "instant": false,
+          "legendFormat": "Budget remaining",
+          "range": true,
+          "refId": "A"
         }
       ],
-      "description": "Error budget remaining (30-day rolling window) 99.9% SLO = 0.1% error budget (43.2 min/month)."
+      "title": "Error budget remaining (rolling $slo_window)",
+      "type": "timeseries"
     },
     {
-      "id": 4,
-      "title": "Burn Rate (1h/6h)",
-      "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 1
-      },
+      "description": "The hour's 5xx ratio over the 0.1 % the objective allows, and the average of that figure over six hours. A short spike lifts the first line alone; a slow leak lifts both. Above 1 the budget is spent faster than it is earned.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "decimals": 2,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -247,163 +476,193 @@
               }
             ]
           },
-          "custom": {
-            "thresholdsStyle": {
-              "mode": "line"
-            }
-          }
+          "unit": "none"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "id": 4,
       "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
         }
       },
       "targets": [
         {
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
           "expr": "api:slo:error_budget:burn_rate_1h",
-          "legendFormat": "1h Burn Rate"
+          "instant": false,
+          "legendFormat": "1h",
+          "range": true,
+          "refId": "A"
         },
         {
-          "refId": "B",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
           "expr": "avg_over_time(api:slo:error_budget:burn_rate_1h[6h])",
-          "legendFormat": "6h Avg Burn Rate"
+          "instant": false,
+          "legendFormat": "6h average",
+          "range": true,
+          "refId": "B"
         }
       ],
-      "description": "Error budget burn rate (1h window) Alerting on fast error budget consumption Critical: >10% budget consumed in 1h."
+      "title": "Error budget burn rate (1h, and its 6h average)",
+      "type": "timeseries"
     },
     {
-      "id": 5,
-      "title": "Latency P95 vs 500ms target",
-      "type": "timeseries",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 1
-      },
+      "description": "95th percentile of the HTTP request duration, all endpoints together. Each point is the highest five-minute value of its interval, so a slow five minutes is never averaged away. The line marks the 500 ms target.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
               {
                 "color": "red",
                 "value": 0.5
               }
             ]
           },
-          "custom": {
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
-          }
+          "unit": "s"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "expr": "api:latency:p95_5m",
-          "legendFormat": "P95"
-        }
-      ],
-      "description": "API LATENCY SLOs API P95 latency by endpoint (5m window) Compare against SLO targets (e.g., p95 < 500ms)."
-    },
-    {
-      "id": 6,
-      "title": "Latency P99",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 13
       },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max_over_time(api:latency:overall_p95_5m[$__rate_interval])",
+          "instant": false,
+          "legendFormat": "P95",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Latency P95, all endpoints (target 500 ms)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "99th percentile of the HTTP request duration, all endpoints together; each point is the highest five-minute value of its interval. It is the wait of the slowest request in a hundred — on this instance, usually a streamed answer.",
       "fieldConfig": {
         "defaults": {
           "unit": "s"
         },
         "overrides": []
       },
-      "options": {
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "expr": "api:latency:p99_5m",
-          "legendFormat": "P99"
-        }
-      ],
-      "description": "API P99 latency by endpoint (5m window) SLO compliance for critical endpoints."
-    },
-    {
-      "id": 7,
-      "title": "Latency SLO Compliance",
-      "type": "bargauge",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 13
       },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max_over_time(api:latency:overall_p99_5m[$__rate_interval])",
+          "instant": false,
+          "legendFormat": "P99",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Latency P99, all endpoints",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Per endpoint, the share of its requests answered in under 500 ms over the window; the fifteen lowest are shown. An endpoint that streams (the chat) is expected at the bottom. An endpoint with no request in the window is absent.",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
+          "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "max": 100,
+          "min": 0,
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -412,71 +671,89 @@
                 "value": null
               },
               {
-                "color": "yellow",
-                "value": 95
+                "color": "orange",
+                "value": 90
               },
               {
                 "color": "green",
-                "value": 99
+                "value": 95
               }
             ]
-          }
+          },
+          "unit": "percent"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "id": 7,
       "options": {
-        "orientation": "horizontal",
         "displayMode": "gradient",
+        "orientation": "horizontal",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "showUnfilled": true
       },
       "targets": [
         {
-          "refId": "A",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "expr": "api:slo:latency_p95_500ms:compliance_ratio * 100",
-          "legendFormat": "{{endpoint}}"
+          "expr": "bottomk(15, sum by (endpoint) (increase(http_request_duration_seconds_bucket{le=\"0.5\"}[$slo_window])) / (sum by (endpoint) (increase(http_request_duration_seconds_count[$slo_window])) > 0) * 100)",
+          "instant": true,
+          "legendFormat": "{{endpoint}}",
+          "range": false,
+          "refId": "A"
         }
       ],
-      "description": "API latency SLO compliance ratio (p95 < 500ms target) Dashboard showing % of requests meeting SLO."
+      "title": "Requests under 500 ms — the 15 slowest endpoints ($slo_window)",
+      "type": "bargauge"
     },
     {
-      "id": 8,
-      "title": "Agent SLOs",
-      "type": "row",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 31
       },
+      "id": 8,
       "panels": [
         {
-          "id": 9,
-          "title": "Success Rate par agent (target 95%)",
-          "type": "bargauge",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 18
-          },
+          "description": "Share of an agent's runs that ended in success over the window (`agent_success_rate_total{outcome=\"success\"}` over every outcome). Target 95 %. An agent that did not run in the window is absent.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "decimals": 1,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -485,7 +762,7 @@
                     "value": null
                   },
                   {
-                    "color": "yellow",
+                    "color": "orange",
                     "value": 90
                   },
                   {
@@ -493,137 +770,149 @@
                     "value": 95
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 32
+          },
+          "id": 9,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "agent:slo:success_rate:1h * 100",
-              "legendFormat": "{{agent_type}}"
+              "expr": "sum by (agent_type) (increase(agent_success_rate_total{outcome=\"success\"}[$slo_window])) / sum by (agent_type) (increase(agent_success_rate_total[$slo_window])) * 100",
+              "instant": true,
+              "legendFormat": "{{agent_type}}",
+              "range": false,
+              "refId": "A"
             }
           ],
-          "description": "Agent success rate (rolling 1h) SLO target = 95% success rate."
+          "title": "Agent success rate by agent ($slo_window, target 95%)",
+          "type": "bargauge"
         },
         {
-          "id": 10,
-          "title": "Agent Latency P95",
-          "type": "timeseries",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "95th percentile of the time a streamed turn takes, from the request to its last token, by the intention the router gave it. Each point is the highest five-minute value of its interval. Empty = no turn in the range.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 18
+            "y": 32
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(agent:latency:p95_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{intention}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Turn duration P95 by intention",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "99th percentile of the time a streamed turn takes, from the request to its last token, by the intention the router gave it. Each point is the highest five-minute value of its interval. Empty = no turn in the range.",
           "fieldConfig": {
             "defaults": {
               "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "prometheus",
-                "uid": "$datasource"
-              },
-              "expr": "agent:latency:p95_5m",
-              "legendFormat": "{{agent_type}}"
-            }
-          ],
-          "description": "AGENT LATENCY SLOs Agent execution P95 latency (by agent type) SLO target = p95 < 3000ms for agents."
-        },
-        {
-          "id": 11,
-          "title": "Agent Latency P99",
-          "type": "timeseries",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 18
+            "y": 32
           },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s"
-            },
-            "overrides": []
-          },
+          "id": 11,
           "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
             "tooltip": {
               "mode": "multi",
               "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
             }
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "agent:latency:p99_5m",
-              "legendFormat": "{{agent_type}}"
+              "expr": "max_over_time(agent:latency:p99_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{intention}}",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "description": "Agent execution P99 latency SLO target = p99 < 5000ms."
+          "title": "Turn duration P99 by intention",
+          "type": "timeseries"
         },
         {
-          "id": 12,
-          "title": "Abandonment Rate (24h)",
-          "type": "stat",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 24,
-            "x": 0,
-            "y": 26
-          },
+          "description": "Conversations abandoned over conversations created, over the last 24 hours. A product health figure, not a technical one. « n/a » = no conversation created in 24 hours.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -641,67 +930,86 @@
                   }
                 ]
               },
-              "noValue": "n/a"
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 40
+          },
+          "id": 12,
           "options": {
-            "graphMode": "area",
             "colorMode": "background",
+            "graphMode": "none",
             "justifyMode": "auto",
-            "textMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "business:slo:abandonment_rate:24h * 100",
-              "legendFormat": "Abandonment Rate"
+              "instant": true,
+              "legendFormat": "Abandonment Rate",
+              "range": false,
+              "refId": "A"
             }
           ],
-          "description": "BUSINESS SLOs Conversation abandonment rate (rolling 24h) Product health indicator."
+          "title": "Conversation abandonment rate (24h)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Agent SLOs",
+      "type": "row"
     },
     {
-      "id": 13,
-      "title": "LLM Provider SLOs",
-      "type": "row",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 44
       },
+      "id": 13,
       "panels": [
         {
-          "id": 14,
-          "title": "Provider Availability (target 99%)",
-          "type": "bargauge",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 35
-          },
+          "description": "Share of the calls to each model that the provider answered, over the window (`llm_api_calls_total{status=\"success\"}` over every status). Target 99 %. A model not called in the window is absent.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "decimals": 1,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -710,7 +1018,7 @@
                     "value": null
                   },
                   {
-                    "color": "yellow",
+                    "color": "orange",
                     "value": 95
                   },
                   {
@@ -718,251 +1026,290 @@
                     "value": 99
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 45
+          },
+          "id": 14,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "llm:slo:availability:ratio_5m * 100",
-              "legendFormat": "{{provider}}"
+              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$slo_window])) / sum by (model) (increase(llm_api_calls_total[$slo_window])) * 100",
+              "instant": true,
+              "legendFormat": "{{model}}",
+              "range": false,
+              "refId": "A"
             }
           ],
-          "description": "LLM PROVIDER SLOs LLM API availability by provider (rolling 5m) SLO target = 99% (provider SLA monitoring)."
+          "title": "Model call success rate by model ($slo_window, target 99%)",
+          "type": "bargauge"
         },
         {
-          "id": 15,
-          "title": "Provider Latency P95",
-          "type": "timeseries",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 35
-          },
+          "description": "95th percentile of the duration of a call to each model; each point is the highest five-minute value of its interval. Empty = no model call in the range.",
           "fieldConfig": {
             "defaults": {
               "unit": "s"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 45
+          },
+          "id": 15,
           "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
             "tooltip": {
               "mode": "multi",
               "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
             }
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "llm:latency:p95_5m",
-              "legendFormat": "{{model}}"
+              "expr": "max_over_time(llm:latency:p95_5m_by_model[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{model}}",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "description": "LLM API P95 latency by provider SLO target = p95 < 2000ms."
+          "title": "Model call latency P95 by model",
+          "type": "timeseries"
         },
         {
-          "id": 16,
-          "title": "Rate Limits/h",
-          "type": "timeseries",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "How many times per hour a provider answered that a limit was reached (429), by provider and by limit. Empty = no provider refused a call for its rate: the healthy state.",
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 35
+            "y": 45
           },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short"
-            },
-            "overrides": []
-          },
+          "id": 16,
           "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
             "tooltip": {
               "mode": "multi",
               "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
             }
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "llm:rate_limits:hits_per_hour",
-              "legendFormat": "{{provider}}"
+              "instant": false,
+              "legendFormat": "{{provider}} · {{limit_type}}",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "description": "LLM rate limit hit frequency (per hour) Capacity planning and provider tier upgrades."
+          "title": "Provider rate limits hit, per hour",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Model call SLOs",
+      "type": "row"
     },
     {
-      "id": 17,
-      "title": "Database & Business SLOs",
-      "type": "row",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 53
       },
+      "id": 17,
       "panels": [
         {
-          "id": 18,
-          "title": "DB Query P95 (target <100ms)",
-          "type": "timeseries",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 44
-          },
+          "description": "95th percentile of the duration of the queries the base repository times, by model; each point is the highest five-minute value of its interval. Only the generic repository methods are timed, so a quiet repository draws nothing.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
+              "custom": {
+                "thresholdsStyle": {
+                  "mode": "line"
+                }
+              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
                   {
                     "color": "red",
                     "value": 0.1
                   }
                 ]
               },
-              "custom": {
-                "thresholdsStyle": {
-                  "mode": "line"
-                }
-              }
+              "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "prometheus",
-                "uid": "$datasource"
-              },
-              "expr": "db:latency:p95_5m",
-              "legendFormat": "{{repository}}"
-            }
-          ],
-          "description": "DATABASE SLOs Database query P95 latency by repository SLO target = p95 < 100ms for fast queries."
-        },
-        {
-          "id": 19,
-          "title": "DB Error Rate",
-          "type": "timeseries",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
-            "x": 6,
-            "y": 44
+            "x": 0,
+            "y": 54
           },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(db:latency:p95_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{repository}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Repository query P95 by repository (target 100 ms)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Queries that raised over queries run, by repository, averaged over each interval. 0 % is the healthy state; empty = no timed query in the range.",
           "fieldConfig": {
             "defaults": {
               "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 6,
+            "y": 54
+          },
+          "id": 19,
           "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
             "tooltip": {
               "mode": "multi",
               "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
             }
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "db:slo:error_rate:5m * 100",
-              "legendFormat": "Error Rate"
+              "expr": "avg_over_time(db:slo:error_rate:5m[$__rate_interval]) * 100",
+              "instant": false,
+              "legendFormat": "{{repository}}",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "description": "Database error rate (rolling 5m) SLO target = <0.1% query errors error ever occurs, which would empty BOTH the numerator and (through."
+          "title": "Repository query error rate by repository",
+          "type": "timeseries"
         },
         {
-          "id": 20,
-          "title": "HITL Approval Rate (target >80%)",
-          "type": "stat",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 12,
-            "y": 44
-          },
+          "description": "Of the confirmations a person answered by approving or refusing, the share approved, over the window. A low figure says the assistant proposes actions people do not want. « n/a » = no confirmation answered in the window.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "decimals": 1,
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -971,7 +1318,7 @@
                     "value": null
                   },
                   {
-                    "color": "yellow",
+                    "color": "orange",
                     "value": 60
                   },
                   {
@@ -979,80 +1326,161 @@
                     "value": 80
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 54
+          },
+          "id": 20,
           "options": {
-            "graphMode": "area",
             "colorMode": "background",
+            "graphMode": "none",
             "justifyMode": "auto",
-            "textMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
-              "expr": "business:hitl:approval_rate:1h * 100",
-              "legendFormat": "Approval Rate"
+              "expr": "sum(increase(hitl_classification_method_total{decision=\"APPROVE\"}[$slo_window])) / sum(increase(hitl_classification_method_total{decision=~\"APPROVE|REJECT\"}[$slo_window])) * 100",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
             }
           ],
-          "description": "HITL approval rate (rolling 1h) Agent trust SLO (target > 80%)."
+          "title": "Confirmations approved ($slo_window, target 80%)",
+          "type": "stat"
         },
         {
-          "id": 21,
-          "title": "Avg Conversation Cost",
-          "type": "timeseries",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Model spend of a conversation, averaged over the conversations of the last hour, in US dollars as the providers bill it. Empty = no conversation closed its accounts in the hour.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 4,
+              "unit": "currencyUSD"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 44
+            "y": 54
           },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR"
-            },
-            "overrides": []
-          },
+          "id": 21,
           "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
             "tooltip": {
               "mode": "multi",
               "sort": "desc"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
             }
           },
           "targets": [
             {
-              "refId": "A",
               "datasource": {
                 "type": "prometheus",
-                "uid": "$datasource"
+                "uid": "${datasource}"
               },
               "expr": "business:conversation:cost_avg_usd:1h",
-              "legendFormat": "Avg Cost"
+              "instant": false,
+              "legendFormat": "Avg Cost",
+              "range": true,
+              "refId": "A"
             }
           ],
-          "description": "Average conversation cost (rolling 1h) Cost efficiency SLO."
+          "title": "Average cost of a conversation (1h)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Database and product SLOs",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "slo",
+    "reliability"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": "7d",
+          "value": "7d"
+        },
+        "hide": 0,
+        "includeAll": false,
+        "label": "SLO window",
+        "multi": false,
+        "name": "slo_window",
+        "options": [
+          {
+            "selected": false,
+            "text": "24h",
+            "value": "24h"
+          },
+          {
+            "selected": true,
+            "text": "7d",
+            "value": "7d"
+          }
+        ],
+        "query": "24h,7d",
+        "skipUrlSync": false,
+        "type": "custom"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "02 - SLO Tracking",
+  "uid": "02-slo-tracking",
+  "version": 1,
+  "weekStart": ""
 }

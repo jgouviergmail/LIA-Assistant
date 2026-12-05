@@ -431,3 +431,59 @@ a Trivy severity) and settings of `.npmrc` are not exceptions of a list and are 
 hold in an ecosystem other than npm and pip is refused, not read. Between two labels PEP 440
 does not know (`canary`, `next`), prereleases of one release are ordered by label, then by
 number: close to semver, not semver.
+
+
+## Amendment — 3 December 2026: the alerts nobody opened are read, and an exception leaves the day its fix installs
+
+**Measured.**
+
+1. **Twenty-two code-scanning alerts sat open on `main`**, thirteen for five days (ADR-326,
+   amendment of the same day). The ruleset of `main` requires the analyses to RUN, not to be
+   clean, and a push by the owner passes it: nothing read the open list.
+2. **An acceptance had been written from ranges.** That morning's release accepted twenty-eight
+   advisories of `tar` 7.5.24 — « fixed only in the 8.x line, a major outside the CLI's declared
+   range, under the 60-day major cooldown » — and muted the eighteen GitHub rates high. A
+   cooldown never applies to a security fix (D4), and the bar for an exception is a fix that
+   cannot be installed, « proven by running the toolchain, not by reading version ranges »
+   (SECURITY.md). Run that evening: Capacitor's command line calls node-tar at two places, both
+   `extract({ file, cwd })` on its own bundled templates, and its five archives land identically
+   under 7.5.24 and 8.1.2 — on Linux and on Windows, file by file (path, size, mode, SHA-256).
+   The watch, read again, already named a twenty-ninth advisory (GHSA-hjrx-998g-jwmr): accepting
+   one by one on a line that publishes one a day never ends.
+3. **Of fourteen open Dependabot pull requests, none could merge as proposed.** Two were
+   overtaken by `main`; two moved a runtime line that is a migration of its own (the web image's
+   Node 26 has no Corepack, the application declares Python `<3.15`); the rest were incomplete
+   by construction (below) or grouped against themselves — `vitest` 5 and `@vitest/coverage-v8`
+   5 each red alone, the e2e group proposing the TypeScript 7 and `@types/node` 26 the workspace
+   holds back.
+
+**Decision.**
+
+- **A sixth source: the code-scanning alerts left open on the default branch**
+  (`open_code_scanning_alerts`). Each is a finding of a kind no acceptance can carry
+  (`code-scanning-alert`, outside `KINDS` like `unused-exception`): it is fixed, or dismissed on
+  GitHub with its written reason, after which it is no longer open. A listing the token cannot
+  read is named unread and fails the run; the workflow reads it with `security-events: read`.
+- **The `tar` exception leaves the day it was written.** The override moves to `^8.1.2`,
+  `pnpm.auditConfig` is gone, `pnpm audit` reads no advisory at all, and twenty-seven of the
+  twenty-eight acceptances leave the register. The twenty-eighth follows the pin instead:
+  GHSA-276f-qhr9-5cp8 names no patched release, so no version ever leaves its range. Measured on
+  the shape it describes (a link whose target passes through an earlier link of the archive),
+  7.5.24 lays the link down and the kernel resolves it outside `cwd`; 8.1.2 refuses it. Only the
+  run that reads the network said so: the guards were green with all twenty-eight gone, and the
+  first full run named it again.
+- **The shells are built on every change of the root lockfile** (`mobile-shell.yml`): an
+  override that moves the command line's own dependencies changed those builds without touching
+  `apps/mobile`, and nothing ran them.
+- **Dependabot proposes what can pass.** `vitest` and `@vitest/*` move as one group, majors
+  included; `/apps/web/e2e` carries the workspace's two holds under the same acceptances.
+
+**Not covered.** A hold outside npm and pip is still refused, so a runtime line an image pins
+keeps being proposed monthly and is closed by hand with its cause. A pull request on an image
+stays incomplete by construction: the versions the documentation quotes, the self-host
+catalogue, the CI's service images, `NODE_VERSION` and its digests each have one owner, which
+Dependabot does not write. It signals; the lot is made by hand.
+
+**Not verified.** The read of the open alerts by the workflow's own token, and the first Mobile
+Shell builds on `tar` 8: both start with the push. An alert a release's own push raises is read
+by the next run, never by the run that precedes that push.

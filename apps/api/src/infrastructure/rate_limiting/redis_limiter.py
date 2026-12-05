@@ -29,7 +29,6 @@ from src.infrastructure.observability.metrics_redis import (
     redis_rate_limit_check_duration_seconds,
     redis_rate_limit_errors_total,
     redis_rate_limit_hits_total,
-    redis_sliding_window_requests_current,
 )
 from src.infrastructure.observability.series_at_zero import export_at_zero
 
@@ -287,62 +286,6 @@ class RedisRateLimiter:
             # On Redis failure, fail open (allow request) to prevent blocking
             # This is a trade-off: availability > strict rate limiting
             return True
-
-    async def get_current_usage(self, key: str, window_seconds: int) -> int:
-        """
-        Get current usage count for a rate limit key.
-
-        This is useful for debugging or showing users their current usage.
-
-        Metrics tracked:
-        - redis_sliding_window_requests_current: Current window size
-
-        Args:
-            key: Rate limit bucket identifier
-            window_seconds: Time window in seconds
-
-        Returns:
-            Number of requests in current window
-
-        Raises:
-            RedisError: If Redis operations fail
-        """
-        # Extract key prefix for metrics
-        key_prefix = extract_key_prefix(key)
-
-        try:
-            current_time = time.time()
-            window_start = current_time - window_seconds
-
-            # Remove old entries
-            await self.redis.zremrangebyscore(key, "-inf", window_start)
-
-            # Count current entries
-            count: int = await self.redis.zcard(key)
-
-            # Update sliding window size metric
-            redis_sliding_window_requests_current.labels(key_prefix=key_prefix).set(count)
-
-            logger.debug(
-                "rate_limit_usage_check",
-                key=key,
-                key_prefix=key_prefix,
-                window_seconds=window_seconds,
-                current_count=count,
-            )
-
-            return count
-
-        except RedisError as e:
-            redis_rate_limit_errors_total.labels(error_type=type(e).__name__).inc()
-
-            logger.error(
-                "rate_limit_usage_check_failed",
-                key=key,
-                key_prefix=key_prefix,
-                error=str(e),
-            )
-            raise
 
     async def reset(self, key: str) -> None:
         """

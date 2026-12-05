@@ -233,12 +233,48 @@ def apply_category(
     return stmt.where(or_(*wanted)) if wanted else stmt
 
 
+def waits_on(user_id: UUID) -> ColumnElement[bool]:
+    """A run stopped and is waiting for THIS account: a question, or an action to confirm.
+
+    Args:
+        user_id: The reader.
+
+    Returns:
+        The clause, for the « needs me » set and for whoever says WHY a ticket is in it.
+    """
+    return and_(
+        WorkboardTicket.status.in_((TicketStatus.WAITING.value, TicketStatus.CONFIRMING.value)),
+        or_(
+            WorkboardTicket.assignee_user_id == user_id,
+            and_(
+                WorkboardTicket.assignee_user_id.is_(None),
+                WorkboardTicket.owner_user_id == user_id,
+            ),
+        ),
+    )
+
+
+def is_late(now: datetime) -> ColumnElement[bool]:
+    """An open ticket past its due date.
+
+    Args:
+        now: The instant lateness is judged against.
+
+    Returns:
+        The clause, for the « needs me » set and for whoever says WHY a ticket is in it.
+    """
+    return and_(
+        WorkboardTicket.due_at < now,
+        WorkboardTicket.status.not_in(tuple(sorted(CLOSED_STATUSES))),
+    )
+
+
 def needs_me_stmt(user_id: UUID, now: datetime) -> Select[tuple[UUID]]:
     """The « needs me » set, as a statement its tests can read.
 
     Two situations, and only two: a run stopped and is waiting for THIS
     account — a question, or an action to confirm (lot 7) — or a ticket on this
-    board is late.
+    board is late. Each has ONE spelling (:func:`waits_on`, :func:`is_late`).
 
     Args:
         user_id: The reader.
@@ -248,27 +284,7 @@ def needs_me_stmt(user_id: UUID, now: datetime) -> Select[tuple[UUID]]:
         The id statement carrying the predicate.
     """
     return select(WorkboardTicket.id).where(
-        and_(
-            visible_predicate(user_id),
-            or_(
-                and_(
-                    WorkboardTicket.status.in_(
-                        (TicketStatus.WAITING.value, TicketStatus.CONFIRMING.value)
-                    ),
-                    or_(
-                        WorkboardTicket.assignee_user_id == user_id,
-                        and_(
-                            WorkboardTicket.assignee_user_id.is_(None),
-                            WorkboardTicket.owner_user_id == user_id,
-                        ),
-                    ),
-                ),
-                and_(
-                    WorkboardTicket.due_at < now,
-                    WorkboardTicket.status.not_in(tuple(sorted(CLOSED_STATUSES))),
-                ),
-            ),
-        )
+        and_(visible_predicate(user_id), or_(waits_on(user_id), is_late(now)))
     )
 
 
@@ -278,7 +294,9 @@ __all__ = [
     "SortKey",
     "apply_assignee",
     "apply_category",
+    "is_late",
     "needs_me_stmt",
     "priority_rank",
     "visible_predicate",
+    "waits_on",
 ]

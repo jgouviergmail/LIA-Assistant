@@ -38,7 +38,6 @@ from src.core.constants import (
     ENTITY_RESOLUTION_MAX_TURN_AGE_DEFAULT,
     ENTITY_RESOLUTION_SHOWN_ITEMS_MAX_DEFAULT,
     EXTERNAL_CONTENT_WRAPPING_ENABLED_DEFAULT,
-    FORMAT_TRUNCATE_SUBJECT_LENGTH_DEFAULT,
     HITL_DETECTION_CACHE_TTL_SECONDS_DEFAULT,
     HITL_PENDING_DATA_TTL_SECONDS_DEFAULT,
     JINJA_MAX_RECURSION_DEPTH_DEFAULT,
@@ -393,15 +392,6 @@ class AdvancedSettings(BaseSettings):
             "How many recently shown items the query analyzer is told about, most recent "
             "first (0 = none: a description can then only be resolved by chance)"
         ),
-    )
-
-    # ========================================================================
-    # Formatting Display Limits
-    # ========================================================================
-    format_truncate_subject_length: int = Field(
-        default=FORMAT_TRUNCATE_SUBJECT_LENGTH_DEFAULT,
-        ge=0,
-        description="Max characters for email subjects in display (0 = no truncation)",
     )
 
     # ========================================================================

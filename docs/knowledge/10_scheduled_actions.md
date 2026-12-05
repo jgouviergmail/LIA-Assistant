@@ -235,3 +235,15 @@ If recurrence suggestions are enabled on your instance, a repeated request may l
 ## Can a routine have both a schedule and a condition?
 
 No. Choose a scheduled routine or a condition routine in the editor. LIA checks the latter on the system's cadence for that source and runs it when a new matching fact appears; an unmet check does not create a run. The editor shows the relevant fields and the optional last day.
+
+## Which of LIA's own records can start a routine?
+
+Choose **When a condition is met**: besides your mail, tasks, calendar, documents, the weather and web pages, four conditions read what LIA keeps itself, with no model:
+• **An article of my News matches** (a filter on the title or preview)
+• **An SMS is received** (an optional filter on the sender or the text, if you allowed the assistant to read your SMS)
+• **A health measure reaches a level** (checked once a day)
+• **A Workboard ticket is waiting on me** (it waits for you, or it is late)
+
+A fifth reads your contact book: **A contact's birthday is coming** (a few times a day, once per birthday).
+
+Each one reads through its own feature: if that feature is switched off or its consent is missing, the routine says it is not configured rather than waiting in silence.

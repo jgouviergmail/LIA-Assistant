@@ -23,6 +23,7 @@ from src.domains.workboard.board_queries import BoardFilters, search_words
 from src.domains.workboard.constants import AssigneeKind, TicketPriority, TicketStatus
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.repository import WorkboardRepository
+from src.domains.workboard.summary_queries import read_needs
 
 pytestmark = pytest.mark.integration
 
@@ -382,6 +383,65 @@ class TestNeedsMe:
         rows, total = await WorkboardRepository(async_session).needs_me(owner_id, NOW)
         assert {row.id for row in rows} == expected
         assert total == 2
+
+    async def test_each_ticket_says_why_it_needs_me_and_those_waiting_come_first(
+        self, async_session: AsyncSession, owner: User, peer: User
+    ) -> None:
+        """What a routine watching the board reads (ADR-322 amendment 2026-12-04).
+
+        The reasons come from the set's own clauses: a late ticket waiting on a
+        PEER is late — never « waiting on me » — and a ticket both late and
+        waiting on me says both.
+        """
+        owner_id, peer_id = owner.id, peer.id
+        waiting = TicketStatus.WAITING.value
+        async_session.add_all(
+            [
+                _ticket(owner_id, title="LIA asks", status=waiting),
+                _ticket(
+                    owner_id,
+                    title="Confirm, late",
+                    status=TicketStatus.CONFIRMING.value,
+                    due_at=NOW - timedelta(days=1),
+                ),
+                _ticket(owner_id, title="Late", due_at=NOW - timedelta(days=3)),
+                _ticket(
+                    owner_id,
+                    title="Peer must answer, late",
+                    status=waiting,
+                    assignee_user_id=peer_id,
+                    due_at=NOW - timedelta(days=2),
+                ),
+                _ticket(owner_id, title="Later", due_at=NOW + timedelta(days=2)),
+                _ticket(
+                    owner_id,
+                    title="Late and finished",
+                    status=TicketStatus.DONE.value,
+                    due_at=NOW - timedelta(days=2),
+                ),
+            ]
+        )
+        await async_session.commit()
+
+        needs = await read_needs(async_session, owner_id, NOW, limit=50)
+
+        assert {need.title: (need.waiting, need.late) for need in needs} == {
+            "LIA asks": (True, False),
+            "Confirm, late": (True, True),
+            "Late": (False, True),
+            "Peer must answer, late": (False, True),
+        }
+        # The board's own « needs me » set, those waiting on me first.
+        _rows, total = await WorkboardRepository(async_session).needs_me(owner_id, NOW)
+        assert total == len(needs)
+        assert [need.waiting for need in needs] == [True, True, False, False]
+        # A bound cuts the late ones, never a question the person must answer.
+        assert all(need.waiting for need in await read_needs(async_session, owner_id, NOW, limit=2))
+        # The peer holding the ticket is the one it waits on.
+        held = await read_needs(async_session, peer_id, NOW, limit=50)
+        assert [(need.title, need.waiting, need.late) for need in held] == [
+            ("Peer must answer, late", True, True)
+        ]
 
 
 class TestTitleResolution:

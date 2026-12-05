@@ -35,7 +35,7 @@
   "bricks": {
     "f.writing": {
       "name": "Atelier de rédaction",
-      "role": "Rédiger dans l’application avec l’aide facultative de LIA, puis examiner chaque proposition.",
+      "role": "Rédiger dans l’application avec l’aide facultative de LIA, puis examiner chaque proposition. Dans un document Word, LIA place aussi une image ou un graphique des chiffres sélectionnés.",
       "goal": "Maîtriser le texte enregistré et choisir où en placer une copie."
     },
     "f.chat": {
@@ -185,7 +185,7 @@
     },
     "f.skills": {
       "name": "Compétences et plugins",
-      "role": "Des compétences Agent Skills et des plugins Agent Plugins, créés dans LIA, importés ou choisis en bibliothèque. Les imports tiers ordinaires travaillent à part ; une copie reçue d’un pair arrive désactivée puis suit, après activation, la politique d’une compétence créée par le destinataire.",
+      "role": "Des compétences Agent Skills et des plugins Agent Plugins, créés dans LIA, importés ou choisis en bibliothèque. Les imports tiers ordinaires travaillent à part ; une copie reçue d’un pair arrive désactivée puis suit, après activation, la politique d’une compétence créée par le destinataire. Une compétence peut garder ses propres clés d’API, chacune envoyée à un seul hôte.",
       "goal": "Donner à LIA des savoir-faire portables."
     },
     "f.rag": {
@@ -235,7 +235,7 @@
     },
     "f.routines": {
       "name": "Routines",
-      "role": "Des actions planifiées récurrentes ou conditionnelles — dont la veille d'un e-mail attendu —, avec l'historique de la semaine.",
+      "role": "Des actions planifiées récurrentes ou conditionnelles — dont la veille d'un e-mail attendu —, avec l'historique de la semaine. Une condition peut aussi attendre ce que LIA garde elle-même (News, SMS, santé, tickets) ou l'anniversaire d'un contact.",
       "goal": "Déléguer ce qui revient, sans y penser."
     },
     "f.reminders": {
@@ -265,7 +265,7 @@
     },
     "f.live": {
       "name": "Mode Live",
-      "role": "Une voix en temps réel sur ta propre clé : le mode direct lit tes données sans agir ; le mode délégué confie chaque demande au moteur du chat et à ses confirmations. La veille ferme la connexion fournisseur.",
+      "role": "Une voix en temps réel sur ta propre clé : le mode direct lit tes données sans agir ; le mode délégué confie chaque demande au moteur du chat et à ses confirmations. La veille ferme la connexion fournisseur. Un modèle qui voit peut aussi regarder ta caméra quand tu l’allumes.",
       "goal": "Parler naturellement, sans perdre la validation ni la traçabilité."
     },
     "f.telephony": {
@@ -305,7 +305,7 @@
     },
     "f.admin": {
       "name": "Réglages et administration",
-      "role": "Réglages personnels et raccourcis épinglés ; pour l'administrateur, un interrupteur par capacité, la carte des capacités et la recherche de réglages.",
+      "role": "Réglages personnels et raccourcis épinglés ; pour l'administrateur, un interrupteur par capacité, la carte des capacités et la recherche de réglages. L’agenda des tâches de fond dit quand chacune tourne.",
       "goal": "Tout régler depuis un seul endroit."
     },
     "f.diagnostics": {

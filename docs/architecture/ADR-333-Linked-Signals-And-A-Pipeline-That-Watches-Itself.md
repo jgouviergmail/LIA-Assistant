@@ -94,3 +94,110 @@ cAdvisor CPU for nobody.
 - What it does not do: it touches no LIA metric (every one of those has a reader by
   the ADR-148 ratchet) and no alert; a future panel on a dropped exporter family fails
   the build with the family named, which is the whole point of the guard.
+
+## Amendment 2026-12-03 — a dashboard is held to what it states
+
+Decision 4 gave the dashboards one convention for their range, their refresh and
+their menu. The owner then asked for every dashboard to be audited, corrected,
+completed and normalised: « my control panel of every aspect of the application —
+everything must be reliable, useful and complete ».
+
+**Measured first** (34 dashboards, 938 panels, 1,072 queries, 714 metrics, on the
+development stack — production was not read):
+
+- Grafana ran every query of every panel over seven days **without one error**, and
+  the panels were wrong all the same. No existing gate could see it: each checked
+  that a query parses and that the series it names is declared.
+- 24 panels read a metric **nothing writes**: 25 metrics whose only writer was a
+  helper nobody called, or a method no production code reaches (the headline
+  « Total Interrupts » of the HITL dashboard, most of the registry dashboard).
+- 19 queries could not return what their title said: a division whose two sides
+  carry different labels (always empty), legends naming a label absent from the
+  result, counters read without `rate()`.
+- 75 graphs **under-sampled**: at seven days Grafana draws a point every ten to
+  thirty minutes, and a fixed `[5m]` window — or a recording rule computed over
+  five minutes and read bare — shows five minutes out of each.
+- A single figure ran a `range` query and kept its last non-null point: it showed a
+  value several days old as if it were current.
+- Three recording rules were wrong themselves (two grouped by a `provider` label
+  their metric never carried, one divided vectors that cannot pair); 28 of 86 were
+  read by nothing; the « 30-day » error budget re-read thirty days of every request
+  series every thirty seconds, on an instance that keeps seven.
+- 6 dashboards held duplicate or missing panel ids, 4 forms of datasource
+  reference coexisted, 63 texts were French, 70 panels had no description, 39
+  metrics reached no panel, and 93 runbook links named dashboards that no longer
+  exist.
+
+**Decision.**
+
+1. **The conventions are code** — `scripts/observability/dashboard_lint.py`, run by
+   `task lint:observability` (so by CI) and held by
+   `test_grafana_dashboard_lint_guard.py`, which pins every rule on a dashboard
+   that breaks it. It reads what an expression READS through a PromQL reader of its
+   own (`promql.py`, compared node for node with Prometheus' parser on the whole
+   corpus), and infers each result's label set from what the code declares
+   (`measure_metric_coverage.metric_definitions`), from the rules and from what a
+   scrape adds (`dashboard_series.py`). An exporter's labels are declared nowhere:
+   an unknown label set is never judged.
+2. **What a machine can decide is never done by hand** — `task dashboards:fix`
+   writes the skeleton, the datasource references, the panel ids and positions
+   (panels packed in drawing order, so two can no longer share cells), the query
+   mode (`instant` for a single figure), the zero fallback
+   (`A or on() vector(0)`: only when `A` returned nothing) and the file's
+   canonical text. The check compares a file with its own repaired form.
+3. **A window covers the step it is drawn on** — `[$__rate_interval]` on a graph,
+   or an hour and more; a rule computed over less is read through
+   `max_over_time` / `avg_over_time` over the step; a single figure states its
+   horizon. The SLO dashboard computes availability from two recorded rates summed
+   over the chosen window, weighted by traffic.
+4. **A metric has a writer, and a rule is read as a panel is** — the 25 dead
+   metrics and their five helpers are removed, `metrics_without_writer` refuses the
+   class at its exact half (a metric bound to a name nothing reads back), and the
+   loaded rule files pass the same reading as the panels.
+5. **Every metric reaches a panel** — the coverage baseline is empty (39 → 0);
+   dashboard 35 gathers accounts and security; the overview opens on the platform's
+   state (alerts firing, targets down, restarts).
+6. **A gauge that counts rows is set from the rows** (ADR-185 applied to a gauge) —
+   five gauges named « how many spaces, documents and sources exist » were moved by
+   `inc()` / `dec()` alone: they restarted from zero with every worker and went
+   negative on the deletion of an older row (development showed 0 spaces for the 9
+   the database held). The periodic sync now sets them from an aggregate
+   (`rag_spaces/census.py`, proven on PostgreSQL) and is their ONE writer: the
+   twenty-two `inc()` / `dec()` sites of the domain left on 2026-12-04, and the gauges
+   are declared `mostrecent`, a mode in which `inc()` and `dec()` raise, so no event
+   can move a count again. `gauges_counting_events` refuses a gauge only ever moved by
+   events unless it is declared as work in flight (`IN_FLIGHT_GAUGES`, four of them).
+7. **What the image showed, the repair now writes** — every query answered and the
+   screen was still wrong, in ways only a screenshot gave away: the zero fallback of
+   a labelled graph drawn as « Value » in its legend (kept drawn, taken out of the
+   legend and the tooltip); « No data » in letters as large as a figure, and in red
+   where higher is better (`0` for a count of events, `n/a` in the text colour for a
+   ratio or a quantile); « p95 = 0 s » where nothing was observed (a quantile never
+   falls back to zero); two events read 2.03 (a count read through `increase()`
+   shows no decimal); restart marks covering the series they explain (drawn faint).
+8. **What the image showed, the check now refuses** — an age computed from a stamp
+   nothing wrote yet (`time() - 0`: « 56 years » on three panels), seconds drawn
+   through a date unit that reads milliseconds, a « per second » unit on a count or
+   on a rate multiplied into a minute, a row emptied of its panels, a dashboard the
+   reference does not list.
+9. **A rule whose label set changes takes a new name** — the SLO panel « P95, all
+   endpoints » still drew sixty lines named « P95 »: the former per-endpoint series
+   of the rule that had been made global under its old name. They would have stayed
+   for the whole retention. `api:latency:overall_p95_5m`, `…overall_p99_5m` and
+   `llm:latency:p95_5m_by_model` start their history at their creation.
+
+**What it does not do.** It proves nothing on production: the read-only access was
+not available in the session, and development runs one API process where
+production runs four. On the development stack Grafana loaded a changed dashboard
+only at its start or when asked (`task dashboards:reload`): the ten-second re-read
+its provider declares picked nothing up in 45 seconds, twice — to be checked on
+production after the deployment that carries this change. The methods that hosted
+dead instrumentation (`PlanValidator.validate_plan`,
+`DraftService.process_draft_action`, `OrchestrationService.execute_graph`,
+`AgentRegistry.export_for_prompt_filtered`, two of `TokenCounterService`,
+`RedisRateLimiter.get_current_usage`) were unreachable from production code and
+tested: they left the next day, with what only they read (ADR-107, amendment
+2026-12-04), and the rule files nothing loaded left with them (ADR-119, amendment
+2026-12-04). It keeps
+event counters drawn as per-second rates where they already were; counting them per
+interval everywhere would change how four hundred graphs read.

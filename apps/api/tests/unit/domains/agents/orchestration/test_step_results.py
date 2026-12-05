@@ -161,16 +161,27 @@ def _golden() -> dict[str, Any]:
     return golden
 
 
+#: The merge-door fields every registry item's meta carries since the ADR-022
+#: amendment of 2026-12-04, unset on these readings: none declares its coverage.
+_MERGE_DOOR_META = {"coverage": None, "read_epoch": None, "card_reading": None}
+
+
 def _as_listed(golden: dict[str, Any]) -> dict[str, Any]:
-    """The golden in today's shape — exactly two intended changes, nothing else.
+    """The golden in today's shape — exactly three intended changes, nothing else.
 
     1. The one draft the inline block read is a list of one (a task hands up several).
     2. The draft names its step: ``_execute_step`` used to add it after the call,
        the one reader now does.
+    3. Every registry item's meta carries the merge door's fields, unset here.
     """
     listed = {key: value for key, value in golden.items() if key != "draft_info"}
     single = golden["draft_info"]
     listed["draft_infos"] = [{**single, "step_id": "s1"}] if single is not None else []
+    if listed.get("registry_updates"):
+        listed["registry_updates"] = {
+            item_id: {**item, "meta": {**item["meta"], **_MERGE_DOOR_META}}
+            for item_id, item in listed["registry_updates"].items()
+        }
     return listed
 
 

@@ -26,12 +26,14 @@ import httpx
 from src.core.config import settings
 from src.core.constants import (
     CAPABILITY_PROVENANCE_DISCOVERED,
+    OLLAMA_CAPABILITY_AUDIO,
+    OLLAMA_CAPABILITY_SPEECH,
     OLLAMA_DISCOVERED_MAX_OUTPUT_TOKENS,
     OLLAMA_MODEL_CACHE_TTL_SECONDS,
     OLLAMA_NUM_CTX_DEFAULT_CAP,
 )
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
-from src.infrastructure.llm.model_profiles import ModelProfile
+from src.infrastructure.llm.model_profiles import PROFILE_AUDIO_INPUT, ModelProfile
 from src.infrastructure.llm.providers.ollama_urls import ollama_native_root, resolve_ollama_url
 from src.infrastructure.llm.reasoning.profiles import ollama_declared_ladder
 from src.infrastructure.observability.logging import get_logger
@@ -54,7 +56,9 @@ class OllamaModelInfo:
     for four of eight cloud tags — so the listing is the first source and the
     per-model call is the fallback.
 
-    Known Ollama capability values: completion, tools, vision, thinking, embedding.
+    Known Ollama capability values: completion, tools, vision, thinking, embedding,
+    audio (the model takes audio in) and speech (it reads a text aloud, and does
+    nothing else) — the vocabulary of the server's public source.
 
     Attributes:
         name: The tag, ``:latest`` stripped.
@@ -388,6 +392,11 @@ def build_discovered_profile(info: OllamaModelInfo) -> ModelProfile | None:
       constrained on the server), tools and vision are what the server says.
     - The two OpenAI penalties are not expressible through ``langchain-ollama``:
       declared unsupported so the admin UI hides the fields it cannot honour.
+    - ``speech`` makes a ``tts`` model and nothing else — it answers 400 to a chat,
+      a completion or an embedding request; ``audio`` with no ``completion`` makes
+      an ``audio`` (transcription) model; a chat model that ALSO takes audio stays
+      ``chat`` and says so (``PROFILE_AUDIO_INPUT``), so a transcription slot may
+      name it (ADR-267 amendment 2026-12-04).
     - The context window is the ``num_ctx`` LIA will REQUEST on every call and
       account with (compaction threshold, ReAct budget). Requesting it is what
       makes the server's allocation and LIA's arithmetic agree; left to itself
@@ -412,12 +421,12 @@ def build_discovered_profile(info: OllamaModelInfo) -> ModelProfile | None:
     if not info.is_known:
         return None
     caps = set(info.capabilities)
-    is_embedding = "embedding" in caps and "completion" not in caps
+    kind = _discovered_kind(caps)
     thinking = "thinking" in caps
     return ModelProfile(
         max_input_tokens=requested_num_ctx(info.context_length, is_cloud=info.is_cloud),
         max_output_tokens=OLLAMA_DISCOVERED_MAX_OUTPUT_TOKENS,
-        supports_structured_output=not is_embedding,
+        supports_structured_output=kind == "chat",
         supports_tool_calling="tools" in caps,
         supports_strict_mode=False,
         supports_streaming=True,
@@ -428,7 +437,7 @@ def build_discovered_profile(info: OllamaModelInfo) -> ModelProfile | None:
         supports_presence_penalty=False,
         is_reasoning_model=thinking,
         model_id=info.name,
-        kind="embedding" if is_embedding else "chat",
+        kind=kind,
         reasoning_enum_values=list(ollama_declared_ladder(thinking)),
         reasoning_doc_i18n_key=None,
         capability_provenance=CAPABILITY_PROVENANCE_DISCOVERED,
@@ -438,8 +447,34 @@ def build_discovered_profile(info: OllamaModelInfo) -> ModelProfile | None:
             "ollama_size": info.size,
             "ollama_context_length": info.context_length,
             "ollama_is_cloud": info.is_cloud,
+            PROFILE_AUDIO_INPUT: OLLAMA_CAPABILITY_AUDIO in caps,
         },
     )
+
+
+#: The kinds of slot a discovered model may be for — every answer of
+#: :func:`_discovered_kind`. A slot of another kind (image, realtime, decision) is
+#: never offered the server: nothing it holds could fill it.
+OLLAMA_SERVED_KINDS: frozenset[str] = frozenset({"chat", "embedding", "tts", "audio"})
+
+
+def _discovered_kind(capabilities: set[str]) -> str:
+    """The kind of slot a model's capabilities make it for.
+
+    Args:
+        capabilities: What the server says the model does.
+
+    Returns:
+        ``tts`` for a speech model, ``embedding`` or ``audio`` for a model that
+        embeds or listens and does not complete, ``chat`` otherwise.
+    """
+    if OLLAMA_CAPABILITY_SPEECH in capabilities:
+        return "tts"
+    if "completion" in capabilities:
+        return "chat"
+    if "embedding" in capabilities:
+        return "embedding"
+    return "audio" if OLLAMA_CAPABILITY_AUDIO in capabilities else "chat"
 
 
 def requested_num_ctx(model_context_length: int | None, *, is_cloud: bool = False) -> int:

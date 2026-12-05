@@ -72,6 +72,7 @@ from src.infrastructure.observability.table_volume_metrics import (
 )
 from src.infrastructure.observability.table_volume_metrics import (
     sync_media_receipt_volume,
+    sync_space_census,
 )
 
 logger = structlog.get_logger(__name__)
@@ -381,6 +382,14 @@ async def update_lifetime_metrics() -> None:
                     await _sync_ledger_chain_from_db(db)
                 except Exception as exc:
                     logger.warning("ledger_chain_sync_failed", error_type=type(exc).__name__)
+
+                # ADR-185: how many knowledge spaces, documents and linked sources
+                # exist is an aggregate over the rows, never events summed since this
+                # worker started. Last of the database readings, same isolation.
+                try:
+                    await sync_space_census(db)
+                except Exception as exc:
+                    logger.warning("space_census_sync_failed", error_type=type(exc).__name__)
 
                 # Refresh DB connection-pool gauges (F27, 2026-07): this used
                 # to run on EVERY HTTP request in PrometheusMiddleware — a

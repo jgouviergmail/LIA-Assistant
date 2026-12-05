@@ -1,99 +1,72 @@
 {
-  "title": "05 - LLM Tokens & Cost",
-  "uid": "05-llm-tokens-cost",
-  "tags": [
-    "lia",
-    "llm",
-    "tokens",
-    "cost"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "What the models cost and consume: spend and tokens by model and by node, the prompt cache, embeddings, the accounting's own completeness. Spend per person is not here: it is exact in the application's usage screens, read from the database.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "datasource_loki",
-        "type": "datasource",
-        "query": "loki",
-        "current": {
-          "text": "Loki",
-          "value": "Loki"
-        },
-        "hide": 0
-      },
-      {
-        "name": "model",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(llm_api_calls_total, model)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "node_name",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(agent_node_executions_total, node_name)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "provider",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(llm_api_calls_total, provider)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Cost Headlines",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -101,318 +74,378 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Cost Headlines",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Cost Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "LLM cost in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 5
+              },
+              {
+                "color": "orange",
+                "value": 20
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          },
+          "unit": "currencyEUR"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 0,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "llm_cost_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyEUR",
-          "decimals": 2,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 5,
-                "color": "yellow"
-              },
-              {
-                "value": 20,
-                "color": "orange"
-              },
-              {
-                "value": 50,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 1,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "LLM cost in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "llm_cost_last_24h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Cost Today",
+      "type": "stat"
     },
     {
-      "id": 2,
-      "title": "Cost This Week",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "LLM cost in last 7 days from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "currencyEUR"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "llm_cost_last_7d",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyEUR",
-          "decimals": 2,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 2,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "LLM cost in last 7 days from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "llm_cost_last_7d",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Cost This Week",
+      "type": "stat"
     },
     {
-      "id": 3,
-      "title": "Lifetime Cost (DB)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Lifetime LLM cost from database (restart-safe).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "currencyEUR"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 8,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(llm_cost_lifetime)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyEUR",
-          "decimals": 2,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 3,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Lifetime LLM cost from database (restart-safe)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llm_cost_lifetime)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Lifetime Cost (DB)",
+      "type": "stat"
     },
     {
-      "id": 4,
-      "title": "Cost/Request (1h avg)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "LLM cost per request (hourly average) Cost optimization and budget tracking.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 4,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "currencyEUR"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 12,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "llm_cost_per_request:1h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyEUR",
-          "decimals": 4,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "LLM cost per request (hourly average) Cost optimization and budget tracking."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "llm_cost_per_request:1h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Cost/Request (1h avg)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "title": "Tokens Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "LLM token consumption in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 16,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(llm_tokens_consumed_last_24h)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "LLM token consumption in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llm_tokens_consumed_last_24h)",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens Today",
+      "type": "stat"
     },
     {
-      "id": 6,
-      "title": "Lifetime Tokens (DB)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Lifetime LLM token consumption from database (restart-safe).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 4,
         "x": 20,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum(llm_tokens_consumed_lifetime)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Lifetime LLM token consumption from database (restart-safe)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(llm_tokens_consumed_lifetime)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Lifetime Tokens (DB)",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "Cost Breakdown",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -420,166 +453,226 @@
         "x": 0,
         "y": 9
       },
+      "id": 101,
       "panels": [
         {
-          "id": 7,
-          "title": "Cost by Model (24h)",
-          "type": "piechart",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM cost by model in last 24 hours from database.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyEUR"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
             "y": 10
           },
+          "id": 7,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "llm_cost_by_model_last_24h",
+              "instant": true,
               "legendFormat": "{{model}}",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Cost by Model (24h)",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM cost by node in last 24 hours from database.",
           "fieldConfig": {
             "defaults": {
               "unit": "currencyEUR"
             },
             "overrides": []
           },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "LLM cost by model in last 24 hours from database."
-        },
-        {
-          "id": 8,
-          "title": "Cost by Node (24h)",
-          "type": "piechart",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
             "y": 10
           },
+          "id": 8,
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "right",
+              "showLegend": true
+            },
+            "pieType": "donut",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "llm_cost_by_node_last_24h",
+              "instant": true,
               "legendFormat": "{{node_name}}",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Cost by Node (24h)",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Cumulative LLM cost in configured currency (USD or EUR).",
           "fieldConfig": {
             "defaults": {
+              "custom": {
+                "fillOpacity": 30,
+                "lineWidth": 1,
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
               "unit": "currencyEUR"
             },
             "overrides": []
           },
-          "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "LLM cost by node in last 24 hours from database."
-        },
-        {
-          "id": 9,
-          "title": "Cost Trend by Model",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
             "y": 10
           },
+          "id": 9,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (model) (rate(llm_cost_total{model=~\"$model\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Cost Trend by Model",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Average conversation cost (rolling 1h) Cost efficiency SLO.",
           "fieldConfig": {
             "defaults": {
-              "unit": "currencyEUR",
               "custom": {
-                "stacking": {
-                  "mode": "normal"
-                },
-                "fillOpacity": 30,
+                "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "currencyEUR"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Cumulative LLM cost in configured currency (USD or EUR)."
-        },
-        {
-          "id": 10,
-          "title": "Cost per Conversation",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
             "y": 10
           },
+          "id": 10,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "business:conversation:cost_avg_usd:1h",
+              "instant": false,
               "legendFormat": "Avg Cost",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Average conversation cost (rolling 1h) Cost efficiency SLO."
+          "title": "Cost per Conversation",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Cost Breakdown",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "Token Consumption",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -587,219 +680,288 @@
         "x": 0,
         "y": 18
       },
+      "id": 102,
       "panels": [
         {
-          "id": 11,
-          "title": "Tokens by Type",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM tokens consumed.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 30,
+                "lineWidth": 1,
+                "stacking": {
+                  "mode": "normal"
+                }
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 19
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (token_type) (rate(llm_tokens_consumed_total{model=~\"$model\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{token_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Tokens by Type",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Token consumption rate by model (tokens/sec) Model usage patterns.",
           "fieldConfig": {
             "defaults": {
               "custom": {
+                "fillOpacity": 30,
+                "lineWidth": 1,
                 "stacking": {
                   "mode": "normal"
-                },
-                "fillOpacity": 30,
-                "lineWidth": 1
-              }
+                }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM tokens consumed."
-        },
-        {
-          "id": 12,
-          "title": "Tokens by Model",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
             "y": 19
           },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "llm_tokens_rate:5m_by_model",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(llm_tokens_rate:5m_by_model[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Tokens by Model",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM tokens consumed.",
           "fieldConfig": {
             "defaults": {
               "custom": {
+                "fillOpacity": 30,
+                "lineWidth": 1,
                 "stacking": {
                   "mode": "normal"
-                },
-                "fillOpacity": 30,
-                "lineWidth": 1
-              }
+                }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Token consumption rate by model (tokens/sec) Model usage patterns."
-        },
-        {
-          "id": 13,
-          "title": "Tokens by Node",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
             "y": 19
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (node_name) (rate(llm_tokens_consumed_total{node_name=~\"$node_name\"}[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{node_name}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Tokens by Node",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM token consumption in last 24 hours from database.",
           "fieldConfig": {
             "defaults": {
-              "custom": {
-                "stacking": {
-                  "mode": "normal"
-                },
-                "fillOpacity": 30,
-                "lineWidth": 1
-              }
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM tokens consumed."
-        },
-        {
-          "id": 14,
-          "title": "Token Type Distribution (24h)",
-          "type": "piechart",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
             "y": 27
           },
-          "targets": [
-            {
-              "expr": "llm_tokens_consumed_last_24h",
-              "legendFormat": "{{token_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
+          "id": 14,
           "options": {
-            "pieType": "donut",
-            "tooltip": {
-              "mode": "single"
-            },
             "legend": {
               "displayMode": "list",
-              "placement": "right"
-            }
-          },
-          "description": "LLM token consumption in last 24 hours from database."
-        },
-        {
-          "id": 15,
-          "title": "Cache Token Ratio",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "llm_cached_tokens_ratio:1h * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "decimals": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
+              "placement": "right",
+              "showLegend": true
             },
-            "overrides": []
-          },
-          "options": {
-            "graphMode": "area",
-            "colorMode": "value",
-            "textMode": "auto",
-            "justifyMode": "auto",
+            "pieType": "donut",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
+            },
+            "tooltip": {
+              "mode": "single",
+              "sort": "none"
             }
           },
-          "description": "Cached tokens ratio (cache efficiency) Cache hit rate monitoring."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "llm_tokens_consumed_last_24h",
+              "instant": true,
+              "legendFormat": "{{token_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Token Type Distribution (24h)",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Cached tokens ratio (cache efficiency) Cache hit rate monitoring.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 27
+          },
+          "id": 15,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "llm_cached_tokens_ratio:1h * 100",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Cache Token Ratio",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Token Consumption",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 103,
-      "title": "Token Efficiency",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -807,160 +969,37 @@
         "x": 0,
         "y": 35
       },
+      "id": 103,
       "panels": [
         {
-          "id": 16,
-          "title": "Efficiency Ratio by Node",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 36
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "business:token_efficiency:avg_5m_by_node",
-              "legendFormat": "{{node_name}}",
-              "refId": "A"
-            }
-          ],
+          "description": "TOKEN EFFICIENCY METRICS (Step 2.4) Average token efficiency ratio by node (5m window) Identify verbose nodes (high ratio >1.5) for prompt optimization.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "decimals": 2,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "gradient",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
               ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "TOKEN EFFICIENCY METRICS (Step 2.4) Average token efficiency ratio by node (5m window) Identify verbose nodes (high ratio >1.5) for prompt optimization."
-        },
-        {
-          "id": 17,
-          "title": "Efficiency Ratio by Agent",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 36
-          },
-          "targets": [
-            {
-              "expr": "business:token_efficiency:avg_5m_by_agent",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 2,
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Average token efficiency ratio by agent type (5m window) Compare efficiency across agent types."
-        },
-        {
-          "id": 18,
-          "title": "P95 Efficiency by Node",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 36
-          },
-          "targets": [
-            {
-              "expr": "business:token_efficiency:p95_5m_by_node",
-              "legendFormat": "{{node_name}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 2,
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "P95 token efficiency ratio by node (5m window) Detect outlier verbose responses P95 >2.0 indicates significant verbosity issues."
-        },
-        {
-          "id": 19,
-          "title": "Catalogue Size (filtered vs full)",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 44
-          },
-          "targets": [
-            {
-              "expr": "filtering_applied:planner_catalogue_size_tools:p50_rate5m",
-              "legendFormat": "Filtered={{filtering_applied}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   }
                 ]
               },
@@ -968,86 +1007,291 @@
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 36
+          },
+          "id": 16,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
-          "description": "LLM Planner Catalogue Size Distribution (Filtered vs Full) - P50."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (node_name) (increase(token_efficiency_ratio_sum[$__range])) / sum by (node_name) (increase(token_efficiency_ratio_count[$__range]))",
+              "instant": true,
+              "legendFormat": "{{node_name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Token efficiency by node (over the range)",
+          "type": "bargauge"
         },
         {
-          "id": 20,
-          "title": "Catalogue Reduction Ratio",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Average token efficiency ratio by agent type (5m window) Compare efficiency across agent types.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "decimals": 2,
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 36
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(business:token_efficiency:avg_5m_by_agent[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{agent_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Efficiency Ratio by Agent",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "P95 token efficiency ratio by node (5m window) Detect outlier verbose responses P95 >2.0 indicates significant verbosity issues.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "decimals": 2,
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 36
+          },
+          "id": 18,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(business:token_efficiency:p95_5m_by_node[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{node_name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "P95 Efficiency by Node",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM Planner Catalogue Size Distribution (Filtered vs Full) - P50.",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 44
+          },
+          "id": 19,
+          "options": {
+            "displayMode": "gradient",
+            "orientation": "horizontal",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "showUnfilled": true
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.5, sum by (filtering_applied, le) (rate(planner_catalogue_size_tools_bucket[$__range])))",
+              "instant": true,
+              "legendFormat": "filtered={{filtering_applied}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Planner catalogue size, filtered against full (median over the range)",
+          "type": "bargauge"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Catalogue size reduction ratio (1h window) Track token optimization effectiveness (target: 55-70% for 10 domains).",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 1,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 20
+                  },
+                  {
+                    "color": "green",
+                    "value": 50
+                  },
+                  {
+                    "color": "blue",
+                    "value": 70
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 44
           },
-          "targets": [
-            {
-              "expr": "planner_catalogue_reduction_ratio:1h * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "decimals": 1,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "red"
-                  },
-                  {
-                    "value": 20,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 50,
-                    "color": "green"
-                  },
-                  {
-                    "value": 70,
-                    "color": "blue"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 20,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "Catalogue size reduction ratio (1h window) Track token optimization effectiveness (target: 55-70% for 10 domains)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "planner_catalogue_reduction_ratio:1h * 100",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Catalogue Reduction Ratio",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Token Efficiency",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 104,
-      "title": "Per-User Token Tracking (Loki)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -1055,744 +1299,816 @@
         "x": 0,
         "y": 52
       },
-      "panels": [
-        {
-          "id": 21,
-          "title": "Tokens per User",
-          "type": "table",
-          "datasource": "$datasource_loki",
-          "gridPos": {
-            "h": 10,
-            "w": 8,
-            "x": 0,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (user_id) (sum_over_time({job=\"api\"} | json | unwrap total_tokens | __error__=\"\" [$__range]))",
-              "refId": "A",
-              "format": "table",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
-          "options": {
-            "showHeader": true,
-            "sortBy": []
-          }
-        },
-        {
-          "id": 22,
-          "title": "Cost per User",
-          "type": "table",
-          "datasource": "$datasource_loki",
-          "gridPos": {
-            "h": 10,
-            "w": 8,
-            "x": 8,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (user_id) (sum_over_time({job=\"api\"} | json | unwrap cost_usd | __error__=\"\" [$__range]))",
-              "refId": "A",
-              "format": "table",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR"
-            },
-            "overrides": []
-          },
-          "options": {
-            "showHeader": true,
-            "sortBy": []
-          }
-        },
-        {
-          "id": 23,
-          "title": "Top Users by Tokens (24h)",
-          "type": "barchart",
-          "datasource": "$datasource_loki",
-          "gridPos": {
-            "h": 10,
-            "w": 8,
-            "x": 16,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "topk(10, sum by (user_id) (sum_over_time({job=\"api\"} | json | unwrap total_tokens | __error__=\"\" [24h])))",
-              "legendFormat": "{{user_id}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "barWidth": 0.8,
-            "groupWidth": 0.7,
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "type": "row",
       "id": 105,
-      "title": "LLM API Performance",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 63
-      },
       "panels": [
         {
-          "id": 24,
-          "title": "API Call Rate by Model",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 64
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (model) (rate(llm_api_calls_total{model=~\"$model\"}[$__rate_interval]))",
-              "legendFormat": "{{model}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Total LLM API calls.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM API calls."
-        },
-        {
-          "id": 25,
-          "title": "API Success Rate by Provider",
-          "type": "bargauge",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
-            "x": 8,
-            "y": 64
+            "x": 0,
+            "y": 53
+          },
+          "id": 24,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "llm:slo:availability:ratio_5m * 100",
-              "legendFormat": "{{provider}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model) (rate(llm_api_calls_total{model=~\"$model\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "API Call Rate by Model",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Share of the calls to each model that the provider answered, over the dashboard's range. A model not called in the range is absent.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "max": 100,
+              "min": 0,
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "red"
+                    "color": "red",
+                    "value": null
                   },
                   {
-                    "value": 95,
-                    "color": "yellow"
+                    "color": "yellow",
+                    "value": 95
                   },
                   {
-                    "value": 99,
-                    "color": "green"
+                    "color": "green",
+                    "value": 99
                   }
                 ]
-              }
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 53
+          },
+          "id": 25,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
-          "description": "LLM PROVIDER SLOs LLM API availability by provider (rolling 5m) SLO target = 99% (provider SLA monitoring)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model) (increase(llm_api_calls_total{status=\"success\"}[$__range])) / sum by (model) (increase(llm_api_calls_total[$__range])) * 100",
+              "instant": true,
+              "legendFormat": "{{model}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Model call success rate by model (over the range)",
+          "type": "bargauge"
         },
         {
-          "id": 26,
-          "title": "API Latency P50/P95/P99",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM API P95 latency by provider SLO target = p95 < 2000ms.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 64
+            "y": 53
+          },
+          "id": 26,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "model:llm_api_latency:p50_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(model:llm_api_latency:p50_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{model}} p50",
+              "range": true,
               "refId": "A"
             },
             {
-              "expr": "llm:latency:p95_5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(llm:latency:p95_5m_by_model[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{model}} p95",
+              "range": true,
               "refId": "B"
             },
             {
-              "expr": "model:llm_api_latency:p99_rate5m",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(model:llm_api_latency:p99_rate5m[$__rate_interval])",
+              "instant": false,
               "legendFormat": "{{model}} p99",
+              "range": true,
               "refId": "C"
             }
           ],
+          "title": "Model call latency by model (P50, P95, P99)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "LLM API P95 latency by provider SLO target = p95 < 2000ms."
-        },
-        {
-          "id": 27,
-          "title": "API Errors by Provider",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 72
+            "y": 61
+          },
+          "id": 27,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (provider, error_type) (rate(llm_api_errors_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{provider}} - {{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "API Errors by Provider",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total LLM rate limit hits by provider and limit type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM API errors by provider and error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 28,
-          "title": "Rate Limit Hits",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 72
+            "y": 61
+          },
+          "id": 28,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (provider, limit_type) (rate(llm_rate_limit_hit_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{provider}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Rate Limit Hits",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total context length exceeded errors by provider and model.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LLM rate limit hits by provider and limit type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 29,
-          "title": "Context Length Exceeded",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 16,
-            "y": 72
+            "y": 61
+          },
+          "id": 29,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (provider, model) (rate(llm_context_length_exceeded_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Context Length Exceeded",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total content filter violations by provider. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total context length exceeded errors by provider and model."
-        },
-        {
-          "id": 30,
-          "title": "Content Filter Violations",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 4,
             "x": 20,
-            "y": 72
+            "y": 61
+          },
+          "id": 30,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (provider) (rate(llm_content_filter_violations_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{provider}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total content filter violations by provider. Empty panel = zero events in the window (healthy)."
+          "title": "Content Filter Violations",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "LLM API Performance",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 106,
-      "title": "Lifetime Metrics Health",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 80
+        "y": 69
       },
+      "id": 106,
       "panels": [
         {
-          "id": 31,
-          "title": "Last Update Timestamp",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 81
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "lifetime_metrics_last_update_timestamp",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "When the periodic sync last read the lifetime and period figures of this row from the database (every 30 s). An age that grows says the figures beside it are no longer refreshed. Empty between a start of the API and its first read.",
           "fieldConfig": {
             "defaults": {
-              "unit": "dateTimeFromNow",
+              "noValue": "Not since the last start",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "graphMode": "none",
-            "colorMode": "value",
-            "textMode": "auto",
-            "justifyMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Unix timestamp of last successful lifetime metrics update."
-        },
-        {
-          "id": 32,
-          "title": "Update Duration",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 81
-          },
-          "targets": [
-            {
-              "expr": "lifetime_metrics_update_duration_seconds",
-              "legendFormat": "Duration",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "single"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Duration of lifetime metrics update operation."
-        },
-        {
-          "id": 33,
-          "title": "Update Errors",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 81
-          },
-          "targets": [
-            {
-              "expr": "lifetime_metrics_error_total",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  },
-                  {
-                    "value": 1,
-                    "color": "red"
+                    "color": "green",
+                    "value": null
                   }
                 ]
               },
-              "noValue": "0"
+              "unit": "dateTimeFromNow"
             },
             "overrides": []
           },
-          "options": {
-            "graphMode": "none",
-            "colorMode": "value",
-            "textMode": "auto",
-            "justifyMode": "auto",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ],
-              "fields": "",
-              "values": false
-            }
-          },
-          "description": "Total number of lifetime metrics update errors since start."
-        }
-      ]
-    },
-    {
-      "type": "row",
-      "id": 107,
-      "title": "Vision Analysis",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 89
-      },
-      "panels": [
-        {
-          "id": 34,
-          "title": "Vision LLM Requests (24h)",
-          "type": "stat",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 90
+            "y": 70
           },
-          "targets": [
-            {
-              "expr": "sum(increase(vision_llm_requests_total[24h]))",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 31,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "none",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "Total vision LLM requests triggered by attachments."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max(lifetime_metrics_last_update_timestamp > 0) * 1000",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Database figures last read",
+          "type": "stat"
         },
         {
-          "id": 35,
-          "title": "Vision LLM Latency P95",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Duration of lifetime metrics update operation.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 90
+            "y": 70
+          },
+          "id": 32,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "expr": "vision_llm_latency:p95_5m",
-              "legendFormat": "{{model}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "lifetime_metrics_update_duration_seconds",
+              "instant": false,
+              "legendFormat": "Duration",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Update Duration",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Times the periodic job that reads spend and activity from the database failed, in the last 24 hours. While it fails, every « from the database » figure of this dashboard is stale. 0 is the healthy state.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Vision LLM P95 latency by model (5m rolling window) Performance monitoring for vision analysis."
-        },
-        {
-          "id": 36,
-          "title": "Vision LLM Request Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 90
+            "y": 70
+          },
+          "id": 33,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "expr": "vision_llm_requests_rate:5m",
-              "legendFormat": "{{model}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(lifetime_metrics_error_total[24h])) or on() vector(0)",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Vision LLM request rate by model (5m rolling window) Track vision feature adoption."
+          "title": "Database-backed gauge refresh errors (24h)",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "Lifetime Metrics Health",
+      "type": "row"
     },
     {
-      "id": 108,
-      "type": "row",
-      "title": "LLM Cache (prompt cache)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 98
+        "y": 78
       },
+      "id": 107,
       "panels": [
         {
-          "id": 109,
-          "type": "stat",
-          "title": "LLM Cache Hit Rate (1h)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total vision LLM requests triggered by attachments.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "noValue": "0",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
-            "h": 4,
-            "w": 6,
+            "h": 8,
+            "w": 8,
             "x": 0,
-            "y": 99
+            "y": 79
+          },
+          "id": 34,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "expr": "sum(rate(llm_cache_hits_total[1h])) / (sum(rate(llm_cache_hits_total[1h])) + sum(rate(llm_cache_misses_total[1h]))) * 100",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(vision_llm_requests_total[24h]))",
+              "instant": true,
               "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Vision LLM Requests (24h)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Vision LLM P95 latency by model (5m rolling window) Performance monitoring for vision analysis.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 79
+          },
+          "id": 35,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(vision_llm_latency:p95_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{model}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Vision LLM Latency P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Vision LLM request rate by model (5m rolling window) Track vision feature adoption.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 79
+          },
+          "id": 36,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "avg_over_time(vision_llm_requests_rate:5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "{{model}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Vision LLM Request Rate",
+          "type": "timeseries"
+        }
+      ],
+      "title": "Vision Analysis",
+      "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 87
+      },
+      "id": 108,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "LLM cache hits by format version and usage availability.",
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1810,51 +2126,126 @@
                   }
                 ]
               },
-              "noValue": "n/a"
+              "unit": "percent"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 88
+          },
+          "id": 109,
           "options": {
-            "graphMode": "area",
-            "textMode": "auto",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "LLM cache hits by format version and usage availability."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(llm_cache_hits_total[1h])) / (sum(rate(llm_cache_hits_total[1h])) + sum(rate(llm_cache_misses_total[1h]))) * 100",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "LLM Cache Hit Rate (1h)",
+          "type": "stat"
         },
         {
-          "id": 110,
-          "type": "timeseries",
-          "title": "Cache Hits vs Misses",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "LLM cache hits by format version and usage availability.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 99
+            "y": 88
+          },
+          "id": 110,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (func_name) (rate(llm_cache_hits_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "hit {{func_name}}",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (func_name) (rate(llm_cache_misses_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "miss {{func_name}}",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Cache Hits vs Misses",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Cache operation errors. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1867,45 +2258,54 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "LLM cache hits by format version and usage availability."
-        },
-        {
-          "id": 111,
-          "type": "timeseries",
-          "title": "Cache Errors",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 99
+            "y": 88
+          },
+          "id": 111,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (error_type) (rate(llm_cache_errors_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Cache Errors",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Legacy cache format hits (v1) - should decrease to 0 after migration.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1918,45 +2318,54 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Cache operation errors. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 112,
-          "type": "timeseries",
-          "title": "Legacy Format Migrations",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 99
+            "y": 88
+          },
+          "id": 112,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (func_name) (rate(llm_cache_format_migration_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{func_name}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Legacy Format Migrations",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Results the cache deliberately did NOT store, by reason (e.g. empty result). A rising rate means the cache is being bypassed and the hit rate above cannot improve. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1969,110 +2378,68 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Legacy cache format hits (v1) - should decrease to 0 after migration."
-        },
-        {
-          "id": 130,
-          "type": "timeseries",
-          "title": "Cache Writes Skipped",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 107
+            "y": 92
+          },
+          "id": 130,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (reason) (rate(llm_cache_write_skipped_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Results the cache deliberately did NOT store, by reason (e.g. empty result). A rising rate means the cache is being bypassed and the hit rate above cannot improve. Empty panel = zero events in the window (healthy)."
+          "title": "Cache Writes Skipped",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "LLM Cache (prompt cache)",
+      "type": "row"
     },
     {
-      "id": 120,
-      "type": "row",
-      "title": "Embeddings — API & Cost",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 124
+        "y": 100
       },
+      "id": 120,
       "panels": [
         {
-          "id": 121,
-          "type": "timeseries",
-          "title": "Embedding API Calls (by status)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 125
-          },
-          "targets": [
-            {
-              "expr": "sum by (model, status) (rate(embedding_api_calls_total[$__rate_interval]))",
-              "legendFormat": "{{model}} ({{status}})",
-              "refId": "A"
-            }
-          ],
+          "description": "Total embedding API calls.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -2085,45 +2452,114 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 101
+          },
+          "id": 121,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total embedding API calls."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model, status) (rate(embedding_api_calls_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{model}} ({{status}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Embedding API Calls (by status)",
+          "type": "timeseries"
         },
         {
-          "id": 122,
-          "type": "timeseries",
-          "title": "Embedding Latency P95 (by model)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Embedding API call latency in seconds. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 125
+            "y": 101
+          },
+          "id": 122,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (model, le) (rate(embedding_api_latency_seconds_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95 {{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Embedding Latency P95 (by model)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total tokens consumed by embedding operations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -2136,45 +2572,54 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Embedding API call latency in seconds. Shown: p95 percentile."
-        },
-        {
-          "id": 123,
-          "type": "timeseries",
-          "title": "Embedding Tokens Consumed",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 125
+            "y": 101
+          },
+          "id": 123,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (model, operation) (rate(embedding_tokens_consumed_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{model}} ({{operation}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Embedding Tokens Consumed",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total cost of embedding operations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -2187,213 +2632,278 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "currencyUSD"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total tokens consumed by embedding operations."
-        },
-        {
-          "id": 124,
-          "type": "timeseries",
-          "title": "Embedding Cost (USD)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 18,
-            "y": 125
+            "y": 101
+          },
+          "id": 124,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (model) (rate(embedding_cost_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{model}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Embedding Cost (USD)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "One row per logical embedding operation, whatever it cost in attempts. This is what the EmbeddingOperationsFailing alert reads: a failure here means a caller went without its vector, not merely that a retry happened.",
           "fieldConfig": {
             "defaults": {
-              "unit": "currencyUSD",
               "custom": {
+                "drawStyle": "line",
                 "fillOpacity": 10,
                 "lineWidth": 1
               },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
                   {
-                    "color": "green",
-                    "value": null
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
                   }
                 ]
               }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total cost of embedding operations."
-        },
-        {
-          "id": 131,
-          "type": "timeseries",
-          "title": "Embedding Outcomes (retries collapsed)",
-          "description": "One row per logical embedding operation, whatever it cost in attempts. This is what the EmbeddingOperationsFailing alert reads: a failure here means a caller went without its vector, not merely that a retry happened.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
+            ]
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 133
+            "y": 109
           },
+          "id": 131,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model, outcome) (rate(embedding_call_outcomes_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{model}} — {{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Embedding Outcomes (retries collapsed)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "What the rate shaper did per attempt. A rising \"expired\" means the shaper is holding and EMBEDDING_RATE_LIMIT_MAX_CALLS — with the provider quota behind it — needs raising for the current number of users. A rising \"unavailable\" means Redis is down and nothing is being shaped at all.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10,
                 "lineWidth": 1
               },
-              "noValue": "0"
+              "noValue": "0",
+              "unit": "short"
             },
-            "overrides": []
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by (model, outcome) (rate(embedding_call_outcomes_total[$__rate_interval])) or vector(0)",
-              "legendFormat": "{{model}} — {{outcome}}"
-            }
-          ]
-        },
-        {
-          "id": 132,
-          "type": "timeseries",
-          "title": "Embedding Shaper Outcomes",
-          "description": "What the rate shaper did per attempt. A rising \"expired\" means the shaper is holding and EMBEDDING_RATE_LIMIT_MAX_CALLS — with the provider quota behind it — needs raising for the current number of users. A rising \"unavailable\" means Redis is down and nothing is being shaped at all.",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 133
+            "y": 109
           },
+          "id": 132,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (rate(embedding_shaper_outcomes_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Embedding Shaper Outcomes",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "WHY the provider refused an attempt, classified exactly as the retry classifies it: http_429 is the quota, http_500/503 the provider itself, message:* a transient read from the message when no status code travelled, permanent a refusal that retrying cannot fix (malformed input, invalid key). This is the series the incident diagnosis reads so it never has to say \"no error log is provided\".",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
                 "fillOpacity": 10,
                 "lineWidth": 1
               },
-              "noValue": "0"
+              "noValue": "0",
+              "unit": "short"
             },
-            "overrides": []
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by (outcome) (rate(embedding_shaper_outcomes_total[$__rate_interval])) or vector(0)",
-              "legendFormat": "{{outcome}}"
-            }
-          ]
-        },
-        {
-          "id": 133,
-          "type": "timeseries",
-          "title": "Embedding Provider Errors by reason",
-          "description": "WHY the provider refused an attempt, classified exactly as the retry classifies it: http_429 is the quota, http_500/503 the provider itself, message:* a transient read from the message when no status code travelled, permanent a refusal that retrying cannot fix (malformed input, invalid key). This is the series the incident diagnosis reads so it never has to say \"no error log is provided\".",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*—\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
           },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 141
+            "y": 117
           },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "noValue": "0"
+          "id": 133,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
             },
-            "overrides": []
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
-              "refId": "A",
-              "expr": "sum by (model, reason) (rate(embedding_provider_errors_total[$__rate_interval])) or vector(0)",
-              "legendFormat": "{{model}} — {{reason}}"
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model, reason) (rate(embedding_provider_errors_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{model}} — {{reason}}",
+              "range": true,
+              "refId": "A"
             }
-          ]
+          ],
+          "title": "Embedding Provider Errors by reason",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Embeddings — API & Cost",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 125,
-      "title": "Cache Savings & Pricing",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 133
+        "y": 125
       },
+      "id": 125,
       "panels": [
         {
-          "id": 126,
-          "title": "Cost saved by LLM cache (24h)",
-          "type": "stat",
-          "datasource": "$datasource",
-          "description": "Estimated provider cost avoided by LLM cache hits (deployment default currency). Never counted in llm_cost_total.",
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 0,
-            "y": 134
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum(increase(llm_cache_cost_saved_total[24h]))",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "Estimated provider cost avoided by LLM cache hits (deployment default currency). Never counted in llm_cost_total.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "decimals": 4,
               "noValue": "0",
               "thresholds": {
@@ -2404,781 +2914,1539 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 126
+          },
+          "id": 126,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(llm_cache_cost_saved_total[24h]))",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
+              "refId": "A"
             }
-          }
+          ],
+          "title": "Cost saved by LLM cache (24h)",
+          "type": "stat"
         },
         {
-          "id": 127,
-          "title": "Cost saved (by model / currency)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Estimated provider cost avoided by LLM cache hits. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 134
+            "y": 126
+          },
+          "id": 127,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (model, currency) (rate(llm_cache_cost_saved_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{model}} ({{currency}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Cost saved (by model / currency)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Cost computations that fell back to zero: the in-memory pricing cache was not built yet (cache_not_initialized) or had no row for the model (model_not_found). Each pricing door counts its own miss, so one unpriced call counts two or three times. Sustained fallbacks mean unpriced usage. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 128,
-          "title": "Pricing cache fallbacks (by reason)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Cost computations that fell back to zero: the in-memory pricing cache was not built yet (cache_not_initialized) or had no row for the model (model_not_found). Each pricing door counts its own miss, so one unpriced call counts two or three times. Sustained fallbacks mean unpriced usage. Empty panel = zero events in the window (healthy).",
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 134
+            "y": 126
+          },
+          "id": 128,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (reason) (rate(pricing_cache_fallback_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{reason}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Pricing cache fallbacks (by reason)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Rolling 7-day token consumption gauge maintained by the lifetime-metrics refresher — survives Prometheus retention limits.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 129,
-          "title": "Tokens consumed last 7d (by type)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Rolling 7-day token consumption gauge maintained by the lifetime-metrics refresher — survives Prometheus retention limits.",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 142
+            "y": 134
+          },
+          "id": 129,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (token_type) (llm_tokens_consumed_last_7d)",
+              "instant": false,
               "legendFormat": "{{token_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Tokens consumed last 7d (by type)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Cache Savings & Pricing",
+      "type": "row"
     },
     {
-      "id": 126,
-      "title": "Relationship Debrief",
-      "type": "row",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 134
+        "y": 142
       },
-      "panels": []
+      "id": 144,
+      "panels": [],
+      "title": "Relationship Debrief",
+      "type": "row"
     },
     {
-      "id": 127,
-      "title": "Debriefs written (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Relationship debriefs the model actually wrote in the last 24 hours.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 0,
-        "y": 135
+        "y": 143
       },
-      "targets": [
-        {
-          "expr": "sum(increase(relation_debrief_builds_total{outcome=\"ready\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 145,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Relationship debriefs the model actually wrote in the last 24 hours."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(relation_debrief_builds_total{outcome=\"ready\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Debriefs written (24h)",
+      "type": "stat"
     },
     {
-      "id": 128,
-      "title": "Debrief build failures (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Builds that produced nothing. This slot is the newest LLM type: a sustained non-zero here usually means the model it is routed to cannot answer a schema, and every reader sees a generic failure on one card.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 6,
-        "y": 135
+        "y": 143
       },
-      "targets": [
-        {
-          "expr": "sum(increase(relation_debrief_builds_total{outcome=\"failed\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "yellow"
-              },
-              {
-                "value": 10,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 146,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Builds that produced nothing. This slot is the newest LLM type: a sustained non-zero here usually means the model it is routed to cannot answer a schema, and every reader sees a generic failure on one card."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(relation_debrief_builds_total{outcome=\"failed\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Debrief build failures (24h)",
+      "type": "stat"
     },
     {
-      "id": 129,
-      "title": "Debrief build p95 (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Evidence read plus the model call. RELATION_DEBRIEF_LEASE_SECONDS must stay above this, or a slow provider hands the row to a second builder mid-call.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 12,
-        "y": 135
+        "y": 143
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum(rate(relation_debrief_build_duration_seconds_bucket[24h])) by (le)) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 147,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Evidence read plus the model call. RELATION_DEBRIEF_LEASE_SECONDS must stay above this, or a slow provider hands the row to a second builder mid-call."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum(rate(relation_debrief_build_duration_seconds_bucket[24h])) by (le))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Debrief build p95 (24h)",
+      "type": "stat"
     },
     {
-      "id": 130,
-      "title": "Debriefs injected into chat (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Chat turns that carried a written debrief. A debrief nothing ever injects is a capability paid for and never spent.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 6,
         "x": 18,
-        "y": 135
+        "y": 143
       },
-      "targets": [
-        {
-          "expr": "sum(increase(relation_debrief_injections_total[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 148,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "description": "Chat turns that carried a written debrief. A debrief nothing ever injects is a capability paid for and never spent."
-    },
-    {
-      "id": 131,
-      "title": "Platform-paid families — accounting completeness",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 141
-      },
-      "panels": []
-    },
-    {
-      "id": 132,
-      "title": "Google Maps calls unaccounted (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 0,
-        "y": 142
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(google_api_calls_unaccounted_total[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "description": "Paid Google Maps Platform calls (Places, Routes, Geocoding, Weather, Static Maps, Street View) made with NO accounting context: the deployment paid them and no ledger received them. Expected 0 — every out-of-turn surface opens its own TrackingContext (domains/google_api/spend_roads.py). A rise names, in the logs (google_api_call_unaccounted), a surface reaching a paid client outside a tracker. Alert: GoogleApiCallsUnaccounted."
-    },
-    {
-      "id": 133,
-      "title": "Google Maps calls unaccounted by API (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 18,
-        "x": 6,
-        "y": 142
-      },
-      "targets": [
-        {
-          "expr": "sum by (api_name) (increase(google_api_calls_unaccounted_total[1h]))",
-          "legendFormat": "{{api_name}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Which API the unaccounted calls hit — the pricing table names each (Places Text Search ≈ 0.03 €, Routes and Geocoding ≈ 0.004 €)."
-    },
-    {
-      "id": 134,
-      "title": "Structured output — how the door settled the calls",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 148
-      },
-      "panels": []
-    },
-    {
-      "id": 135,
-      "title": "Structured answers not parsed first time (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 0,
-        "y": 149
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(llm_structured_output_outcomes_total{outcome!=\"parsed\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "orange"
-              },
-              {
-                "value": 20,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "description": "Native structured-output calls the provider's own parse did NOT settle: rescued (values that only spell « absent » dropped — a defaulted null, an empty undeclared key —, a bare word quoted, JSON found in text: complete answers the parser refused, ADR-184) or refused (truncated, ADR-275; rejected, nothing usable) or failed (call_failed: the call itself raised, a provider or transport failure that no model answered, said apart since 2026-10-23). Both native doors count: the forced tool and the auto-tool call a Claude refusing a forced tool takes, which counted nothing before 2026-10-22 (ADR-100). Measured 2026-09-20: DeepSeek wrote `\"primary_domain\": mcp` on 15 % of the query analyses in production and every one of them cost the whole turn, with nothing to show it. A rescue is a repair, not a success: a steady rate on one schema names a prompt or a provider to look at."
-    },
-    {
-      "id": 136,
-      "title": "Structured output outcomes by schema (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 18,
-        "x": 6,
-        "y": 149
-      },
-      "targets": [
-        {
-          "expr": "sum by (schema, outcome) (increase(llm_structured_output_outcomes_total{outcome!=\"parsed\"}[1h]))",
-          "legendFormat": "{{schema}} · {{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Which schema and which outcome — `absent_values_dropped` is a null or an empty undeclared key, `structures_decoded` is a list or an object written as JSON text (and the keys written beside a text stopped open, put back), `invalid_call_repaired` is the bare-word defect or a bracket that closes nothing, `rejected` is a lost answer (the query analyzer falls back to a bare conversation, a document tool refuses). `call_failed` is a call that got no answer at all (a provider 5xx or 429, a cut connection): the provider's failure, never the model's (ADR-100, 2026-10-23). `parsed` is left out so the rare outcomes stay readable."
-    },
-    {
-      "id": 137,
-      "title": "Image prompt enhancement (ADR-315)",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 155
-      },
-      "panels": []
-    },
-    {
-      "id": 138,
-      "title": "Prompts enhanced (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 0,
-        "y": 156
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(image_prompt_enhancement_total{outcome=\"enhanced\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "textMode": "auto",
-        "justifyMode": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "description": "Image prompts rewritten by the enhancement slot and sent as rewritten, in the last 24 hours — one short model call each, only for the accounts that turned it on."
-    },
-    {
-      "id": 139,
-      "title": "Enhancement outcomes (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 18,
-        "x": 6,
-        "y": 156
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(image_prompt_enhancement_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "How each enhancement settled. Every outcome but `enhanced` sends the ORIGINAL prompt, so the image is never lost: `rejected` is a rewrite the deterministic checks discarded (empty, past the published bound, or a quoted text lost), `failed` a model refusal or a truncated answer, `skipped_quota` a ceiling refusal, `unchanged` a rewrite identical to the request. A rising `rejected` or `failed` share names a model that cannot hold the rules."
-    },
-    {
-      "id": 140,
-      "title": "Prompt-cache writes by lifetime (ADR-362)",
-      "type": "row",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 162
-      },
-      "panels": []
-    },
-    {
-      "id": 141,
-      "title": "Streamed writes without a lifetime breakdown (24h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 0,
-        "y": 163
-      },
-      "targets": [
-        {
-          "expr": "sum(increase(llm_cache_write_breakdown_missing_total[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 1,
-                "color": "red"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
         "graphMode": "none",
-        "colorMode": "value",
-        "textMode": "auto",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Expected 0. A streamed Claude response whose start reported prompt-cache writes without saying which were for the hour: its writes are priced at the five-minute rate, so a one-hour write would be under-billed. A non-zero value means the client changed the stream's shape (providers/anthropic_hooks). Alert: LLMCacheWriteLifetimeUnreported (threshold 0)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(relation_debrief_injections_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Debriefs injected into chat (24h)",
+      "type": "stat"
     },
     {
-      "id": 142,
-      "title": "Prompt-cache writes by lifetime (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 149
+      },
+      "id": 149,
+      "panels": [],
+      "title": "Platform-paid families — accounting completeness",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Paid Google Maps Platform calls (Places, Routes, Geocoding, Weather, Static Maps, Street View) made with NO accounting context: the deployment paid them and no ledger received them. Expected 0 — every out-of-turn surface opens its own TrackingContext (domains/google_api/spend_roads.py). A rise names, in the logs (google_api_call_unaccounted), a surface reaching a paid client outside a tracker. Alert: GoogleApiCallsUnaccounted.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 150
+      },
+      "id": 150,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(google_api_calls_unaccounted_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Google Maps calls unaccounted (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Model calls that ended with no usage metadata in the last 24 hours: their tokens could not be counted. LLMCallsWithoutUsage fires on it. Expected 0.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 150
+      },
+      "id": 152,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llm_calls_without_usage_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Model calls without usage (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Which API the unaccounted calls hit — the pricing table names each (Places Text Search ≈ 0.03 €, Routes and Geocoding ≈ 0.004 €).",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 150
+      },
+      "id": 151,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (api_name) (increase(google_api_calls_unaccounted_total[1h]))",
+          "instant": false,
+          "legendFormat": "{{api_name}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Google Maps calls unaccounted by API (24h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 156
+      },
+      "id": 134,
+      "panels": [],
+      "title": "Structured output — how the door settled the calls",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Native structured-output calls the provider's own parse did NOT settle: rescued (values that only spell « absent » dropped — a defaulted null, an empty undeclared key —, a bare word quoted, JSON found in text: complete answers the parser refused, ADR-184) or refused (truncated, ADR-275; rejected, nothing usable) or failed (call_failed: the call itself raised, a provider or transport failure that no model answered, said apart since 2026-10-23). Both native doors count: the forced tool and the auto-tool call a Claude refusing a forced tool takes, which counted nothing before 2026-10-22 (ADR-100). Measured 2026-09-20: DeepSeek wrote `\"primary_domain\": mcp` on 15 % of the query analyses in production and every one of them cost the whole turn, with nothing to show it. A rescue is a repair, not a success: a steady rate on one schema names a prompt or a provider to look at.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 157
+      },
+      "id": 135,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llm_structured_output_outcomes_total{outcome!=\"parsed\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Structured answers not parsed first time (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Which schema and which outcome — `absent_values_dropped` is a null or an empty undeclared key, `structures_decoded` is a list or an object written as JSON text (and the keys written beside a text stopped open, put back), `invalid_call_repaired` is the bare-word defect or a bracket that closes nothing, `rejected` is a lost answer (the query analyzer falls back to a bare conversation, a document tool refuses). `call_failed` is a call that got no answer at all (a provider 5xx or 429, a cut connection): the provider's failure, never the model's (ADR-100, 2026-10-23). `parsed` is left out so the rare outcomes stay readable.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 6,
         "w": 18,
         "x": 6,
-        "y": 163
+        "y": 157
+      },
+      "id": 136,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (lifetime) (increase(llm_cache_write_tokens_total[1h])) or vector(0)",
-          "legendFormat": "{{lifetime}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (schema, outcome) (increase(llm_structured_output_outcomes_total{outcome!=\"parsed\"}[1h]))",
+          "instant": false,
+          "legendFormat": "{{schema}} · {{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Structured output outcomes by schema (1h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 163
+      },
+      "id": 137,
+      "panels": [],
+      "title": "Image prompt enhancement (ADR-315)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Image prompts rewritten by the enhancement slot and sent as rewritten, in the last 24 hours — one short model call each, only for the accounts that turned it on.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 164
+      },
+      "id": 138,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(image_prompt_enhancement_total{outcome=\"enhanced\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Prompts enhanced (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "How each enhancement settled. Every outcome but `enhanced` sends the ORIGINAL prompt, so the image is never lost: `rejected` is a rewrite the deterministic checks discarded (empty, past the published bound, or a quoted text lost), `failed` a model refusal or a truncated answer, `skipped_quota` a ceiling refusal, `unchanged` a rewrite identical to the request. A rising `rejected` or `failed` share names a model that cannot hold the rules.",
       "fieldConfig": {
         "defaults": {
           "noValue": "0",
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
       },
+      "gridPos": {
+        "h": 6,
+        "w": 18,
+        "x": 6,
+        "y": 164
+      },
+      "id": 139,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
-          "placement": "bottom"
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
       },
-      "description": "Prompt tokens written to the provider's prompt cache, by lifetime: `short` is the provider's default (Claude's five minutes, billed 1.25x the input price), `extended` Claude's one hour (2x), written only on the cross-turn read points of a ReAct turn a person waits for, in frequent exchanges (ADR-362). Writes are prompt tokens: they are NOT a token_type of llm_tokens_consumed_total, which would count them twice."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(image_prompt_enhancement_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Enhancement outcomes (1h)",
+      "type": "timeseries"
     },
     {
-      "id": 143,
-      "title": "Earlier-turn thinking carried back or removed (1h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 170
+      },
+      "id": 140,
+      "panels": [],
+      "title": "Prompt-cache writes by lifetime (ADR-362)",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Expected 0. A streamed Claude response whose start reported prompt-cache writes without saying which were for the hour: its writes are priced at the five-minute rate, so a one-hour write would be under-billed. A non-zero value means the client changed the stream's shape (providers/anthropic_hooks). Alert: LLMCacheWriteLifetimeUnreported (threshold 0).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 171
+      },
+      "id": 141,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llm_cache_write_breakdown_missing_total[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Streamed writes without a lifetime breakdown (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Prompt tokens written to the provider's prompt cache, by lifetime: `short` is the provider's default (Claude's five minutes, billed 1.25x the input price), `extended` Claude's one hour (2x), written only on the cross-turn read points of a ReAct turn a person waits for, in frequent exchanges (ADR-362). Writes are prompt tokens: they are NOT a token_type of llm_tokens_consumed_total, which would count them twice.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 18,
+        "x": 6,
+        "y": 171
+      },
+      "id": 142,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (lifetime) (increase(llm_cache_write_tokens_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{lifetime}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Prompt-cache writes by lifetime (1h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Thinking blocks of an EARLIER turn in a Claude request (ADR-362). `kept · same_model`: sent back to the model that wrote them, on a generation that keeps prior thinking without binding it (the vendor's default context, billed as input). `stripped`: removed before the request left -- `receiver_binds` (the generation binds a block to its conversation, which LIA rebuilds every turn: a 400 or a dropped block), `receiver_strips` (the API would strip it and lose the messages cache after it), `receiver_undeclared` (a generation the surface table does not declare yet: add its row), `other_model` / `unknown_origin` (dropped unread otherwise), `disabled` (PRIOR_TURN_THINKING_REPLAY_ENABLED=false). The current tool loop's thinking is never counted: it is always replayed.",
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^\\s*·\\ \\ ·\\s*$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 169
+        "y": 177
+      },
+      "id": 143,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "sum by (model, decision, reason) (increase(llm_prior_turn_thinking_blocks_total[1h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (model, decision, reason) (increase(llm_prior_turn_thinking_blocks_total[1h])) or on() vector(0)",
+          "instant": false,
           "legendFormat": "{{model}} · {{decision}} · {{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "0",
-          "unit": "short"
+      "title": "Earlier-turn thinking carried back or removed (1h)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 183
+      },
+      "id": 153,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Model calls made under an agent name no slot of the configuration maps, per interval, by name. Such a call falls back on a default: expected 0.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 184
+          },
+          "id": 154,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (agent_name) (increase(llm_agent_unmapped_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{agent_name}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Agents with no model slot",
+          "type": "timeseries"
         },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Times a slot was resolved to a model that does not declare a capability the slot needs, per interval, by slot (ADR-244). Expected 0 after a catalogue preflight.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 184
+          },
+          "id": 155,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (llm_type) (increase(llm_capability_mismatch_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{llm_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Slots whose model lacks a capability",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Times a stored reasoning level was not one the model accepts and was moved to the nearest accepted one, per interval (ADR-245). Runtime coerces, the write path rejects: a steady count is a stored configuration to fix.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^\\s*·\\ \\ ·\\s*$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 184
+          },
+          "id": 156,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (model, from_level, to_level) (increase(llm_reasoning_coerced_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{model}} · {{from_level}} · {{to_level}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Reasoning levels coerced, by model",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Lookups of the tool-embedding cache per interval, by result. A miss recomputes vectors a worker should have kept.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 192
+          },
+          "id": 157,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (result) (increase(tool_embeddings_cache_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{result}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Tool embedding cache, by result",
+          "type": "timeseries"
         }
-      },
-      "description": "Thinking blocks of an EARLIER turn in a Claude request (ADR-362). `kept · same_model`: sent back to the model that wrote them, on a generation that keeps prior thinking without binding it (the vendor's default context, billed as input). `stripped`: removed before the request left -- `receiver_binds` (the generation binds a block to its conversation, which LIA rebuilds every turn: a 400 or a dropped block), `receiver_strips` (the API would strip it and lose the messages cache after it), `receiver_undeclared` (a generation the surface table does not declare yet: add its row), `other_model` / `unknown_origin` (dropped unread otherwise), `disabled` (PRIOR_TURN_THINKING_REPLAY_ENABLED=false). The current tool loop's thinking is never counted: it is always replayed."
+      ],
+      "title": "Model configuration and tool embeddings",
+      "type": "row"
     }
   ],
-  "timepicker": {}
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "llm",
+    "tokens",
+    "cost"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(llm_api_calls_total, model)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Model",
+        "multi": true,
+        "name": "model",
+        "options": [],
+        "query": "label_values(llm_api_calls_total, model)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(agent_node_executions_total, node_name)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Node name",
+        "multi": true,
+        "name": "node_name",
+        "options": [],
+        "query": "label_values(agent_node_executions_total, node_name)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "05 - LLM Tokens & Cost",
+  "uid": "05-llm-tokens-cost",
+  "version": 1,
+  "weekStart": ""
 }

@@ -597,7 +597,10 @@ The model helps classify a value or choose within a declared scope; compatibilit
 
 Each usage that decides folds its **decision thresholds**: each one moves within the bounds the server publishes, at the hundredth. A threshold set away from its qualified default marks the usage **Outside the qualified record**, and one click restores the default. Every usage also folds its **statistics over the last 30 days**: billed calls, cost, how the operations ended, the share of judgements each slider position concludes and, for an observer, its verdicts beside what the extractor proposed.
 
-A change applies to new operations; work in progress keeps its initial choice. A paid call that fails and its fallback both count. While your debug panel is on, it lists your own account's JEV calls for a short, bounded time. Test-corpus results do not promise the same benefit on all your requests.
+A change applies to new operations; work in progress keeps its initial choice. A paid call that fails and its fallback both count. While your **Execution diagnostics** panel is open, its **JEV calls** view lists your own account's calls for a short, bounded time. Test-corpus results do not promise the same benefit on all your requests.
+
+## When do the platform's background jobs run?
+**Settings → Administration → Job agenda** lists every job the platform runs in the background (reminders, clean-ups, sweeps, syntheses) with how often it runs (every 5 minutes, every day at 03:00, the expression of any other schedule) and when it runs next, in your timezone, soonest first. A paused job comes last. Only one worker runs the jobs, the scheduler's leader, and it publishes this agenda every minute: if nothing has been published, the screen says so, and then no job is running. The agenda is read-only: a job's schedule comes from the code and the instance's settings.
 
 ## Can I make the interface text bigger or smaller?
 Yes. In **Settings › Preferences › Personalization**, the **Font size** section

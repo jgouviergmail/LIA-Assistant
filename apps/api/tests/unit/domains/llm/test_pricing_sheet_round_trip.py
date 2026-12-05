@@ -121,11 +121,12 @@ def test_the_schema_version_travels_and_matches() -> None:
     """A file written before the columns changed must be refusable by version.
 
     v3: the audio pair joined as two editable columns (ADR-300), which a v2
-    file cannot carry.
+    file cannot carry; v4: the weekdays of a window; v5: a live model's image
+    rate (ADR-299 amendment 2026-12-04), an editable column a v4 file lacks.
     """
     spec = build_pricing_workbook_spec()
 
-    assert spec.schema_version == SCHEMA_VERSION == 4
+    assert spec.schema_version == SCHEMA_VERSION == 5
 
 
 def test_the_days_of_a_window_survive_a_real_write_and_read() -> None:

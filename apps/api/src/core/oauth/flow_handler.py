@@ -33,16 +33,44 @@ from src.core.security import (
     generate_state_token,
 )
 from src.infrastructure.cache.redis import SessionService
+from src.infrastructure.observability.metrics_oauth import (
+    oauth_pkce_validation_total,
+    oauth_state_validation_total,
+)
 from src.infrastructure.observability.pii_filter import fingerprint_secret
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 from .exceptions import (
     OAuthProviderError,
     OAuthStateValidationError,
     OAuthTokenExchangeError,
 )
+from .providers import GoogleOAuthProvider, HueOAuthProvider, MicrosoftOAuthProvider
 from .providers.base import OAuthProvider
 
 logger = structlog.get_logger(__name__)
+
+# OAuthCallbacksRefused reads a provider's first refused callback through
+# increase(): every validation series exists from boot, for every provider this
+# handler serves (ADR-119).
+_PROVIDER_NAMES: tuple[str, ...] = tuple(
+    provider.provider_name
+    for provider in (GoogleOAuthProvider, HueOAuthProvider, MicrosoftOAuthProvider)
+)
+_VALIDATION_RESULTS: tuple[str, ...] = ("success", "failed")
+
+
+def export_validation_series() -> None:
+    """Export every provider's state and PKCE validation series at zero."""
+    export_at_zero(
+        oauth_state_validation_total, provider=_PROVIDER_NAMES, result=_VALIDATION_RESULTS
+    )
+    export_at_zero(
+        oauth_pkce_validation_total, provider=_PROVIDER_NAMES, result=_VALIDATION_RESULTS
+    )
+
+
+export_validation_series()
 
 
 class OAuthTokenResponse(BaseModel):
@@ -260,11 +288,6 @@ class OAuthFlowHandler:
         Raises:
             OAuthStateValidationError: If state is invalid, expired, or provider mismatch
         """
-        from src.infrastructure.observability.metrics_oauth import (
-            oauth_pkce_validation_total,
-            oauth_state_validation_total,
-        )
-
         # Retrieve state from Redis (auto-deleted after retrieval for single-use pattern)
         stored_state = await self.session_service.get_oauth_state(state)
 

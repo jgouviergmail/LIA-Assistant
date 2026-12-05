@@ -1,75 +1,72 @@
 {
-  "title": "17 - User Analytics & Geolocation",
-  "uid": "17-user-analytics-geo",
-  "description": "Analyse utilisateur : geolocalisation IP, periodes d'activite, outils les plus utilises, engagement. Requiert GeoIP DB-IP Lite.",
-  "tags": [
-    "lia",
-    "users",
-    "analytics",
-    "geolocation"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "Where requests come from and when the assistant is used: countries (from the IP, DB-IP Lite), hours and days of activity, tools and agents, cost and quality of a conversation.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "datasource_loki",
-        "type": "datasource",
-        "query": "loki",
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "country",
-        "type": "query",
-        "datasource": "$datasource",
-        "query": "label_values(http_requests_by_country_total, country)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Geographic Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -77,93 +74,113 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Geographic Overview",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Request Origins (World Map)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Geographic distribution of API requests. Requires GeoIP DB-IP Lite MMDB. Private/local IPs are excluded.",
-      "type": "geomap",
-      "datasource": "$datasource",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
       "gridPos": {
         "h": 14,
         "w": 16,
         "x": 0,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum by (country) (http_requests_by_country_total{country!~\"local|unknown\"})",
-          "legendFormat": "{{country}}",
-          "refId": "A",
-          "format": "table",
-          "instant": true
-        }
-      ],
+      "id": 1,
       "options": {
-        "view": {
-          "id": "coords",
-          "lat": 46.5,
-          "lon": 2.2,
-          "zoom": 3
-        },
         "basemap": {
           "type": "default"
         },
         "layers": [
           {
-            "type": "markers",
-            "name": "Requests",
             "config": {
+              "showLegend": true,
               "style": {
-                "size": {
-                  "fixed": 5,
-                  "min": 2,
-                  "max": 15
-                },
                 "color": {
                   "fixed": "dark-green"
                 },
-                "opacity": 0.7
-              },
-              "showLegend": true
+                "opacity": 0.7,
+                "size": {
+                  "fixed": 5,
+                  "max": 15,
+                  "min": 2
+                }
+              }
             },
             "location": {
-              "mode": "lookup",
+              "gazetteer": "public/gazetteer/countries.json",
               "lookup": "country",
-              "gazetteer": "public/gazetteer/countries.json"
-            }
+              "mode": "lookup"
+            },
+            "name": "Requests",
+            "type": "markers"
           }
         ],
         "tooltip": {
           "mode": "details"
+        },
+        "view": {
+          "id": "coords",
+          "lat": 46.5,
+          "lon": 2.2,
+          "zoom": 3
         }
       },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (country) (increase(http_requests_by_country_total{country!~\"local|unknown\"}[$__range]))",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "{{country}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Request origins (over the range)",
+      "type": "geomap"
     },
     {
-      "id": 2,
-      "title": "Requests by Country",
-      "type": "piechart",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total HTTP requests by country (ISO 3166-1 alpha-2).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 16,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "sum by (country) (http_requests_by_country_total{country=~\"$country\"})",
-          "legendFormat": "{{country}}",
-          "refId": "A",
-          "instant": true
-        }
-      ],
+      "id": 2,
       "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
         "pieType": "donut",
         "reduceOptions": {
           "calcs": [
@@ -172,74 +189,84 @@
           "fields": "",
           "values": false
         },
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "value",
-            "percent"
-          ]
-        },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "none"
         }
       },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (country) (increase(http_requests_by_country_total{country=~\"$country\"}[$__range]))",
+          "instant": true,
+          "legendFormat": "{{country}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Requests by country (over the range)",
+      "type": "piechart"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total HTTP requests by country (ISO 3166-1 alpha-2).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 20,
+            "lineInterpolation": "smooth",
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "reqps"
         },
         "overrides": []
       },
-      "description": "Total HTTP requests by country (ISO 3166-1 alpha-2)."
-    },
-    {
-      "id": 3,
-      "title": "Request Rate by Country",
-      "type": "timeseries",
-      "datasource": "$datasource",
       "gridPos": {
         "h": 7,
         "w": 8,
         "x": 16,
         "y": 8
       },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (country) (rate(http_requests_by_country_total{country=~\"$country\", country!~\"local|unknown\"}[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{country}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "fillOpacity": 20,
-            "lineWidth": 1,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total HTTP requests by country (ISO 3166-1 alpha-2)."
+      "title": "Request Rate by Country",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 101,
-      "title": "User Engagement",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -247,304 +274,365 @@
         "x": 0,
         "y": 15
       },
-      "panels": []
+      "id": 101,
+      "panels": [],
+      "title": "User Engagement",
+      "type": "row"
     },
     {
-      "id": 4,
-      "title": "DAU (Daily Active Users)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of daily active users (DAU) - users with activity in last 24h.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 0,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "user_active_daily_gauge",
-          "legendFormat": "DAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 4,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Number of daily active users (DAU) - users with activity in last 24h."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_daily_gauge",
+          "instant": false,
+          "legendFormat": "DAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "DAU (Daily Active Users)",
+      "type": "stat"
     },
     {
-      "id": 5,
-      "title": "WAU (Weekly Active Users)",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of weekly active users (WAU) - users with activity in last 7 days.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 4,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "user_active_weekly_gauge",
-          "legendFormat": "WAU",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 5,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Number of weekly active users (WAU) - users with activity in last 7 days."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "user_active_weekly_gauge",
+          "instant": false,
+          "legendFormat": "WAU",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "WAU (Weekly Active Users)",
+      "type": "stat"
     },
     {
-      "id": 6,
-      "title": "Logins Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total user login attempts and successes.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 8,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "sum(increase(user_logins_total{status=\"success\"}[24h]))",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "none",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Total user login attempts and successes."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(user_logins_total{status=\"success\"}[24h]))",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Logins Today",
+      "type": "stat"
     },
     {
-      "id": 7,
-      "title": "Messages Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Messages archived in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 12,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "messages_archived_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "purple"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 7,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Messages archived in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "messages_archived_last_24h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Messages Today",
+      "type": "stat"
     },
     {
-      "id": 8,
-      "title": "Conversations Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Conversations created in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 16,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "conversations_created_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "orange"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 8,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "Conversations created in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "conversations_created_last_24h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Conversations Today",
+      "type": "stat"
     },
     {
-      "id": 9,
-      "title": "Registrations Today",
-      "type": "stat",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "User registrations in last 24 hours from database.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "yellow",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 5,
         "w": 4,
         "x": 20,
         "y": 16
       },
-      "targets": [
-        {
-          "expr": "users_registered_last_24h",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "yellow"
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "id": 9,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "auto",
+        "graphMode": "area",
         "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "textMode": "auto"
       },
-      "description": "User registrations in last 24 hours from database."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "users_registered_last_24h",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Registrations Today",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 102,
-      "title": "Activity Patterns",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -552,320 +640,411 @@
         "x": 0,
         "y": 21
       },
+      "id": 102,
       "panels": [
         {
-          "id": 10,
-          "title": "Login Trend",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 22
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum by (provider) (rate(user_logins_total{status=\"success\"}[$__rate_interval]))",
-              "legendFormat": "{{provider}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Total user login attempts and successes.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 15,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1,
                 "stacking": {
                   "mode": "normal"
                 }
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 22
+          },
+          "id": 10,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total user login attempts and successes."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (provider) (rate(user_logins_total{status=\"success\"}[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{provider}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Login Trend",
+          "type": "timeseries"
         },
         {
-          "id": 11,
-          "title": "Conversations & Messages Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total conversations created (lazy creation).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 22
           },
+          "id": 11,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(conversation_created_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Conversations",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "rate(conversation_message_archived_total[$__rate_interval])",
+              "instant": false,
               "legendFormat": "Messages",
+              "range": true,
               "refId": "B"
             }
           ],
+          "title": "Conversations & Messages Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Request volume by hour of day. Helps identify peak usage periods.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
+                "barAlignment": 0,
+                "drawStyle": "bars",
+                "fillOpacity": 50,
+                "lineWidth": 0
+              },
+              "unit": "reqps"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total conversations created (lazy creation)."
-        },
-        {
-          "id": 12,
-          "title": "Activity Heatmap (Requests/h)",
-          "description": "Request volume by hour of day. Helps identify peak usage periods.",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
             "y": 30
           },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum(rate(http_requests_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "Requests/s",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Activity Heatmap (Requests/h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Users returning to app after first conversation.",
           "fieldConfig": {
             "defaults": {
-              "unit": "reqps",
               "custom": {
-                "drawStyle": "bars",
-                "fillOpacity": 50,
-                "lineWidth": 0,
-                "barAlignment": 0
-              }
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          }
-        },
-        {
-          "id": 13,
-          "title": "User Return Rate",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
             "y": 38
           },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (time_window) (rate(user_return_rate_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{time_window}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "User Return Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Number of conversations per user per day. Shown: p50/p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
                 "fillOpacity": 10,
+                "lineInterpolation": "smooth",
                 "lineWidth": 1
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Users returning to app after first conversation."
-        },
-        {
-          "id": 14,
-          "title": "Daily Conversations per User",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
             "y": 38
           },
+          "id": 14,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.50, increase(user_daily_conversations_total_bucket[1d]))",
+              "instant": false,
               "legendFormat": "P50",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, increase(user_daily_conversations_total_bucket[1d]))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Number of conversations per user per day. Shown: p50/p95 percentile."
+          "title": "Daily Conversations per User",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Activity Patterns",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 103,
-      "title": "Tool & Agent Usage",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 46
       },
+      "id": 103,
       "panels": [
         {
-          "id": 15,
-          "title": "Top 15 Tools (24h)",
-          "type": "bargauge",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 10,
-            "w": 12,
-            "x": 0,
-            "y": 23
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "topk(15, sum by (tool_name) (increase(agent_tool_invocations_total[24h])))",
-              "legendFormat": "{{tool_name}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
+          "description": "Total agent tool invocations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "decimals": 0,
+              "noValue": "0",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "blue"
+                    "color": "blue",
+                    "value": null
                   },
                   {
-                    "value": 50,
-                    "color": "green"
+                    "color": "green",
+                    "value": 50
                   },
                   {
-                    "value": 200,
-                    "color": "yellow"
+                    "color": "yellow",
+                    "value": 200
                   },
                   {
-                    "value": 500,
-                    "color": "orange"
+                    "color": "orange",
+                    "value": 500
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 10,
+            "w": 12,
+            "x": 0,
+            "y": 47
+          },
+          "id": 15,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
-            "showUnfilled": true,
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
-          "description": "Total agent tool invocations."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "topk(15, sum by (tool_name) (increase(agent_tool_invocations_total[24h])))",
+              "instant": true,
+              "legendFormat": "{{tool_name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Top 15 Tools (24h)",
+          "type": "bargauge"
         },
         {
-          "id": 16,
-          "title": "Router Intentions (24h)",
-          "type": "piechart",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total router decisions.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 10,
             "w": 12,
             "x": 12,
-            "y": 23
+            "y": 47
           },
-          "targets": [
-            {
-              "expr": "sum by (intention) (increase(router_decisions_total[24h]))",
-              "legendFormat": "{{intention}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
+          "id": 16,
           "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "values": [
+                "value",
+                "percent"
+              ]
+            },
             "pieType": "donut",
             "reduceOptions": {
               "calcs": [
@@ -874,435 +1053,527 @@
               "fields": "",
               "values": false
             },
-            "legend": {
-              "displayMode": "table",
-              "placement": "right",
-              "values": [
-                "value",
-                "percent"
-              ]
-            },
             "tooltip": {
-              "mode": "multi"
+              "mode": "multi",
+              "sort": "none"
             }
           },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (intention) (increase(router_decisions_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{intention}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Router Intentions (24h)",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total agent tool invocations.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short"
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
-          "description": "Total router decisions."
-        },
-        {
-          "id": 17,
-          "title": "Tool Usage Trend",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 33
+            "y": 57
+          },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "topk(10, sum by (tool_name) (rate(agent_tool_invocations_total[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "{{tool_name}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Tool Usage Trend",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Tool success rate by tool name (5m window) Identify unreliable tools (low success rate).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "max": 100,
+              "min": 0,
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 90
+                  },
+                  {
+                    "color": "green",
+                    "value": 95
+                  }
+                ]
+              },
+              "unit": "percent"
             },
             "overrides": []
           },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total agent tool invocations."
-        },
-        {
-          "id": 18,
-          "title": "Tool Success Rate",
-          "type": "bargauge",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 41
+            "y": 65
           },
-          "targets": [
-            {
-              "expr": "business:tool_success_rate:5m_by_tool * 100",
-              "legendFormat": "{{tool_name}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "min": 0,
-              "max": 100,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "red"
-                  },
-                  {
-                    "value": 90,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 95,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 18,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
-            "showUnfilled": true,
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
-          "description": "Tool success rate by tool name (5m window) Identify unreliable tools (low success rate)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (tool_name) (increase(agent_tool_usage_total{outcome=\"success\"}[$__range])) / sum by (tool_name) (increase(agent_tool_usage_total[$__range])) * 100",
+              "instant": true,
+              "legendFormat": "{{tool_name}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Tool success rate (over the range)",
+          "type": "bargauge"
         },
         {
-          "id": 19,
-          "title": "Agent Success Rate",
-          "type": "bargauge",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Agent success rate (rolling 1h) SLO target = 95% success rate.",
+          "fieldConfig": {
+            "defaults": {
+              "max": 100,
+              "min": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 90
+                  },
+                  {
+                    "color": "green",
+                    "value": 95
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 41
+            "y": 65
           },
-          "targets": [
-            {
-              "expr": "agent:slo:success_rate:1h * 100",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "min": 0,
-              "max": 100,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "red"
-                  },
-                  {
-                    "value": 90,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 95,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 19,
           "options": {
-            "orientation": "horizontal",
             "displayMode": "gradient",
-            "showUnfilled": true,
+            "orientation": "horizontal",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "showUnfilled": true
           },
-          "description": "Agent success rate (rolling 1h) SLO target = 95% success rate."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "agent:slo:success_rate:1h * 100",
+              "instant": true,
+              "legendFormat": "{{agent_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Agent Success Rate",
+          "type": "bargauge"
         }
-      ]
+      ],
+      "title": "Tool & Agent Usage",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 104,
-      "title": "Conversation Quality & Cost",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 73
       },
+      "id": 104,
       "panels": [
         {
-          "id": 20,
-          "title": "Avg Cost per Conversation (1h)",
-          "type": "stat",
-          "datasource": "$datasource",
-          "gridPos": {
-            "h": 6,
-            "w": 6,
-            "x": 0,
-            "y": 24
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "business:conversation:cost_avg_usd:1h",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "Average conversation cost (rolling 1h) Cost efficiency SLO.",
           "fieldConfig": {
             "defaults": {
-              "unit": "currencyEUR",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
                   {
-                    "value": null,
-                    "color": "green"
+                    "color": "green",
+                    "value": null
                   },
                   {
-                    "value": 0.1,
-                    "color": "yellow"
+                    "color": "yellow",
+                    "value": 0.1
                   },
                   {
-                    "value": 0.5,
-                    "color": "red"
+                    "color": "red",
+                    "value": 0.5
                   }
                 ]
-              }
+              },
+              "unit": "currencyUSD"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 6,
+            "w": 6,
+            "x": 0,
+            "y": 74
+          },
+          "id": 20,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "Average conversation cost (rolling 1h) Cost efficiency SLO."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "business:conversation:cost_avg_usd:1h",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Avg Cost per Conversation (1h)",
+          "type": "stat"
         },
         {
-          "id": 21,
-          "title": "Avg Tokens per Conversation (1h)",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Average tokens consumed per conversation by agent (1h window) Cost attribution per agent type High token usage may indicate inefficient prompts.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 6,
             "w": 6,
             "x": 6,
-            "y": 24
+            "y": 74
           },
-          "targets": [
-            {
-              "expr": "business:conversation_tokens:avg_1h_by_agent",
-              "legendFormat": "{{agent_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "decimals": 0,
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "blue"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 21,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "none",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "Average tokens consumed per conversation by agent (1h window) Cost attribution per agent type High token usage may indicate inefficient prompts."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "business:conversation_tokens:avg_1h_by_agent",
+              "instant": true,
+              "legendFormat": "{{agent_type}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Avg Tokens per Conversation (1h)",
+          "type": "stat"
         },
         {
-          "id": 22,
-          "title": "Abandonment Rate (24h)",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "BUSINESS SLOs Conversation abandonment rate (rolling 24h) Product health indicator.",
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "n/a",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 10
+                  },
+                  {
+                    "color": "red",
+                    "value": 25
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 6,
             "w": 6,
             "x": 12,
-            "y": 24
+            "y": 74
           },
-          "targets": [
-            {
-              "expr": "business:slo:abandonment_rate:24h * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "green"
-                  },
-                  {
-                    "value": 10,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 25,
-                    "color": "red"
-                  }
-                ]
-              },
-              "noValue": "n/a"
-            },
-            "overrides": []
-          },
+          "id": 22,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "BUSINESS SLOs Conversation abandonment rate (rolling 24h) Product health indicator."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "business:slo:abandonment_rate:24h * 100",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Abandonment Rate (24h)",
+          "type": "stat"
         },
         {
-          "id": 23,
-          "title": "HITL Approval Rate",
-          "type": "stat",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "HITL approval rate (approve vs reject) Measure user trust in tool suggestions.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 60
+                  },
+                  {
+                    "color": "green",
+                    "value": 80
+                  }
+                ]
+              },
+              "unit": "percent"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 6,
             "w": 6,
             "x": 18,
-            "y": 24
+            "y": 74
           },
-          "targets": [
-            {
-              "expr": "hitl_approval_rate:1h * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percent",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "value": null,
-                    "color": "red"
-                  },
-                  {
-                    "value": 60,
-                    "color": "yellow"
-                  },
-                  {
-                    "value": 80,
-                    "color": "green"
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 23,
           "options": {
-            "graphMode": "area",
             "colorMode": "value",
-            "textMode": "auto",
+            "graphMode": "area",
             "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
               ],
               "fields": "",
               "values": false
-            }
+            },
+            "textMode": "auto"
           },
-          "description": "HITL approval rate (approve vs reject) Measure user trust in tool suggestions."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "hitl_approval_rate:1h * 100",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "HITL Approval Rate",
+          "type": "stat"
         },
         {
-          "id": 24,
-          "title": "Abandonment by Reason",
-          "type": "piechart",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total conversations abandoned (user stopped responding).",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 30
+            "y": 80
           },
-          "targets": [
-            {
-              "expr": "sum by (abandonment_reason) (increase(conversation_abandonment_total[24h]))",
-              "legendFormat": "{{abandonment_reason}}",
-              "refId": "A",
-              "instant": true
-            }
-          ],
+          "id": 24,
           "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "showLegend": true,
+              "values": [
+                "value",
+                "percent"
+              ]
+            },
             "pieType": "donut",
             "reduceOptions": {
               "calcs": [
@@ -1311,146 +1582,263 @@
               "fields": "",
               "values": false
             },
-            "legend": {
-              "displayMode": "table",
-              "placement": "right",
-              "values": [
-                "value",
-                "percent"
-              ]
-            },
             "tooltip": {
-              "mode": "multi"
+              "mode": "multi",
+              "sort": "none"
             }
           },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (abandonment_reason) (increase(conversation_abandonment_total[24h]))",
+              "instant": true,
+              "legendFormat": "{{abandonment_reason}}",
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Abandonment by Reason",
+          "type": "piechart"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Cost per conversation in USD (distribution). Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short"
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth",
+                "lineWidth": 1
+              },
+              "unit": "currencyUSD"
             },
             "overrides": []
           },
-          "description": "Total conversations abandoned (user stopped responding)."
-        },
-        {
-          "id": 25,
-          "title": "Cost per Conversation Trend",
-          "type": "timeseries",
-          "datasource": "$datasource",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 30
+            "y": 80
+          },
+          "id": 25,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "business:conversation:cost_avg_usd:1h",
+              "instant": false,
               "legendFormat": "Avg cost",
+              "range": true,
               "refId": "A"
             },
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(conversation_cost_usd_bucket[$__rate_interval])))",
+              "instant": false,
               "legendFormat": "P95 cost",
+              "range": true,
               "refId": "B"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "currencyEUR",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10,
-                "lineWidth": 1
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Cost per conversation in USD (distribution). Shown: p95 percentile."
+          "title": "Cost per Conversation Trend",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Conversation Quality & Cost",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 105,
-      "title": "Geo Detail Logs (Loki)",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 24
+        "y": 88
       },
+      "id": 105,
       "panels": [
         {
-          "id": 26,
-          "title": "Recent Geolocated Requests",
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource_loki}"
+          },
           "description": "Logs enriched with GeoIP data. Only shows external (non-local) IPs.",
-          "type": "table",
-          "datasource": "$datasource_loki",
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          },
           "gridPos": {
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 25
+            "y": 89
           },
-          "targets": [
-            {
-              "expr": "{job=\"api\"} |= \"geo_country\" | json | geo_country != \"local\" | geo_country != \"\" | line_format \"{{.geo_country}} | {{.geo_city}} | {{.path}} | {{.method}} | {{.status_code}}\"",
-              "refId": "A"
-            }
-          ],
+          "id": 26,
           "options": {
             "showHeader": true,
             "sortBy": []
           },
+          "targets": [
+            {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
+              "expr": "{job=\"api\"} |= \"geo_country\" | json | geo_country != \"local\" | geo_country != \"\" | line_format \"{{.geo_country}} | {{.geo_city}} | {{.path}} | {{.method}} | {{.status_code}}\"",
+              "queryType": "range",
+              "refId": "A"
+            }
+          ],
+          "title": "Recent Geolocated Requests",
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "${datasource_loki}"
+          },
+          "description": "The request lines that carry a country other than « local », newest first. In production only refused or failed requests are logged with their origin.",
           "fieldConfig": {
             "defaults": {},
             "overrides": []
-          }
-        },
-        {
-          "id": 27,
-          "title": "Unique Countries (Loki)",
-          "type": "logs",
-          "datasource": "$datasource_loki",
+          },
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 35
+            "y": 99
+          },
+          "id": 27,
+          "options": {
+            "dedupStrategy": "none",
+            "enableLogDetails": true,
+            "prettifyLogMessage": false,
+            "showCommonLabels": false,
+            "showLabels": false,
+            "showTime": true,
+            "sortOrder": "Descending",
+            "wrapLogMessage": false
           },
           "targets": [
             {
+              "datasource": {
+                "type": "loki",
+                "uid": "${datasource_loki}"
+              },
               "expr": "{job=\"api\"} |= \"geo_country\" | json | geo_country != \"local\" | geo_country != \"\" | line_format \"[{{.geo_country}}] {{.geo_city}} — {{.path}} ({{.method}} {{.status_code}})\"",
+              "queryType": "range",
               "refId": "A"
             }
           ],
-          "options": {
-            "showTime": true,
-            "showLabels": false,
-            "showCommonLabels": false,
-            "wrapLogMessage": false,
-            "prettifyLogMessage": false,
-            "enableLogDetails": true,
-            "dedupStrategy": "none",
-            "sortOrder": "Descending"
-          },
-          "fieldConfig": {
-            "defaults": {},
-            "overrides": []
-          }
+          "title": "Geolocated requests, as lines",
+          "type": "logs"
         }
-      ]
+      ],
+      "title": "Geo Detail Logs (Loki)",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "users",
+    "analytics",
+    "geolocation"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Loki",
+        "multi": false,
+        "name": "datasource_loki",
+        "options": [],
+        "query": "loki",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      },
+      {
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(http_requests_by_country_total, country)",
+        "hide": 0,
+        "includeAll": true,
+        "label": "Country",
+        "multi": true,
+        "name": "country",
+        "options": [],
+        "query": "label_values(http_requests_by_country_total, country)",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "17 - User Analytics & Geolocation",
+  "uid": "17-user-analytics-geo",
+  "version": 1,
+  "weekStart": ""
 }

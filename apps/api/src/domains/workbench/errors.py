@@ -74,6 +74,12 @@ ASSIST_FAILED: Final = "assist_failed"
 #: was read (an SMS thread without the SMS assistant consent, ADR-357).
 ASSIST_CONSENT: Final = "assist_consent"
 
+#: The refusals that ARE the run's answer: LIA read what it was given and says what it
+#: found there, nothing of the kind. A run ending on one delivered, and the decision
+#: register files it ``answered``; any other refusal after a model call is a run that
+#: spent and did not deliver, filed ``failed`` (ADR-263 amendment 2026-12-04).
+REFUSALS_THAT_ANSWER: Final[frozenset[str]] = frozenset({ASSIST_NOT_FOUND})
+
 #: What each refusal answers — and the one vocabulary the web app translates.
 _STATUSES: Final[dict[str, int]] = {
     NOT_CONNECTED: status.HTTP_409_CONFLICT,
@@ -213,6 +219,7 @@ __all__ = [
     "PROVIDER_REFUSED",
     "PROVIDER_UNAVAILABLE",
     "RECONNECT_REQUIRED",
+    "REFUSALS_THAT_ANSWER",
     "STALE_HANDLE",
     "TOO_LARGE",
     "TOO_MANY_CARDS",

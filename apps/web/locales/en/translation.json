@@ -2022,7 +2022,13 @@
       "reactivate_description": "Your device paused location sharing while the app was closed. Re-enable it so LIA keeps using your real position instead of your home address.",
       "reactivate_button": "Re-enable",
       "detection": {
-        "keywords": ["nearby", "vicinity", "neighborhood", "surroundings", "area"],
+        "keywords": [
+          "nearby",
+          "vicinity",
+          "neighborhood",
+          "surroundings",
+          "area"
+        ],
         "patterns": [
           "around (me|here|us)",
           "close (by|to me)",
@@ -2266,6 +2272,599 @@
       }
     },
     "debug_panel": {
+      "observation": {
+        "storage_unavailable": "Local history could not be saved. Live observation continues.",
+        "connecting": "Connecting to the execution…",
+        "observing": "Observing this discussion",
+        "unavailable": "Observation unavailable",
+        "partial": "Only facts captured while this panel is visible appear here. Earlier activity may be missing.",
+        "execution": "Execution",
+        "captured": "Captured events",
+        "modelWork": "Observed model work",
+        "filter": "Filter events",
+        "family": "Event family",
+        "empty": "Waiting for execution events",
+        "emptyHelp": "Keep this panel open during a conversation. Events appear as execution progresses.",
+        "unknown": "Not captured",
+        "evicted": "Received items removed when local history reached its limit: {{count}}.",
+        "partialEvent": "Partial detail: this step was not copied whole.",
+        "noMatches": "No events match these filters.",
+        "recorded": "Recorded facts",
+        "readRecords": "Read recorded facts",
+        "refreshRecords": "Refresh recorded facts",
+        "recordedHelp": "Read billing and registers for this execution. Later charges may still arrive; each family keeps its own count.",
+        "readError": "Recorded facts are unavailable. Retry while the panel is connected.",
+        "billed": "Recorded cost",
+        "readAt": "Read at {{time}}",
+        "billingDetail": "Billing breakdown",
+        "invocations": "Invocations",
+        "calls": "Model calls",
+        "decisions": "Decisions",
+        "actions": "Actions",
+        "consultations": "Consultations",
+        "cut": "Showing {{shown}} of {{total}} records.",
+        "invocation": "Invocation {{index}}",
+        "durationUnknown": "Elapsed time not captured",
+        "moreEvents_one": "Show more events ({{formatted}} remaining)",
+        "moreEvents_other": "Show more events ({{formatted}} remaining)",
+        "moreSteps_one": "Show more steps ({{formatted}} remaining)",
+        "moreSteps_other": "Show more steps ({{formatted}} remaining)",
+        "timingHelp": "Events follow reception order. Model work can overlap; it is not the total elapsed time. Missing intervals stay unknown.",
+        "losses": "Loss indicators: {{count}}. This observation is incomplete.",
+        "export": "Export technical snapshot",
+        "exportHelp": "Only loaded technical facts are exported. Prompts, scripts and source content are excluded.",
+        "exportError": "The snapshot could not be exported.",
+        "legacy": "Earlier local summaries",
+        "legacyHelp": "These summaries predate the timeline. They have no verified execution identity or event ordering.",
+        "statuses": {
+          "running": "Running",
+          "waiting": "Waiting for approval",
+          "success": "Succeeded",
+          "error": "Failed",
+          "cancelled": "Cancelled",
+          "unknown": "Outcome unknown",
+          "completed": "Completed",
+          "not_used": "Not used",
+          "incomplete": "End not observed",
+          "empty": "No results",
+          "unavailable": "Unavailable",
+          "observed": "Observed"
+        },
+        "kinds": {
+          "all": "All events",
+          "invocation": "Invocation",
+          "node": "Node",
+          "tool": "Tool",
+          "llm": "Model",
+          "extraction": "Extraction",
+          "snapshot": "Context & verdict",
+          "summary": "Summary",
+          "gap": "Gap"
+        },
+        "fields": {
+          "name": "Name",
+          "category": "Category",
+          "evaluated_at": "Classified at",
+          "valid_until": "Valid until",
+          "evidence_scope": "Evidence scope",
+          "version": "Policy version",
+          "kind": "Item type",
+          "observed_at": "Observed at",
+          "producer_id": "Producer",
+          "sequence": "Sequence",
+          "operation_id": "Operation",
+          "parent_id": "Parent operation",
+          "model_name": "Model",
+          "tokens_in": "Input tokens",
+          "tokens_out": "Output tokens",
+          "tokens_cache": "Cached input tokens",
+          "cost_eur": "Cost (EUR)",
+          "error_code": "Error code",
+          "settled": "Accounting settled",
+          "parameters": "Parameters",
+          "context": "Context",
+          "query_intelligence": "Request analysis",
+          "route_to": "Route selected",
+          "execution_plan": "Execution plan",
+          "validation_result": "Validation",
+          "completed_steps": "Completed steps",
+          "result": "Result",
+          "results": "Results",
+          "reason": "Reason",
+          "availability": "Source availability",
+          "transport_status": "Transport outcome",
+          "memories": "Memory",
+          "entries": "Entries",
+          "requested_mode": "Requested mode",
+          "executed_mode": "Executed engine",
+          "content": "Content",
+          "args": "Arguments",
+          "answer": "Answer",
+          "messages": "Messages",
+          "tool_calls": "Tool calls",
+          "structured_data": "Result data",
+          "error_type": "Failure cause",
+          "inputs": "Received data",
+          "outputs": "Produced data",
+          "message_count": "Messages",
+          "last_message": "Last message",
+          "finish_reason": "Stop reason",
+          "tool_call_id": "Tool call ID",
+          "status": "Status",
+          "stream_id": "Invocation",
+          "capture": "Capture",
+          "provider": "Provider",
+          "requested_model": "Configured model",
+          "model": "Model",
+          "llm_type": "Model slot",
+          "call_type": "Call type",
+          "temperature": "Temperature",
+          "top_p": "Top-p",
+          "max_output_tokens": "Max output tokens",
+          "reasoning_level": "Reasoning level",
+          "reasoning_budget_tokens": "Reasoning budget (tokens)",
+          "failure_kind": "Failure kind",
+          "graph_task_id": "LangGraph task",
+          "params_digest": "Settings fingerprint",
+          "started_offset_ms": "Start offset",
+          "billing_started_at": "Billed from",
+          "delivery_interval_ms": "Delivery interval",
+          "node_name": "Node",
+          "duration_ms": "Duration",
+          "tokens_cache_write_extended": "Extended cache written",
+          "usd_to_eur_rate": "USD to EUR rate",
+          "cost_usd": "Cost (USD)",
+          "prompt_tokens": "Input tokens",
+          "completion_tokens": "Output tokens",
+          "cached_tokens": "Tokens read from cache",
+          "cache_write_tokens": "Tokens written to cache",
+          "cache_write_extended_tokens": "Tokens written to extended cache",
+          "latency_ms": "Latency",
+          "created_at": "Created",
+          "closed_at": "Closed",
+          "end_state": "End state",
+          "started_at": "Started",
+          "ended_at": "Ended",
+          "claimed_at": "Claimed",
+          "occurred_at": "Occurred",
+          "tool_name": "Tool",
+          "source": "Source",
+          "execution_mode": "Execution mode",
+          "resolution_reason": "Resolution reason",
+          "route": "Route",
+          "plan_step_count": "Plan steps",
+          "stop_reason": "Stop reason",
+          "segments": "Segments",
+          "mutation_policy": "Effect policy",
+          "approval_kind": "Approval",
+          "retry_of": "Retry of",
+          "phase": "Phase",
+          "billed_cost_eur": "Billed cost",
+          "llm_cost_eur": "Model cost",
+          "google_api_cost_eur": "Google cost",
+          "image_generation_cost_eur": "Image cost",
+          "tts_cost_eur": "Speech synthesis cost",
+          "google_api_requests": "Google requests",
+          "image_generation_requests": "Images generated",
+          "tts_characters": "Characters synthesised",
+          "provenance": "Provenance",
+          "payer": "Payer",
+          "current_turn_id": "Turn",
+          "user_language": "Language",
+          "user_timezone": "Time zone",
+          "iteration": "Iteration",
+          "iteration_budget": "Iteration budget",
+          "iteration_ceiling": "Iteration ceiling",
+          "starting_budget": "Starting budget",
+          "productive_iterations": "Productive iterations",
+          "compute_seconds": "Compute time",
+          "tool_seconds": "Tool time",
+          "tool_budget_seconds": "Tool time budget",
+          "exit_reason": "Exit reason",
+          "spaces_searched": "Spaces searched",
+          "candidates": "Candidates",
+          "chunks_returned": "Passages returned",
+          "chunks_found": "Passages found",
+          "chunks_injected": "Passages injected",
+          "chunks": "Passages",
+          "truncated": "Truncated",
+          "max_results": "Max results",
+          "min_score": "Minimum score",
+          "max_context_tokens": "Max context tokens",
+          "score": "Score",
+          "space": "Space",
+          "file": "File",
+          "endpoint": "Endpoint",
+          "keyword_used": "Keyword",
+          "results_count": "Results",
+          "from_cache": "From cache",
+          "prompt_context": "Context for the model",
+          "detail": "Detail",
+          "original_query": "Request",
+          "english_query": "Request in English",
+          "english_enriched_query": "Enriched request in English",
+          "immediate_intent": "Immediate intent",
+          "immediate_confidence": "Intent confidence",
+          "user_goal": "Goal",
+          "goal_reasoning": "Goal reasoning",
+          "implicit_intents": "Implicit intents",
+          "domains": "Domains",
+          "primary_domain": "Primary domain",
+          "domain_scores": "Domain scores",
+          "domain_calibrated_scores": "Calibrated domain scores",
+          "turn_type": "Turn type",
+          "resolved_context": "Resolved context",
+          "source_turn_id": "Source turn",
+          "source_domain": "Source domain",
+          "resolved_references": "Resolved references",
+          "anticipated_needs": "Anticipated needs",
+          "fallback_strategies": "Fallback strategies",
+          "suggested_enrichments": "Suggested enrichments",
+          "bypass_llm": "Model bypassed",
+          "confidence": "Confidence",
+          "reasoning_trace": "Reasoning trace",
+          "intelligent_mechanisms": "Mechanisms applied",
+          "is_mutation_intent": "Asks for a change",
+          "has_cardinality_risk": "Quantity risk",
+          "constraint_hints": "Constraint hints",
+          "for_each_detected": "“For each” detected",
+          "for_each_collection_key": "“For each” collection",
+          "cardinality_magnitude": "Quantity",
+          "cardinality_mode": "Quantity mode",
+          "encyclopedia_keywords": "Encyclopedia keywords",
+          "is_news_query": "News request",
+          "is_app_help_query": "Help request about LIA",
+          "detected_skill_name": "Detected skill",
+          "intention": "Intention",
+          "context_label": "Context label",
+          "next_node": "Next node",
+          "reasoning": "Reasoning",
+          "plan_id": "Plan",
+          "user_id": "Account",
+          "session_id": "Session",
+          "steps": "Steps",
+          "max_cost_usd": "Maximum cost",
+          "estimated_cost_usd": "Estimated cost",
+          "max_timeout_seconds": "Plan time limit",
+          "metadata": "Metadata",
+          "step_id": "Step",
+          "step_type": "Step type",
+          "agent_name": "Agent",
+          "depends_on": "Depends on",
+          "timeout_seconds": "Time limit",
+          "approvals_required": "Approvals required",
+          "for_each": "For each",
+          "for_each_max": "“For each” maximum",
+          "on_item_error": "On an item’s error",
+          "on_success": "On success",
+          "on_fail": "On failure",
+          "condition": "Condition",
+          "description": "Description",
+          "is_valid": "Valid",
+          "issues": "Issues",
+          "requires_clarification": "Clarification needed",
+          "clarification_questions": "Clarification questions",
+          "clarification_field": "Field to clarify",
+          "validation_duration_seconds": "Validation time",
+          "criticality": "Criticality",
+          "used_fallback": "Fallback used",
+          "fallback_reason": "Fallback reason",
+          "issue_type": "Issue type",
+          "step_index": "Step index",
+          "affected_step_ids": "Affected steps",
+          "severity": "Severity",
+          "suggested_fix": "Suggested fix",
+          "errors": "Errors",
+          "warnings": "Warnings",
+          "total_cost_usd": "Total cost",
+          "total_steps": "Total steps",
+          "requires_hitl": "Confirmation required",
+          "validated_at": "Validated",
+          "code": "Code",
+          "message": "Message",
+          "success": "Success",
+          "error": "Error",
+          "used_template": "Template used",
+          "used_panic_mode": "Extended catalogue",
+          "used_generative": "Generative planning",
+          "estimated_tokens_used": "Estimated tokens used",
+          "estimated_tokens_saved": "Estimated tokens saved",
+          "catalogue": "Catalogue",
+          "tool_count": "Tools",
+          "token_estimate": "Estimated tokens",
+          "categories": "Categories",
+          "panic_mode": "Extended mode",
+          "tools": "Tools",
+          "registry_updates": "Registry updates",
+          "error_message": "Error message",
+          "context_save_mode": "Context saving",
+          "id": "Identifier",
+          "type": "Type",
+          "payload": "Content",
+          "meta": "Metadata",
+          "domain": "Domain",
+          "timestamp": "Time",
+          "ttl_seconds": "Lifetime",
+          "turn_id": "Turn",
+          "correlated_to": "Correlated with",
+          "display": "Display",
+          "coverage": "Fields read",
+          "read_epoch": "Reading epoch",
+          "card_reading": "Card reading",
+          "role": "Role",
+          "routing_history": "Routing history",
+          "agent_results": "Agent results",
+          "orchestration_plan": "Orchestration plan",
+          "planner_metadata": "Planner metadata",
+          "planner_error": "Planner error",
+          "user_display_name": "Display name",
+          "personality_instruction": "Personality instruction",
+          "oauth_scopes": "OAuth scopes",
+          "_schema_version": "State schema version",
+          "plan_approved": "Plan approved",
+          "plan_rejection_reason": "Plan rejection reason",
+          "semantic_validation": "Semantic validation",
+          "clarification_response": "Clarification answer",
+          "needs_replan": "Replanning needed",
+          "replan_instructions": "Replanning instructions",
+          "exclude_sub_agent_tools": "Sub-agent tools excluded",
+          "planner_iteration": "Planning pass",
+          "content_final_replacement": "Final content replacement",
+          "last_action_turn_id": "Last action turn",
+          "detected_intent": "Detected intent",
+          "registry": "Registry",
+          "current_turn_registry": "This turn’s registry",
+          "shown_items": "Items shown",
+          "plan_choice": "Choice within the plan",
+          "pending_draft_critique": "Draft awaiting review",
+          "pending_drafts_queue": "Drafts still to review",
+          "pending_drafts_grouped": "Drafts reviewed together",
+          "confirmed_drafts": "Confirmed drafts",
+          "draft_action_result": "Decision on the draft",
+          "held_plan": "Plan on hold",
+          "executed_drafts": "Executed drafts",
+          "draft_edit_iteration": "Draft edit pass",
+          "draft_clarification_question": "Clarification question on the draft",
+          "for_each_cancelled": "“For each” cancelled",
+          "cancellation_reason": "Cancellation reason",
+          "for_each_hitl_ctx": "“For each” confirmation context",
+          "pending_tool_confirmation": "Tool awaiting confirmation",
+          "tool_confirmation_result": "Decision on the tool",
+          "working_query": "Resolved request",
+          "working_query_english": "Resolved request in English",
+          "context_resolutions": "Context resolutions",
+          "context_confidence": "Context confidence",
+          "filtered_tools": "Tools kept",
+          "react_iteration": "ReAct iteration",
+          "react_max_iterations_effective": "ReAct iteration budget",
+          "react_productive_iterations": "Productive ReAct iterations",
+          "react_activated_skills": "Skills activated",
+          "react_script_runs": "Script runs",
+          "pending_tool_calls": "Tool calls pending",
+          "approved_tool_calls": "Approved tool calls",
+          "tool_approval_required": "Tool approval required",
+          "tool_results": "Tool results",
+          "execution_errors": "Execution errors",
+          "tool_selection_result": "Tool selection",
+          "planning_result": "Planning summary",
+          "injected_journal_ids": "Journal entries injected",
+          "injected_journal_revisions": "Journal revisions injected",
+          "compaction_summary": "Compaction summary",
+          "compaction_count": "Compactions",
+          "compaction_debug": "Last compaction",
+          "initiative_iteration": "Initiative pass",
+          "initiative_results": "Initiative results",
+          "initiative_skipped_reason": "Why the initiative was skipped",
+          "initiative_suggestion": "Initiative suggestion",
+          "initiative_followups": "Follow-up suggestions",
+          "exchange_rhythm": "Exchange rhythm",
+          "react_agent_result": "ReAct result",
+          "react_tool_names": "ReAct tools",
+          "react_hitl_map": "Tools needing confirmation",
+          "react_start_time": "ReAct start",
+          "react_system_blocks": "ReAct system blocks",
+          "react_elapsed_seconds": "ReAct reasoning time",
+          "react_tool_seconds": "ReAct tool time",
+          "react_call_digests": "Repeated call digests",
+          "react_read_results": "Results ReAct read",
+          "react_read_observations": "Reading observations",
+          "react_last_productive_message_id": "Last productive message",
+          "requested_outcome_evidence": "Evidence of the requested outcome",
+          "semantic_value_bindings": "Semantic value bindings",
+          "semantic_source_observations": "Semantic source observations",
+          "semantic_source_valid_after": "Semantic sources valid after",
+          "semantic_source_revision": "Semantic source revision",
+          "semantic_registry_proofs": "Semantic registry proofs",
+          "react_recovery_passes": "ReAct recovery passes",
+          "react_output_truncated": "ReAct answer cut",
+          "react_turn_notes": "Messages joined during the turn"
+        },
+        "overview": {
+          "title": "Overview",
+          "technical": "Technical markers",
+          "cost": "Observed cost",
+          "inputs": "Inputs & context",
+          "choices": "Choices & decisions",
+          "outputs": "Outputs & results",
+          "facts": "Additional facts",
+          "noDetails": "No further detail captured.",
+          "noItems": "No items",
+          "moreFacts_one": "Show more facts ({{formatted}} remaining)",
+          "moreFacts_other": "Show more facts ({{formatted}} remaining)",
+          "help": "Reception order. Bars compare measured durations; parallel work is not added to elapsed time. Prices available for {{priced}} / {{calls}} observed calls; this is not the final bill.",
+          "notes": "How to read these figures",
+          "summary": "Execution summary",
+          "steps": "Steps",
+          "model": "Model and settings"
+        },
+        "phases": {
+          "started": "Execution begins",
+          "closed": "Stream closed",
+          "done": "Response complete",
+          "router": "Routing",
+          "planner": "Planning",
+          "response": "Response generation",
+          "query_analyzer": "Request analysis",
+          "memory_reference_extraction": "Memory references",
+          "memory_reference_resolution": "Memory reference resolution",
+          "semantic_pivot": "Semantic pivot",
+          "planner_single_domain": "Planning (one domain)",
+          "planner_multi_domain": "Planning (several domains)",
+          "semantic_validator": "Semantic plan check",
+          "approval_gate": "Plan approval",
+          "clarification": "Clarification",
+          "task_orchestrator": "Plan execution",
+          "hitl_dispatch": "Confirmation by the person",
+          "for_each_confirm": "Batch confirmation",
+          "reference_disambiguation": "Reference disambiguation",
+          "compaction": "Context compaction",
+          "initiative": "Initiative",
+          "react_setup": "ReAct preparation",
+          "react_call_model": "ReAct reasoning",
+          "react_execute_tools": "ReAct tools",
+          "react_recovery": "ReAct recovery",
+          "react_finalize": "ReAct conclusion",
+          "memory_extraction": "Memory extraction",
+          "memory_extraction_context": "Memories compared",
+          "journal_extraction": "Journal extraction",
+          "interest_extraction": "Interest extraction",
+          "open_loop_extraction": "Open commitments",
+          "embedding_embed_query": "Query embedding",
+          "embedding_embed_documents": "Document embedding",
+          "voice_comment": "Voice comment",
+          "tts": "Speech synthesis",
+          "image_generation": "Image generation",
+          "google_api": "Google call",
+          "memory_context": "Memories injected",
+          "journal_context": "Journal entries injected",
+          "rag_context": "Knowledge spaces injected",
+          "rag_retrieval": "Search in the spaces",
+          "knowledge_context": "Web enrichment",
+          "react_limit": "ReAct limits",
+          "registers_pending": "Turn registers",
+          "router_decision": "Routing decision",
+          "hitl_interrupt": "Paused for confirmation",
+          "hitl_interrupt_metadata": "Confirmation request",
+          "hitl_interrupt_complete": "Confirmation sent",
+          "error": "Error",
+          "voice_comment_start": "Voice comment started",
+          "voice_complete": "Voice finished",
+          "voice_error": "Voice error",
+          "jev_classification_cache": "Classification read from the cache",
+          "python_script": "Python script",
+          "reasoning_coerced": "Reasoning level adjusted",
+          "parameter_clamped": "Parameter bounded",
+          "history_repaired": "History repaired",
+          "output_truncated": "Output cut",
+          "capability_refused": "Capability refused",
+          "quota_refused": "Quota refused"
+        },
+        "measures": {
+          "durationMs": "Duration",
+          "inputTokens": "Input tokens (uncached)",
+          "outputTokens": "Output tokens",
+          "cacheReadTokens": "Cache read",
+          "cacheWriteTokens": "Cache write",
+          "costEur": "Cost",
+          "chooseTokens": "Token measure",
+          "filter": {
+            "label": "Compare by type",
+            "all": "All",
+            "node": "Nodes",
+            "llm": "Models"
+          },
+          "configuredModel": "Configured model",
+          "reportedModel": "Model reported by the provider",
+          "unknownProvider": "Provider unknown",
+          "unknownModel": "Configured model unknown",
+          "noLinkedCall": "No model call linked to this node.",
+          "comparisonHelp": "Measurements from captured calls. Parent durations include their children; overlapping operations cannot be added. Input tokens exclude cache reads. Cache writes are a subset of input tokens, never an additional total. Missing measurements are shown as —.",
+          "comparisonNotes": "How to read this comparison",
+          "includesChildren": "Includes captured child calls. These subtotals must not be added to their children.",
+          "noMeasurement": "No measurement was captured for this view.",
+          "unbilled_one": "{{count}} model call has no captured accounting record. Totals are partial.",
+          "unbilled_other": "{{count}} model calls have no captured accounting record. Totals are partial.",
+          "short": {
+            "durationMs": "Duration",
+            "inputTokens": "Input",
+            "outputTokens": "Output",
+            "cacheReadTokens": "Cache read",
+            "cacheWriteTokens": "Cache written",
+            "costEur": "Cost"
+          },
+          "unmeasured_one": "{{count}} model call without a measured duration: model work leaves it out.",
+          "unmeasured_other": "{{count}} model calls without a measured duration: model work leaves them out."
+        },
+        "views": {
+          "steps": "Steps",
+          "duration": "Durations",
+          "tokens": "Tokens",
+          "euros": "Euros",
+          "label": "Execution views",
+          "events": "Events"
+        },
+        "roles": {
+          "system": "System instructions",
+          "human": "Person",
+          "ai": "Model",
+          "tool": "Tool result"
+        },
+        "noValue": "No value",
+        "emptyText": "Empty text",
+        "copied": "Copied",
+        "expand": "Expand",
+        "collapse": "Reduce",
+        "item": "Item {{index}}",
+        "reasoning": "Reasoning",
+        "cutAnswer": "Answer cut",
+        "coordinates": "Event coordinates",
+        "captureLimits": "Capture limits",
+        "runEvents_one": "{{formatted}} event",
+        "runEvents_other": "{{formatted}} events",
+        "legacyCalls_one": "{{formatted}} model call",
+        "legacyCalls_other": "{{formatted}} model calls",
+        "availability": {
+          "observed": "Complete",
+          "partial": "Partial",
+          "unavailable": "Unavailable"
+        },
+        "markers": {
+          "object": "Object {{type}}",
+          "redacted": "Masked: credential",
+          "redacted_script": "Masked: code shown to administrators only",
+          "opaque": "Not readable: {{type}} object",
+          "opaque_depth": "Not readable: nested too deep",
+          "opaque_cycle": "Not readable: circular reference",
+          "characters_one": "{{formatted}} character",
+          "characters_other": "{{formatted}} characters",
+          "items_one": "{{formatted}} item",
+          "items_other": "{{formatted}} items",
+          "fields_one": "{{formatted}} field",
+          "fields_other": "{{formatted}} fields",
+          "messages_one": "{{formatted}} message",
+          "messages_other": "{{formatted}} messages",
+          "toolCalls_one": "{{formatted}} tool call",
+          "toolCalls_other": "{{formatted}} tool calls",
+          "omitted_one": "{{formatted}} item not captured",
+          "omitted_other": "{{formatted}} items not captured",
+          "cut_one": "{{formatted}} character not captured here",
+          "cut_other": "{{formatted}} characters not captured here"
+        },
+        "capture": {
+          "cut_one": "{{formatted}} text cut",
+          "cut_other": "{{formatted}} texts cut",
+          "characters_one": "{{formatted}} character left out",
+          "characters_other": "{{formatted}} characters left out",
+          "omitted_one": "{{formatted}} item left out",
+          "omitted_other": "{{formatted}} items left out",
+          "redacted_one": "{{formatted}} value masked",
+          "redacted_other": "{{formatted}} values masked",
+          "opaque_one": "{{formatted}} value unreadable",
+          "opaque_other": "{{formatted}} values unreadable",
+          "partial": "Partial capture: {{details}}. Each cut is marked where it happened.",
+          "archived": "Detail not kept after the panel closed: only technical markers are archived."
+        }
+      },
       "jev": {
         "title": "JEV calls",
         "caller": "Caller",
@@ -2278,15 +2877,34 @@
         "cost": "Cost at configured rate",
         "context": "Submitted context",
         "response": "Native JEV decision (Choice)",
-        "confidence": "Confidence: {{value}} %",
+        "confidence": "Confidence: {{value}}",
         "confidenceHelp": "This measures concentration of the decision, not the probability that it is correct.",
         "probabilities": "Candidate probabilities",
         "omittedCandidates": "{{omitted}} Choice options not displayed.",
         "truncated": "{{omitted}} of {{total}} diagnostic characters not displayed.",
         "noResponse": "No usable response. See the outcome above.",
         "refresh": "Refresh",
-        "scope": "Only your account’s calls collected while debug was enabled. Refreshes every 5 seconds while open.",
-        "retention": "Up to {{limit}} calls, retained for {{minutes}} minutes.",
+        "scope": "Calls for your account captured while the debug panel is visible, regardless of the selected tab. Refreshed every 5 seconds.",
+        "nativeCalls": "Network calls shown: {{count}}",
+        "howToRead": "Reading this view",
+        "cachedSummary": "Cache results observed in this discussion: {{count}}",
+        "questions": "Questions submitted: {{count}}",
+        "answers": "Answers received: {{count}}",
+        "batchHelp": "One network call can contain several questions. Each batch answer is shown separately; duration, tokens and cost belong to the whole call.",
+        "cachedResults": "Results read from cache: {{count}}",
+        "cacheHelp": "Previously available classifications read during observed runs in this discussion. They require no new JEV call. Reading them does not establish that the enclosing step succeeded.",
+        "noNewCharge": "No new call · 0 tokens · €0",
+        "cacheDetails": "Input and retained result",
+        "unnamedItem": "Untitled item",
+        "cachedCategory": "Retained category: {{category}}",
+        "categories": {
+          "unknown": "Undetermined",
+          "professional": "Professional",
+          "personal": "Personal",
+          "spam": "Spam",
+          "phishing_scam": "Phishing or scam"
+        },
+        "retention": "Opening the panel loads up to {{limit}} calls from the last {{minutes}} minutes. New calls arrive live while the panel is visible.",
         "empty": "No retained JEV calls. A disabled JEV usage produces no call.",
         "error": "Diagnostics unavailable or access removed. Refresh to retry.",
         "actions": {
@@ -2313,13 +2931,18 @@
           "cancelled": "The call was cancelled. Any known usage remains accounted for.",
           "observed": "Observation only: compares JEV with the existing extractor, which always runs. Adds decision cost and may extend stream completion. No extraction is skipped."
         },
+        "historyUnavailable": "JEV history is temporarily unavailable. Previously received calls and new live calls remain visible.",
+        "classificationResult": "Classification after validation",
+        "classificationResultHelp": "These are the annotations the application kept after checking JEV’s answers.",
+        "applicationResult": "Application result",
         "observedResult": "Generative extraction model proposal (before validation)",
         "observedResultHelp": "This output comes from the generative extraction model. The existing process retains validation and writes; the native JEV decision is displayed separately.",
         "memoryObservationHelp": "This proposal concerns new memory writes. It describes neither existing memories nor the result of a memory search.",
         "memoryEmptyProposal": "No new memory write proposed.",
         "contextDisplayHelp": "This display limit does not truncate the context sent to JEV."
       },
-      "resize": "Resize the debug panel"
+      "resize": "Resize the debug panel",
+      "title": "Execution diagnostics"
     },
     "card_group": {
       "summary": "Show details"
@@ -2774,7 +3397,9 @@
           "lia_voice_catalogue_unavailable": "The voice list is temporarily unavailable. Your choices have not changed. Please try again later.",
           "lia_voice_unknown": "This voice is not offered any more: choose another one."
         }
-      }
+      },
+      "stt_mode_remote_description_own_server": "Transcribed by {{provider}}, a server this instance runs itself. Nothing is billed.",
+      "stt_remote_privacy_notice_own_server": "In remote mode, your audio is sent to the {{provider}} server this instance is configured with. The local mode keeps audio inside LIA."
     },
     "voice_sample": {
       "hint": "A sample plays when you choose a voice.",
@@ -3181,7 +3806,7 @@
         "enableDescription": "Display scoring and routing metrics in chat",
         "enabledSuccess": "Debug panel enabled",
         "disabledSuccess": "Debug panel disabled",
-        "info": "The debug panel displays real-time metrics: intent detection, domain selection, routing decisions, and API calls."
+        "info": "The debug panel, Execution diagnostics, follows each request live while it is open: analysis, routing, steps, tools and model calls, with their tokens and costs."
       },
       "display_mode": {
         "title": "Display Mode",
@@ -3791,7 +4416,8 @@
           "time_slots_badge": "Time-based",
           "time_slots_badge_title_one": "{{count}} UTC time window",
           "time_slots_badge_title_other": "{{count}} UTC time windows",
-          "audio_price": "Audio in / out ($/1M)"
+          "audio_price": "Audio in / out ($/1M)",
+          "video_price": "Image price"
         },
         "edit": "Edit",
         "disable": "Disable",
@@ -3864,7 +4490,10 @@
           "audio_output_label": "Audio output price - Optional",
           "audio_hint": "For a speech-to-speech (live) model billed per 1M tokens: its audio rate next to its text rate. Declare both or neither.",
           "audio_placeholder": "3.000000 (leave empty if the model bills no audio)",
-          "audio_error_half_pair": "Declare both audio rates, or neither."
+          "audio_error_half_pair": "Declare both audio rates, or neither.",
+          "video_input_label": "Image and video input price - Optional",
+          "video_placeholder": "1.000000 (leave empty if the model bills no image)",
+          "video_hint": "For a live model that sees: what the person's camera images are billed at, per 1M tokens. Without it, a live session never offers the camera."
         },
         "errors": {
           "loading": "Error loading models",
@@ -4259,7 +4888,7 @@
         "usingDefault": "Using default value (disabled)",
         "toggleLabel": "Toggle debug panel",
         "whatItDoes": "What it does",
-        "description": "The debug panel displays real-time scoring metrics in the chat: intent detection, domain selection, routing decisions, LLM calls, and Google API calls.",
+        "description": "The debug panel, called Execution diagnostics in the chat, follows each request live while it is open — analysis, routing, steps, tools, model calls with their tokens and costs, and the recorded facts on demand — and captures nothing while closed.",
         "note": "The debug panel is controlled solely by this switch. Changes take effect immediately.",
         "enabledSuccess": "Debug panel enabled",
         "disabledSuccess": "Debug panel disabled",
@@ -4505,7 +5134,6 @@
           "vision_analysis": "Vision analysis — Model used to analyze attached images and documents",
           "document_ocr": "Document OCR — Model that transcribes the pages of scanned documents and photos of pages, one page per call",
           "skill_description_translator": "Translates system skill descriptions into all 6 supported languages",
-          "evaluator": "LLM-as-Judge evaluation pipeline (relevance, hallucination)",
           "compaction": "Summarizes old conversation history to free context window space",
           "subagent": "Runs a scoped ReAct loop (read-only tools, tight iteration & token budget) for the principal assistant's expert delegations",
           "browser_agent": "Interactive web browsing agent (navigate, click, fill forms)",
@@ -4617,7 +5245,8 @@
           "pinnedFull": "At most {{max}} voices can be pinned.",
           "pinnedRemove": "Unpin {{label}}",
           "pinnedActions": "Actions — {{label}}",
-          "pinnedNotOffered": "(not served at the moment)"
+          "pinnedNotOffered": "(not served at the moment)",
+          "ollamaVoices": "Voices your Ollama server lists for this model, the model's own first. A voice names no language: a speech model speaks well the language it was trained on — check the model's page before using it for another one."
         },
         "no_compatible_model": "No model from this provider supports this feature",
         "ollama": {
@@ -5030,6 +5659,94 @@
             "uncertain": "Uncertain"
           },
           "noObservation": "No observation over the period."
+        }
+      },
+      "scheduler": {
+        "title": "Job agenda",
+        "description": "Every background job the platform runs: how often, and when it runs next.",
+        "list_label": "Background jobs, soonest first",
+        "published_one": "{{count}} job, published by the scheduler's leader on",
+        "published_other": "{{count}} jobs, published by the scheduler's leader on",
+        "not_published": "No agenda has been published. The scheduler's leader publishes it every {{seconds}} s: the platform may have just started, or no worker holds the scheduler, and then no job runs.",
+        "refresh": "Refresh",
+        "load_error": "The agenda could not be read.",
+        "retry": "Retry",
+        "next": "Next run:",
+        "due": "due now",
+        "paused": "Paused",
+        "cadence": {
+          "every_seconds_one": "Every second",
+          "every_seconds_other": "Every {{count}} seconds",
+          "every_minutes_one": "Every minute",
+          "every_minutes_other": "Every {{count}} minutes",
+          "every_hours_one": "Every hour",
+          "every_hours_other": "Every {{count}} hours",
+          "every_days_one": "Every day",
+          "every_days_other": "Every {{count}} days",
+          "daily": "Every day at {{time}} ({{timezone}})",
+          "weekly": "Every {{day}} at {{time}} ({{timezone}})",
+          "cron": "Cron expression {{expression}} ({{timezone}})",
+          "once": "Once, on {{when}}",
+          "other": "Another kind of schedule",
+          "jitter": "up to {{count}} s later"
+        },
+        "jobs": {
+          "account_export_executor": "Building account exports",
+          "attachment_cleanup": "Removing expired attachments",
+          "browser_session_cleanup": "Closing idle browser sessions",
+          "conversation_cleanup": "Cleaning up retired conversation runtimes",
+          "demo_account_purge": "Resetting demonstrator visitor accounts",
+          "demo_daily_report": "Demonstrator daily report",
+          "diagnostics_self_check": "Platform self-check",
+          "focus_retention_cleanup": "Erasing expired Focus content",
+          "habit_profile_recompute": "Recomputing learned habits",
+          "heartbeat_notification": "Proactive messages",
+          "heartbeat_wake_sweep": "Proactive wakes from push notices",
+          "interest_cleanup": "Cleaning up dormant interests",
+          "interest_notification": "Interest notifications",
+          "interest_subject_full": "Full regrouping of interest subjects",
+          "interest_subject_stale": "Grouping interests without a subject",
+          "journal_consolidation": "LIA's journal consolidation",
+          "ledger_notary": "Sealing the transparency registers",
+          "mail_analysis_sweep": "Inbox analysis",
+          "media_airing_alerts": "Airing alerts (Media)",
+          "media_tv_sweep": "TV guide refresh",
+          "meetings_audio_retention": "Purging expired meeting audio",
+          "meetings_job_reaper": "Recovering meeting recordings and jobs",
+          "memory_cleanup": "Cleaning up unused memories",
+          "memory_consolidation": "Merging near-duplicate memories",
+          "moment_sweep": "Anticipated moments",
+          "news_collection": "Collecting news sources",
+          "news_maintenance": "News recovery and retention",
+          "news_work": "News model work",
+          "oauth_health_check": "Connector health checks",
+          "peers_delivery_sweep": "Delivering messages between connections",
+          "phone_ingestion_deliveries": "Delivering phone ingestion notices",
+          "product_analytics_rollup": "Product analytics rollup",
+          "psyche_dream_cycle": "Psyche's weekly narrative",
+          "push_channel_sync": "Renewing Google push channels",
+          "radio_media_sweep": "Cleaning orphaned radio media",
+          "radio_newsroom_collect": "Radio newsroom pass",
+          "rag_job_reaper": "Recovering knowledge space jobs",
+          "reminder_notification": "Sending due reminders",
+          "scheduled_action_executor": "Running scheduled actions",
+          "scheduler_agenda_publish": "Publishing this agenda",
+          "scheduler_leader_lock_renewal": "Renewing the scheduler's leader lease",
+          "sync_currency_rates": "Updating USD to EUR rates",
+          "telegram_commands_setup": "Setting the Telegram command menu",
+          "telegram_webhook_setup": "Setting the Telegram webhook",
+          "telephony_notification_reaper": "Recovering call return notifications",
+          "telephony_retention_reaper": "Purging expired call records",
+          "telephony_return_reaper": "Recovering call returns before synthesis",
+          "telephony_stale_call_reaper": "Recovering stuck calls",
+          "token_refresh": "Refreshing expiring connector tokens",
+          "training_retention_cleanup": "Erasing expired rehearsal content",
+          "unverified_account_cleanup": "Removing unverified accounts",
+          "usage_batch_recovery": "Recovering received usage batches",
+          "user_mcp_pool_eviction": "Closing idle personal MCP connections",
+          "weather_alerts_sweep": "Weather alerts",
+          "workboard_run_sweep": "Workboard ticket runs",
+          "proactive_discussions": "Starting personal discussions"
         }
       }
     },
@@ -5892,6 +6609,53 @@
         "confirm_action": "Restore",
         "success": "Previous version of {{name}} restored",
         "error": "The previous version could not be restored"
+      },
+      "keys": {
+        "title": "Keys",
+        "intro_skill": "A command of this skill reads each key from the variable you name. The skill is handed a stand-in, never the key itself: it works only on the host you name — where a command can do whatever that key allows. A key is never shown again.",
+        "intro_plugin": "Every skill this plugin installed can use these keys. A skill is handed a stand-in, never the key itself: it works only on the host you name — where a command can do whatever that key allows. A key is never shown again; a skill's own key of the same name comes first.",
+        "loading": "Loading the keys…",
+        "empty": "No key yet.",
+        "network_off": "Skill commands cannot reach the network on this instance right now: a key is kept, and nothing uses it.",
+        "row_where": "Sent to {{host}} — in the {{header}} header, or in the address",
+        "row_hint": "Ends with {{hint}}",
+        "add": "Add a key",
+        "save": "Save the key",
+        "replace": "Replace the key",
+        "delete": "Delete",
+        "replace_aria": "Replace the key {{name}}",
+        "delete_aria": "Delete the key {{name}}",
+        "open_aria": "Keys of {{name}}",
+        "name_label": "Variable name",
+        "name_placeholder": "NOTION_API_KEY",
+        "host_placeholder": "api.example.com",
+        "value_label": "Key",
+        "host_label": "Host it is sent to",
+        "header_label": "Header",
+        "header_hint": "The key is also recognised in the address's parameters. This host becomes reachable for these commands, without the files of the conversation.",
+        "replaces_notice": "A key already has this name: saving replaces it.",
+        "limit_reached": "{{max}} keys at most: delete one to add another.",
+        "saved": "Key saved",
+        "plugin_dialog_title": "Keys — {{name}}",
+        "plugin_dialog_description": "Typed once for every skill of this plugin.",
+        "errors": {
+          "name_empty": "Name the variable the command reads.",
+          "name_malformed": "Capital letters, digits and underscores only, starting with a letter (NOTION_API_KEY).",
+          "name_reserved": "This name is reserved by the sandbox: choose another.",
+          "value_empty": "Paste the key.",
+          "value_too_short": "A key has at least {{min}} characters.",
+          "value_too_long": "A key has at most {{max}} characters.",
+          "value_malformed": "A key is a single line, with no line break.",
+          "host_empty": "Name the host the key is sent to.",
+          "host_malformed": "The host alone, with no https://, port or path (api.example.com).",
+          "header_name_empty": "Name the header the key travels in.",
+          "header_name_malformed": "A header name only (Authorization, X-API-Key).",
+          "limit": "{{max}} keys at most.",
+          "save_failed": "The key could not be saved.",
+          "delete_failed": "The key could not be deleted.",
+          "load_failed": "The keys could not be read.",
+          "not_kept_here": "No new key can be kept on this instance right now. The keys already kept can still be deleted."
+        }
       }
     },
     "channels": {
@@ -6516,7 +7280,7 @@
         "security-auth": "2FA, MFA, TOTP, passkey, password, security, login, authenticator, two-factor",
         "security-devices": "sessions, logout, sign out, revoke, browsers, devices, security",
         "security-export": "GDPR, archive, download, portability, backup, personal data, privacy, Export my data",
-        "voice-mode": "microphone, speech, dictation, STT, TTS, wake word, audio, talk, Dis LIA, hands-free, Stop, cut the voice, beta, LIA’s voice, male voice, female voice, synthesis voices, voice language, multilingual, Fish Audio",
+        "voice-mode": "microphone, speech, dictation, STT, TTS, wake word, audio, talk, Dis LIA, hands-free, Stop, cut the voice, beta, LIA’s voice, male voice, female voice, synthesis voices, voice language, multilingual, Fish Audio, Ollama, local server, transcription server",
         "image-generation": "images, pictures, drawing, illustration, generation, art, quality, size, format, PNG, JPEG, WebP, edit, GPT Image, Qwen Image, Gemini, Nano Banana, prompt, enhancement, prompt engineering, AI Image Generation",
         "documents": "documents, Word, PDF, PowerPoint, Excel, presentation, slides, deck, illustrations, images, pictures, animations, transitions, charts, report, generation",
         "connectors": "google, gmail, calendar, contacts, apple, microsoft, outlook, integrations, accounts, oauth, grouped consent, connect all, reconnect, disconnected, services, position, location, geolocation, home address, location memory, weather, spreadsheet, document, auto-reply, out of office, filters, onedrive, drive, files, web search, search key, Brave, SearXNG, instance search",
@@ -6524,7 +7288,7 @@
         "telephony-identity": "phone, number, identity, verification, code, call, call me, call mode, Live, Live direct, context, domains, memory, mails, calendar, lookups, personality, Telephony · My identity",
         "admin-mcp-servers": "MCP, model context protocol, application servers, built-in tools, connection, integration, server",
         "mcp-servers": "MCP, model context protocol, my servers, tools, extensions, oauth, authorization, connection, integration, server share received sender disabled copy, confirmation approval always ask never ask declarations dedicated agent behavior strategy tool choice, known servers, known MCPs, gallery, ready to add, Notion, GitHub, Linear, Todoist, Canva, installed",
-        "debug-panel": "developer, diagnostics, traces, technical, troubleshooting, waterfall, anomalies, timeline, pipeline",
+        "debug-panel": "developer, diagnostics, traces, technical, troubleshooting, waterfall, anomalies, timeline, pipeline, Execution diagnostics, observation, steps, durations, tokens, euros, events, recorded facts, export, snapshot, JEV calls",
         "personality": "tone, style, character, behaviour, behavior, persona, voice",
         "psyche": "emotions, mood, feelings, affect, emotional, self-efficacy, experience, evidence, relationship, traits, OCEAN, evolution, reset, Psyche Engine",
         "memories": "memory, remember, forget, facts, recollection, export, rules, directives, standing instructions, procedural, limit, length, characters, usage nuance, trigger topic, import, CSV, JSON",
@@ -6532,14 +7296,14 @@
         "interests": "topics, tastes, subjects, curiosity, preferences, history, recent notifications, weight, explanation, decay, export",
         "peer-connections": "contacts, friends, family, network, share calendar, availability, block, discover users, connect, my name, copy my name, connection request, access log, relay message, blocked users, peers, social network, discovery, loved ones, relatives, share my address, email visible, my email, 360 overview, visibility, requests, share an image, shared images share received sender disabled copy, World presence, at home, away, online, offline, block World messages",
         "heartbeat": "proactive, spontaneous, initiative, check-in, autonomous messages, notification topics, sources, history, recent notifications, priority, urgency, high, medium, low, colour, weather, frequency, time window, proposals, push wake, react to an email, react to an invitation, trigger, wake-up, anticipated moments, after a meeting, how did it go, instant, moment, not connected, fourteen sources, SMS source, habits source, workboard source, local time, in a meeting, Proactive notifications",
-        "scheduled-actions": "cron, schedule, recurring, automation, timer, planned, week view, timeline, weekly grid, every three days, 2nd Tuesday, interval, end of series, advanced options, watch, watch for a reply, finished, tell me when, closes on its own, MCP servers advance approval pre-approval regular interval daily runs, tell me when they reply, webhook, signed call, another system, address, secret, HMAC, template, morning briefing, inbox triage, weekly review, overdue task, web page, page change, price watch, only when new, skipped, missed",
+        "scheduled-actions": "cron, schedule, recurring, automation, timer, planned, week view, timeline, weekly grid, every three days, 2nd Tuesday, interval, end of series, advanced options, watch, watch for a reply, finished, tell me when, closes on its own, MCP servers advance approval pre-approval regular interval daily runs, tell me when they reply, webhook, signed call, another system, address, secret, HMAC, template, morning briefing, inbox triage, weekly review, overdue task, web page, page change, price watch, only when new, skipped, missed, News article, SMS received, health threshold, steps, heart rate, Workboard ticket, waiting on me, overdue ticket, birthday",
         "journals": "diary, logbook, portrait, reflections, notes, configuration, consolidation, export, Personal Journals",
         "health-metrics": "heart rate, steps, sleep, iPhone, Apple Health, fitness, activity, Apple Watch, overlapping samples, local day, timezone",
-        "skills": "skills, capabilities, abilities, plugins, extensions, library, skills.sh, find skills, GitHub, install, update, audit, marketplace, LIA Capabilities share received sender disabled copy, usage, used, unused, dormant, switch off, keep, restore, previous version",
+        "skills": "skills, capabilities, abilities, plugins, extensions, library, skills.sh, find skills, GitHub, install, update, audit, marketplace, LIA Capabilities share received sender disabled copy, usage, used, unused, dormant, switch off, keep, restore, previous version, API keys, key, secret, environment variable, header, token",
         "rag-spaces": "knowledge spaces, documents, files, upload, download, archive, zip, move, delete several, indexing, document search, drive, meetings, gmail label, mail source, follow a label, email threads, indexed conversations, kept answers, document in error, scanned pdf, ocr, google docs, sub-folders, folder tree, sync confirmation, file count, attach a document to a message, RAG, onedrive, keep in a space, favorites, star, sort, search by name",
         "user-consumption-export": "CSV, usage, tokens, cost, billing, statistics, export, My Consumption Export",
         "haptics": "haptics vibration touch feedback sensory",
-        "plugins": "plugins, plugin, extensions, agent plugins, install, package, mcp, skills share received sender disabled copy",
+        "plugins": "plugins, plugin, extensions, agent plugins, install, package, mcp, skills share received sender disabled copy, keys, API keys, shared keys, secret",
         "admin-users": "users, accounts, roles, superuser, activate, deactivate, block, columns, switches, sort, sign-up date, frozen columns, legend, User Administration",
         "admin-usage-limits": "quotas, limits, ceilings, budget, tokens, consumption caps, instance, daily spend, global ceiling, Limits Administration",
         "admin-consumption-export": "export, CSV, consumption, usage, costs, all accounts, Consumption Export",
@@ -6548,14 +7312,14 @@
         "admin-llm-pricing": "pricing, price, tariff, tokens, text models, cost per token, Excel, spreadsheet, import, export, bulk update, workbook, reasoning, accepted depths, ladder, capability provenance, public registries, catalogue, time windows, off-peak, peak hours, weekdays, weekend, cache write",
         "admin-google-api-pricing": "pricing, Google API, Maps, Places, routes, geocoding cost",
         "admin-image-pricing": "pricing, images, image generation, cost per image, reference image, edit, tier, OpenAI, Qwen, Gemini",
-        "admin-llm-config": "LLM, models, provider, configuration, temperature, reasoning, api keys, Ollama, local models, context window, email digest, output tokens, pinned voices, Fish Audio, latency, WebSocket, max tokens, output cap, model limit, World message translator, translated messages, interactive pages, timeout, Tool Assist, Tools assists, Emails Agent, automatic mode, Pipeline, ReAct, execution mode",
+        "admin-llm-config": "LLM, models, provider, configuration, temperature, reasoning, api keys, Ollama, local models, context window, email digest, output tokens, pinned voices, Fish Audio, latency, WebSocket, max tokens, output cap, model limit, World message translator, translated messages, interactive pages, timeout, Tool Assist, Tools assists, Emails Agent, automatic mode, Pipeline, ReAct, execution mode, defaults, reset, speech model, transcription model, model voices",
         "admin-voice-library": "voices, voice library, clone, cloning, voice design, Fish Audio, recordings, consent, speech synthesis, TTS",
         "admin-personalities": "personalities, styles, tone, system prompt, assistant character, Personality Administration",
         "admin-skills": "skills, system skills, import, reload, capabilities catalog, System skills administration",
         "rag-spaces-admin": "RAG, spaces, knowledge, reindex, documents, embeddings, System RAG Administration",
         "admin-capabilities": "capabilities, feature flags, switches, platform features, World, shared world, isometric, admission, public presence, interactive pages, tools, assists, LIA in the Tools, yellow stars, sum up, rephrase",
         "admin-public-demo-link": "demo, demonstrator, public link, showroom, share",
-        "debug-settings": "debug, diagnostics, logs, panel, token tracking",
+        "debug-settings": "debug, diagnostics, logs, panel, token tracking, Execution diagnostics",
         "eyes-style": "eyes, avatar, animation, style, gaze, companion, cozmo, face, mouth, brows, mimics, sketches, capsules, arms, legs, limbs, scarf",
         "admin-diagnostics": "health diagnostics incidents alerts monitoring self-check platform status prometheus loki connectivity egress outbound network embeddings vectors quota memory language runbook evidence logs diagnosis uptime build",
         "meetings": "meeting, recording, minutes, transcription, report, microphone, notes, summary, actions, template, templates, template library, minutes format, default format, automatic format, change the format, sections, instructions, minutes email full text minutes report search, record this meeting, see the minutes",
@@ -6563,12 +7327,13 @@
         "reminders": "reminder, remind me, alert, notification, recurring reminder, repeat, snooze, post-it, recurrence, every day, time window, remind me from Tools, postpone, stop reminder, tomorrow morning, reminder buttons",
         "generated-assets": "files images documents screenshots downloads gallery generated expiry keep kept pin bookmarks bookmark kept answers saved answers favourites indexed knowledge space search share with a connection shared by",
         "sandbox-egress": "sandbox, python, script, network, internet, proxy, hosts, permissions, allow, revoke, egress, API, integration, skill, command, npm, git, pip, Sandbox network",
-        "live-mode": "live, real time, voice, speech to speech, Gemini Live, GPT-Live, OpenAI, ElevenLabs, Fish Audio, agent, direct session, delegation, model, thinking level, silence, duration, spend ceiling, interruptions, push to talk, conversation, microphone, standby, sleep, wake up, asleep, Live mode",
+        "live-mode": "live, real time, voice, speech to speech, Gemini Live, GPT-Live, OpenAI, ElevenLabs, Fish Audio, agent, direct session, delegation, model, thinking level, silence, duration, spend ceiling, interruptions, push to talk, conversation, microphone, standby, sleep, wake up, asleep, Live mode, camera, webcam, video, show my camera, front camera, back camera, image",
         "radio": "radio, station, podcast, news, bulletin, headlines, analysis, column, voices, music, timer, sources, sites, feeds, RSS, verification, listening, in company, commentators, debate, discussion, commentator voices, reactions, chuckle, laugh, sigh",
         "media": "media, TV, television, TV guide, programmes, channels, favourite channels, cinema, films, movies, country, views, alerts, notifications, watchlist, my list, Stream, streaming, platforms, favourite platforms, series, my genres, genres, sources and credits, TMDB, JustWatch, AI use today",
         "admin-jev": "JEV, TypeSafe, switches, latency, decision, meeting, report format, fallback qualification classification phishing scam critical urgent, thresholds, decision threshold, statistics, outside the qualified record, reply expected, automatic mode, Pipeline, ReAct, execution mode",
         "sms": "sms text message phone iphone shortcuts ingestion sender token archive my sms assistant access consent push notification block sender refresh names erase export access code send sending reply answer new sms command e-mail",
-        "news": "news sources rss atom json feed articles topics refresh translation categories my categories advertising ads sponsored set advertising aside essentials grouping events daily news budget spend background work pace retention expired articles"
+        "news": "news sources rss atom json feed articles topics refresh translation categories my categories advertising ads sponsored set advertising aside essentials grouping events daily news budget spend background work pace retention expired articles",
+        "admin-scheduler": "jobs, background, scheduler, cron, interval, schedule, agenda, next run, frequency, planning, leader, tasks"
       }
     },
     "haptics": {
@@ -7286,6 +8051,53 @@
       "lia": "LIA",
       "tools": "Document tools"
     },
+    "figure": {
+      "kind": {
+        "image": "Image",
+        "chart": "Chart"
+      },
+      "image": {
+        "title": "Generate an image",
+        "label": "Describe the image",
+        "hint": "LIA draws it with this instance's image model, at the quality and size of your image settings, and inserts it at the cursor. Its cost is added to this document's usage.",
+        "needsDescription": "Describe the image you want.",
+        "submit": "Generate"
+      },
+      "chart": {
+        "title": "Chart from the selection",
+        "label": "Title or chart type (optional)",
+        "hint": "LIA reads the selected table or figures and draws the chart from those exact values, then inserts it after the selection.",
+        "needsData": "Select a table or a series of figures first.",
+        "submit": "Create the chart"
+      },
+      "waiting": {
+        "image": "Generating the image… This can take a few minutes; you can keep writing.",
+        "chart": "Reading the data and drawing the chart…"
+      },
+      "placing": "Inserting…",
+      "placed": {
+        "image": "The image was inserted.",
+        "chart": "The chart was inserted."
+      },
+      "kept": "The picture is ready but could not be placed where it was asked for. Put the cursor in the text, then insert it. It also stays in your generated files.",
+      "insertKept": "Insert at the cursor",
+      "dismiss": "Close",
+      "errors": {
+        "failed": "The figure could not be produced. Nothing was inserted.",
+        "unknown": "The request did not finish. If a picture was produced, it is in your generated files.",
+        "imageUnavailable": "Image generation is not available on this instance.",
+        "imageSwitchedOff": "Image generation is turned off in your settings (Preferences › Image generation).",
+        "imageFailed": "The image could not be generated. Nothing was inserted.",
+        "chartNoData": "The selection holds no data a chart could show: several labelled values are needed.",
+        "chartUnfaithful": "No chart was drawn: its reading did not match the selected figures exactly. Try again, or select a simpler range.",
+        "selectionTooLong": "The selection is too long for one chart. Select fewer rows.",
+        "format": "Only a Word document can hold a picture.",
+        "rate": "Too many images were asked for in a short time. Try again in a moment.",
+        "invalid": "The request holds more text or data than a figure takes.",
+        "gone": "The picture is no longer kept. Ask for it again.",
+        "unreachable": "The request could not be completed. Check your connection and try again."
+      }
+    },
     "insertion": {
       "cellLimit": "Table: up to {{cells}} cells.",
       "imageLimit": "Image: up to {{size}}.",
@@ -7499,6 +8311,19 @@
       "unknown": "The outcome is unknown. Check the review before requesting a new proposal."
     },
     "versionChanges": "Changes in this version",
+    "versionPage": {
+      "marking": "Finding what this version changed…",
+      "markingOutlined": "Changed paragraphs are marked in the margin; finding their exact changes…",
+      "revisionsLegend": "Additions show in green, deletions struck through in red, changed formatting in orange.",
+      "outlineLegend": "Changed paragraphs are marked in orange in the margin, added paragraphs in green.",
+      "removed_one": "{{count}} removed paragraph no longer appears on the page.",
+      "removed_other": "{{count}} removed paragraphs no longer appear on the page.",
+      "layout": "The page layout changed: orientation, size or margins.",
+      "styles": "The document’s styles changed.",
+      "unchanged": "No paragraph of this version changed, neither in its words nor in its formatting.",
+      "unmarked": "This version’s changes could not be found: the page shows it as it was saved.",
+      "missing": "This version cannot be shown formatted. You can download it."
+    },
     "changesLegend": "Additions show in green, deletions struck through in red.",
     "changePosition": "Change {{current}} of {{total}}",
     "emptyText": "Empty passage",
@@ -7606,7 +8431,6 @@
       "error": "Your draft could not be saved. You can try again.",
       "quota": "Storage or request limit reached. Your draft is still here."
     },
-    "formatChanged": "Formatting changed",
     "protectionChanged": "Protected phrases changed",
     "saveNow": "Save now",
     "native": {
@@ -8442,7 +9266,7 @@
         },
         "voice": {
           "title": "🎙️ Full Voice Mode",
-          "description": "Speak through local or remote transcription — the remote engine is named — and listen to LIA in the male or female voice you choose among the engine’s voices, limited to your language if you like. Five synthesis engines, Fish Audio included; some perform sighs and laughs. The French wake word is detected in the browser and remains in beta. An experimental Simli face can accompany voice comments and Live on your own key, after explicit activation; Simli can consume your plan during silence."
+          "description": "Speak through local or remote transcription — the remote engine is named — and listen to LIA in the male or female voice you choose among the engine’s voices, limited to your language if you like. Six synthesis engines, Fish Audio included; some perform sighs and laughs. The French wake word is detected in the browser and remains in beta. An experimental Simli face can accompany voice comments and Live on your own key, after explicit activation; Simli can consume your plan during silence."
         },
         "reminders": {
           "title": "🔔 Reminders & Push Notifications",
@@ -8462,7 +9286,7 @@
         },
         "observability": {
           "title": "📊 Production-Ready Observability",
-          "description": "The full stack: Prometheus metrics (tokens, latency, errors, costs), 33 Grafana dashboards, Tempo traces, Loki logs collected by Alloy, e-mail alerts pointing to their runbook — on maintained versions, pinned by digest. The signals answer each other: a log line opens its trace, a trace its logs and metrics, a latency point its example. The observation pipeline watches itself, and a measurement names the route taken, never a person or a search."
+          "description": "The full stack: Prometheus metrics (tokens, latency, errors, costs), 35 Grafana dashboards, Tempo traces, Loki logs collected by Alloy, e-mail alerts pointing to their runbook — on maintained versions, pinned by digest. The signals answer each other: a log line opens its trace, a trace its logs and metrics, a latency point its example. The observation pipeline watches itself, and a measurement names the route taken, never a person or a search."
         },
         "tools": {
           "title": "🔧 370 Typed Tools",
@@ -8474,7 +9298,7 @@
         },
         "scheduledActions": {
           "title": "📅 Scheduled Actions",
-          "description": "A routine has one clock: a schedule, a condition (e-mail, task, event, document, weather or a web page) or another system's signed call. A condition acts only on a new fact, and weather is always read from Google Weather. A routine never asks a question nobody would see, never repeats what it has already done, and says why it did not run; the week view keeps the real runs."
+          "description": "A routine has one clock: a schedule, a condition (e-mail, task, event, document, weather, web page or LIA's own records) or another system's signed call. A condition acts only on a new fact. A routine never asks a question nobody would see, never repeats what it has already done, and says why it did not run; the week view keeps the real runs."
         },
         "mcp": {
           "title": "🔌 MCP (Model Context Protocol)",
@@ -8662,7 +9486,7 @@
         },
         "liveVoice": {
           "title": "🎧 Live mode: two intelligences, one seam",
-          "description": "A real-time, voice-to-voice conversation on a live model you connect with your own key — Gemini Live, GPT-Live, an ElevenLabs agent or a Fish Audio agent. The voice holds the conversation and delegates every request to LIA, which runs it as an ordinary chat turn, confirmations and quotas included. A direct session lets the voice read your data itself and act on nothing. It speaks in the personality you chose; a silence puts it on standby, billing nothing, until a tap wakes it. What the provider bills is shown, never recorded; what LIA spends is on the closing card."
+          "description": "A real-time, voice-to-voice conversation on a live model you connect with your own key — Gemini Live, GPT-Live, an ElevenLabs or a Fish Audio agent. The voice holds the conversation and hands every request to LIA as an ordinary chat turn, confirmations and quotas included. A direct session lets the voice read your data itself and act on nothing. A model that sees can also look through your camera. It speaks in the personality you chose; a silence puts it on standby, billing nothing, until a tap wakes it. What the provider bills is shown, never recorded; what LIA spends is on the closing card."
         },
         "personalRadio": {
           "title": "📻 A radio about your day",
@@ -8676,6 +9500,26 @@
       "meta_title": "Version history — LIA, open-source personal AI assistant",
       "meta_description": "Every LIA release in plain words, version by version: new features, improvements and fixes of the open-source personal AI assistant you host yourself.",
       "versions": {
+        "v6_2_0": {
+          "title": "v6.2.0 — 👁️ Eyes for Live, figures for Writing",
+          "date": "December 5, 2026",
+          "count": "13",
+          "items": {
+            "i1": "👁️ <b>LIA sees your camera, in Live</b> — In a Live session, <b>Show my camera to LIA</b> beside the microphone lets the voice see what you show it: the webcam of a computer, the camera of a phone, the other camera one press away. Off at every start, it sends one still image a second at most, and only while you talk; a preview and a red dot show that it is on. It is offered for a model that sees, and its images are billed by your Live provider, on your own key, included in the session's meter.",
+            "i2": "🖼️ <b>Images and charts in Writing</b> — In a Word document, <b>Generate an image</b> draws what you describe with your instance's image model and places it at your cursor, and <b>Chart from the selection</b> draws a chart of the table or the figures you selected, from those exact values: when the reading does not match them exactly, no chart is drawn. Every figure is also kept among your generated files.",
+            "i3": "📄 <b>A Word version, on its page</b> — The history shows a Word version on its formatted page only, its changes marked: additions in green, deletions struck through in red, formatting in orange. A heading, a list, a picture or a table that changed marks its paragraph in the margin. Versions open faster, and going back to one you have just opened is instant.",
+            "i4": "⌨️ <b>Writing keeps up with you</b> — Typing no longer redraws the whole workspace: keystrokes stay fluid, even in a long document.",
+            "i5": "⏰ <b>Routines that wait on what LIA keeps</b> — A routine can now start when an article of your News matches your words, when an SMS arrives, when a health measure reaches a level or when a Workboard ticket is waiting on you or late — and, from your contact book, when a contact's birthday is coming. If the feature is off or its consent is missing, the routine says so rather than waiting in silence.",
+            "i6": "🔑 <b>A skill's own API keys</b> — In a skill's screen, the <b>Keys</b> panel keeps the keys its commands need: each key is encrypted, never shown again, and only ever sent to the address you named for it. A plugin's keys serve all of its skills. A skill written elsewhere can use the key you typed for it, and still never reaches your connectors.",
+            "i7": "🗣️ <b>Speech on your own server</b> — When your administrator sets it up, the instance's Ollama server reads LIA's answers aloud and transcribes your voice and your meetings, with the voices of the chosen model and nothing billed.",
+            "i8": "📰 <b>News keeps up with a busy feed</b> — Your daily budget is the one setting that decides how much News does: categories are paid from it like translations, foreign titles no longer wait in line for hours, a figure written the way your language writes it is accepted, and a source's old archive is no longer collected.",
+            "i9": "🛟 <b>Never stuck after a restart</b> — If the server stops or a process crashes while LIA is working for you, nothing stays held: your conversation, your Live session or your coaching is freed, and the next message or reset works again, with nobody having to step in.",
+            "i10": "🔇 <b>A voice that knows when to stop</b> — When the speech engine fails sentence after sentence, LIA stops speaking for that answer instead of asking again for every sentence; a single hiccup still gets its second try.",
+            "i11": "📲 <b>No stale notifications</b> — A notification that could not reach your phone within a day is dropped, so a phone switched on after a weekend no longer shows reminders of moments already past; everything stays in the app.",
+            "i12": "🛠️ <b>Fixes</b> — Place cards keep their photo, hours and summary when LIA looks up several places at once; a remote transcription knows your language when your account is in Chinese; a list of contacts asked with more details is no longer answered from a shorter one; a stop pressed during the last write of a weather alert or a Writing request is no longer lost.",
+            "i13": "🛡️ <b>For administrators</b> — <b>Settings › Administration › Job agenda</b> lists every background job, how often it runs and when it runs next. The chat's debug panel becomes <b>Execution diagnostics</b>: it follows a request live while it is open — steps, durations, tokens, costs, the recorded facts — and costs nothing while closed. A process that dies no longer leaves anything held: the database attests it, and what it held is freed. New alerts are calibrated on real measurements, a fresh installation starts from the model configuration the project's production runs, Gemini 4 Live, Qwen4 Max and Qwen4 35B-A3B join the models, and the dependencies receive their security fixes, SQLAlchemy's among them."
+          }
+        },
         "v6_1_0": {
           "title": "v6.1.0 — 📰 The news in your language, streaming at a glance",
           "date": "December 3, 2026",
@@ -11795,7 +12639,7 @@
       "chat": {
         "title": "Conversations",
         "description": "Using chat and conversations",
-        "count": "42",
+        "count": "43",
         "questions": {
           "q36": {
             "question": "Can I see all returned places on one map?",
@@ -11964,6 +12808,10 @@
           "q42": {
             "question": "Why does LIA sometimes say it couldn't write its answer?",
             "answer": "Every answer is written by an AI model. Sometimes that model declines to write it (its provider applies its own rules), returns nothing, or runs out of time. Rather than leave you an empty bubble, LIA tells you so in one sentence.<br><br>• <strong>What to do</strong>: try again, or rephrase your request.<br>• <strong>If it keeps happening</strong>: your instance's administrator can choose another response model in <strong>Settings › Administration › LLM Configuration</strong>.<br>• <strong>For a routine</strong>: the run counts as a failure, and LIA tells you as it does for any failure (see <strong>What happens in case of error?</strong> in Scheduled Actions); the sentence stays in your conversation."
+          },
+          "q43": {
+            "question": "What does the Execution diagnostics panel show?",
+            "answer": "<strong>Execution diagnostics</strong>, opened from the chat's toolbar, follows how LIA handles your requests, live, while the panel is open: each step — the analysis, the routing, the plan, the tools, the model calls — with its duration, its tokens, its cost and its outcome, in five views: <strong>Steps</strong>, <strong>Durations</strong>, <strong>Tokens</strong>, <strong>Euros</strong> and <strong>Events</strong>. Open a step to read what it received and returned; a very long text is cut in its middle, and the cut is marked where it happened.<br><br><strong>📒 Recorded facts:</strong> <strong>Read recorded facts</strong> reads, on demand, the billing and the registers of the selected request, each with its exact total. <strong>Export technical snapshot</strong> saves the technical facts loaded, without prompts, scripts or source content.<br><br><strong>👀 Who can open it:</strong> an administrator, when the debug panel is enabled; any other user only if the administrator allows it <strong>and</strong> you turn on <strong>Debug Panel</strong> in your settings. A credential is always masked, and a script's code is shown to administrators only.<br><br><strong>🔌 Closed, it costs nothing:</strong> nothing is captured while the panel is closed. Opened during a request, it shows what happens from that moment on, and says that the beginning is missing."
           }
         }
       },
@@ -12752,7 +13600,7 @@
       "scheduled_actions": {
         "title": "Scheduled Actions",
         "description": "Automate recurring tasks with LIA",
-        "count": "16",
+        "count": "17",
         "questions": {
           "q1": {
             "question": "What is a scheduled action?",
@@ -12817,6 +13665,10 @@
           "q16": {
             "question": "Can a routine watch a web page, a price for instance?",
             "answer": "Yes. Choose <strong>When a condition is met</strong>, then <strong>A web page changes</strong>, and give the page's address. LIA reads the page itself, with no model, at the pace the form shows, and runs the routine only when lines <strong>appear</strong> on it: a price that changes, an “in stock” that comes back, an announcement added. The first reading runs the routine once, with what the page shows at that moment. Each check reads the page twice, one visit after the other, and watches only the lines both readings show: a line that changes at every visit (a session number, an internal offer code) is never news.<br><br><strong>🎯 Aim precisely:</strong> the <strong>Only lines containing</strong> field keeps the lines that contain that text — <code>€</code> for a price, <code>stock</code> for availability. Say in the instruction what you want to hear about (“tell me if the price drops below 300 €”) and tick <strong>Only notify me when there is something new</strong>: the rest of the time, the routine stays quiet.<br><br><strong>⚠️ Limits:</strong> only a public page is read — never an address on a local network, never one carrying credentials; a page drawn by scripts or reserved to signed-in accounts may show nothing. What the page says is read as data, never as an instruction."
+          },
+          "q17": {
+            "question": "Which of LIA's own records can start a routine?",
+            "answer": "Choose <strong>When a condition is met</strong>: besides your mail, tasks, calendar, documents, the weather and web pages, four conditions read what LIA keeps itself, with no model: <strong>An article of my News matches</strong> (a filter on the title or preview), <strong>An SMS is received</strong> (an optional filter on the sender or the text, if you allowed the assistant to read your SMS), <strong>A health measure reaches a level</strong> (checked once a day) and <strong>A Workboard ticket is waiting on me</strong> (it waits for you, or it is late). A fifth reads your contact book: <strong>A contact's birthday is coming</strong> (a few times a day, once per birthday).<br><br>Each one reads through its own feature: if that feature is switched off or its consent is missing, the routine says it is not configured rather than waiting in silence."
           }
         }
       },
@@ -12894,7 +13746,7 @@
       "skills": {
         "title": "Skills",
         "description": "Extend LIA capabilities with expert instructions",
-        "count": "20",
+        "count": "21",
         "questions": {
           "q1": {
             "question": "What is a skill?",
@@ -12975,12 +13827,16 @@
           "q20": {
             "question": "Which skills do I actually use?",
             "answer": "<p>Each skill card in Settings → Skills says how often LIA used it — « Used 4 times since 13 Nov, last on 2 Dec » — counting from the day the counter appeared: nothing earlier was counted. A skill <strong>always loaded</strong> has no line, since it enters every message and there is no use to count.</p><p>A skill left on but unused still sits among the skills LIA weighs for every message. Once it has gone <strong>60 days</strong> without a use (your server may set another period), the Skills section names it and asks: <strong>Switch it off</strong>, or <strong>Keep it</strong> — keeping it means LIA asks again only if it stays unused for another whole period, on every device. You can also ask LIA « which skills do I never use? »: it reads the same counts and can switch one off once you confirm.</p>"
+          },
+          "q21": {
+            "question": "Can I give a skill its own API key?",
+            "answer": "Yes. Open the skill in <strong>Settings → Skills</strong>: its <strong>Keys</strong> panel keeps the keys its commands read: the variable's name, the service's address, the header that carries it (Authorization by default) and the key. The key is encrypted and never shown again; a command receives a stand-in under that variable's name, which LIA swaps for the real key on that address only, never in a request body. Typing a key there is the permission to reach that address for this skill, without the data of your conversation.<br><br>A skill written elsewhere can use the key you typed for it, and can then do whatever that key allows on that service, but it still never reaches your connectors. If the skill's files are replaced by someone else's, its keys are forgotten."
           }
         }
       },
       "plugins": {
         "title": "Plugins",
-        "count": "6",
+        "count": "7",
         "questions": {
           "q1": {
             "question": "What is a plugin, and how is it different from a skill?",
@@ -13005,6 +13861,10 @@
           "q6": {
             "question": "What can a plugin never do?",
             "answer": "Whatever a package contains, LIA holds the same lines. A plugin cannot:<br>• <strong>launch a program on your server</strong>: local (stdio) servers are skipped and reported, because the server is shared<br>• <strong>reach a server without HTTPS</strong>: remote servers must use https — even a local http address the standard allows is refused<br>• <strong>bring secrets</strong>: anything inside a package is treated as visible data; you enter credentials yourself after installing<br>• <strong>open your data to its skills</strong>: they run apart, never with your mailbox, calendar or connectors, and their scripts and commands run in the sandbox<br>• <strong>take over a name</strong>: it cannot replace one of your own skills or servers, nor one brought by another plugin — a clash is skipped and reported<br>• <strong>exceed your instance's limits</strong>: quotas are checked before anything is written, so an installation is never left half-done"
+          },
+          "q7": {
+            "question": "Can I give all of a plugin's skills the same keys?",
+            "answer": "Yes. In <strong>Settings → Plugins</strong>, a plugin that installed skills offers <strong>Keys of …</strong> among its row's actions: the keys typed there serve every skill of that plugin, read the same way as a skill's own: a stand-in in the command, the real key swapped on its address only. Removing a key there removes it for all those skills."
           }
         },
         "description": "Portable packages of skills and MCP servers, installed and removed in one step (Agent Plugins standard)"
@@ -13358,7 +14218,7 @@
       "voice_mode": {
         "title": "Voice Mode",
         "description": "Talk to LIA and let it answer out loud. Push-to-talk, wake word, transcription languages, what leaves your device — and the Live mode, a real-time conversation on your own key.",
-        "count": "17",
+        "count": "19",
         "questions": {
           "q1": {
             "question": "How do I activate voice mode?",
@@ -13427,6 +14287,14 @@
           "q17": {
             "question": "Can I hold a Live session with a Fish Audio agent?",
             "answer": "Yes. In <b>Settings → Connectors</b>, the « Live » family offers <b>Fish Audio</b> beside Gemini Live, GPT-Live and ElevenLabs: paste your Fish Audio key, choose one of the agents of your Fish Audio account, activate. Both sessions work — « Live session » and « Direct live session ». The agent's voice, language and model are the ones you set on the Fish Audio site; LIA brings only its instructions and its tools.<br><br><strong>📌 One thing to know — publishing:</strong><br>at Fish Audio, an agent runs the <b>last version you published</b>. Before a session, LIA adds its tools to the agent and publishes that addition — only when nothing of yours is waiting. If changes of your own are waiting to be published, or if the agent was never published, LIA publishes nothing for you: the session does not start, and LIA tells you to publish or discard your changes on the Fish Audio site, then start again.<br><br><strong>💶 What it costs:</strong><br>the session runs on your own Fish Audio key, and Fish Audio bills it on your account. At the end LIA shows how long the session lasted; Fish Audio gives no amount there, so LIA shows none."
+          },
+          "q18": {
+            "question": "Can LIA speak and listen through the instance's own Ollama server?",
+            "answer": "Yes, when your administrator sets it up: an Ollama server your instance runs can read LIA's answers aloud and transcribe what you say, for the voice mode's transcription on a server and for meetings. Its voices are those of the model the administrator chose, and nothing is billed: the server is the instance's own. It needs a model that speaks, or one that listens, on that server; a voice that model does not offer is never sent."
+          },
+          "q19": {
+            "question": "Can I show LIA my camera during a Live session?",
+            "answer": "Yes, when the session's model can see: in a Live session, the <strong>Show my camera to LIA</strong> button beside the microphone turns your camera on: the webcam of a computer, the camera of a phone. Off at every start, it sends still images (one a second at most) and only while you talk with LIA; a preview and a red dot show that it is on, and on a phone you can switch to the other camera. It stops when the session goes to sleep, when you leave the page, if the connection is interrupted (one press turns it back on), and at the end.<br><br><strong>💶 Cost:</strong> the images are billed by your Live provider on your own key, at its image rate, and the session's meter includes them. The camera is offered only for a model that sees and whose image rate is known.<br><br><strong>📱 Apps:</strong> in the Android app, the camera arrives with the app's next update."
           }
         }
       },
@@ -13449,7 +14317,7 @@
           },
           "q4": {
             "question": "How much does image generation cost?",
-            "answer": "<p>It depends on the image model your administrator configured: each quality in <strong>Settings > Preferences > Image generation</strong> shows its price range per image. An edit can also bill the image it starts from, when the model prices it per image. The exact cost of each image appears in the debug panel.</p>"
+            "answer": "<p>It depends on the image model your administrator configured: each quality in <strong>Settings > Preferences > Image generation</strong> shows its price range per image. An edit can also bill the image it starts from, when the model prices it per image. The images' cost appears in the chat's <strong>Execution diagnostics</strong> panel, among a request's recorded facts.</p>"
           },
           "q5": {
             "question": "How do I download a generated image?",
@@ -13833,7 +14701,7 @@
           },
           "q9": {
             "question": "Can I see the code a script ran?",
-            "answer": "The answer never shows it: you get the result, not the plumbing. The code is in the <strong>debug panel</strong>, under <strong>Sandboxed scripts</strong> — what the script was for, its full source, and the beginning of its output or error.<br><br><strong>👀 Who can open it:</strong><br>• an administrator, when the debug panel is enabled<br>• any other user only if the administrator allows users to access the debug panel <strong>and</strong> you turn on <strong>Debug Panel</strong> in your own settings<br><br>Hiding the code would protect nothing — the model wrote it — and would make the result impossible to check. A script that reached the network also appears in your <strong>Registers</strong>, as an action LIA performed."
+            "answer": "The answer never shows it: you get the result, not the plumbing. The code is in the chat's <strong>Execution diagnostics</strong> panel, on the script's step — what the script was for, its full source, and its output or error. The panel follows a request while it is open: open it before asking.<br><br><strong>👀 Who can read it:</strong><br>• an administrator, when the debug panel is enabled<br>• another user can open the panel only if the administrator allows users to access it <strong>and</strong> you turn on <strong>Debug Panel</strong> in your own settings; the script's code then stays masked, shown to administrators only<br><br>For an administrator, hiding the code would protect nothing — the model wrote it — and would make the result impossible to check. A script that reached the network also appears in your <strong>Registers</strong>, as an action LIA performed."
           },
           "q10": {
             "question": "Does LIA trust what a script returns?",
@@ -14095,7 +14963,7 @@
       "administration": {
         "title": "Administration",
         "description": "For the people who run a LIA instance: which features it offers, its models and prices, announcements, and how it watches over its own health.",
-        "count": "17",
+        "count": "18",
         "questions": {
           "q17": {
             "question": "How do I make interactive Position maps available?",
@@ -14139,7 +15007,7 @@
           },
           "q10": {
             "question": "Can an administrator enable JEV decisions?",
-            "answer": "Yes, in <strong>Settings › Administration › JEV integrations</strong>: a general switch, <strong>Enable JEV</strong>, and one switch per usage, each independent — turning the general switch off keeps their individual choices. Everything is off by default, and a usage only works once a TypeSafe API key, an active decision model (in <strong>LLM Configuration</strong>) and its tariff (in <strong>LLM Text Pricing</strong>) are in place.<br><br>The model helps classify a value or choose within a declared scope; compatibility rules, permissions and execution stay in code. An uncertain, unavailable or disabled judgement falls back to the existing processing. For example, <strong>Guarded parameter values</strong> — which judges, before a tool call, whether an address, a place or an e-mail value really is one — can refuse a value of another kind only when it is confident, and can never accept a value the existing guard refuses.<br><br>Each usage that decides folds its <strong>decision thresholds</strong>: each one moves within the bounds the server publishes, at the hundredth. A threshold set away from its qualified default marks the usage <strong>Outside the qualified record</strong>, and one click restores the default. Every usage also folds its <strong>statistics over the last 30 days</strong>: billed calls, cost, how the operations ended, the share of judgements each slider position concludes and, for an observer, its verdicts beside what the extractor proposed.<br><br>A change applies to new operations; work in progress keeps its initial choice. A paid call that fails and its fallback both count. While your debug panel is on, it lists your own account's JEV calls for a short, bounded time. Test-corpus results do not promise the same benefit on all your requests."
+            "answer": "Yes, in <strong>Settings › Administration › JEV integrations</strong>: a general switch, <strong>Enable JEV</strong>, and one switch per usage, each independent — turning the general switch off keeps their individual choices. Everything is off by default, and a usage only works once a TypeSafe API key, an active decision model (in <strong>LLM Configuration</strong>) and its tariff (in <strong>LLM Text Pricing</strong>) are in place.<br><br>The model helps classify a value or choose within a declared scope; compatibility rules, permissions and execution stay in code. An uncertain, unavailable or disabled judgement falls back to the existing processing. For example, <strong>Guarded parameter values</strong> — which judges, before a tool call, whether an address, a place or an e-mail value really is one — can refuse a value of another kind only when it is confident, and can never accept a value the existing guard refuses.<br><br>Each usage that decides folds its <strong>decision thresholds</strong>: each one moves within the bounds the server publishes, at the hundredth. A threshold set away from its qualified default marks the usage <strong>Outside the qualified record</strong>, and one click restores the default. Every usage also folds its <strong>statistics over the last 30 days</strong>: billed calls, cost, how the operations ended, the share of judgements each slider position concludes and, for an observer, its verdicts beside what the extractor proposed.<br><br>A change applies to new operations; work in progress keeps its initial choice. A paid call that fails and its fallback both count. While your <strong>Execution diagnostics</strong> panel is open, its <strong>JEV calls</strong> view lists your own account's calls for a short, bounded time. Test-corpus results do not promise the same benefit on all your requests."
           },
           "q11": {
             "question": "How does an administrator send an announcement to some users only?",
@@ -14164,6 +15032,10 @@
           "q16": {
             "question": "Does self-diagnostics change anything for regular users?",
             "answer": "One thing, quietly. When a service is known to be down — a web-search provider, a weather provider, the browser — LIA is told before it plans, so it can go around the outage instead of discovering it through a timeout. Where a real alternative exists, such as the other web-search provider, it is suggested; whether you can use it still depends on your connectors and on what the instance offers.<br><br>What does not depend on self-diagnostics: when a step fails, LIA always tells you which one, what it answered and what succeeded anyway — on every instance."
+          },
+          "q18": {
+            "question": "When do the platform's background jobs run?",
+            "answer": "<strong>Settings → Administration → Job agenda</strong> lists every job the platform runs in the background (reminders, clean-ups, sweeps, syntheses) with how often it runs (every 5 minutes, every day at 03:00, the expression of any other schedule) and when it runs next, in your timezone, soonest first. A paused job comes last. Only one worker runs the jobs, the scheduler's leader, and it publishes this agenda every minute: if nothing has been published, the screen says so, and then no job is running. The agenda is read-only: a job's schedule comes from the code and the instance's settings."
           }
         }
       },
@@ -14178,7 +15050,7 @@
           },
           "q2": {
             "question": "What does the guided installer do?",
-            "answer": "It asks its questions — in English or French — then does the whole job in one pass:<br>• generates a private configuration and the folders it needs<br>• builds the application, or fetches prebuilt images, and validates the settings before starting anything<br>• starts the stack: the database is migrated and the reference data — personalities, model catalogue and prices, default configuration — is loaded in a single transaction, all or nothing<br>• creates your administrator account and stores your provider keys encrypted<br>• restarts the server so every process uses them, runs a verifier, and prints a report containing no secret<br><br><strong>❓ What it asks:</strong> how LIA will be reached, your administrator e-mail and name, the application's default language, an Anthropic and a DeepSeek key (the shipped configuration uses both; every model can be changed afterwards), an optional Google Gemini key (memory recall and searches by meaning run on it; the final report says what stays degraded without it), and whether to enable a few optional features — the monitoring stack, self-diagnostics, the script sandbox, the Live voice mode, the personal radio and the speaking avatar. Each stays off unless you answer yes. It also offers two optional pairs of keys, each given whole or left empty: a Google Maps browser key with its Cloud map ID, for interactive place maps, and — when LIA is reached on a public domain — a Cloudflare Turnstile site key and secret key, for an anti-robot check on sign-up, sign-in and password reset.<br><br>For an unattended install, the same answers can come from a file: <code>./install.sh --non-interactive --answers answers.env</code>. To change these choices later — how LIA is reached, the optional features — run <code>./install.sh --reconfigure</code>: each question shows the answer in force, which Enter keeps, and your data, keys, administrator and secrets stay as they are. Before anything changes, the settings your new answers would rewrite are listed with their current and new values, and nothing is applied unless you confirm; if the new configuration does not come back — or you interrupt it — the previous one is put back."
+            "answer": "It asks its questions — in English or French — then does the whole job in one pass:<br>• generates a private configuration and the folders it needs<br>• builds the application, or fetches prebuilt images, and validates the settings before starting anything<br>• starts the stack: the database is migrated and the reference data — personalities, the model catalogue and its prices — is loaded in a single transaction, all or nothing, and the models start from the configuration the project's own production runs<br>• creates your administrator account and stores your provider keys encrypted<br>• restarts the server so every process uses them, runs a verifier, and prints a report containing no secret<br><br><strong>❓ What it asks:</strong> how LIA will be reached, your administrator e-mail and name, the application's default language, an Anthropic and a DeepSeek key (the shipped configuration uses both; every model can be changed afterwards), an optional Google Gemini key (memory recall and searches by meaning run on it; the final report says what stays degraded without it), and whether to enable a few optional features — the monitoring stack, self-diagnostics, the script sandbox, the Live voice mode, the personal radio and the speaking avatar. Each stays off unless you answer yes. It also offers two optional pairs of keys, each given whole or left empty: a Google Maps browser key with its Cloud map ID, for interactive place maps, and — when LIA is reached on a public domain — a Cloudflare Turnstile site key and secret key, for an anti-robot check on sign-up, sign-in and password reset.<br><br>For an unattended install, the same answers can come from a file: <code>./install.sh --non-interactive --answers answers.env</code>. To change these choices later — how LIA is reached, the optional features — run <code>./install.sh --reconfigure</code>: each question shows the answer in force, which Enter keeps, and your data, keys, administrator and secrets stay as they are. Before anything changes, the settings your new answers would rewrite are listed with their current and new values, and nothing is applied unless you confirm; if the new configuration does not come back — or you interrupt it — the previous one is put back."
           },
           "q3": {
             "question": "How will people reach my instance?",
@@ -14210,7 +15082,7 @@
           },
           "q10": {
             "question": "Can I run LIA without any cloud AI provider?",
-            "answer": "Partly. Here is exactly where the line is.<br><br><strong>✅ On your own hardware:</strong> every model role — routing, planning, answering, agents — can run on a model served by your own Ollama server, set role by role in <strong>Settings › Administration › LLM Configuration</strong>. Dictation is transcribed on the server itself.<br><br><strong>☁️ Still online:</strong><br>• the guided installer asks for an Anthropic and a DeepSeek key, because the shipped configuration uses them; you can move every role to Ollama afterwards<br>• searches by meaning — memory recall, knowledge spaces, the journal — use Google's embedding service<br>• spoken answers come from online voice services, the default one free and without a key<br>• web search, weather, maps and the connectors you link are online services by nature<br><br>A fully offline installation is therefore not possible; one whose conversations are written by models on your own hardware is."
+            "answer": "Partly. Here is exactly where the line is.<br><br><strong>✅ On your own hardware:</strong> every model role — routing, planning, answering, agents — can run on a model served by your own Ollama server, set role by role in <strong>Settings › Administration › LLM Configuration</strong>. Dictation is transcribed on the server itself, and your Ollama server can read answers aloud with a speech model.<br><br><strong>☁️ Still online:</strong><br>• the guided installer asks for an Anthropic and a DeepSeek key, because the shipped configuration uses them; you can move every role to Ollama afterwards<br>• searches by meaning — memory recall, knowledge spaces, the journal — use Google's embedding service<br>• spoken answers otherwise come from online voice services, the default one free and without a key<br>• web search, weather, maps and the connectors you link are online services by nature<br><br>A fully offline installation is therefore not possible; one whose conversations are written by models on your own hardware is."
           },
           "q11": {
             "question": "Can the mobile apps connect to my own server?",
@@ -14312,7 +15184,7 @@
         "questions": {
           "q1": {
             "question": "Where do I set up my news feed?",
-            "answer": "Open <strong>Settings › News</strong>, add a public website or feed, and review the detected source before adding it. RSS, Atom, JSON Feed and supported HTML listings are accepted. Every setting is saved as soon as you choose it: there is no Save button. Collection requires News to be enabled on your instance. A site requiring sign-in or a subscription cannot be bypassed."
+            "answer": "Open <strong>Settings › News</strong>, add a public website or feed, and review the detected source before adding it. RSS, Atom, JSON Feed and supported HTML listings are accepted. A source brings what it published within your retention, not its whole archive. Every setting is saved as soon as you choose it: there is no Save button. Collection requires News to be enabled on your instance. A site requiring sign-in or a subscription cannot be bypassed."
           },
           "q2": {
             "question": "How do I find the articles I want?",
@@ -14336,7 +15208,7 @@
           },
           "q7": {
             "question": "How do I file my articles under categories and set advertising aside?",
-            "answer": "In <strong>Settings › News › Categories and advertising</strong>, LIA files each article under one or more categories (News, International, Politics, Economy, Society, Culture, Sport, Planet, Science, Opinion, Technology, Entertainment, Health, Miscellaneous) from its title and lead, as you read them. The categories show on each article; <strong>Filters › Categories</strong> keeps one or several, and the <strong>My categories</strong> view gathers the ones you chose as favourites. <strong>Set advertising aside</strong> removes from your feed, your views and what LIA reads from them the articles judged to be advertising or sponsored (deals, shopping selections, partner content); the page says how many were set aside and lets you show them. An article not judged yet stays shown, and no category can match it: the page says so. Articles are judged by the instance’s decision provider, one request per article, counted in your usage; a number of articles per day bounds it. It is offered only where the administrator switched it on."
+            "answer": "In <strong>Settings › News › Categories and advertising</strong>, LIA files each article under one or more categories (News, International, Politics, Economy, Society, Culture, Sport, Planet, Science, Opinion, Technology, Entertainment, Health, Miscellaneous) from its title and lead, as you read them. The categories show on each article; <strong>Filters › Categories</strong> keeps one or several, and the <strong>My categories</strong> view gathers the ones you chose as favourites. <strong>Set advertising aside</strong> removes from your feed, your views and what LIA reads from them the articles judged to be advertising or sponsored (deals, shopping selections, partner content); the page says how many were set aside and lets you show them. An article not judged yet stays shown, and no category can match it: the page says so. Articles are judged by the instance’s decision provider, one request per article, paid from your daily News allowance like a translation: when its share for automatic work is spent, the rest waits for the next day. It is offered only where the administrator switched it on."
           },
           "q8": {
             "question": "How does LIA check the facts of an article?",
@@ -14613,7 +15485,7 @@
       "writing": {
         "title": "Writing",
         "description": "Write, import and rework your documents — plain text, Markdown or Word — with LIA at hand: LIA proposes, you decide.",
-        "count": "10",
+        "count": "11",
         "questions": {
           "q1": {
             "question": "What is Writing, and where do I find it?",
@@ -14637,7 +15509,7 @@
           },
           "q6": {
             "question": "How do I accept, modify or dismiss a proposal?",
-            "answer": "A proposal opens by itself in your document, as tracked changes: what LIA adds is in green, what it removes is struck through in red. The panel keeps LIA's note and the sources consulted. Three views, which change nothing:<br>• <strong>Initial</strong>: your document before the proposal<br>• <strong>Revision</strong>: the changes, starting at the first one; <strong>Previous change</strong> and <strong>Next change</strong> go from one to the next<br>• <strong>Final</strong>: your document as it will be once accepted<br><br>Then three choices:<br>• <strong>Accept</strong>: the document becomes exactly what <strong>Final</strong> shows, as a new version, and opens on the start of the first change, the cursor placed there<br>• <strong>Modify</strong>: you edit the proposal in place; your own additions and removals show the same way. Put the cursor on a change, LIA's or yours, then <strong>Remove this change</strong> to keep that passage as it was. <strong>Discard my changes</strong> goes back to LIA's proposal<br>• <strong>Dismiss</strong>: nothing changes<br><br><strong>📱 On a phone,</strong> the views and the buttons stand above the document.<br><br><strong>✋ Your modifications wait for your decision:</strong> if you close the proposals, choose another one or leave the page while you are modifying one, LIA asks first.<br><br><strong>ℹ️ In a Word document,</strong> LIA can also remove, add or restyle paragraphs; tracked changes by other people that the document already held stay as they are.<br><br><strong>Proposal history</strong> keeps the document's proposals with their status: pending, accepted, dismissed, or outdated when the document has changed since. An outdated proposal can no longer be accepted: make the request again."
+            "answer": "A proposal opens by itself in your document, as tracked changes: what LIA adds is in green, what it removes is struck through in red, the formatting it changes in orange. The panel keeps LIA's note and the sources consulted. Three views, which change nothing:<br>• <strong>Initial</strong>: your document before the proposal<br>• <strong>Revision</strong>: the changes, starting at the first one; <strong>Previous change</strong> and <strong>Next change</strong> go from one to the next<br>• <strong>Final</strong>: your document as it will be once accepted<br><br>Then three choices:<br>• <strong>Accept</strong>: the document becomes exactly what <strong>Final</strong> shows, as a new version, and opens on the start of the first change, the cursor placed there<br>• <strong>Modify</strong>: you edit the proposal in place; your own additions and removals show the same way. Put the cursor on a change, LIA's or yours, then <strong>Remove this change</strong> to keep that passage as it was. <strong>Discard my changes</strong> goes back to LIA's proposal<br>• <strong>Dismiss</strong>: nothing changes<br><br><strong>📱 On a phone,</strong> the views and the buttons stand above the document.<br><br><strong>✋ Your modifications wait for your decision:</strong> if you close the proposals, choose another one or leave the page while you are modifying one, LIA asks first.<br><br><strong>ℹ️ In a Word document,</strong> LIA can also remove, add or restyle paragraphs; tracked changes by other people that the document already held stay as they are.<br><br><strong>Proposal history</strong> keeps the document's proposals with their status: pending, accepted, dismissed, or outdated when the document has changed since. An outdated proposal can no longer be accepted: make the request again."
           },
           "q7": {
             "question": "Can I keep LIA from changing some passages?",
@@ -14645,7 +15517,7 @@
           },
           "q8": {
             "question": "How do I get back an earlier version, or retrieve my file?",
-            "answer": "The <strong>History</strong> tab lists every version: creation, import, edit, accepted proposal, restoration. Open a row to read what that version changed: additions in green, deletions struck through in red. A Word document is shown on its page, formatted as in the editor; a text or Markdown document, as a single text. The version opens on the first change, and <strong>Previous change</strong> and <strong>Next change</strong> go from one to the next. You can also download that version, or go back to it with <strong>Restore this version</strong> — nothing is lost: restoring adds a version, it erases none.<br><br><strong>⬇️ Retrieve the file:</strong> the <strong>Manage</strong> menu downloads the saved version or the original you imported. It can also copy the document to a knowledge space (<strong>Copy to Knowledge</strong>) or to your online file storage, if an account is connected (<strong>Copy to Drive</strong>). The copy is the version saved at that moment: it does not follow your later edits.<br><br><strong>📝 For a Word document,</strong> a version that comes from an accepted proposal offers <strong>Download Word with tracked changes</strong>: LIA's changes appear there as tracked changes, like a review made in Word."
+            "answer": "The <strong>History</strong> tab lists every version: creation, import, edit, accepted proposal, restoration. Open a row to read what that version changed: additions in green, deletions struck through in red. A Word document is shown on its page, formatted as in the editor; a text or Markdown document, as a single text. In a Word document, changed formatting is marked in orange; a change the tracked marks cannot show (a heading, a list, a picture, a table, a link) marks its paragraph with a bar in the margin: orange when the paragraph changed, green when it was added; a change of page layout is said above the page. The version opens on the first change, and <strong>Previous change</strong> and <strong>Next change</strong> go from one to the next. You can also download that version, or go back to it with <strong>Restore this version</strong> — nothing is lost: restoring adds a version, it erases none.<br><br><strong>⬇️ Retrieve the file:</strong> the <strong>Manage</strong> menu downloads the saved version or the original you imported. It can also copy the document to a knowledge space (<strong>Copy to Knowledge</strong>) or to your online file storage, if an account is connected (<strong>Copy to Drive</strong>). The copy is the version saved at that moment: it does not follow your later edits.<br><br><strong>📝 For a Word document,</strong> a version that comes from an accepted proposal offers <strong>Download Word with tracked changes</strong>: LIA's changes appear there as tracked changes, like a review made in Word."
           },
           "q9": {
             "question": "What does it cost, and what are the limits?",
@@ -14654,6 +15526,10 @@
           "q10": {
             "question": "Do my documents stay private?",
             "answer": "Yes. Your library is visible to you alone, and the content of your documents is encrypted on the server. They are not a conversation: they do not feed your long-term memory, and the chat assistant has no access to them.<br><br><strong>🤖 What LIA reads:</strong> only what a request made in Writing needs. The useful text is then sent to the AI model your instance uses for Writing, and what LIA consulted to answer (your document, your knowledge, a web search) appears in your <strong>Transparency registers</strong>. A document you copy into a knowledge space yourself does become a source the chat can find.<br><br>Your documents are part of your account's export and are deleted with it. If your administrator switches Writing off, its entry leaves the menu and nothing more is written there, but nothing is deleted: your documents stay readable and downloadable by opening its page's address directly, remain in your account's export, and become editable again as soon as Writing is switched back on."
+          },
+          "q11": {
+            "question": "Can LIA insert an image or a chart where I am writing?",
+            "answer": "Yes, in a Word document. The <strong>Insert</strong> bar offers <strong>Generate an image</strong>: describe it, and LIA draws it with your instance's image model, at the quality and size of your image settings, then places it at the cursor. <strong>Chart from the selection</strong> reads the table or the series of figures you selected and draws the chart from those exact values, after the selection: when its reading does not match the selected figures exactly, no chart is drawn.<br><br><strong>💶 Cost:</strong> an image is billed by the image model and added to the document's AI usage; a chart has a model read the data, counted the same way. Both count in your usage limits and in Writing's own caps.<br><br><strong>📁 Kept:</strong> every figure is also a generated file of your account: an image that could not be placed can be inserted again from the panel, or found in your generated files."
           }
         }
       }
@@ -15259,6 +16135,14 @@
       "tick_in_place": {
         "title": "A ticked task stays where you ticked it",
         "desc": "Tick a task in any view and it shows done right where it is, the keyboard still on it; the list reorders only once your provider has confirmed."
+      },
+      "version_on_its_page": {
+        "title": "A version, on its own page",
+        "desc": "A Word version opens on its formatted page, its changes marked there: additions in green, deletions struck through, changed formatting in orange, and a paragraph whose change cannot be marked is outlined in the margin. A version you just opened comes back at once."
+      },
+      "camera_witness": {
+        "title": "A camera that says it is on",
+        "desc": "In a Live session the camera is off at every start. Turned on, a preview and a red dot stay in view, and it turns itself off when the session sleeps, when you leave the page or when the connection drops."
       }
     },
     "scenes": {
@@ -15728,6 +16612,17 @@
       "tick_in_place": {
         "task": "Send the quote",
         "done": "Completed"
+      },
+      "version_on_its_page": {
+        "version": "Version",
+        "added": "Added",
+        "removed": "Removed",
+        "formatting": "Formatting"
+      },
+      "camera_witness": {
+        "show": "Show my camera to LIA",
+        "sees": "LIA sees your camera",
+        "asleep": "On standby — camera off"
       }
     },
     "craft": {
@@ -16609,17 +17504,26 @@
         "mail_match": "An email matches",
         "document_added": "A document was added",
         "calendar_event": "An event is coming up",
-        "page_change": "A web page changes"
+        "page_change": "A web page changes",
+        "news_match": "An article of my News matches",
+        "sms_received": "An SMS is received",
+        "health_threshold": "A health measure reaches a level",
+        "ticket_needs_me": "A Workboard ticket is waiting on me",
+        "birthday_upcoming": "A contact's birthday is coming"
       },
       "query_label": {
         "mail_match": "Filter (subject or sender)",
         "calendar_event": "Title filter (optional)",
-        "page_change": "Only lines containing (optional)"
+        "page_change": "Only lines containing (optional)",
+        "news_match": "Filter (title or preview)",
+        "sms_received": "Sender or text filter (optional)"
       },
       "query_ph": {
         "mail_match": "e.g. invoice",
         "calendar_event": "e.g. dentist",
-        "page_change": "e.g. € or in stock"
+        "page_change": "e.g. € or in stock",
+        "news_match": "e.g. climate",
+        "sms_received": "e.g. delivery"
       },
       "query_required": "A filter is required for this condition.",
       "requires_approval": "Ask me before running",
@@ -16645,7 +17549,33 @@
       "page_url_ph": "https://…",
       "page_url_hint": "LIA reads this public page itself, with no model, and runs the routine only when new lines appear on it. A page drawn by scripts, or reserved to signed-in accounts, may show it nothing.",
       "url_required": "Give the address of the page to watch.",
-      "url_invalid": "Give a full web address, starting with https://"
+      "url_invalid": "Give a full web address, starting with https://",
+      "source_hint": {
+        "news_match": "LIA reads the articles it keeps for your News, with no model. Articles already there when the routine is created count too.",
+        "sms_received": "LIA reads the SMS received lately, with no model, if you allowed the assistant to read them. Those already received when the routine is created count too.",
+        "health_threshold": "LIA reads today's health measures, with no model, and starts the routine once a day, when the level is reached.",
+        "ticket_needs_me": "A ticket waiting on you, or late on your board. One that needs you again later counts again.",
+        "birthday_upcoming": "LIA reads your contact book a few times a day and starts the routine once per birthday."
+      },
+      "health_metric": "Measure",
+      "health_metric_option": {
+        "steps": "Steps of the day",
+        "heart_rate": "Average heart rate of the day"
+      },
+      "health_direction": "Starts when the value is",
+      "health_direction_option": {
+        "above": "at or above",
+        "below": "at or below"
+      },
+      "health_value": "Level",
+      "health_unit": {
+        "steps": "steps",
+        "heart_rate": "bpm"
+      },
+      "value_required": "Enter a level above zero.",
+      "birthday_days": "Days ahead (0 = on the day)",
+      "days_invalid": "Enter a number of days from 0 to {{max}}.",
+      "condition_cadence_hours": "Checked about every {{hours}} h, day and night — at most {{max}} runs a day."
     },
     "days": {
       "d1": "Mon",
@@ -16934,7 +17864,7 @@
       },
       "voice_mode": {
         "title": "Voice, transcription and local wake word",
-        "description": "Talk to her through local or remote transcription (the remote engine is named), and listen to LIA in the male or female voice you choose from the engine’s voices, limited to your language if you wish. Five speech engines are offered, including Fish Audio, and some can perform sighs and laughs. The French wake word is detected in the browser and is still in beta. An experimental Simli face can accompany voice comments and Live mode, on your key and after you switch it on explicitly; Simli can eat into your plan during silences."
+        "description": "Talk to her through local or remote transcription (the remote engine is named), and listen to LIA in the male or female voice you choose from the engine’s voices, limited to your language if you wish. Six speech engines are offered, including Fish Audio and an Ollama server your instance runs, and some can perform sighs and laughs. The French wake word is detected in the browser and is still in beta. An experimental Simli face can accompany voice comments and Live mode, on your key and after you switch it on explicitly; Simli can eat into your plan during silences."
       },
       "natural_language": {
         "title": "Natural language",
@@ -16986,7 +17916,7 @@
       },
       "conditional_routines": {
         "title": "Routines that wait for their condition",
-        "description": "A routine doesn’t need a fixed time. It can wait for a condition: a task going overdue, an email matching what you are watching for, the weather changing in the next few hours (read from Google Weather), a document added, an event coming up, a public web page that changes, a price for instance. It can also start when another system calls it, at its own address, with a signed request. If you wish, it proposes what it is about to do before acting. From your briefing, you put an awaited email under watch in one tap, by sender. A week view shows all your routines, hours from top to bottom and days from left to right, each cell colored by what actually happened."
+        "description": "A routine doesn’t need a fixed time. It can wait for a condition: a task going overdue, an email matching what you are watching for, the weather changing in the next few hours (read from Google Weather), a document added, an event coming up, a public web page that changes, a price for instance. Or for what LIA keeps itself — an article of your News, an incoming SMS, a health measure reaching a level, a Workboard ticket waiting on you — or for a contact’s birthday. It can also start when another system calls it, at its own address, with a signed request. If you wish, it proposes what it is about to do before acting. From your briefing, you put an awaited email under watch in one tap, by sender. A week view shows all your routines, hours from top to bottom and days from left to right, each cell colored by what actually happened."
       },
       "memory": {
         "title": "Contextual memory",
@@ -17054,7 +17984,7 @@
       },
       "skills": {
         "title": "Skills with cards and mini-apps",
-        "description": "Give LIA tailor-made skills. Describe one in your own words: the built-in generator writes it and offers it to you, and one click installs it. You can also pick one from the public skills.sh library, after reading it. A skill can show a card, a dashboard or a mini-app in the chat, or run its own commands in a throwaway container and hand you back files. A skill from elsewhere runs in isolation and never touches your connectors. Each skill shows how often you use it, and one you replaced keeps a previous version to restore."
+        "description": "Give LIA tailor-made skills. Describe one in your own words: the built-in generator writes it and offers it to you, and one click installs it. You can also pick one from the public skills.sh library, after reading it. A skill can show a card, a dashboard or a mini-app in the chat, or run its own commands in a throwaway container and hand you back files. A skill from elsewhere runs in isolation and never touches your connectors. Each skill can keep the API keys you type for it, each one sent to its own service alone. Each skill shows how often you use it, and one you replaced keeps a previous version to restore."
       },
       "health_metrics": {
         "title": "Health data",
@@ -17138,7 +18068,7 @@
       },
       "plugins": {
         "title": "Plugins (Agent Plugins standard)",
-        "description": "Bundle several capabilities into one package: LIA supports the skills and MCP servers of the Agent Plugins v1 standard. Install a plugin from a ZIP file or an HTTPS link, then see the status of each component: installed, skipped with its reason, or removed. You can later uninstall it from the app. What you can reuse from a plugin depends on what it contains and on the features LIA supports."
+        "description": "Bundle several capabilities into one package: LIA supports the skills and MCP servers of the Agent Plugins v1 standard. Install a plugin from a ZIP file or an HTTPS link, then see the status of each component: installed, skipped with its reason, or removed. You can later uninstall it from the app. Keys typed once for a plugin serve all of its skills. What you can reuse from a plugin depends on what it contains and on the features LIA supports."
       },
       "environment": {
         "title": "Weather, air quality and pollen",
@@ -17162,7 +18092,7 @@
       },
       "live_voice": {
         "title": "Talk with her live, on your own key",
-        "description": "One entry in the voice menu, and you are talking with LIA in real time: she answers while she listens, you can interrupt her, and captions scroll in a band above the thread. You connect the live model yourself: Gemini Live, GPT-Live, or your ElevenLabs or Fish Audio agent. The voice holds the conversation and hands every request to the chat, which handles it while you talk, confirmations and cost display included. A direct session lets her read your data aloud without acting on anything. In both, she speaks in the personality you chose. A silence puts it on standby: the connection closes, nothing is billed, and a tap wakes it up. You are always the one who ends it. What the provider bills is shown, never recorded."
+        "description": "One entry in the voice menu, and you are talking with LIA in real time: she answers while she listens, you can interrupt her, and captions scroll in a band above the thread. You connect the live model yourself: Gemini Live, GPT-Live, or your ElevenLabs or Fish Audio agent. The voice holds the conversation and hands every request to the chat, which handles it while you talk, confirmations and cost display included. A direct session lets her read your data aloud without acting on anything. In both, she speaks in the personality you chose, and with a model that sees, she can also look through your camera when you turn it on. A silence puts it on standby: the connection closes, nothing is billed, and a tap wakes it up. You are always the one who ends it. What the provider bills is shown, never recorded."
       },
       "chat_sync": {
         "title": "Your discussions, everywhere",
@@ -17290,7 +18220,7 @@
       },
       "writing": {
         "title": "Writing: a workshop for your documents",
-        "description": "Open Writing for your text, Markdown and Word documents: create or import one, write in the page, and saving happens on its own. Ask LIA to rephrase, proofread, shorten, simplify, expand, translate or follow your own request, or to summarise, check the facts and suggest an outline without changing a word. The panel always says which part it works on: your selection, the section, the paragraph, the cursor or the whole document."
+        "description": "Open Writing for your text, Markdown and Word documents: create or import one, write in the page, and saving happens on its own. Ask LIA to rephrase, proofread, shorten, simplify, expand, translate or follow your own request, or to summarise, check the facts and suggest an outline without changing a word. In a Word document, LIA also draws an image at your cursor, or a chart from exactly the figures you selected. The panel always says which part it works on: your selection, the section, the paragraph, the cursor or the whole document."
       },
       "writing_proposals": {
         "title": "Tracked changes, never a silent rewrite",
@@ -17298,7 +18228,7 @@
       },
       "writing_versions": {
         "title": "Every version, and your original",
-        "description": "Each save, accepted proposal or restoration adds a version, with its differences shown in green and struck through; restoring erases nothing. The file you imported downloads unchanged at any time, a version from an accepted proposal downloads as Word with its tracked changes, and a copy can go to a knowledge space or to Drive. Each request to LIA shows its tokens and its cost in euros."
+        "description": "Each save, accepted proposal or restoration adds a version, with its differences shown in green and struck through, a Word version on its formatted page with changed formatting in orange; restoring erases nothing. The file you imported downloads unchanged at any time, a version from an accepted proposal downloads as Word with its tracked changes, and a copy can go to a knowledge space or to Drive. Each request to LIA shows its tokens and its cost in euros."
       },
       "media_tv": {
         "title": "Media: tonight's TV guide",
@@ -17714,7 +18644,7 @@
         "b3_d": "Record the meeting, review the decisions and action items, then share the PDF. Once the minutes are indexed, you can find them again in conversation.",
         "b4_t": "During: speak and interrupt naturally.",
         "b4_d": "Live, where you can both talk at the same time, works with your Gemini Live, OpenAI or ElevenLabs key. The requests the voice hands to LIA go through her usual engine, with its context and its controls. The models, the voices and what the voice can hand over vary by provider.",
-        "how": "42 agents working in parallel · live voice sessions on your own Gemini, OpenAI or ElevenLabs key · five voice engines, including Fish Audio · phone calls placed by LIA through your ElevenLabs connector · browser control · Philips Hue · images and diagrams on demand.",
+        "how": "42 agents working in parallel · live voice sessions on your own Gemini, OpenAI, ElevenLabs or Fish Audio key · six voice engines, including Fish Audio · phone calls placed by LIA through your ElevenLabs connector · browser control · Philips Hue · images and diagrams on demand.",
         "catalog_hint": "{{count}} detailed capabilities",
         "v_query": "\"a reminder the day before each of my meetings\"",
         "v_t1": "📅 Calendar",
@@ -19750,12 +20680,12 @@
       "skills-system": {
         "title": "Skills: teaching LIA your way of doing things",
         "excerpt": "A skill is an instruction sheet that teaches LIA a method, a format or a small program. Here is what it can contain, how to create one just by chatting, and how LIA protects herself from skills written by others.",
-        "body": "<h2>The problem</h2><p>You have habits LIA can't guess. Your weekly review always follows the same order, your meeting notes have a precise format, you prefer a weather table to a paragraph. Explaining it again every time is tedious, and the result varies from one time to the next.</p><h2>What I wanted</h2><p>I wanted this know-how to be written once, in a format a human can read, and for LIA to use it when it applies. That's a <strong>skill</strong>: a SKILL.md file, in the open agentskills.io format that other assistants share, with a name, a description and instructions. It can also bring reference documents, templates and scripts. Depending on its type, a skill:</p><ul><li>gives expert instructions, for example for writing a professional letter;</li><li>describes a method LIA applies with her own tools;</li><li>sets a <strong>plan template</strong>, like a morning briefing that gathers calendar, tasks, weather and e-mails;</li><li>runs a small script that produces an interactive widget (a map, a month calendar) or an image (a QR code, a chart). A widget stays attached to its message and reopens after a reload.</li></ul><h2>How it works</h2><p>At first, LIA only reads the name and description of your skills. When your request matches one of them, she loads its instructions, then its files if she needs them: a big skill costs nothing as long as it isn't used. A plan template declared as fixed, when it matches your request, runs directly, without LIA having to build a plan, which is faster and costs less. If it includes a step on a service you haven't connected, that step is simply skipped. A badge on the answer tells you which skill was used.</p><p>To create one, the simplest way is to ask: “create a skill that shows a QR code”. LIA asks you a few questions, picks the right type, writes and checks the skill, then offers it to you on a card with its name, its description and its files. Nothing is installed without your click. You can also ask her to modify one of your skills: she rereads the whole package and regenerates it entirely, so that the description, scripts and documents stay consistent, then shows you what will be replaced, added and removed.</p><p>For a game, a quiz or a calculator you want once, no skill is needed: ask LIA, and the page runs in the conversation.</p><h2>Scripts, under a bell jar</h2><p>By default, a skill script runs in a <strong>disposable container</strong>, created for that call and destroyed right after: no network, no special rights, limited memory and time, and nothing of LIA's inside, neither her code nor your credentials. If that container can't start, the script doesn't run: there's no fallback to a less protected mode. A command that needs to download a package names the sites it wants to reach; it then goes through a single intermediary, to those sites only, once you or the administrator have authorized them. The files it produces come back to you in your gallery, after a check that their content really matches their type.</p><h2>Skills written by others</h2><p>From the settings, you can search the public <strong>skills.sh</strong> library or read a GitHub address. You read a skill before installing it: its source, its exact version, each of its files and what the published audits say. A skill judged too risky is refused, and what gets installed is exactly what you read.</p><p>A skill from the library, from a web address or from a plugin was written elsewhere, and LIA treats it that way. Its instructions run separately, with its own files and those you attach, without access to your mailbox, your calendar or your connectors. It displays no image loaded from the web and no widget, and triggers no plan template. A skill you import from your own file, on the other hand, works with your connected data: only keep the ones whose source you know.</p><h2>The limits</h2><ul><li>There's no full version history: a replaced skill keeps only its previous version, which you can restore, hence the card that details the changes before your click.</li><li>Skills shipped with LIA and those from a library or a plugin can't be modified by chatting: the former are maintained by the administrator, the latter follow their source.</li><li>The number and size of skills are capped by your instance.</li></ul><p>Read more: <a href=\"/en/blog/mcp-protocol\">Plugging your own tools into LIA with MCP</a>; <a href=\"/en/blog/sub-agents\">LIA's ephemeral experts: delegating an analysis without losing control</a>.</p>"
+        "body": "<h2>The problem</h2><p>You have habits LIA can't guess. Your weekly review always follows the same order, your meeting notes have a precise format, you prefer a weather table to a paragraph. Explaining it again every time is tedious, and the result varies from one time to the next.</p><h2>What I wanted</h2><p>I wanted this know-how to be written once, in a format a human can read, and for LIA to use it when it applies. That's a <strong>skill</strong>: a SKILL.md file, in the open agentskills.io format that other assistants share, with a name, a description and instructions. It can also bring reference documents, templates and scripts. Depending on its type, a skill:</p><ul><li>gives expert instructions, for example for writing a professional letter;</li><li>describes a method LIA applies with her own tools;</li><li>sets a <strong>plan template</strong>, like a morning briefing that gathers calendar, tasks, weather and e-mails;</li><li>runs a small script that produces an interactive widget (a map, a month calendar) or an image (a QR code, a chart). A widget stays attached to its message and reopens after a reload.</li></ul><h2>How it works</h2><p>At first, LIA only reads the name and description of your skills. When your request matches one of them, she loads its instructions, then its files if she needs them: a big skill costs nothing as long as it isn't used. A plan template declared as fixed, when it matches your request, runs directly, without LIA having to build a plan, which is faster and costs less. If it includes a step on a service you haven't connected, that step is simply skipped. A badge on the answer tells you which skill was used.</p><p>To create one, the simplest way is to ask: “create a skill that shows a QR code”. LIA asks you a few questions, picks the right type, writes and checks the skill, then offers it to you on a card with its name, its description and its files. Nothing is installed without your click. You can also ask her to modify one of your skills: she rereads the whole package and regenerates it entirely, so that the description, scripts and documents stay consistent, then shows you what will be replaced, added and removed.</p><p>For a game, a quiz or a calculator you want once, no skill is needed: ask LIA, and the page runs in the conversation.</p><h2>Scripts, under a bell jar</h2><p>By default, a skill script runs in a <strong>disposable container</strong>, created for that call and destroyed right after: no network, no special rights, limited memory and time, and nothing of LIA's inside, neither her code nor your credentials. If that container can't start, the script doesn't run: there's no fallback to a less protected mode. A command that needs to download a package names the sites it wants to reach; it then goes through a single intermediary, to those sites only, once you or the administrator have authorized them. If it needs a key for a service, you type it in the skill's “Keys” panel along with that service's address, which you authorize at the same time: the key is kept encrypted and never shown again, and the command only receives a stand-in, which the intermediary swaps for the real key on that address alone. The files it produces come back to you in your gallery, after a check that their content really matches their type.</p><h2>Skills written by others</h2><p>From the settings, you can search the public <strong>skills.sh</strong> library or read a GitHub address. You read a skill before installing it: its source, its exact version, each of its files and what the published audits say. A skill judged too risky is refused, and what gets installed is exactly what you read.</p><p>A skill from the library, from a web address or from a plugin was written elsewhere, and LIA treats it that way. Its instructions run separately, with its own files and those you attach, without access to your mailbox, your calendar or your connectors, even when it uses a key you typed for it. It displays no image loaded from the web and no widget, and triggers no plan template. A skill you import from your own file, on the other hand, works with your connected data: only keep the ones whose source you know.</p><h2>The limits</h2><ul><li>There's no full version history: a replaced skill keeps only its previous version, which you can restore, hence the card that details the changes before your click.</li><li>Skills shipped with LIA and those from a library or a plugin can't be modified by chatting: the former are maintained by the administrator, the latter follow their source.</li><li>The number and size of skills are capped by your instance.</li></ul><p>Read more: <a href=\"/en/blog/mcp-protocol\">Plugging your own tools into LIA with MCP</a>; <a href=\"/en/blog/sub-agents\">LIA's ephemeral experts: delegating an analysis without losing control</a>.</p>"
       },
       "voice-mode": {
         "title": "Talking to LIA when typing is a pain",
         "excerpt": "Dictate a question, listen to the answer, talk in real time or let LIA call you: here are the ways to speak with LIA, what stays on your server and what goes to a provider.",
-        "body": "<h2>Why voice</h2><p>There are moments when typing is a pain: hands covered in flour, in the car, while walking. Speaking is more natural. But voice raises two questions a keyboard doesn't: where does the recording of what you say go, and how much does each sentence read aloud cost?</p><h2>What I wanted</h2><p>I wanted voice to be another way of using the same assistant, with the same memory, the same confirmations and the same limits as the written chat. And I wanted your voice to stay on your server by default.</p><h2>Dictate and listen</h2><p>The simplest way: hold the send button, speak, let go. LIA transcribes and puts the text in the input box, where you can reread it before sending. You can also turn on <strong>hands-free mode</strong> from the chat header: one tap starts listening, which stops by itself after a short silence. With the interface in French, you can say “Dis LIA” to talk to her, or “LIA, stop” to cut her voice while she's reading. These phrases are recognized in your browser, without sending any sound.</p><p>Transcription happens <strong>on your server</strong> by default, with a local speech recognition model: it's free, and the audio doesn't leave. If you want more accuracy, in a noisy environment for example, you can choose in the settings the remote engine your administrator has configured. The settings name it, so you know who receives your voice, and the cost of each transcription shows on your bubble.</p><p>The other way round, if you turn it on, LIA reads her answers aloud with the voice you choose for her. The engine is configured by the administrator; there's a free one, and for the others a small badge shows what the reading cost. Reading starts as soon as the first sentence is ready, while the rest is still being written. And LIA knows that the period in “3.5 degrees” doesn't end a sentence.</p><h2>A real conversation, in real time</h2><p><strong>Live mode</strong> goes further: you speak, LIA answers right away, and you can interrupt her. It runs on a real-time voice model you connect with your own key (Gemini, OpenAI or an ElevenLabs agent). I made a simple choice: the voice holds the conversation, and LIA does the work. When you ask for information or an action, the voice passes the request to LIA, who handles it like a chat message, with the same confirmations. The answer shows up in the thread while you talk, and if LIA has a question for you, it's the voice that asks it.</p><p>After a silence, the session goes to <strong>sleep</strong> without stopping: the connection to the provider closes and nothing is billed. One tap wakes it up, with LIA's current context. You're the one who ends the session, unless it sleeps for too long. Either way, a card sums up its duration, your requests and what LIA spent.</p><p>Where the model allows it, a <strong>Live direct</strong> session lets the voice read your data itself (calendar, e-mails, contacts, weather) in the domains you allow, without acting on anything. Your words are then relayed to the chat as a message from you. It answers faster, but it costs more at the provider.</p><p>In both modes, and when LIA calls you, the voice speaks in the personality you chose for her: her words, her manner and her humour follow it, the facts never do. When she calls someone else on your behalf, she stays cordial.</p><h2>When LIA calls you</h2><p>If you've set up telephony, you can also declare your number: LIA calls you once and reads you a code that you type back in. From then on, “call me at 8 a.m. to go over my day” makes your phone ring, including from a routine. What you ask during the call comes back to the chat as a message from you, with the same confirmations. The details are in <a href=\"/en/faq#faq-telephony\">the phone FAQ</a>.</p><h2>What goes out, and what it costs</h2><ul><li>In Live mode, your voice goes from your browser straight to the provider you chose, which bills you on your key. LIA shows you an estimate when the rate is known, without recording it, since it's your key.</li><li>What LIA herself spends to handle your requests counts toward your usage, like a written message. Remote transcription and paid reading count too, with no separate quota.</li><li>Hands-free mode and reading aloud are off at first: you're the one who turns them on.</li><li>The phrases “Dis LIA” and “LIA, stop” are in beta and only exist in French for now. In other languages, just tap the button.</li></ul><p>Read more: <a href=\"/en/blog/privacy-by-design\">Your data stays yours: what LIA keeps, shows and erases</a>; <a href=\"/en/blog/reminders-scheduling\">Reminders and routines: let LIA take care of the timing</a>.</p>"
+        "body": "<h2>Why voice</h2><p>There are moments when typing is a pain: hands covered in flour, in the car, while walking. Speaking is more natural. But voice raises two questions a keyboard doesn't: where does the recording of what you say go, and how much does each sentence read aloud cost?</p><h2>What I wanted</h2><p>I wanted voice to be another way of using the same assistant, with the same memory, the same confirmations and the same limits as the written chat. And I wanted your voice to stay on your server by default.</p><h2>Dictate and listen</h2><p>The simplest way: hold the send button, speak, let go. LIA transcribes and puts the text in the input box, where you can reread it before sending. You can also turn on <strong>hands-free mode</strong> from the chat header: one tap starts listening, which stops by itself after a short silence. With the interface in French, you can say “Dis LIA” to talk to her, or “LIA, stop” to cut her voice while she's reading. These phrases are recognized in your browser, without sending any sound.</p><p>Transcription happens <strong>on your server</strong> by default, with a local speech recognition model: it's free, and the audio doesn't leave. If you want more accuracy, in a noisy environment for example, you can choose in the settings the remote engine your administrator has configured, at a provider or on the instance's own Ollama server, which bills nothing. The settings name it, so you know who receives your voice, and the cost of each transcription shows on your bubble.</p><p>The other way round, if you turn it on, LIA reads her answers aloud with the voice you choose for her. The engine is configured by the administrator; some are free, like the instance's own Ollama server, which speaks with the voices of the chosen model, and for the others a small badge shows what the reading cost. Reading starts as soon as the first sentence is ready, while the rest is still being written. And LIA knows that the period in “3.5 degrees” doesn't end a sentence.</p><h2>A real conversation, in real time</h2><p><strong>Live mode</strong> goes further: you speak, LIA answers right away, and you can interrupt her. It runs on a real-time voice model you connect with your own key (Gemini, OpenAI or an ElevenLabs agent). I made a simple choice: the voice holds the conversation, and LIA does the work. When you ask for information or an action, the voice passes the request to LIA, who handles it like a chat message, with the same confirmations. The answer shows up in the thread while you talk, and if LIA has a question for you, it's the voice that asks it. If the voice model can see, and LIA knows what its images cost, the “Show my camera to LIA” button beside the microphone lets it look through your computer's webcam or your phone's front or back camera: still images, one a second at most, and only while you talk with LIA. The camera is off at the start of every session, a preview and a red dot show when it's on, and it turns off when the session goes to sleep, when you leave the page, when the connection drops (one press turns it back on) and at the end.</p><p>After a silence, the session goes to <strong>sleep</strong> without stopping: the connection to the provider closes and nothing is billed. One tap wakes it up, with LIA's current context. You're the one who ends the session, unless it sleeps for too long. Either way, a card sums up its duration, your requests and what LIA spent.</p><p>Where the model allows it, a <strong>Live direct</strong> session lets the voice read your data itself (calendar, e-mails, contacts, weather) in the domains you allow, without acting on anything. Your words are then relayed to the chat as a message from you. It answers faster, but it costs more at the provider.</p><p>In both modes, and when LIA calls you, the voice speaks in the personality you chose for her: her words, her manner and her humour follow it, the facts never do. When she calls someone else on your behalf, she stays cordial.</p><h2>When LIA calls you</h2><p>If you've set up telephony, you can also declare your number: LIA calls you once and reads you a code that you type back in. From then on, “call me at 8 a.m. to go over my day” makes your phone ring, including from a routine. What you ask during the call comes back to the chat as a message from you, with the same confirmations. The details are in <a href=\"/en/faq#faq-telephony\">the phone FAQ</a>.</p><h2>What goes out, and what it costs</h2><ul><li>In Live mode, your voice, and your camera's images when you show it, go from your browser straight to the provider you chose, which bills you on your key. LIA shows you an estimate when the rate is known, without recording it, since it's your key.</li><li>What LIA herself spends to handle your requests counts toward your usage, like a written message. Remote transcription and paid reading count too, with no separate quota.</li><li>Hands-free mode and reading aloud are off at first: you're the one who turns them on.</li><li>The phrases “Dis LIA” and “LIA, stop” are in beta and only exist in French for now. In other languages, just tap the button.</li></ul><p>Read more: <a href=\"/en/blog/privacy-by-design\">Your data stays yours: what LIA keeps, shows and erases</a>; <a href=\"/en/blog/reminders-scheduling\">Reminders and routines: let LIA take care of the timing</a>.</p>"
       },
       "knowledge-spaces": {
         "title": "Your documents, one question away: knowledge spaces",
@@ -19775,7 +20705,7 @@
       "reminders-scheduling": {
         "title": "Reminders and routines: let LIA take care of the timing",
         "excerpt": "A reminder alerts you at the right moment; a routine puts LIA to work at a set time or when something happens. Here is how both work, how they follow your local time, and what they don't do.",
-        "body": "<h2>The problem</h2><p>We forget things. Calling the plumber back, taking a medication, following up with a client on Friday. Reminder apps exist, but you have to open the right one, pick the date, the time, the repetition. And some things aren't reminders: you'd like someone to do the research for you every Monday, or to tell you as soon as a specific e-mail arrives.</p><h2>What I wanted</h2><p>I wanted you to say it the way you would to a person, “remind me tomorrow at 9 a.m. to call Mary”, and let LIA take care of the rest. I also wanted to separate two needs. A <strong>reminder</strong> alerts you at a given moment. A <strong>routine</strong> puts LIA to work: it carries out an instruction and gives you the result.</p><h2>Reminders</h2><p>You speak in everyday language: “in 30 minutes”, “Friday at 2:30 p.m.”, “tonight at 8”. LIA understands the time in your time zone and shows you the exact date on a card: the reminder is only created after you approve. A reminder can also <strong>repeat</strong>: every day at 8 a.m., on Mondays and Thursdays, on the 15th of each month, every two hours between 9 a.m. and 5 p.m., until a date or for a number of times. After each notification, LIA prepares the next one; when none are left, the reminder disappears. You can list, edit or cancel them, in the chat or in Tools › Reminders; when a reminder has just rung, its card lets you snooze that occurrence or confirm stopping its future occurrences.</p><p>When the time comes, LIA writes a short sentence with the personality you chose for her, drawing on what she knows about you. It goes out as a notification on your devices, even with the app closed, and stays in your conversation. If that sentence can't be written, you still get your reminder as you asked for it. And if your usage budget is used up at that moment, the reminder isn't lost: it waits and goes out as soon as you're no longer blocked.</p><h2>Routines</h2><p>A routine has a title, an instruction and a single clock. Either a <strong>schedule</strong>: “look up today's weather” every morning at 7 a.m., “summarize the AI news” on Monday, Wednesday and Friday. Or a <strong>condition</strong>: an overdue task, an e-mail matching a filter, an upcoming appointment, a document added, a change in the weather, a web page that changes. In that case, LIA checks the source on her own, day and night, and only runs the routine if something <strong>new</strong> shows up: the same e-mail doesn't trigger it twice, and a check that finds nothing creates nothing. Or the <strong>call of another system</strong>: the routine gets an address of its own, and a call signed with its secret starts it.</p><p>On the home page, an unread e-mail offers to watch for its sender's reply: LIA creates a routine that tells you as soon as they write, with a reminder of what it was about. Each routine has a button to try it right away, and a week view shows what ran, what failed and what's waiting.</p><h2>When the clock changes</h2><p>Everything is stored in universal time and displayed in your time. If you change time zones, your reminders and routines follow your local time: your 8 a.m. reminder keeps ringing at 8 a.m. wherever you are. The days of a repetition are computed one by one, so a switch to daylight saving time doesn't skip any of them.</p><h2>The limits</h2><ul><li>A routine runs without you. So it refuses any action that would need your confirmation, and says so. It can, however, write to your own address or call you on your verified number.</li><li>A routine that fails several times in a row pauses itself. You turn it back on once the problem is fixed.</li><li>When your usage budget is reached, routines wait, then resume when it renews.</li><li>What a condition detects at night is announced at night: routines have no quiet hours.</li><li>Asking for a routine in the chat creates a scheduled routine. For condition-based monitoring, use the editor or the e-mail card.</li><li>The number of routines is capped by your instance.</li></ul><p>Read more: <a href=\"/en/blog/proactive-notifications\">When LIA takes the initiative: useful notifications that don't overwhelm you</a>; <a href=\"/en/blog/human-in-the-loop\">Staying in control without being bothered: how LIA asks for your approval</a>.</p>"
+        "body": "<h2>The problem</h2><p>We forget things. Calling the plumber back, taking a medication, following up with a client on Friday. Reminder apps exist, but you have to open the right one, pick the date, the time, the repetition. And some things aren't reminders: you'd like someone to do the research for you every Monday, or to tell you as soon as a specific e-mail arrives.</p><h2>What I wanted</h2><p>I wanted you to say it the way you would to a person, “remind me tomorrow at 9 a.m. to call Mary”, and let LIA take care of the rest. I also wanted to separate two needs. A <strong>reminder</strong> alerts you at a given moment. A <strong>routine</strong> puts LIA to work: it carries out an instruction and gives you the result.</p><h2>Reminders</h2><p>You speak in everyday language: “in 30 minutes”, “Friday at 2:30 p.m.”, “tonight at 8”. LIA understands the time in your time zone and shows you the exact date on a card: the reminder is only created after you approve. A reminder can also <strong>repeat</strong>: every day at 8 a.m., on Mondays and Thursdays, on the 15th of each month, every two hours between 9 a.m. and 5 p.m., until a date or for a number of times. After each notification, LIA prepares the next one; when none are left, the reminder disappears. You can list, edit or cancel them, in the chat or in Tools › Reminders; when a reminder has just rung, its card lets you snooze that occurrence or confirm stopping its future occurrences.</p><p>When the time comes, LIA writes a short sentence with the personality you chose for her, drawing on what she knows about you. It goes out as a notification on your devices, even with the app closed, and stays in your conversation. If that sentence can't be written, you still get your reminder as you asked for it. And if your usage budget is used up at that moment, the reminder isn't lost: it waits and goes out as soon as you're no longer blocked.</p><h2>Routines</h2><p>A routine has a title, an instruction and a single clock. Either a <strong>schedule</strong>: “look up today's weather” every morning at 7 a.m., “summarize the AI news” on Monday, Wednesday and Friday. Or a <strong>condition</strong>: an overdue task, an e-mail matching a filter, an upcoming appointment, a document added, a change in the weather, a web page that changes, a contact's birthday coming up, and also what LIA keeps herself (an article in your News matching your words, an SMS received, a health measure reaching a level, a Workboard ticket waiting on you or running late). In that case, LIA checks the source on her own, day and night, and only runs the routine if something <strong>new</strong> shows up: the same e-mail doesn't trigger it twice, and a check that finds nothing creates nothing. If the watched feature is switched off, or your consent is missing, the routine says it isn't configured instead of waiting in silence. Or the <strong>call of another system</strong>: the routine gets an address of its own, and a call signed with its secret starts it.</p><p>On the home page, an unread e-mail offers to watch for its sender's reply: LIA creates a routine that tells you as soon as they write, with a reminder of what it was about. Each routine has a button to try it right away, and a week view shows what ran, what failed and what's waiting.</p><h2>When the clock changes</h2><p>Everything is stored in universal time and displayed in your time. If you change time zones, your reminders and routines follow your local time: your 8 a.m. reminder keeps ringing at 8 a.m. wherever you are. The days of a repetition are computed one by one, so a switch to daylight saving time doesn't skip any of them.</p><h2>The limits</h2><ul><li>A routine runs without you. So it refuses any action that would need your confirmation, and says so. It can, however, write to your own address or call you on your verified number.</li><li>A routine that fails several times in a row pauses itself. You turn it back on once the problem is fixed.</li><li>When your usage budget is reached, routines wait, then resume when it renews.</li><li>What a condition detects at night is announced at night: routines have no quiet hours.</li><li>Asking for a routine in the chat creates a scheduled routine. For condition-based monitoring, use the editor or the e-mail card.</li><li>The number of routines is capped by your instance.</li></ul><p>Read more: <a href=\"/en/blog/proactive-notifications\">When LIA takes the initiative: useful notifications that don't overwhelm you</a>; <a href=\"/en/blog/human-in-the-loop\">Staying in control without being bothered: how LIA asks for your approval</a>.</p>"
       },
       "sub-agents": {
         "title": "LIA's ephemeral experts: delegating an analysis without losing control",
@@ -19795,7 +20725,7 @@
       "observability": {
         "title": "Seeing what's going on: how LIA watches over itself",
         "excerpt": "When something slows down or breaks, someone has to see it before you do and understand why. Here's how LIA measures, traces and warns, and how it reads its own health.",
-        "body": "<h2>Why it matters to you</h2><p>LIA depends on many services: AI models, a database, your mailbox, your calendar, a search engine. Each one can fail quietly. The search provider answers slowly, a task queue gets stuck, a backup fails one night. If nobody sees it, you're the one who finds out, at the wrong moment, in the form of an empty answer or a reminder that never arrives.</p><p>I wanted the person who runs an instance to see these problems before their users do, to be able to trace them back to their cause, and to read numbers that tell the truth.</p><h2>Three ways of looking</h2><ul><li><strong>Metrics</strong>: hundreds of counters track requests, model calls, tokens consumed, costs, connectors or voice. About thirty dashboards make them readable.</li><li><strong>Logs</strong>: each event is written in a structured form and gathered in one place. Logs carry facts, like numbers, identifiers or error codes; people's words don't go into them.</li><li><strong>Traces</strong>: a trace follows a request from end to end, step by step. If the operator turns it on, a tool dedicated to AI models, Langfuse, also tracks each call: the model used, the tokens, the response time, the cost.</li></ul><p>These signals point to one another. A log line opens the trace of its request, a trace opens its logs and its metrics, a latency spike opens the exact example that caused it. Pages appear there under their shape, such as “a relationship's page”: the name or the search an address contains isn't shown.</p><p>Let's take a concrete case. An answer takes unusually long to arrive. The chat dashboard shows the rise; a click on the slowest point opens the trace of that turn; the trace shows that the wait comes from the search service, and its logs say which code it returned. Without these links, you'd have to match timestamps by hand.</p><h2>Getting warned</h2><p>So that the operator doesn't have to keep watching the screens, a core set of alerts is evaluated continuously and sent by email: API, database or cache unavailable, disk or memory full, server errors, answers too slow, failed backup, public address unreachable, certificate close to expiry. Each alert links to a written resolution procedure, and tests check that the threshold shown in the email is indeed the one that triggers it.</p><p>The slowness alert only looks at the turns a person is waiting for: a routine running at night keeps nobody waiting. And the chain that carries these signals is itself monitored: an alert warns you if logs get lost along the way.</p><h2>LIA reads its own health</h2><p>When the operator turns it on, LIA runs a regular check-up on itself: error rates, response times, model failures, disk, memory, database. Signals that describe the same failure are grouped into a single incident. A dedicated model reads the evidence collected and the procedure written for that case, then proposes a likely cause and actions. These are proposals for a person: nothing is executed. Administrators see everything on the Platform health page, with what the model read shown under each diagnosis.</p><p>For you, the effect is discreet: when a service is known to be down, LIA knows it before planning and works around it: you don't wait for a timeout to find out.</p><h2>Numbers that don't lie</h2><p>I also wanted these figures to be right. A tool often fails by returning a failure, without raising an error, and a counter that only watched errors would take it for a success. So a single criterion decides what counts as a success, for the registers as well as for the metrics. For search by meaning, when a call is retried, a counter says whether the caller finally got its result, so that a failure that was caught up doesn't inflate the error rate. Finally, a metric must be read by a dashboard, a rule or an alert: a new metric nobody reads fails the build, and the list of old ones still waiting to be wired can only get shorter.</p><h2>The limits</h2><p>All of this assumes the operator deploys the monitoring stack and sets up email sending. Without it, LIA works, but its health check-up is limited to its direct checks. An alert warns; it doesn't repair. And the most detailed log level, turned off in production, keeps more information: it's reserved for development. More details on <a href=\"/en/how#observability\">observability, on the technical side</a>.</p><p>Read more: <a href=\"/en/blog/progressive-steps\">Watching LIA work: the steps that show up while you wait</a>; <a href=\"/en/blog/llm-config-governance\">Tuning LIA's models without a restart, and without impossible configurations</a>.</p>"
+        "body": "<h2>Why it matters to you</h2><p>LIA depends on many services: AI models, a database, your mailbox, your calendar, a search engine. Each one can fail quietly. The search provider answers slowly, a task queue gets stuck, a backup fails one night. If nobody sees it, you're the one who finds out, at the wrong moment, in the form of an empty answer or a reminder that never arrives.</p><p>I wanted the person who runs an instance to see these problems before their users do, to be able to trace them back to their cause, and to read numbers that tell the truth.</p><h2>Three ways of looking</h2><ul><li><strong>Metrics</strong>: hundreds of counters track requests, model calls, tokens consumed, costs, connectors or voice. Thirty-five dashboards make them readable.</li><li><strong>Logs</strong>: each event is written in a structured form and gathered in one place. Logs carry facts, like numbers, identifiers or error codes; people's words don't go into them.</li><li><strong>Traces</strong>: a trace follows a request from end to end, step by step. If the operator turns it on, a tool dedicated to AI models, Langfuse, also tracks each call: the model used, the tokens, the response time, the cost. In the chat, the “Execution diagnostics” panel follows a request the same way, live, while it's open: steps, durations, tokens, euros, events and, on demand, the recorded facts; closed, it captures nothing.</li></ul><p>These signals point to one another. A log line opens the trace of its request, a trace opens its logs and its metrics, a latency spike opens the exact example that caused it. Pages appear there under their shape, such as “a relationship's page”: the name or the search an address contains isn't shown.</p><p>Let's take a concrete case. An answer takes unusually long to arrive. The chat dashboard shows the rise; a click on the slowest point opens the trace of that turn; the trace shows that the wait comes from the search service, and its logs say which code it returned. Without these links, you'd have to match timestamps by hand.</p><h2>Getting warned</h2><p>So that the operator doesn't have to keep watching the screens, a core set of alerts is evaluated continuously and sent by email: API, database or cache unavailable, database connections close to their limit, disk or memory full, server errors, chat turns or model calls that fail, answers too slow, background work that keeps failing, conversation state that can't be saved or reloaded, account connections refused, the instance's spending ceiling reached, failed backup, public address unreachable, certificate close to expiry. Each alert links to a written resolution procedure and only joins this core with test cases where it must fire and others where it must stay silent; tests also check that the threshold shown in the email, set for each environment, is indeed the one that triggers it.</p><p>The slowness alert only looks at the turns a person is waiting for: a routine running at night keeps nobody waiting. And the chain that carries these signals is itself monitored: an alert warns you if logs get lost along the way. If a server process dies abruptly in the middle of a task, the database itself attests its death, and whoever next needs what it held (a conversation, a Live session, a file being written) frees it; each recovery is counted and announced by an alert.</p><h2>LIA reads its own health</h2><p>When the operator turns it on, LIA runs a regular check-up on itself: error rates, response times, model failures, disk, memory, database. Signals that describe the same failure are grouped into a single incident. A dedicated model reads the evidence collected and the procedure written for that case, then proposes a likely cause and actions. These are proposals for a person: nothing is executed. Administrators see everything on the Platform health page, with what the model read shown under each diagnosis.</p><p>For you, the effect is discreet: when a service is known to be down, LIA knows it before planning and works around it: you don't wait for a timeout to find out.</p><h2>Numbers that don't lie</h2><p>I also wanted these figures to be right. A tool often fails by returning a failure, without raising an error, and a counter that only watched errors would take it for a success. So a single criterion decides what counts as a success, for the registers as well as for the metrics. For search by meaning, when a call is retried, a counter says whether the caller finally got its result, so that a failure that was caught up doesn't inflate the error rate. Finally, a metric must be read by a dashboard, a rule or an alert: a new metric nobody reads fails the build, and the list of old ones still waiting to be wired can only get shorter; a check also reads every dashboard panel and refuses one that claims what its data doesn't say.</p><h2>The limits</h2><p>All of this assumes the operator deploys the monitoring stack and sets up email sending. Without it, LIA works, but its health check-up is limited to its direct checks. An alert warns; it doesn't repair. And the most detailed log level, turned off in production, keeps more information: it's reserved for development. More details on <a href=\"/en/how#observability\">observability, on the technical side</a>.</p><p>Read more: <a href=\"/en/blog/progressive-steps\">Watching LIA work: the steps that show up while you wait</a>; <a href=\"/en/blog/llm-config-governance\">Tuning LIA's models without a restart, and without impossible configurations</a>.</p>"
       },
       "prompt-engineering": {
         "title": "LIA's instructions, written and reviewed like code",
@@ -19850,7 +20780,7 @@
       "llm-config-governance": {
         "title": "Tuning LIA's models without a restart, and without impossible configurations",
         "excerpt": "Changing a task's model should be simple for the administrator and free of surprises for everyone. Here's where these settings live, the safeguards that refuse what the provider would refuse, and the two ceilings that cap spending.",
-        "body": "<h2>The problem</h2><p>On a LIA instance, dozens of tasks call on a language model: understanding your request, planning, answering, summarizing a meeting, writing your journal, preparing a notification. An administrator must be able to change the model for one of them, because a provider raises its prices, a newer model comes out or a task answers badly.</p><p>If that change goes through a configuration file and a restart, people hesitate to make it. If it goes through a form that accepts anything, you end up saving a combination the provider will refuse on every call. And if nothing caps spending, an instance open to several accounts can cost much more than expected.</p><h2>What I wanted</h2><p>I wanted a single place for these settings, an immediate effect, and a screen that only offers what will work. I also wanted spending to have two clear ceilings: one for each account and one for the whole instance.</p><h2>How it works</h2><p>Each task has <strong>default values</strong>, written in the code and proven in use. In Administration › LLM Configuration, the administrator can override them, task by task: provider, model, temperature, response budget, timeout, reasoning depth. This override is saved in the database and applies to the next operations, without a restart. The “Reset” button clears it and goes back to the code's default. There's no hidden third source: an old model setting left in an environment file is ignored.</p><p>The screen also acts as a safeguard:</p><ul><li>It only offers the reasoning levels the chosen model accepts, and hides the settings that model can't receive.</li><li>A response budget is held to the model's known output cap. If you switch to a more limited model, LIA sends the smaller of the two numbers and says so.</li><li>Deep reasoning with too small a response budget is refused when you save: the reasoning would take up all the room and the answer would arrive empty.</li></ul><p>What each model can do (tools, images, structured output, caps) comes from a <strong>catalogue</strong> maintained from public registries, and each row says where its values come from: a default nobody has checked, an imported value, or a value confirmed by a human. A model is only deactivated if the retirement date announced by its provider has passed and no task uses it anymore.</p><h2>Cost, task by task</h2><p>This breakdown allows fine-grained optimization. For example, sorting requests runs on a small, cheap model, the planner on a pricier but more reliable model, memory extraction on a free local model. Prices live in a tariff catalogue that also knows the off-peak hours of the providers that offer them: each call is counted at the rate of its moment. Each call keeps the model actually used and the parameters sent, and the dashboards let you compare tasks with one another.</p><h2>Two ceilings for spending</h2><p>Each account can have its own limits, in tokens, messages and cost, per monthly cycle or in total. But adding up accounts doesn't cap an instance. So the operator can set a <strong>daily instance budget</strong>, which the administrator can tighten from the interface but not widen: the smaller of the two values applies.</p><p>The two ceilings don't react the same way to an outage. If the database doesn't answer, an account limit lets one message too many through. An unknown instance spend, on the other hand, blocks, because the worst case on that side is the whole budget. The refusal says what's going on: an instance pause, with the time it lifts. So you don't think you've used up your own quota. In the background, a refused task is recorded as skipped, which saves you from hunting for a fault that doesn't exist.</p><h2>The limits</h2><ul><li>A change applies to the next operations: an operation already under way may keep the configuration it started with.</li><li>A catalogue price is a reference. The real bill is still the provider's, which sometimes applies rules LIA can't express, like a higher rate beyond a certain request size.</li><li>Some small decisions, like classifying an email, can be handed to a specialized decision model. Each use has its own switch, off by default. When in doubt, LIA goes back to its usual path, and such a decision doesn't authorize any action on its own.</li></ul><p>Read more: <a href=\"/en/blog/llm-providers\">A model for each task, from the provider of your choice</a>; <a href=\"/en/blog/tabular-administration\">Editing the whole model catalogue in a spreadsheet, safely</a>.</p>"
+        "body": "<h2>The problem</h2><p>On a LIA instance, dozens of tasks call on a language model: understanding your request, planning, answering, summarizing a meeting, writing your journal, preparing a notification. An administrator must be able to change the model for one of them, because a provider raises its prices, a newer model comes out or a task answers badly.</p><p>If that change goes through a configuration file and a restart, people hesitate to make it. If it goes through a form that accepts anything, you end up saving a combination the provider will refuse on every call. And if nothing caps spending, an instance open to several accounts can cost much more than expected.</p><h2>What I wanted</h2><p>I wanted a single place for these settings, an immediate effect, and a screen that only offers what will work. I also wanted spending to have two clear ceilings: one for each account and one for the whole instance.</p><h2>How it works</h2><p>Each task has <strong>default values</strong>, written in the code and proven in use: they're the configuration the project's own production runs. In Administration › LLM Configuration, the administrator can override them, task by task: provider, model, temperature, response budget, timeout, reasoning depth. This override is saved in the database and applies to the next operations, without a restart. The “Reset” button clears it and goes back to the code's default. A fresh installation starts from these defaults without saving a single override, and an installation that already exists keeps its own choices. There's no hidden third source: an old model setting left in an environment file is ignored.</p><p>The screen also acts as a safeguard:</p><ul><li>It only offers the reasoning levels the chosen model accepts, and hides the settings that model can't receive.</li><li>A response budget is held to the model's known output cap. If you switch to a more limited model, LIA sends the smaller of the two numbers and says so.</li><li>Deep reasoning with too small a response budget is refused when you save: the reasoning would take up all the room and the answer would arrive empty.</li></ul><p>What each model can do (tools, images, structured output, caps) comes from a <strong>catalogue</strong> maintained from public registries, and each row says where its values come from: a default nobody has checked, an imported value, or a value confirmed by a human. A model is only deactivated if the retirement date announced by its provider has passed and no task uses it anymore.</p><h2>Cost, task by task</h2><p>This breakdown allows fine-grained optimization. For example, sorting requests runs on a small, cheap model, the planner on a pricier but more reliable model, memory extraction on a free local model. Prices live in a tariff catalogue that also knows the off-peak hours of the providers that offer them: each call is counted at the rate of its moment. Each call keeps the model actually used and the parameters sent, and the dashboards let you compare tasks with one another.</p><h2>Two ceilings for spending</h2><p>Each account can have its own limits, in tokens, messages and cost, per monthly cycle or in total. But adding up accounts doesn't cap an instance. So the operator can set a <strong>daily instance budget</strong>, which the administrator can tighten from the interface but not widen: the smaller of the two values applies.</p><p>The two ceilings don't react the same way to an outage. If the database doesn't answer, an account limit lets one message too many through. An unknown instance spend, on the other hand, blocks, because the worst case on that side is the whole budget. The refusal says what's going on: an instance pause, with the time it lifts. So you don't think you've used up your own quota. In the background, a refused task is recorded as skipped, which saves you from hunting for a fault that doesn't exist.</p><h2>The limits</h2><ul><li>A change applies to the next operations: an operation already under way may keep the configuration it started with.</li><li>A catalogue price is a reference. The real bill is still the provider's, which sometimes applies rules LIA can't express, like a higher rate beyond a certain request size.</li><li>Some small decisions, like classifying an email, can be handed to a specialized decision model. Each use has its own switch, off by default. When in doubt, LIA goes back to its usual path, and such a decision doesn't authorize any action on its own.</li></ul><p>Read more: <a href=\"/en/blog/llm-providers\">A model for each task, from the provider of your choice</a>; <a href=\"/en/blog/tabular-administration\">Editing the whole model catalogue in a spreadsheet, safely</a>.</p>"
       },
       "tabular-administration": {
         "title": "Editing the whole model catalogue in a spreadsheet, safely",
@@ -20348,7 +21278,7 @@
   "story": {
     "meta": {
       "title": "Story — Directing an AI That Codes | LIA",
-      "description": "How I built LIA: about 100% of the code written by an AI under my direction, 103,567 tests, 400 ADRs, a 7.9/10 technical audit. The complete field report."
+      "description": "How I built LIA: about 100% of the code written by an AI under my direction, 104,740 tests, 400 ADRs, a 7.9/10 technical audit. The complete field report."
     },
     "breadcrumb": "Story",
     "hero": {
@@ -21301,7 +22231,8 @@
         "elevenlabs": "ElevenLabs Scribe",
         "openai": "OpenAI",
         "fishaudio": "Fish Audio",
-        "local": "Local engine (on the server)"
+        "local": "Local engine (on the server)",
+        "ollama": "Ollama (the instance's own server)"
       },
       "offline_long": "Offline for a long while: the audio waits on this device. Stop and finalize as soon as the connection is back.",
       "format_label": "Minutes format",
@@ -22777,6 +23708,15 @@
       "duration": "{{seconds}} s",
       "credits_one": "{{count}} credit",
       "credits_other": "{{count}} credits"
+    },
+    "camera": {
+      "toggle": "Show my camera to LIA",
+      "preview": "Your camera, as LIA sees it",
+      "on_notice": "LIA sees your camera",
+      "switch": "Switch camera",
+      "denied": "LIA could not open your camera: allow it in your browser's or your phone's settings.",
+      "unavailable": "No camera could be opened on this device.",
+      "interrupted": "Your camera turned off: the connection was interrupted. Turn it back on once the session resumes."
     }
   },
   "email_share": {
@@ -27294,8 +28234,8 @@
       "favourites_help": "The “My categories” view gathers the articles filed under these.",
       "curation": "Set advertising aside",
       "curation_help": "Articles judged to be advertising or sponsored — deals, shopping selections, partner content — leave your feed, your views and what LIA reads from them. You can still show them from the filters. An article not judged yet stays shown.",
-      "labels_bound_one": "Up to {{total}} article is judged per day. Nothing is judged while “Daily News budget” is set to “No spending”.",
-      "labels_bound_other": "Up to {{total}} articles are judged per day. Nothing is judged while “Daily News budget” is set to “No spending”.",
+      "labels_bound_one": "Each article judged is paid from your “Daily News budget”, like a translation, at most {{total}} article a day. Nothing is judged while it is set to “No spending”.",
+      "labels_bound_other": "Each article judged is paid from your “Daily News budget”, like a translation, at most {{total}} articles a day. Nothing is judged while it is set to “No spending”.",
       "labels_admin": "You administer this instance: filing is switched on in Administration › JEV, usage “News categories and advertising”.",
       "labels_admin_open": "Open the JEV settings"
     },
@@ -27479,7 +28419,7 @@
     "translation": {
       "ready": "Ready to read",
       "pending": "Article being prepared in your language",
-      "unavailable": "Article not available in your language yet"
+      "unavailable": "Translation unavailable for this article"
     },
     "article": {
       "unavailable": "Text unavailable",

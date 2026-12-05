@@ -42,7 +42,32 @@ def _first_lines() -> dict[str, int]:
 
 def test_nothing_new_starts_once_the_shutdown_begins() -> None:
     lines = _first_lines()
-    assert lines["leader_elector.pause_jobs"] < lines["drain_chat_producers"]
+    assert lines["leader_elector.pause_jobs"] < lines["drain_held_executions"]
+
+
+def test_every_held_execution_closes_while_its_pools_are_open() -> None:
+    """Uvicorn kills the worker once the lifespan returns (ADR-117 amendment 2026-12-04).
+
+    A close not run inside the sequence never runs: the drain that stops what still
+    runs, and the report of what is left open, both precede the pools they need.
+    """
+    lines = _first_lines()
+    for dependency in ("cleanup_checkpointer", "close_db", "close_redis"):
+        assert lines["drain_held_executions"] < lines[dependency], dependency
+    assert lines["drain_held_executions"] < lines["wait_all_background_tasks"]
+    assert lines["leader_elector.shutdown"] < lines["report_executions_left_open"]
+    assert lines["wait_all_background_tasks"] < lines["report_executions_left_open"]
+    assert lines["report_executions_left_open"] < lines["close_db"]
+
+
+def test_the_liveness_lock_goes_once_what_the_worker_leaves_open_is_named() -> None:
+    """ADR-378 amendment 2026-12-04: from its release on, PostgreSQL attests the boot is gone.
+
+    Released earlier, another worker could free an execution this one was still closing.
+    """
+    lines = _first_lines()
+    assert lines["report_executions_left_open"] < lines["stop_worker_liveness"]
+    assert lines["stop_worker_liveness"] < lines["close_db"]
 
 
 def test_the_scheduler_stops_after_the_drain_and_before_every_dependency_of_its_jobs() -> None:

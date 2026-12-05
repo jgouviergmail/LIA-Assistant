@@ -26,7 +26,7 @@
  * dismissal is never taken for consent.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -95,39 +95,45 @@ export function useConfirm(look: ConfirmLook = {}): UseConfirmReturn {
     []
   );
 
-  const confirmDialog = (
-    <AlertDialog
-      open={options !== null}
-      onOpenChange={open => {
-        // Escape and outside-click land here: dismissal is a refusal.
-        if (!open) settle(false);
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader className={look.headerClassName}>
-          <AlertDialogTitle>{options?.title ?? ''}</AlertDialogTitle>
-          {options?.description && (
-            <AlertDialogDescription className="whitespace-pre-line">
-              {options.description}
-            </AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel variant={look.cancelVariant} onClick={() => settle(false)}>
-            {options?.cancelLabel ?? t('common.cancel')}
-          </AlertDialogCancel>
-          {/* The variant, not a class rewrite: `AlertDialogAction` now resolves
+  // The same element while the question is the same: a screen that renders on every keystroke
+  // does not render its closed dialog again (measured 2026-12-04 in the writing workspace).
+  const { headerClassName, cancelVariant } = look;
+  const confirmDialog = useMemo(
+    () => (
+      <AlertDialog
+        open={options !== null}
+        onOpenChange={open => {
+          // Escape and outside-click land here: dismissal is a refusal.
+          if (!open) settle(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader className={headerClassName}>
+            <AlertDialogTitle>{options?.title ?? ''}</AlertDialogTitle>
+            {options?.description && (
+              <AlertDialogDescription className="whitespace-pre-line">
+                {options.description}
+              </AlertDialogDescription>
+            )}
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant={cancelVariant} onClick={() => settle(false)}>
+              {options?.cancelLabel ?? t('common.cancel')}
+            </AlertDialogCancel>
+            {/* The variant, not a class rewrite: `AlertDialogAction` now resolves
               it through `buttonVariants`, so this button sits inside the
               design-system contrast guard like every other one. */}
-          <AlertDialogAction
-            variant={options?.destructive === false ? 'default' : 'destructive'}
-            onClick={() => settle(true)}
-          >
-            {options?.confirmLabel ?? t('common.confirm')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+            <AlertDialogAction
+              variant={options?.destructive === false ? 'default' : 'destructive'}
+              onClick={() => settle(true)}
+            >
+              {options?.confirmLabel ?? t('common.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    ),
+    [options, settle, headerClassName, cancelVariant, t]
   );
 
   return { confirm, confirmDialog };

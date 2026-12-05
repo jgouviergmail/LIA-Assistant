@@ -148,6 +148,9 @@ interface LLMPricingData extends ReasoningSamplingPayload {
    *  token-billed only; omitted = no audio rate. */
   audio_input_unit_price?: string;
   audio_output_unit_price?: string;
+  /** A live model's image rate (ADR-299 amendment 2026-12-04): token-billed
+   *  only; omitted = no image rate. */
+  video_input_unit_price?: string;
   /** Optional UTC windowed tariff; omitted = flat pricing. */
   time_slots?: TimeSlotPricePayload[];
 }
@@ -174,6 +177,10 @@ export interface LLMPricingUpdateData extends ReasoningSamplingPayload {
   audio_input_unit_price?: string;
   audio_output_unit_price?: string;
   clear_audio_prices?: boolean;
+  /** A live model's image rate: omitted = inherit the current row's;
+   *  `clear_video_price` drops it. */
+  video_input_unit_price?: string;
+  clear_video_price?: boolean;
   /** UTC windowed tariff: omitted = inherit the current row's slots onto the
    *  new temporal version; `[]` = clear (the backend drops explicit nulls, so
    *  the empty list IS the clearing sentinel); non-empty = replace. */

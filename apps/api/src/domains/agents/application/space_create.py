@@ -4,7 +4,6 @@ import asyncio
 from datetime import UTC, datetime
 from uuid import UUID
 
-import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,13 +22,11 @@ from src.domains.agents.application.space_create_schemas import (
 from src.domains.agents.application.space_create_spec import SPACE_CREATE_OPERATION
 from src.domains.feature_switches.guard import require_capability_fresh
 from src.domains.feature_switches.registry import PlatformCapability
-from src.domains.rag_spaces import space_creation, ui_queries
+from src.domains.rag_spaces import ui_queries
 from src.domains.rag_spaces.models import RAGSpace
 from src.domains.rag_spaces.schemas import RAGSpaceResponse
 from src.domains.rag_spaces.service import RAGSpaceService
 from src.domains.users.preference_cas import PreferenceWriteReceipt
-
-logger = structlog.get_logger(__name__)
 
 
 async def _access(db: AsyncSession, actor_id: UUID) -> None:
@@ -144,7 +141,3 @@ async def execute_space_creation(
         raise CommandRejected("COMPLETION_UNKNOWN") from exc
     receipt.committed = True
     receipt.values = {"space_create": public}
-    try:
-        space_creation.publish_space_creation()
-    except Exception as exc:
-        logger.warning("space_creation_telemetry_failed", error_type=type(exc).__name__)

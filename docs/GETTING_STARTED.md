@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v6.1.0
+**Compatibility**: LIA v6.2.0
 
 ## Table of Contents
 
@@ -83,15 +83,15 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | Voice providers | ElevenLabs (STT/TTS), Fish Audio (STT/TTS), Edge TTS (free), OpenAI (STT/TTS), Gemini TTS + local Whisper STT |
 | Configurable model and decision slots | [Model registry](../apps/api/src/domains/llm_config/constants.py) and [native JEV usages](../apps/api/src/domains/llm_config/jev_registry.py), administered per slot |
 | UI languages | 6 — fr, en, es, de, it, zh |
-| Prometheus metrics | 714 |
-| Grafana dashboards | 34 |
-| Built-in FAQ knowledge base | 647 questions in six languages; the English help corpus is indexed at startup |
+| Prometheus metrics | 690 |
+| Grafana dashboards | 35 |
+| Built-in FAQ knowledge base | 655 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 
 | Layer | Technologies | Versions |
 |-------|--------------|----------|
-| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.54, Python 3.14 |
+| **Backend** | FastAPI + LangGraph + SQLAlchemy | FastAPI 0.163.2, LangGraph 1.2.14, LangChain 1.3.15, SQLAlchemy 2.0.59, Python 3.14 |
 | **Frontend** | Next.js + React + TailwindCSS | Next.js 16.4.5, React 19.3.1 |
 | **Database** | PostgreSQL + pgvector | PostgreSQL 16 (`pgvector/pgvector`, pinned by version and digest) |
 | **Cache/Sessions** | Redis | Redis 7.4 |
@@ -938,7 +938,6 @@ Every subsystem below ships with working defaults; the values shown are the **pr
 | `OAUTH_HEALTH_CHECK_ENABLED` | Proactive connector monitoring | `true` |
 | `MEMORY_EXTRACTION_ENABLED` / `MEMORY_CONSOLIDATION_ENABLED` | Long-term memory | `true` |
 | `INTEREST_EXTRACTION_ENABLED` / `INTEREST_NOTIFICATIONS_ENABLED` | Interest learning | `true` |
-| `EVALUATOR_ENABLED` | LLM-as-judge response evaluation | `true` |
 | `DEVOPS_ENABLED` | In-container DevOps Claude CLI (read-only investigation) | `true` |
 | `COMPACTION_ENABLED` | Conversation context compaction | `true` |
 | `RATE_LIMIT_ENABLED` | Per-user API rate limiting | `true` |
@@ -1192,7 +1191,6 @@ See [VOICE_MODE.md](./technical/VOICE_MODE.md).
 
 ```bash
 IMAGE_GENERATION_ENABLED=true
-IMAGE_GENERATION_MAX_IMAGES_PER_REQUEST=1
 IMAGE_GENERATION_TOOL_TIMEOUT_SECONDS=90.0
 IMAGE_GENERATION_RATE_LIMIT_CALLS=10      # Per-user anti-runaway ceiling (v1.23.4)
 IMAGE_GENERATION_RATE_LIMIT_WINDOW=300    # Sliding window in seconds
@@ -1261,10 +1259,6 @@ COMPACTION_ENABLED=true
 COMPACTION_THRESHOLD_RATIO=0.4
 COMPACTION_PRESERVE_RECENT_MESSAGES=10
 COMPACTION_PERSON_WORDS_MAX_TOKENS=2000
-TOKEN_THRESHOLD_SAFE=50000
-TOKEN_THRESHOLD_WARNING=65000
-TOKEN_THRESHOLD_CRITICAL=85000
-TOKEN_THRESHOLD_MAX=100000
 MAX_MESSAGES_HISTORY=150
 TOKEN_ENCODING_NAME=o200k_base
 ```
@@ -1305,70 +1299,69 @@ UI), applied to subsequent operations without restarting workers.
 - **Providers**: OpenAI, Anthropic, DeepSeek, Google Gemini, Qwen, Perplexity, Ollama (text) + ElevenLabs, Fish Audio and Edge (voice; OpenAI and Gemini speak too). Ollama needs only `OLLAMA_BASE_URL` (the server root; the context window LIA requests and accounts with is set per LLM slot in the admin, ADR-278); Perplexity/Qwen base URLs are parameterizable.
 - Model catalogue and pricing are database-driven: adding a model is an admin operation, no deploy needed.
 
-The tables below show the **reference configuration a fresh install starts from**: the rows of `infrastructure/database/seeds/llm_config_seed.sql` — the maintainer's production configuration as extracted on 2026-11-11 — merged with the code defaults (`LLM_DEFAULTS`) for whatever a row leaves unset. *Reasoning* is the level the slot asks for (`none` = thinking off, `—` = nothing asked). Native decision usages (JEV, ADR-325) carry no model parameter and are not listed; each stays off until an administrator switches it on.
+The tables below show the **reference configuration a fresh install starts from**: the code defaults (`LLM_DEFAULTS` in `apps/api/src/domains/llm_config/constants.py`) — the maintainer's production configuration as read on 2026-12-05, voices excepted (a fresh install speaks with the defaults its provider ships). The configuration seed (`infrastructure/database/seeds/llm_config_seed.sql`) writes no slot row, so every slot of a fresh install shows « Default » and **Reset** restores exactly this. *Reasoning* is the level the slot asks for (`none` = thinking off, `—` = nothing asked). The Writing slot's budgets come from the environment (`WRITING_ASSIST_*_TOKENS`). Native decision usages (JEV, ADR-325) carry no model parameter and are not listed; each stays off until an administrator switches it on.
 
-#### Pipeline (Orchestration & Routing)
+#### Pipeline
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
-| `semantic_pivot` | Anthropic | `claude-sonnet-5-5` | 0.0 | 5 000 | none |
+| `semantic_pivot` | Anthropic | `claude-haiku-5-5` | 0.0 | 5 000 | none |
 | `query_analyzer` | Anthropic | `claude-haiku-5-5` | 0.0 | 10 000 | none |
 | `planner` | Anthropic | `claude-haiku-5-5` | 0.0 | 100 000 | none |
 | `semantic_validator` | Anthropic | `claude-haiku-5-5` | 0.2 | 5 000 | none |
-| `compaction` | Anthropic | `claude-sonnet-5-5` | 0.5 | 100 000 | low |
 | `initiative` | Anthropic | `claude-sonnet-5-5` | 0.2 | 50 000 | medium |
 | `react_agent` | DeepSeek | `deepseek-flash` | 0.5 | 100 000 | low |
-
-#### Agents
-
-| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
-|------|----------|-------|------|------------|-----------|
-| `emails_agent` | Anthropic | `claude-sonnet-5-5` | 0.0 | 2 000 | low |
-| `browser_agent` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
-| `mcp_app_react_agent` | Anthropic | `claude-sonnet-5-5` | 1.0 | 30 000 | medium |
-| `subagent` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
-| `mcp_react_agent` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `compaction` | Anthropic | `claude-sonnet-5-5` | 0.5 | 100 000 | low |
 
 #### Query & Response
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `query_agent` | Anthropic | `claude-haiku-5-5` | 0.2 | 10 000 | none |
-| `response` | DeepSeek | `deepseek-flash` | 1.0 | 50 000 | none |
+| `response` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
+
+#### Domain Agents
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `emails_agent` | Anthropic | `claude-sonnet-5-5` | 0.0 | 10 000 | medium |
+| `browser_agent` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `subagent` | DeepSeek | `deepseek-flash` | 0.5 | 100 000 | high |
+| `mcp_react_agent` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `mcp_app_react_agent` | Anthropic | `claude-sonnet-5-5` | 1.0 | 100 000 | medium |
 
 #### HITL (Human-in-the-Loop)
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
-| `hitl_classifier` | Anthropic | `claude-haiku-5-5` | 0.0 | 5 000 | low |
-| `hitl_question_generator` | Anthropic | `claude-sonnet-5-5` | 1.0 | 5 000 | low |
-| `hitl_plan_approval_question_generator` | Anthropic | `claude-sonnet-5-5` | 1.0 | 5 000 | low |
+| `hitl_classifier` | Anthropic | `claude-haiku-5-5` | 0.0 | 5 000 | medium |
+| `hitl_question_generator` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | medium |
+| `hitl_plan_approval_question_generator` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | medium |
 
-#### Memory
+#### Memory & Journals
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `memory_extraction` | Anthropic | `claude-haiku-5-5` | 0.5 | 10 000 | medium |
 | `memory_reference_extraction` | Anthropic | `claude-haiku-5-5` | 0.0 | 10 000 | medium |
-| `open_loop_extraction` | Anthropic | `claude-haiku-5-5` | 0.2 | 10 000 | medium |
 | `memory_reference_resolution` | Anthropic | `claude-haiku-5-5` | 0.2 | 10 000 | medium |
+| `open_loop_extraction` | Anthropic | `claude-haiku-5-5` | 0.2 | 10 000 | medium |
+| `journal_extraction` | Anthropic | `claude-haiku-5-5` | 0.5 | 50 000 | medium |
+| `journal_consolidation` | DeepSeek | `deepseek-flash` | 0.5 | 100 000 | low |
+| `psyche_summary` | Anthropic | `claude-haiku-5-5` | 0.7 | 10 000 | medium |
+| `relation_debrief` | Anthropic | `claude-haiku-5-5` | 0.4 | 5 000 | medium |
 
-#### Background
+#### Proactivity
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `interest_extraction` | Anthropic | `claude-haiku-5-5` | 0.5 | 10 000 | medium |
-| `interest_content` | Anthropic | `claude-sonnet-5-5` | 1.0 | 50 000 | medium |
+| `interest_content` | Anthropic | `claude-haiku-5-5` | 1.0 | 50 000 | medium |
 | `heartbeat_decision` | Anthropic | `claude-haiku-5-5` | 0.5 | 10 000 | medium |
-| `heartbeat_message` | Anthropic | `claude-sonnet-5-5` | 1.0 | 50 000 | medium |
-| `broadcast_translator` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | low |
-| `personality_translation` | Anthropic | `claude-haiku-5-5` | 0.3 | 500 | low |
-| `journal_extraction` | Anthropic | `claude-haiku-5-5` | 0.5 | 50 000 | medium |
-| `journal_consolidation` | Anthropic | `claude-sonnet-5-5` | 0.5 | 100 000 | medium |
-| `psyche_summary` | Anthropic | `claude-haiku-5-5` | 0.7 | 5 000 | low |
-| `discussion_context` | Anthropic | `claude-sonnet-5-5` | 0.3 | 100 000 | medium |
+| `heartbeat_message` | Anthropic | `claude-haiku-5-5` | 1.0 | 50 000 | medium |
+| `discussion_context` | DeepSeek | `deepseek-flash` | 0.5 | 100 000 | low |
 | `discussion_decision` | Anthropic | `claude-haiku-5-5` | 0.3 | 50 000 | medium |
-| `discussion_message` | Anthropic | `claude-sonnet-5-5` | 0.7 | 50 000 | medium |
+| `discussion_message` | Anthropic | `claude-haiku-5-5` | 0.7 | 50 000 | medium |
 
 #### Briefing
 
@@ -1376,46 +1369,97 @@ The tables below show the **reference configuration a fresh install starts from*
 |------|----------|-------|------|------------|-----------|
 | `briefing` | Anthropic | `claude-sonnet-5-5` | 0.7 | 5 000 | none |
 
-#### Personal radio
+#### Tools & E-mails
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `tool_assist` | DeepSeek | `deepseek-flash` | 0.5 | 50 000 | low |
+| `email_digest` | DeepSeek | `deepseek-flash` | 0.5 | 5 000 | low |
+| `mail_analysis_sort` | DeepSeek | `deepseek-flash` | 0.5 | 10 000 | high |
+| `mail_analysis_brief` | DeepSeek | `deepseek-flash` | 0.5 | 10 000 | high |
+
+#### Stay Informed (News, Media)
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `news_translation` | Anthropic | `claude-haiku-5-5` | 0.0 | 50 000 | medium |
+| `news_article` | Anthropic | `claude-haiku-5-5` | 0.0 | 50 000 | medium |
+| `news_curator` | DeepSeek | `deepseek-flash` | 0.5 | 50 000 | low |
+| `media_curator` | Anthropic | `claude-haiku-5-5` | 0.2 | 50 000 | medium |
+| `media_translation` | Anthropic | `claude-haiku-5-5` | 0.2 | 50 000 | medium |
+
+#### Document (Meetings, Workboard, Writing)
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `meeting_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `workboard_contract_judge` | Anthropic | `claude-sonnet-5-5` | 0.2 | 5 000 | medium |
+| `writing_assist` | Anthropic | `claude-sonnet-5-5` | 0.2 | env | medium |
+
+#### Practise (Focus, Theatre, Languages)
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `focus_coach` | Anthropic | `claude-sonnet-5-5` | 0.2 | 10 000 | medium |
+| `theatre_research` | Anthropic | `claude-haiku-5-5` | 0.0 | 10 000 | medium |
+| `theatre_actor` | Anthropic | `claude-sonnet-5-5` | 0.5 | 5 000 | medium |
+| `theatre_feedback` | Anthropic | `claude-sonnet-5-5` | 0.2 | 10 000 | medium |
+| `language_partner` | Anthropic | `claude-sonnet-5-5` | 0.5 | 10 000 | medium |
+| `language_coach` | Anthropic | `claude-sonnet-5-5` | 0.2 | 10 000 | medium |
+
+#### Documents & Images
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `document_generation` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `interactive_page` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
+| `document_ocr` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
+| `vision_analysis` | DeepSeek | `deepseek-flash` | 1.0 | 100 000 | low |
+| `image_generation` | OpenAI | `gpt-image-2.6-flare` | — | — | — |
+| `image_prompt_enhancement` | Anthropic | `claude-haiku-5-5` | 0.4 | 50 000 | medium |
+
+#### Voice & Telephony
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `voice_transcription` | ElevenLabs | `scribe_v2` | — | — | — |
+| `voice_tts` | Fish Audio | `s2.1-pro-free` | — | — | — |
+| `voice_comment` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | none |
+| `telephony_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.4 | 100 000 | medium |
+
+#### Personal Radio
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
 | `radio_writer` | Anthropic | `claude-sonnet-5-5` | 0.6 | 50 000 | medium |
 | `radio_analyst` | Anthropic | `claude-sonnet-5-5` | 0.3 | 50 000 | medium |
-| `radio_verifier` | Anthropic | `claude-sonnet-5-5` | 0.0 | 50 000 | low |
-| `radio_translator` | Anthropic | `claude-sonnet-5-5` | 0.2 | 50 000 | none |
+| `radio_verifier` | Anthropic | `claude-sonnet-5-5` | 0.0 | 50 000 | medium |
+| `radio_translator` | Anthropic | `claude-haiku-5-5` | 0.2 | 50 000 | medium |
 | `radio_voice` | Fish Audio | `s2.1-pro-free` | — | — | — |
 
-#### Specialized
+#### LIA World
 
 | Slot | Provider | Model | Temp | Max Tokens | Reasoning |
 |------|----------|-------|------|------------|-----------|
-| `world_message_translator` | Anthropic | `claude-sonnet-5-5` | 0.0 | 50 000 | none |
-| `world_companion_remarks` | Anthropic | `claude-haiku-5-5` | 1.0 | 1 000 | none |
-| `telephony_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.4 | 100 000 | medium |
-| `relation_debrief` | Anthropic | `claude-sonnet-5-5` | 0.4 | 5 000 | medium |
-| `voice_comment` | Anthropic | `claude-haiku-5-5` | 1.0 | 5 000 | none |
-| `mcp_description` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | low |
-| `vision_analysis` | Anthropic | `claude-sonnet-5-5` | 1.0 | 10 000 | low |
-| `skill_description_translator` | Anthropic | `claude-haiku-5-5` | 0.2 | 5 000 | low |
-| `evaluator` | OpenAI | `gpt-4.1-mini` | 0.0 | 500 | — |
+| `world_message_translator` | Anthropic | `claude-haiku-5-5` | 0.0 | 50 000 | medium |
+| `world_companion_remarks` | Anthropic | `claude-sonnet-5-5` | 1.0 | 10 000 | medium |
+
+#### Platform
+
+| Slot | Provider | Model | Temp | Max Tokens | Reasoning |
+|------|----------|-------|------|------------|-----------|
+| `mcp_description` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | medium |
+| `skill_description_translator` | Anthropic | `claude-haiku-5-5` | 0.2 | 5 000 | medium |
+| `broadcast_translator` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | medium |
+| `personality_translation` | Anthropic | `claude-haiku-5-5` | 0.3 | 5 000 | medium |
 | `diagnostician` | Anthropic | `claude-sonnet-5-5` | 0.0 | 100 000 | medium |
-| `image_generation` | OpenAI | `gpt-image-2.6-flare` | — | — | — |
-| `image_prompt_enhancement` | Anthropic | `claude-sonnet-5-5` | 0.4 | 50 000 | low |
-| `email_digest` | Anthropic | `claude-haiku-5-5` | 0.2 | 5 000 | low |
-| `tool_assist` | Anthropic | `claude-sonnet-5-5` | 0.2 | 50 000 | none |
-| `document_generation` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
-| `interactive_page` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
-| `meeting_synthesis` | Anthropic | `claude-sonnet-5-5` | 0.2 | 100 000 | medium |
-| `voice_transcription` | ElevenLabs | `scribe_v2` | — | — | — |
-| `voice_tts` | Fish Audio | `s2.1-pro-free` | — | — | — |
 
 #### How the Reference Configuration Is Laid Out
 
-1. **Claude Haiku 5.5** takes the short, structured decisions: query analysis, planning, semantic validation, HITL classification, the memory, interest and journal extractions, the heartbeat decision.
-2. **Claude Sonnet 5.5** writes and reasons at length: the agents (browser, MCP, sub-agents), documents and interactive pages, meeting synthesis, journal consolidation, image analysis, the briefing and the radio.
-3. **DeepSeek Flash** writes the chat answer (`response`) and drives the ReAct loop (`react_agent`).
-4. **OpenAI** serves two optional slots — images (`image_generation`) and the `evaluator` — and speech runs on **Fish Audio** (synthesis) and **ElevenLabs** (remote dictation): each waits for its provider's key, added in the Admin UI.
+1. **Claude Haiku 5.5** (34 slots) takes the short, structured work: query analysis, planning, semantic validation, HITL classification and questions, the memory, interest and journal extractions, the heartbeat and discussion decisions, the translations, the news articles.
+2. **Claude Sonnet 5.5** (23 slots) writes and reasons at length: the browser and MCP agents, documents and interactive pages, meeting synthesis, the briefing and the initiative, the radio's writer, analyst and verifier, the Writing assistant, focus coaching, the Theatre and the Language Quarter.
+3. **DeepSeek Flash** (12 slots) writes the chat answer (`response`), drives the ReAct loop (`react_agent`) and the sub-agents, and serves the inbox analysis, the e-mail digest, the journal consolidation, picture reading (vision, OCR), the Tools' assists and the news curation.
+4. **OpenAI** serves the optional image slot (`image_generation`), and speech runs on **Fish Audio** (synthesis) and **ElevenLabs** (remote dictation): each waits for its provider's key, added in the Admin UI.
 
 > **Cost tip**: the dominant cost drivers are `response`, `planner` and the ReAct/browser loops. Any slot can be repointed at runtime from the Admin UI — including to a local Ollama model — without restart.
 
@@ -1710,7 +1754,7 @@ rm docker-compose.seed.yml
 docker compose -f docker-compose.prod.yml up -d --force-recreate api
 ```
 
-> **Warning — this bundle is destructive by design.** `personalities_seed.sql`, `google_api_pricing_seed.sql` and `image_generation_pricing_seed.sql` empty their tables before re-inserting the reference rows; `llm_config_seed.sql` overwrites the slots it names and `llm_pricing_seed.sql` retires the tariffs it supersedes. `personalities` cascades: `users.personality_id` is `ON DELETE SET NULL`, so applying the seeds to a **populated** database would reset the personality every user has chosen.
+> **Warning — this bundle is destructive by design.** `personalities_seed.sql`, `google_api_pricing_seed.sql` and `image_generation_pricing_seed.sql` empty their tables before re-inserting the reference rows; `llm_pricing_seed.sql` retires the tariffs it supersedes (`llm_config_seed.sql` writes no slot row: a slot's configuration is its code default until an administrator changes it). `personalities` cascades: `users.personality_id` is `ON DELETE SET NULL`, so applying the seeds to a **populated** database would reset the personality every user has chosen.
 
 Four **independent** conditions must hold, and all of them fail closed:
 
@@ -1825,7 +1869,7 @@ In development the equivalent is `task db:seed:sql` (or `task db:reset`), which 
 
 ### Observability
 
-- [ ] Grafana up (http://localhost:3001) — 34 dashboards load
+- [ ] Grafana up (http://localhost:3001) — 35 dashboards load
 - [ ] Prometheus up (http://localhost:9090)
 - [ ] Langfuse up in dev (http://localhost:3002) if started via `task dev:langfuse` with `LANGFUSE_ENABLED=true`
 

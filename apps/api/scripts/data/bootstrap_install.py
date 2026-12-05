@@ -8,14 +8,15 @@ JSON document from stdin:
      "provider_keys": {"<provider>": ..., ...}}
 
 where the required ``provider_keys`` set is DERIVED at runtime by
-``required_current_core_provider_ids()`` (post-seed effective core,
+``required_current_core_provider_ids()`` (the core slots' defaults,
 B10-bis — currently anthropic + deepseek), an OPTIONAL key of
 ``OPTIONAL_INSTALL_PROVIDER_IDS`` (Gemini) may join it, and, in ONE database
 transaction: creates/promotes the admin (through the strict backend password
 policy) and upserts every provider key received (encrypted rows — B10-bis
-owner arbitration: the seeded LLM overrides are read-only here, the
-questionnaire collects one key per provider the POST-SEED effective core
-resolves to, plus the skippable ones). After the commit, the cross-worker
+owner arbitration: LLM slot rows are read-only here, the questionnaire
+collects one key per provider the core slots' defaults resolve to — production's
+configuration since 2026-12-05, the reference seed writing no slot row — plus
+the skippable ones). After the commit, the cross-worker
 LLM cache invalidation is published; its failure returns a stable non-secret
 code and an idempotent resume republishes without duplicating rows.
 

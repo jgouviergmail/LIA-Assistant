@@ -42,8 +42,14 @@ from src.domains.usage_limits.schemas import (
 from src.infrastructure.observability.metrics_usage_limits import (
     usage_limit_check_total,
 )
+from src.infrastructure.observability.series_at_zero import export_at_zero
 
 logger = structlog.get_logger(__name__)
+
+# InstanceSpendCeilingReached reads `increase()` on the instance's verdict: a series
+# born at its first refusal would be read from the second one only. Every verdict
+# exists from boot (ADR-119).
+export_at_zero(usage_limit_check_total, result=(status.value for status in UsageLimitStatus))
 
 
 class UsageLimitCheckResult(NamedTuple):

@@ -24,7 +24,6 @@ from src.core.constants import (
     CHANNEL_OTP_LENGTH_DEFAULT,
     CHANNEL_OTP_MAX_ATTEMPTS_DEFAULT,
     CHANNEL_OTP_TTL_SECONDS_DEFAULT,
-    CHANNEL_RATE_LIMIT_GLOBAL_PER_SECOND_DEFAULT,
     CHANNEL_RATE_LIMIT_PER_USER_PER_MINUTE_DEFAULT,
     TELEGRAM_MESSAGE_MAX_LENGTH_DEFAULT,
     TELEGRAM_UPDATE_DEDUP_TTL_SECONDS_DEFAULT,
@@ -172,13 +171,6 @@ class ChannelsSettings(BaseSettings):
         ge=1,
         le=60,
         description="Max inbound messages per user per minute.",
-    )
-
-    channel_rate_limit_global_per_second: int = Field(
-        default=CHANNEL_RATE_LIMIT_GLOBAL_PER_SECOND_DEFAULT,
-        ge=5,
-        le=100,
-        description="Max global inbound messages per second (across all users).",
     )
 
     # ========================================================================

@@ -105,6 +105,17 @@ class ConversationExecution(BaseModel):
             "waits for, between its first model call and its exit (ADR-385)."
         ),
     )
+    liveness_attested: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+        comment=(
+            "PostgreSQL attested, in the admission's own transaction, that the admitting "
+            "worker boot held its liveness lock: only such a graph execution is freed "
+            "without an operator once that lock is free (ADR-378 amendment 2026-12-04)."
+        ),
+    )
 
     __table_args__ = (
         # Independent kinds: one voice session and one graph may coexist.

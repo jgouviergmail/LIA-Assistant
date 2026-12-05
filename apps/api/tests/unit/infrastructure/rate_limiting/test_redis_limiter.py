@@ -187,39 +187,6 @@ class TestRedisRateLimiter:
         assert mock_redis.evalsha.call_count == 2
 
     @pytest.mark.asyncio
-    async def test_get_current_usage(self, limiter, mock_redis):
-        """
-        Test retrieving current usage count for a rate limit key.
-
-        This is useful for debugging and showing users their current usage.
-        """
-        mock_redis.zcard.return_value = 15
-
-        count = await limiter.get_current_usage(
-            key="user:123:test",
-            window_seconds=60,
-        )
-
-        assert count == 15
-        assert mock_redis.zremrangebyscore.call_count == 1
-        assert mock_redis.zcard.call_count == 1
-
-    @pytest.mark.asyncio
-    async def test_get_current_usage_redis_error(self, limiter, mock_redis):
-        """
-        Test that get_current_usage raises RedisError on failure.
-
-        Unlike acquire(), this method should raise errors for debugging.
-        """
-        mock_redis.zcard.side_effect = RedisError("Connection failed")
-
-        with pytest.raises(RedisError):
-            await limiter.get_current_usage(
-                key="user:123:test",
-                window_seconds=60,
-            )
-
-    @pytest.mark.asyncio
     async def test_reset(self, limiter, mock_redis):
         """
         Test resetting rate limit counter for a key.

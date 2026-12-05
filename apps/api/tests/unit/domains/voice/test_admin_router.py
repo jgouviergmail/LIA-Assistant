@@ -16,7 +16,7 @@ from src.core.session_dependencies import get_current_active_session_for_stream
 from src.domains.llm_config.cache import LLMConfigOverrideCache
 from src.domains.voice import admin_router
 from src.domains.voice.fishaudio.voices import FishVoicesError
-from src.domains.voice.voices_catalog import VoiceOption
+from src.domains.voice.voices_catalog import OllamaVoicesError, VoiceOption
 from tests._routes import served_routes
 
 pytestmark = pytest.mark.unit
@@ -182,3 +182,72 @@ class TestOneVoice:
         assert response.status_code == 422
         assert response.json()["detail"]["type"] == "fishaudio_voice_id_malformed"
         assert called == []
+
+
+class TestTheVoicesOfAnOllamaModel:
+    """ADR-267 amendment 2026-12-04: a voice list is the slot's MODEL's, asked of the server."""
+
+    ROOT = "http://ollama.test:11434"
+
+    def _listing(self, monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[tuple[str, str]]:
+        asked: list[tuple[str, str]] = []
+
+        async def live(root: str, model: str, *, timeout_seconds: float) -> list[VoiceOption]:
+            asked.append((root, model))
+            if isinstance(answer, Exception):
+                raise answer
+            return list(answer)
+
+        monkeypatch.setattr(admin_router, "ollama_server_root", lambda: self.ROOT)
+        monkeypatch.setattr(admin_router, "get_ollama_voices", live)
+        return asked
+
+    def test_the_models_own_voices_are_listed_live(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = self._listing(
+            monkeypatch, [VoiceOption("default", "default"), VoiceOption("Zoey", "Zoey")]
+        )
+        with make_client() as test_client:
+            response = test_client.get(
+                "/admin/voice/voices", params={"provider": "ollama", "model": "phonon"}
+            )
+        assert response.status_code == 200
+        body = response.json()
+        assert (body["provider"], body["source"]) == ("ollama", "live")
+        assert [voice["voice_id"] for voice in body["voices"]] == ["default", "Zoey"]
+        assert asked == [(self.ROOT, "phonon")]
+
+    @pytest.mark.parametrize(
+        ("root", "model", "missing"),
+        [
+            (None, "phonon", "address"),
+            ("http://ollama.test:11434", None, "model"),
+        ],
+    )
+    def test_what_is_missing_is_said_before_the_server_is_asked(
+        self, monkeypatch: pytest.MonkeyPatch, root: str | None, model: str | None, missing: str
+    ) -> None:
+        asked = self._listing(monkeypatch, [])
+        monkeypatch.setattr(admin_router, "ollama_server_root", lambda: root)
+        params = {"provider": "ollama"} | ({"model": model} if model else {})
+        with make_client() as test_client:
+            response = test_client.get("/admin/voice/voices", params=params)
+        assert response.status_code == 400
+        assert missing in response.json()["detail"]
+        assert asked == []
+
+    def test_a_server_that_refuses_is_an_upstream_error_with_none_of_its_words(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        quoted = "model not found, try pulling it first"
+        self._listing(
+            monkeypatch,
+            OllamaVoicesError(
+                quoted, details={"status_code": 404, "vendor_code": "not_found_error"}
+            ),
+        )
+        with make_client() as test_client:
+            response = test_client.get(
+                "/admin/voice/voices", params={"provider": "ollama", "model": "phonon"}
+            )
+        assert response.status_code >= 500
+        assert quoted not in response.text

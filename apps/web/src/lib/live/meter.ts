@@ -11,8 +11,9 @@
  *
  * Two billing shapes, one meter:
  *  - a token-billed model (Gemini Live) reports, per model turn, the prompt
- *    it re-billed — the WHOLE context, by modality — its response by
- *    modality, and its thinking tokens (billed at the text output rate);
+ *    it re-billed — the WHOLE context, by modality (text, audio, and the
+ *    images of a camera) — its response by modality, and its thinking tokens
+ *    (billed at the text output rate);
  *  - a duration-billed model (GPT-Live) reports the session's seconds and how
  *    much of its context window is used.
  *
@@ -27,6 +28,8 @@ export interface LiveMeter {
   /** Cumulative tokens, by modality (token-billed models). */
   textIn: number;
   audioIn: number;
+  /** Image and video input tokens: what the camera's frames were counted as. */
+  videoIn: number;
   textOut: number;
   audioOut: number;
   /** Thinking tokens, billed at the text output rate. */
@@ -50,6 +53,7 @@ export interface LiveMeter {
 export const EMPTY_METER: LiveMeter = {
   textIn: 0,
   audioIn: 0,
+  videoIn: 0,
   textOut: 0,
   audioOut: 0,
   thoughts: 0,
@@ -78,6 +82,7 @@ export function accumulateUsage(meter: LiveMeter, report: LiveUsageReport): Live
     const t = report.tokens;
     next.textIn += t.textIn;
     next.audioIn += t.audioIn;
+    next.videoIn += t.videoIn;
     next.textOut += t.textOut;
     next.audioOut += t.audioOut;
     next.thoughts += t.thoughts;
@@ -116,9 +121,14 @@ export function meterCost(meter: LiveMeter, rates: LiveRates, seconds?: number):
     ) {
       return null;
     }
+    // Frames were sent and the tariff says nothing of them: no figure, never one
+    // that prices them as text.
+    const videoRate = rates.video_input_unit_price ?? null;
+    if (meter.videoIn > 0 && videoRate === null) return null;
     usd =
       (meter.textIn * rates.input_unit_price +
         meter.audioIn * (rates.audio_input_unit_price ?? 0) +
+        meter.videoIn * (videoRate ?? 0) +
         (meter.textOut + meter.thoughts) * rates.output_unit_price +
         meter.audioOut * (rates.audio_output_unit_price ?? 0)) /
       MILLION;
@@ -136,7 +146,7 @@ export function meterCost(meter: LiveMeter, rates: LiveRates, seconds?: number):
 /** Total tokens in and out, the two figures the chat meter also names. */
 export function meterTotals(meter: LiveMeter): { tokensIn: number; tokensOut: number } {
   return {
-    tokensIn: meter.textIn + meter.audioIn,
+    tokensIn: meter.textIn + meter.audioIn + meter.videoIn,
     tokensOut: meter.textOut + meter.audioOut + meter.thoughts,
   };
 }
@@ -147,7 +157,9 @@ export function meterTotals(meter: LiveMeter): { tokensIn: number; tokensOut: nu
  * `promptTokensDetails` / `responseTokensDetails` as `[{modality, tokenCount}]`,
  * `thoughtsTokenCount`). Tokens the details leave unattributed are counted as
  * TEXT: the declarations and the system instruction are text, and text is the
- * cheaper rate — the meter never over-reports on a guess.
+ * cheaper rate — the meter never over-reports on a guess. A camera's frames
+ * come under `IMAGE` or `VIDEO`, one rate for both on the vendor's price list
+ * (read 2026-12-04): they are counted apart, never as text.
  */
 export function geminiUsageReport(raw: unknown): LiveUsageReport | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -157,11 +169,15 @@ export function geminiUsageReport(raw: unknown): LiveUsageReport | null {
   const total = numberOf(frame.totalTokenCount);
   if (prompt === 0 && response === 0 && total === 0) return null;
   const promptAudio = modalityCount(frame.promptTokensDetails, 'AUDIO');
+  const promptVideo =
+    modalityCount(frame.promptTokensDetails, 'VIDEO') +
+    modalityCount(frame.promptTokensDetails, 'IMAGE');
   const responseAudio = modalityCount(frame.responseTokensDetails, 'AUDIO');
   return {
     tokens: {
-      textIn: Math.max(0, prompt - promptAudio),
+      textIn: Math.max(0, prompt - promptAudio - promptVideo),
       audioIn: promptAudio,
+      videoIn: promptVideo,
       textOut: Math.max(0, response - responseAudio),
       audioOut: responseAudio,
       thoughts: numberOf(frame.thoughtsTokenCount),

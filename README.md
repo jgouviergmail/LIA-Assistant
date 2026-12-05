@@ -75,7 +75,7 @@ The Google Gemini key is an optional question — memory recall and searches by 
 
 Two optional key pairs follow, each given whole or left empty: a Google Maps browser key with its Cloud map ID for interactive place maps, and, on an instance reached on a public domain, a Cloudflare Turnstile widget's keys for the anti-robot check on the password doors ([ADR-364](docs/architecture/ADR-364-Turnstile-Bot-Check-On-The-Password-Doors.md)).
 
-Every line of the shipped env templates states the code's default or says why it differs, and `.env.prod.example` carries the values production runs.
+Every line of the shipped env templates states the code's default or says why it differs, and `.env.prod.example` carries the values production runs. The model configuration works the same way: the code's defaults are the configuration production runs, so a fresh install starts from it with no slot row written, and « Reset » on a card returns to it ([ADR-215](docs/architecture/ADR-215-Self-Host-Installer.md)).
 
 Resume an interrupted run with `./install.sh --resume`; change a running installation with `./install.sh --reconfigure`, which shows the answers in force (Enter keeps them) and every setting they would rewrite before anything changes, replaces each file atomically after a private backup, recreates the containers without rebuilding and puts the previous files and stack back if the new one does not come back ready.
 
@@ -222,14 +222,15 @@ Every capability below is documented in an architecture decision record (ADR) or
 | [Grow](#grow)                                      | Rehearse a conversation, practise a language, focus on one task        |
 | [Talk to it](#talk-to-it)                          | Chat, voice, live sessions, radio and a companion that feels present   |
 | [Connect your world](#connect-your-world)          | Your accounts, documents, home, health, tools and skills               |
-| [Act, under your control](#act-under-your-control) | Orchestration, approvals, calls, creation, browser work and tickets    |
-| [Write, read and watch](#write-read-and-watch)     | Writing with tracked proposals, News in your language, TV, cinema and Stream |
+| [Act, under your control](#act-under-your-control) | Orchestration, approvals, calls, creation and browser work             |
+| [Stay informed](#stay-informed)                    | Weather and its alerts, TV, cinema and Stream, News in your language   |
+| [Document](#document)                              | Meeting minutes, the workboard, knowledge spaces and tracked writing   |
 | [Anticipate](#anticipate)                          | Timely suggestions, routines, reminders and a daily briefing           |
-| [Remember](#remember)                              | Memory, journals, knowledge, meetings, people and saved work           |
+| [Remember](#remember)                              | Memory, journals, people and saved work                                |
 | [Trust it](#trust-it)                              | Records, spending limits, authentication, data protection and controls |
 
 <details>
-<summary><strong>Remember — Relations, memory, knowledge spaces and meeting records</strong></summary>
+<summary><strong>Remember — memory, journals, Relations and what you keep</strong></summary>
 
 ### Remember
 
@@ -244,21 +245,6 @@ Every capability below is documented in an architecture decision record (ADR) or
 - Introspective notebooks the assistant keeps in the first person, stratified from raw observations to a user portrait, with an epistemic status per entry and a deferred self-evaluation at zero added LLM cost.
 - The portrait is an analysis of the person, not an inventory, read from everything LIA keeps — memories, interests, learned habits, relationship debriefs, open loops, Workboard tickets, routines, reminders and kept answers — each read whole under its own gates; its brief is a summary of its own, a journal change marks it stale rather than erasing it, and it shows which sources it used ([ADR-079](docs/architecture/ADR-079-Stratified-Journal-Consciousness.md), [ADR-292](docs/architecture/ADR-292-Portrait-Reads-Four-Sources.md), [ADR-343](docs/architecture/ADR-343-Portrait-Reads-The-Whole-Material-And-Its-Brief-Is-A-Synthesis.md), [JOURNALS](docs/technical/JOURNALS.md)).
 - A read tool searches them on demand — directives, patterns and facets, never raw observations ([ADR-318](docs/architecture/ADR-318-Assistant-Tools-Exact-Answers-And-Own-Records.md)).
-
-#### Knowledge spaces
-
-- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 647 questions cover every feature a person can use, in six languages.
-- Scanned PDFs, photos of pages and Word files of pasted scans are read by OCR, their cost shown on the document; a document that cannot be indexed says why in your language.
-- Search spaces by their name or a file's, sort them by name, recency, file count or activity, and keep favourites in their own group, right after Meetings in the menu: a favourite changes the list, never what retrieval reads.
-- Any indexed document, paused space or not, attaches to a chat message as a copy from the composer's « + » ([ADR-295](docs/architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), [GUIDE_RAG_SPACES](docs/guides/GUIDE_RAG_SPACES.md), [ADR-055](docs/architecture/ADR-055-RAG-Spaces-Architecture.md), [ADR-058](docs/architecture/ADR-058-System-RAG-Spaces.md)).
-
-#### Meetings and minutes
-
-- Search complete minutes from the meeting list, with server-side filtering and pagination, and delete a meeting from its row.
-- Record from the phone or the computer while the chat stays usable, with a capture that survives reloads and lost microphones. Its result returns to the discussion on screen when recording started, or to Main if that discussion has since been retired.
-- Import a recording you already hold — WAV, MP3 or M4A — and it becomes a meeting with its minutes: sent in chunks under published bounds, read only as the format it claims, its length measured before any engine is paid.
-- A chain of transcription engines walked at processing time.
-- Minutes filled from one of thirty built-in templates or your own, reformatted in place or derived into a second set from the same transcript ([ADR-258](docs/architecture/ADR-258-Meeting-Recording-And-Structured-Minutes.md), [ADR-259](docs/architecture/ADR-259-Meeting-Template-Library-And-Reformatting.md), [MEETINGS](docs/technical/MEETINGS.md)).
 
 #### People
 
@@ -285,7 +271,7 @@ Every capability below is documented in an architecture decision record (ADR) or
 </details>
 
 <details>
-<summary><strong>Act, under your control — drafts, calls, documents and project work</strong></summary>
+<summary><strong>Act, under your control — drafts, calls, documents and delegates</strong></summary>
 
 ### Act, under your control
 
@@ -402,72 +388,22 @@ the supported surfaces and secure continuation contract.
 - A short Python script run in the skills sandbox when a step needs real computation, ReAct only ([ADR-249](docs/architecture/ADR-249-Ephemeral-Python-In-The-Existing-Sandbox.md)) — and, when the person allows it, reaching the web through one egress proxy that swaps per-run tokens for the person's own connector keys, an unknown host asked with three answers and settled inside the loop ([ADR-298](docs/architecture/ADR-298-Sandbox-Egress-Toolbox.md)).
 - Persistent read-only sub-agents with their own instructions, skills and budgets; at their step limit they still write their deliverable from what they found, and a failure says how far it got ([SUB_AGENTS](docs/technical/SUB_AGENTS.md), [ADR-083](docs/architecture/ADR-083-Sub-Agent-Delegation-React.md)).
 
-#### The workboard
-
-A ticket has a lifecycle, a holder and a result ([ADR-276](docs/architecture/ADR-276-Workboard.md), [WORKBOARD](docs/technical/WORKBOARD.md)):
-
-- One row per ticket, shared by its owner and its holder, across seven columns with sub-tickets, comments and a history that names both ends of every hand-over; the holder can be you, a connected peer, or LIA. You sort your tickets into categories of your own, and the board draws one lane per category.
-- When LIA holds it, a sweep claims one ticket at a time, runs it in the execution mode the ticket declares, and settles from an explicit result — a quota ceiling or a busy conversation postpones the run, never fails it.
-- A run that needs a decision asks instead of refusing: the ticket lands in « To confirm » carrying the exact card the chat would show, and your comment _is_ the answer.
-- A ticket can wait for the ones before it and carry a « Done when… » contract, judged on the ticket's own record before it closes.
-
 </details>
 
 <details>
-<summary><strong>Write, read and watch — tracked proposals, News, TV, cinema and Stream</strong></summary>
+<summary><strong>Stay informed — the weather, TV, cinema, Stream and News in your language</strong></summary>
 
-### Write, read and watch
+### Stay informed
 
-#### Writing, where LIA proposes and you decide
+#### Weather
 
-A document workshop for plain text, Markdown and Word (`.docx`). Create or import a
-document, write in the page and let saving happen on its own. Ask LIA to rephrase,
-proofread, shorten, simplify, expand, translate, write an introduction or follow your own
-request — or to summarise, check facts and suggest an outline without changing a word.
-
-- **Tracked changes, never a silent rewrite:** a proposal opens in the document as revisions —
-  what LIA adds in green, what it removes struck through — with **Initial**, **Revision** and
-  **Final** views, then **Accept**, **Modify** (any single change can be removed) or **Dismiss**.
-- **The passage you mean:** the selection, the current section or paragraph, the cursor or the
-  whole document, with word-by-word touch selection on a phone. Protected passages stay yours.
-- **Nothing lost:** every version is kept with its differences and can be restored, the imported
-  original stays intact, a version from an accepted proposal downloads as Word with tracked
-  changes, and a copy can go to a knowledge space or to Drive.
-- **Sources you can see:** LIA consults your active knowledge spaces and, only when you tick it,
-  the web, and lists what it used. Each request shows its tokens and cost, under ceilings of its own.
-
-Documents are encrypted and stay out of memory and the chat. Word editing runs on SuperDoc,
-whose interface is AGPL and whose DOCX engine is a separately licensed proprietary component,
-fetched at install time and never modified. See [Writing](docs/technical/WRITING_WORKSPACE.md)
-and [ADR-398](docs/architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md).
-
-#### News, in your language
-
-Follow the sources you choose — RSS, Atom, JSON Feed, a feed found from a site's address, or a
-page that lists articles — and read every article in your language. Words already in it stay as
-the publisher wrote them and cost nothing; the rest is translated, and a translation that is
-missing or partial says so.
-
-- **Your feed, your way:** **Latest**, **My topics**, **Saved** and **My categories**; filters by
-  reading state, period, source, topic, category and language; a page as long as you want, as a
-  **List**, **Cards** or, on a wide screen, a composed **Magazine**. A saved article is your own
-  copy, its translations included.
-- **LIA reads with you:** **The essentials** of the last 24 hours, the events several sources tell
-  to **Compare**, **Sum up** for the page shown; on an article, **In brief**, **Explain** (three
-  angles of web research, the model's own knowledge kept apart and labelled) and **Ask a
-  question**. Every answer quotes its passages, checked against the text.
-- **Check the facts:** an article's testable claims, each searched in two to four of twenty-four
-  declared reference sources, the closest pages read, and a verdict the code holds to its
-  evidence — a primary source or two independent ones before anything is called confirmed or false.
-- **Categories, and advertising set aside:** a JEV decision files each article under fourteen
-  categories; **Set advertising aside** keeps sponsored content away from every reader of the feed
-  and says how many articles it set aside.
-- **What it cost today:** a folding block gives each AI function's calls, tokens and cost of the
-  day, with its switch beside it, under a daily News allowance you set.
-
-Every paid act is claimed before it is sent and never replayed after an unknown outcome. See the
-[user guide](docs/guides/GUIDE_NEWS.md), [News](docs/technical/NEWS.md) and
-[ADR-402](docs/architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md).
+- A page for your place: now, the next 24 hours, the coming days and the authorities' warnings in
+  their own words.
+- **Weather alerts** on the thresholds you set (frost, gusts, rain likely) and the official levels
+  you choose, checked without a model and said once per event within your hours, a critical rule or
+  an extreme warning excepted
+  ([ADR-397](docs/architecture/ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md),
+  [WEATHER_ALERTS](docs/technical/WEATHER_ALERTS.md)).
 
 #### Media: TV, cinema and Stream
 
@@ -492,9 +428,99 @@ Your country's TV guide, films in cinemas and a streaming selection, in your lan
   reads its retained receipt; an uncertain outcome never triggers an automatic new call, and the
   foot of the page says what the section's AI cost today.
 
-Guides come from XMLTV sources declared per country; Cinema and Stream use the instance's TMDB key.
-See [Media](docs/technical/MEDIA.md) and
-[ADR-401](docs/architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md).
+An opt-in section: guides come from XMLTV sources declared per country and checked on programmes
+at a fixed hour; Cinema and Stream use the instance's TMDB key. See [Media](docs/technical/MEDIA.md)
+and [ADR-401](docs/architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md).
+
+#### News, in your language
+
+Follow the sources you choose — RSS, Atom, JSON Feed, a feed found from a site's address, or a
+page that lists articles — and read every article in your language. Words already in it stay as
+the publisher wrote them and cost nothing; the rest is translated, and a translation that is
+missing or partial says so.
+
+- **Your feed, your way:** **Latest**, **My topics**, **Saved** and **My categories**; filters by
+  reading state, period, source, topic, category and language; a page as long as you want, as a
+  **List**, **Cards** or, on a wide screen, a composed **Magazine**. A saved article is your own
+  copy, its translations included.
+- **LIA reads with you:** **The essentials** of the last 24 hours, the events several sources tell
+  to **Compare**, **Sum up** for the page shown; on an article, **In brief**, **Explain** (three
+  angles of web research, the model's own knowledge kept apart and labelled) and **Ask a
+  question**. Every answer quotes its passages, checked against the text.
+- **Check the facts:** an article's testable claims, each searched in two to four of twenty-four
+  declared reference sources, the closest pages read, and a verdict the code holds to its
+  evidence — a primary source or two independent ones before anything is called confirmed or false.
+- **Categories, and advertising set aside:** a JEV decision files each article under fourteen
+  categories; **Set advertising aside** keeps sponsored content away from every reader of the feed
+  and says how many articles it set aside.
+- **What it cost today:** a folding block gives each AI function's calls, tokens and cost of the
+  day, with its switch beside it, under a daily News allowance you set — the one lever for
+  everything News pays, categories included, and sized for a heavy feed: foreign titles are
+  admitted by the window, and a source's archive older than your retention is never collected.
+
+Every paid act is claimed before it is sent and never replayed after an unknown outcome. See the
+[user guide](docs/guides/GUIDE_NEWS.md), [News](docs/technical/NEWS.md) and
+[ADR-402](docs/architecture/ADR-402-News-Owned-Evidence-And-Durable-Paid-Work.md).
+
+</details>
+
+<details>
+<summary><strong>Document — meetings, the workboard, knowledge spaces and writing</strong></summary>
+
+### Document
+
+#### Meetings and minutes
+
+- Search complete minutes from the meeting list, with server-side filtering and pagination, and delete a meeting from its row.
+- Record from the phone or the computer while the chat stays usable, with a capture that survives reloads and lost microphones. Its result returns to the discussion on screen when recording started, or to Main if that discussion has since been retired.
+- Import a recording you already hold — WAV, MP3 or M4A — and it becomes a meeting with its minutes: sent in chunks under published bounds, read only as the format it claims, its length measured before any engine is paid.
+- A chain of transcription engines walked at processing time.
+- Minutes filled from one of thirty built-in templates or your own, reformatted in place or derived into a second set from the same transcript ([ADR-258](docs/architecture/ADR-258-Meeting-Recording-And-Structured-Minutes.md), [ADR-259](docs/architecture/ADR-259-Meeting-Template-Library-And-Reformatting.md), [MEETINGS](docs/technical/MEETINGS.md)).
+
+#### The workboard
+
+A ticket has a lifecycle, a holder and a result ([ADR-276](docs/architecture/ADR-276-Workboard.md), [WORKBOARD](docs/technical/WORKBOARD.md)):
+
+- One row per ticket, shared by its owner and its holder, across seven columns with sub-tickets, comments and a history that names both ends of every hand-over; the holder can be you, a connected peer, or LIA. You sort your tickets into categories of your own, and the board draws one lane per category.
+- When LIA holds it, a sweep claims one ticket at a time, runs it in the execution mode the ticket declares, and settles from an explicit result — a quota ceiling or a busy conversation postpones the run, never fails it.
+- A run that needs a decision asks instead of refusing: the ticket lands in « To confirm » carrying the exact card the chat would show, and your comment _is_ the answer.
+- A ticket can wait for the ones before it and carry a « Done when… » contract, judged on the ticket's own record before it closes.
+
+#### Knowledge spaces
+
+- Personal document bases in 20+ formats with hybrid search (pgvector cosine + BM25), Google Drive and OneDrive folder sync, a Gmail label as a source, and a system space that indexes the product's own help corpus so LIA can explain itself — drawn from the in-app FAQ, whose 655 questions cover every feature a person can use, in six languages.
+- Scanned PDFs, photos of pages and Word files of pasted scans are read by OCR, their cost shown on the document; a document that cannot be indexed says why in your language.
+- Search spaces by their name or a file's, sort them by name, recency, file count or activity, and keep favourites in their own group at the top of the list: a favourite changes the list, never what retrieval reads.
+- Any indexed document, paused space or not, attaches to a chat message as a copy from the composer's « + » ([ADR-295](docs/architecture/ADR-295-Knowledge-Documents-As-Message-Attachments.md), [GUIDE_RAG_SPACES](docs/guides/GUIDE_RAG_SPACES.md), [ADR-055](docs/architecture/ADR-055-RAG-Spaces-Architecture.md), [ADR-058](docs/architecture/ADR-058-System-RAG-Spaces.md)).
+
+#### Writing, where LIA proposes and you decide
+
+A document workshop for plain text, Markdown and Word (`.docx`). Create or import a
+document, write in the page and let saving happen on its own. Ask LIA to rephrase,
+proofread, shorten, simplify, expand, translate, write an introduction or follow your own
+request — or to summarise, check facts and suggest an outline without changing a word.
+
+- **Tracked changes, never a silent rewrite:** a proposal opens in the document as revisions —
+  what LIA adds in green, what it removes struck through, the formatting it changes in orange —
+  with **Initial**, **Revision** and **Final** views, then **Accept**, **Modify** (any single change
+  can be removed) or **Dismiss**.
+- **The passage you mean:** the selection, the current section or paragraph, the cursor or the
+  whole document, with word-by-word touch selection on a phone. Protected passages stay yours.
+- **Figures where you write:** in a Word document, **Generate an image** draws a description with
+  the instance's image model at the cursor, and **Chart from the selection** draws exactly the
+  figures selected — the model says what the data is and supplies no number, so a reading that
+  does not match the selection draws nothing. Each figure is billed once and kept as a generated file.
+- **Nothing lost:** every version is kept with its differences and can be restored — a Word
+  version on its formatted page, changed paragraphs outlined where tracked marks cannot show
+  them —, the imported original stays intact, a version from an accepted proposal downloads as
+  Word with tracked changes, and a copy can go to a knowledge space or to Drive.
+- **Sources you can see:** LIA consults your active knowledge spaces and, only when you tick it,
+  the web, and lists what it used. Each request shows its tokens and cost, under ceilings of its own.
+
+Documents are encrypted and stay out of memory and the chat. Word editing runs on SuperDoc,
+whose interface is AGPL and whose DOCX engine is a separately licensed proprietary component,
+fetched at install time and never modified. See [Writing](docs/technical/WRITING_WORKSPACE.md)
+and [ADR-398](docs/architecture/ADR-398-Writing-Proposals-Need-Revision-Authority.md).
 
 </details>
 
@@ -523,6 +549,7 @@ See [Media](docs/technical/MEDIA.md) and
 - A scheduled routine or reminder uses the timezone-aware recurrence engine ("every three days", "the 2nd Tuesday of the month"). A reminder that rang can be postponed from its chat card or Telegram keyboard without moving the recurring series. **Stop** ends the series and prevents its future occurrences.
 - A condition routine has no schedule: it is checked at the system's cadence for its source and records a run only when it fires. A weather condition always reads Google Weather and fires only on a change due within the next hours, above a published precipitation threshold, the run told the hour, the day and the source.
 - A condition can watch a public web page: the system reads it with no model, at its own cadence, and the routine runs when new lines appear — a price, a stock notice, a date ([ADR-387](docs/architecture/ADR-387-A-Watched-Page-Is-Read-Without-A-Model.md)).
+- A condition can also wait on what LIA keeps itself, with no model — an article of the person's News, an SMS received, a health measure reaching a level, a Workboard ticket waiting on them or late — or on a contact's birthday coming, read from the contact book. Each reads through its own feature's door and gates, so a feature switched off reads « not configured », never « nothing new » ([ADR-322](docs/architecture/ADR-322-One-Clock-Per-Routine.md)).
 - A third clock starts a routine on another system's signed call: its own address, a secret shown once, an HMAC-SHA256 signature, a call stored before it is acknowledged and read as another system's words, never as instructions ([ADR-386](docs/architecture/ADR-386-A-Signed-Call-Starts-A-Routine.md), [ROUTINE_WEBHOOKS](docs/technical/ROUTINE_WEBHOOKS.md)).
 - The studio offers one mode at a time, four templates that fill its form, and a week view of actual runs. A routine tells you when it failed, was skipped at a usage ceiling or missed its time, and can notify only when its run found something new ([ADR-268](docs/architecture/ADR-268-Generic-Recurrence-And-Reminder-Management.md), [ADR-322](docs/architecture/ADR-322-One-Clock-Per-Routine.md), [ADR-265](docs/architecture/ADR-265-Routine-Week-Timeline-And-Run-History.md), [SCHEDULED_ACTIONS](docs/technical/SCHEDULED_ACTIONS.md)).
 
@@ -566,8 +593,8 @@ The home page opens on the date and LIA's living face, then aggregates your sour
 #### Voice, both ways
 
 - Push-to-talk, or the wake word "Dis LIA" — a small trained model run by ONNX Runtime in a browser worker, every file checked against its SHA-256, so no audio leaves the device for detection. "Stop" cuts LIA's voice while it reads an answer. French only for now, in beta; the other interface languages keep tap-to-speak ([ADR-329](docs/architecture/ADR-329-Live-Standby-And-Multilingual-Wake-Word.md), [WAKE_WORD_TRAINING](docs/technical/WAKE_WORD_TRAINING.md)).
-- Offline Whisper transcription in the user's own language, or the remote engine the administrator configured (ElevenLabs Scribe, OpenAI or Fish Audio), named before anyone opts in.
-- Spoken answers from a catalogue-driven TTS (Edge, free; OpenAI; ElevenLabs; Gemini; Fish Audio), streamed sentence by sentence. Playback can begin before the complete answer is available; startup latency depends on the model, provider and connection ([VOICE](docs/technical/VOICE.md), [ADR-081](docs/architecture/ADR-081-Voice-TTS-Catalogue-Driven.md), [ADR-082](docs/architecture/ADR-082-Progressive-Sentence-Streaming.md)).
+- Offline Whisper transcription in the user's own language, or the remote engine the administrator configured (ElevenLabs Scribe, OpenAI, Fish Audio, or a model of the instance's own Ollama server, which bills nothing), named before anyone opts in.
+- Spoken answers from a catalogue-driven TTS (Edge, free; OpenAI; ElevenLabs; Gemini; Fish Audio; the instance's own Ollama server, free, speaking with its model's own voices — [ADR-267](docs/architecture/ADR-267-Ollama-Native-Provider-And-Discovered-Capabilities.md)), streamed sentence by sentence; an engine that fails sentence after sentence is not asked again for that answer. Playback can begin before the complete answer is available; startup latency depends on the model, provider and connection ([VOICE](docs/technical/VOICE.md), [ADR-081](docs/architecture/ADR-081-Voice-TTS-Catalogue-Driven.md), [ADR-082](docs/architecture/ADR-082-Progressive-Sentence-Streaming.md)).
 - Every heard sentence is billed once, by the engine that spoke it; ElevenLabs synthesis and every Fish Audio request share an administrator-set allowance per vendor account across API workers and speech surfaces; the browser plays queued audio in sequence, even when synthesis completes out of order.
 - On the engines that perform them, LIA's spoken comments carry a few expressive cues (a sigh, a laugh, a whisper) in each engine's own syntax, while text it reads aloud never turns a bracket into a cue. Each cue is chosen from what it means: it colours the news, never how LIA's own act went — a confirmation, a failure or a search that found nothing is said plainly. Administrators manage the instance's Fish Audio voices: clone one under a consent attestation filed in the audit log, design one from a description, rename or delete ([ADR-345](docs/architecture/ADR-345-Fish-Audio-Served-Whole-One-Door-One-Allowance-Cues-Each-Engine-Reads.md)).
 - Each person picks LIA's male and female voice among the voices of the engine that speaks in the chat, kept per provider so a change of model keeps them; every voice picker — LIA's, the radio's, the administrator's slots — can be narrowed to the person's language and the multilingual voices, never hiding a voice already chosen ([ADR-345](docs/architecture/ADR-345-Fish-Audio-Served-Whole-One-Door-One-Allowance-Cues-Each-Engine-Reads.md)).
@@ -587,6 +614,7 @@ The home page opens on the date and LIA's living face, then aggregates your sour
 - In supported Live configurations, the voice model can delegate a data request or action to the chat engine. The delegated turn uses the graph’s approvals, registers and quotas and appears in the thread. Concurrent speech, interruption and delegation behavior depend on the provider, model and mode.
 - A provider declares its wire and the seam never branches on its name.
 - A direct session holds the read-only tools itself and acts on nothing.
+- With a model that sees, the person can show LIA their camera — a computer's webcam, a phone's front or back camera: still images, one a second at most, only while the session is live, off at every start and released at standby, billed on the person's key at the vendor's image rate and offered only where that rate is known ([ADR-299](docs/architecture/ADR-299-Live-Voice-Mode-Two-Intelligences-One-Seam.md)).
 - Every voice of the person — Live, Live direct, a call with them and the chat's spoken comment — speaks in the personality they chose, facts untouched; on an ElevenLabs agent LIA writes the expression palette that fits, its own greeting and exactly the session's tools, and a call to a third party stays cordial ([ADR-373](docs/architecture/ADR-373-The-Personality-Governs-The-Voice.md)).
 - A silence puts the session on standby instead of ending it: the provider connection closes and nothing is billed until the phrase or a tap wakes it into a new connection; only the person ends a session ([ADR-329](docs/architecture/ADR-329-Live-Standby-And-Multilingual-Wake-Word.md)).
 - The provider's own usage is folded into an indicative meter and shown, never recorded — the vendor's bill read once at the end where it has one ([ADR-299](docs/architecture/ADR-299-Live-Voice-Mode-Two-Intelligences-One-Seam.md), [ADR-300](docs/architecture/ADR-300-A-Second-Live-Provider-One-Seam-Two-Wires.md), [LIVE_MODE](docs/technical/LIVE_MODE.md)).
@@ -660,13 +688,11 @@ for projection and performance limits.
 - The connectors that ask nothing of the person (Wikipedia, page browsing, Google Places, Weather and Environment) belong to the instance: no per-account row and no entry in « My connectors », always on unless the administrator switches one off for everyone or the instance has no platform key.
 - The weather comes from Google Weather, provided by the instance ([ADR-307](docs/architecture/ADR-307-Keyless-Connectors-Belong-To-The-Instance.md), [CONNECTORS_PATTERNS](docs/technical/CONNECTORS_PATTERNS.md)).
 - Where the operator runs the bundled SearXNG service, an account with no search key still gets web links in the chat, the interest watch and the Tools; a person's own Brave key keeps priority, and a failed search is said, never read as « nothing found » ([ADR-382](docs/architecture/ADR-382-The-Instance-Searches-The-Web-For-Who-Has-No-Key.md), [WEB_SEARCH](docs/technical/WEB_SEARCH.md)).
-- An opt-in **Media** destination gathers your country's TV guide — read from a source declared per country and checked on programmes at a fixed hour — and the films showing at the cinema (TMDB, on the instance's key): a reminder, your calendar or your list in one click, a kept film announced once a TV day when it airs, and the same facts in the chat's cards ([ADR-401](docs/architecture/ADR-401-Media-Reads-Declared-Sources-And-Tells-A-Kept-Film-Once-A-TV-Day.md), [MEDIA](docs/technical/MEDIA.md)).
 
-#### Documents, places and weather
+#### Documents and places
 
 - Google Drive and OneDrive folders, sub-folders included, and a Gmail label as knowledge sources, synced incrementally, with the exact number of files stated before a large sync starts ([ADR-262](docs/architecture/ADR-262-Opt-In-Mail-Label-RAG-Source.md), [ADR-297](docs/architecture/ADR-297-Drive-Folder-Is-A-Tree-And-The-Count-Is-Exact.md)).
 - Google Maps places, routes and geocoding. A Position card precedes place cards in Cards, HTML and Markdown; the interactive map loads once its card is on screen, its cost shown beside it, with an address-list fallback ([ADR-352](docs/architecture/ADR-352-Position-Before-Places-In-Every-Display-Mode.md)). Each place carries one number in the list and on its pin; selecting it shows the details the answer already gathered and one priced route — walking up to 2 km, otherwise driving — from your position, your last known one or home ([ADR-355](docs/architecture/ADR-355-Acquired-Place-Details-And-Accounted-Selected-Routes.md), [ADR-356](docs/architecture/ADR-356-Responsive-Position-Details-And-Shared-Place-Numbers.md)).
-- **Weather**: a page for your place — now, the next 24 hours, the coming days, the authorities' warnings in their own words — and **weather alerts** on the thresholds you set (frost, gusts, rain likely) and the official levels you choose, checked without a model and said once per event within your hours, a critical rule or an extreme warning excepted ([ADR-397](docs/architecture/ADR-397-Weather-Alerts-Are-Deterministic-Claimed-And-Bounded.md), [WEATHER_ALERTS](docs/technical/WEATHER_ALERTS.md)).
 - A last-known-position cascade so every feature knows where you are, with the age of the fix stated ([ADR-219](docs/architecture/ADR-219-Derniere-Position-Connue-Generalisee.md)).
 
 #### Home and body
@@ -690,6 +716,7 @@ for projection and performance limits.
 - Agentskills.io skills with progressive disclosure, sandboxed scripts and rich outputs (maps, dashboards, calendars, QR codes…), written from a conversation and proposed on a card the person installs in one click ([SKILLS_INTEGRATION](docs/technical/SKILLS_INTEGRATION.md)).
 - A public skill library: search skills.sh, read a skill's every file, source, exact version and published audits before installing it at the commit that was read, and update it when its folder moves; a skill from the library, an address or a plugin is third-party — run in an isolated runner, never near a connector, its answer drawn without images or HTML ([ADR-327](docs/architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md)).
 - Skills that run their own commands — Python, Node, shell — in a throwaway copy of their folder, from a dedicated sandbox image with no Docker client and no application code; what they write comes back as generated files, and a command reaches only the hosts it declares, through the egress proxy.
+- The API keys a person keeps for a skill, or for all of a plugin's skills: encrypted, never shown again, and carried by a run as a stand-in the proxy swaps for the key on that one host, in a header or the query, never a body — typing a key permits that host for the skill, without the conversation's data, and a skill from elsewhere still never reaches a connector ([ADR-327](docs/architecture/ADR-327-Skill-Library-And-Third-Party-Skills.md), [ADR-298](docs/architecture/ADR-298-Sandbox-Egress-Toolbox.md)).
 - Agent Plugins v1 packages — skills plus streamable-http MCP servers — installed in one step with an exhaustive per-component report ([ADR-225](docs/architecture/ADR-225-Standard-Agent-Plugins-v1.md)).
 - Each skill shows how often it was used; one left unused is proposed for switch-off, and replacing a skill of your own keeps one previous version to restore ([ADR-165](docs/architecture/ADR-165-Skill-Editing-By-Regeneration.md)).
 
@@ -745,6 +772,7 @@ Arithmetic, dates and currencies use tools in both execution modes, never a mode
 - Each step of an answer says what it did — how many calls, results found and read, failures — live and in the trace kept with the message ([ADR-133](docs/architecture/ADR-133-Execution-Trace-Per-Message.md)).
 - Every act is filed under its own turn and stated to the response as the assistant's own ([ADR-263](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md)).
 - A notification is filed delivered only once it was archived, pushed or sent on a channel — an SSE event alone never counts ([ADR-263](docs/architecture/ADR-263-Execution-Authority-Chain-And-Effect-Register.md)).
+- A worker that stops closes what it holds, and one killed outright leaves nothing held for long: each worker's boot holds a PostgreSQL session lock for its life, so the server itself attests a death — never a delay read as one — and whoever next needs the turn, the Live session, the coaching slot or the file write it held frees it through the operator's own transition, each recovery counted and alerted ([ADR-117](docs/architecture/ADR-117-Background-Chat-Runs.md), [ADR-378](docs/architecture/ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)).
 - No database transaction stays open while a provider answers, and the database bounds what the code might forget — a lock wait, an idle transaction — counting and alerting every bound it reaches ([ADR-304](docs/architecture/ADR-304-No-Transaction-Across-A-Network-Call.md)).
 - A routine never asks a question nobody can see and never repeats an action after a timeout; an e-mail is sent once, and a provider's rate limit is waited out rather than reported as an outage ([ADR-276](docs/architecture/ADR-276-Workboard.md)).
 - A call whose outcome is unknown is never repeated: no model generation is relaunched after a timeout or once its stream began, and a calendar create carries the provider's own idempotency, so a lost answer never makes a second event ([ADR-221](docs/architecture/ADR-221-Timeout-Par-Emplacement-Applique.md)).
@@ -815,7 +843,7 @@ for implementation, evidence and remaining physical-device/provider checks.
 
 ### Grow
 
-Three private spaces under **Personal growth** in the menu, also reachable from LIA World. They
+Three private spaces under **Practise** in the menu, also reachable from LIA World. They
 are not conversations: they feed neither memory nor journals, and LIA only knows how many
 sessions you held this week, for how long and under which titles.
 
@@ -1032,7 +1060,7 @@ Browse the views that interest you; open any image at full resolution.
 </details>
 
 <details>
-<summary><strong>Weather, places, maps and routes</strong></summary>
+<summary><strong>Stay informed — the weather, its alerts, the TV guide and the cinema</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/weather-page.png"><img src="apps/web/public/screenshots/proof/weather-page.png" alt="Weather — now, hour by hour, the days ahead and the official warning in force" width="1000" /></a>
@@ -1043,6 +1071,91 @@ Browse the views that interest you; open any image at full resolution.
   <a href="apps/web/public/screenshots/proof/weather-alerts.png"><img src="apps/web/public/screenshots/proof/weather-alerts.png" alt="Weather alerts — rules on your places, official level, quiet hours and history" width="1000" /></a>
   <br /><em>Set your own thresholds and see what was notified, official warnings included.</em>
 </p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/media.png"><img src="apps/web/public/screenshots/proof/media.png" alt="Media — tonight's TV guide with programme stills and a film of the list" width="1000" /></a>
+  <br /><em>Tonight’s TV in your language, with the films of your list marked.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/media-cinema.png"><img src="apps/web/public/screenshots/proof/media-cinema.png" alt="Media — this week's films in cinemas with their posters, ratings and the list" width="1000" /></a>
+  <br /><em>This week’s films in cinemas, with their posters, ratings and your list.</em>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Document — meetings and their reports, the workboard, knowledge spaces and writing</strong></summary>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/meetings-list.png"><img src="apps/web/public/screenshots/proof/meetings-list.png" alt="Meetings list — recordings and reports with their processing states" width="1000" /></a>
+  <br /><em>Find your meetings and follow the processing state of each recording or report.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/meetings.png"><img src="apps/web/public/screenshots/proof/meetings.png" alt="Detailed meeting report — participants, summary, decisions and assigned action items" width="1000" /></a>
+  <br /><em>Inspect the detailed meeting report: participants, summary, decisions and assigned actions, with editing and export controls.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/meeting-transcript.png"><img src="apps/web/public/screenshots/proof/meeting-transcript.png" alt="Meeting transcript — recorded conversation and report controls" width="1000" /></a>
+  <br /><em>Read the conversation behind the meeting report.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/meeting-templates.png"><img src="apps/web/public/screenshots/proof/meeting-templates.png" alt="Meeting templates — available report structures and formats" width="1000" /></a>
+  <br /><em>Choose the structure used to turn a recording into a useful report.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/workboard.png"><img src="apps/web/public/screenshots/proof/workboard.png" alt="Workboard — projects and work organized by stage" width="1000" /></a>
+  <br /><em>Follow projects and tasks across their working stages.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/workboard-dossier.png"><img src="apps/web/public/screenshots/proof/workboard-dossier.png" alt="Project dossier — tasks, working context and follow-ups" width="1000" /></a>
+  <br /><em>Keep a project’s tasks, context and next steps together.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/knowledge-library.png"><img src="apps/web/public/screenshots/proof/knowledge-library.png" alt="Knowledge library — spaces and indexed document collections" width="1000" /></a>
+  <br /><em>Find the knowledge spaces that hold your documents and reference material.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/knowledge.png"><img src="apps/web/public/screenshots/proof/knowledge.png" alt="Knowledge space — documents, Drive folders and mail sources" width="1000" /></a>
+  <br /><em>Inspect indexed documents and manage the sources attached to a space.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/writing.png"><img src="apps/web/public/screenshots/proof/writing.png" alt="Writing — a Markdown note with LIA's proposal shown as tracked changes" width="1000" /></a>
+  <br /><em>Read LIA’s proposal as tracked changes, then accept, modify or dismiss it.</em>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Personal growth — Theatre, Language Quarter and Focus</strong></summary>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/theatre.png"><img src="apps/web/public/screenshots/proof/theatre.png" alt="Theatre — a finished rehearsal and written feedback quoting each line" width="1000" /></a>
+  <br /><em>Rehearse a difficult conversation and read feedback that quotes your own words.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/language-quarter.png"><img src="apps/web/public/screenshots/proof/language-quarter.png" alt="Language Quarter — ways to practise, everyday situations and notebook words due" width="1000" /></a>
+  <br /><em>Practise a language in everyday situations, with the words of your notebook due.</em>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/screenshots/proof/focus.png"><img src="apps/web/public/screenshots/proof/focus.png" alt="Focus — a session under way with its timer and optional help" width="1000" /></a>
+  <br /><em>One task, a timer that keeps going, and LIA’s help only if you ask.</em>
+</p>
+
+</details>
+
+<details>
+<summary><strong>Places, maps and routes</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/places.png"><img src="apps/web/public/screenshots/proof/places.png" alt="Google Places — complete place card with opening hours and practical details" width="1000" /></a>
@@ -1107,7 +1220,7 @@ Browse the views that interest you; open any image at full resolution.
 </details>
 
 <details>
-<summary><strong>Routines, schedules and project work</strong></summary>
+<summary><strong>Routines and schedules</strong></summary>
 
 <p align="center">
   <a href="apps/web/public/screenshots/proof/routine-studio.png"><img src="apps/web/public/screenshots/proof/routine-studio.png" alt="Routine studio — workflow instructions, recurrence and execution settings" width="1000" /></a>
@@ -1117,86 +1230,6 @@ Browse the views that interest you; open any image at full resolution.
 <p align="center">
   <a href="apps/web/public/screenshots/proof/routine-week.png"><img src="apps/web/public/screenshots/proof/routine-week.png" alt="Routine calendar — scheduled workflows across the week" width="1000" /></a>
   <br /><em>See the week’s routines and their upcoming runs together.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/workboard.png"><img src="apps/web/public/screenshots/proof/workboard.png" alt="Workboard — projects and work organized by stage" width="1000" /></a>
-  <br /><em>Follow projects and tasks across their working stages.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/workboard-dossier.png"><img src="apps/web/public/screenshots/proof/workboard-dossier.png" alt="Project dossier — tasks, working context and follow-ups" width="1000" /></a>
-  <br /><em>Keep a project’s tasks, context and next steps together.</em>
-</p>
-
-</details>
-
-<details>
-<summary><strong>Knowledge spaces, meetings and reusable reports</strong></summary>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/knowledge-library.png"><img src="apps/web/public/screenshots/proof/knowledge-library.png" alt="Knowledge library — spaces and indexed document collections" width="1000" /></a>
-  <br /><em>Find the knowledge spaces that hold your documents and reference material.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/knowledge.png"><img src="apps/web/public/screenshots/proof/knowledge.png" alt="Knowledge space — documents, Drive folders and mail sources" width="1000" /></a>
-  <br /><em>Inspect indexed documents and manage the sources attached to a space.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/meetings-list.png"><img src="apps/web/public/screenshots/proof/meetings-list.png" alt="Meetings list — recordings and reports with their processing states" width="1000" /></a>
-  <br /><em>Find your meetings and follow the processing state of each recording or report.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/meetings.png"><img src="apps/web/public/screenshots/proof/meetings.png" alt="Detailed meeting report — participants, summary, decisions and assigned action items" width="1000" /></a>
-  <br /><em>Inspect the detailed meeting report: participants, summary, decisions and assigned actions, with editing and export controls.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/meeting-transcript.png"><img src="apps/web/public/screenshots/proof/meeting-transcript.png" alt="Meeting transcript — recorded conversation and report controls" width="1000" /></a>
-  <br /><em>Read the conversation behind the meeting report.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/meeting-templates.png"><img src="apps/web/public/screenshots/proof/meeting-templates.png" alt="Meeting templates — available report structures and formats" width="1000" /></a>
-  <br /><em>Choose the structure used to turn a recording into a useful report.</em>
-</p>
-
-</details>
-
-<details>
-<summary><strong>Writing, Media and personal growth — Theatre, Language Quarter and Focus</strong></summary>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/writing.png"><img src="apps/web/public/screenshots/proof/writing.png" alt="Writing — a Markdown note with LIA's proposal shown as tracked changes" width="1000" /></a>
-  <br /><em>Read LIA’s proposal as tracked changes, then accept, modify or dismiss it.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/media.png"><img src="apps/web/public/screenshots/proof/media.png" alt="Media — tonight's TV guide with programme stills and a film of the list" width="1000" /></a>
-  <br /><em>Tonight’s TV in your language, with the films of your list marked.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/media-cinema.png"><img src="apps/web/public/screenshots/proof/media-cinema.png" alt="Media — this week's films in cinemas with their posters, ratings and the list" width="1000" /></a>
-  <br /><em>This week’s films in cinemas, with their posters, ratings and your list.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/theatre.png"><img src="apps/web/public/screenshots/proof/theatre.png" alt="Theatre — a finished rehearsal and written feedback quoting each line" width="1000" /></a>
-  <br /><em>Rehearse a difficult conversation and read feedback that quotes your own words.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/language-quarter.png"><img src="apps/web/public/screenshots/proof/language-quarter.png" alt="Language Quarter — ways to practise, everyday situations and notebook words due" width="1000" /></a>
-  <br /><em>Practise a language in everyday situations, with the words of your notebook due.</em>
-</p>
-
-<p align="center">
-  <a href="apps/web/public/screenshots/proof/focus.png"><img src="apps/web/public/screenshots/proof/focus.png" alt="Focus — a session under way with its timer and optional help" width="1000" /></a>
-  <br /><em>One task, a timer that keeps going, and LIA’s help only if you ask.</em>
 </p>
 
 </details>
@@ -1318,31 +1351,32 @@ The admin interface brings deployed capabilities, accounts, model configuration,
 | **Knowledge & skills**        | Knowledge spaces and reindexation, the system FAQ space, skills (enable, translate, delete), admin MCP servers and plugins                                                                                                                                                                                                                                                 |
 | **People & voice**            | Users with every per-account switch as a sortable column, roles, connector health, assistant personalities, the TTS catalogue and voice picker                                                                                                                                                                                                                             |
 | **Platform health**           | Incidents and their diagnoses, each shown with the evidence it was written from                                                                                                                                                                                                                                                                                            |
+| **Job agenda**                | Every background job with its cadence in words and its next run in the reader's timezone, soonest first, published every minute by the scheduler's leader; an agenda nobody publishes says that no job runs ([ADR-046](docs/architecture/ADR-046-Background-Job-Scheduling.md))                                                                                          |
 | **Registers**                 | Readable, technical and Article-12 extractions over one, several or all accounts — masked unless audited                                                                                                                                                                                                                                                                   |
 | **Broadcast, debug, demo**    | Announcements to everyone or to chosen accounts, each stored with its recipients and listed with its audience; per-user debug verbosity, the public showroom link, CSV consumption exports                                                                                                                                                                                 |
 
-### Real-Time Debug Panel
+### Execution Diagnostics
 
-A panel embedded in the chat, organised into six groups; an empty section shows "N/A" rather than disappearing.
+The chat's debug panel observes a turn live while it is open, on a transport of its own leased on the server, where account, role and conversation revision are checked, and it captures nothing while closed.
 
-| Group                      | Sections                                                                                                                                                      |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Request Analysis**       | Intent classification, Domain detection, Routing decision, Query transformations                                                                              |
-| **Planning & Execution**   | Planner output, Tool selection, Context resolution, Token budget, Execution timeline, ForEach analysis, Execution waves                                       |
-| **Intelligent Mechanisms** | Cache hits, pattern learning, semantic expansion, Skills activation                                                                                           |
-| **Context Injection**      | Memory injection (scores), RAG injection (scores), Knowledge enrichment (Brave), Journal injection (per-entry scores, budget)                                 |
-| **Background Extraction**  | Memory detection (create/update/delete), Journal extraction, Interest profile                                                                                 |
-| **LLM & API Pipeline**     | Request lifecycle (timing breakdown per node), LLM Pipeline (chronological reconciliation), LLM call details (model, tokens, latency, cost), Google API calls |
+| View                           | What it shows                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Steps**                      | Each node, tool and model call with its kind, time and outcome; opened, a property sheet of what it received and returned, a long text cut in its middle, the cut marked in place |
+| **Durations · Tokens · Euros** | The captured operations ranked, filtered by all, nodes or models; parallel work is never summed into a wall time                                                   |
+| **Events**                     | Every captured fact with its coordinates, one chronology per invocation, repeated attempts kept apart                                                              |
+| **Recorded facts**             | On demand, the run's invocations, model calls, decisions, effects, consultations and billing, each with its exact total                                           |
+| **JEV calls**                  | The account's native decision traces, for a short, bounded time                                                                                                    |
 
-> Built for developers and operators: diagnose, optimise prompts and understand the agent's decisions in real time — no external tool, no log access needed ([DEBUG_PANEL](docs/technical/DEBUG_PANEL.md)).
+> Built for developers and operators: a credential is always masked and a script shown to administrators alone, and a late opening says what it missed rather than reconstructing it ([DEBUG_PANEL](docs/technical/DEBUG_PANEL.md), [ADR-209](docs/architecture/ADR-209-Debug-Panel-Ordre-D-Execution-Et-Chronologie-Ancree.md)).
 
 ### Observability
 
-- **Prometheus**: 714 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
-- **Grafana**: 34 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
+- **Optional execution panel**: a chronological view of observed calls, outcomes, timings and recorded spend, with desktop and mobile layouts. Capture belongs to the visible panel; hiding it stops local work and retires its bounded server lease. Missing observations and partial history are stated explicitly; opening the panel starts no model call ([debug panel](docs/technical/DEBUG_PANEL.md)).
+- **Prometheus**: 690 custom metrics (agents, LLM, infrastructure), labelled by route template — a name or a search in an address never becomes a series. A metric nobody can see is a metric nobody acts on: every one must be wired to a Grafana panel, a recording rule or an alert, and a shrink-only ratchet fails the build on a newly blind metric — and the reverse holds: every panel reads a series something produces.
+- **Grafana**: 35 dashboards, including product-value and radio cockpits · **Loki**: structured JSON logs that keep facts, never people's words, shipped by Grafana Alloy ([ADR-317](docs/architecture/ADR-317-A-Log-Line-Carries-Facts-Never-The-Words.md)) · **Tempo**: distributed tracing, spans named by the route template · **Langfuse**: LLM tracing with prompt versions. The whole stack runs on supported versions, pinned by digest.
 - **Linked signals, a pipeline that watches itself**: a log line opens its trace, a trace its logs and metrics, a latency point its exemplar; Loki, Alloy, Tempo and Grafana are scraped on closed keep-lists and `LogsNotDelivered` fires when lines go missing; every dashboard opens on seven days (logs and traces on four hours) behind one shared menu — [ADR-333](docs/architecture/ADR-333-Linked-Signals-And-A-Pipeline-That-Watches-Itself.md).
 - **Probes**: liveness (`GET /health`) split from readiness (`GET /ready`, 503 unless PostgreSQL **and** Redis answer) — [ADR-115](docs/architecture/ADR-115-Liveness-Readiness-Probes.md).
-- **Alerting**: a vital core (service, database and Redis down, disk, OOM, 5xx rate, SSE latency, backup failure, public-endpoint and TLS probes, chain self-monitoring) evaluated by Prometheus, emailed by a dedicated Alertmanager, unit-tested with `promtool`, every alert linking its runbook. The latency alert observes only turns a person waits for, and only over enough of them for a p95 to mean something; the operator's daily report opens on the alerts that fired, the incidents still open and the container restarts, each source named when it cannot be read. One Alertmanager template drops what is not configured, every severity reaches the team receivers it announces, deduplicated, and the routing matrix runs against the production image's real entrypoint — [ADR-119](docs/architecture/ADR-119-Alerting-Reactivation-Minimal-Core.md).
+- **Alerting**: a vital core (service, database and Redis down, disk, OOM, 5xx rate, SSE latency, backup failure, public-endpoint and TLS probes, chain self-monitoring) evaluated by Prometheus, emailed by a dedicated Alertmanager, unit-tested with `promtool`, every alert linking its runbook. The latency alert observes only turns a person waits for, and only over enough of them for a p95 to mean something; the operator's daily report opens on the alerts that fired, the incidents still open and the container restarts, each source named when it cannot be read. One Alertmanager template drops what is not configured, every severity reaches the team receivers it announces, deduplicated, and the routing matrix runs against the production image's real entrypoint. The core also watches failing chat turns, checkpoint errors, refused OAuth callbacks, the model failure rate, PostgreSQL connections near their limit, the instance spend ceiling, each surface of the runs outside the graph and every orphaned work recovered: an alert enters with cases where it must fire and stay silent, each stack loads the thresholds of its own environment, inhibitions pair a real cause with its symptoms, and the runbook index is rendered from the rule file — [ADR-119](docs/architecture/ADR-119-Alerting-Reactivation-Minimal-Core.md).
 - **Per-process memory**: every API worker publishes what it holds (`lia_worker_memory_bytes`, one series per live worker), drawn on the infrastructure dashboard and watched by an alert that names the process; what a process loads is declared, measured on the target host and bounded where it multiplies — the supervisor never imports the application, heavy libraries load where they are used, and the speech engine keeps one resident model per worker ([ADR-283](docs/architecture/ADR-283-Worker-Memory-Anatomy.md)).
 - **Self-diagnostics**: a leader-elected self-check of the golden signals, one incident per outage whichever observer saw it first, and a budget-capped diagnosis written in each administrator's language from evidence collected at diagnosis time — metrics, a sanitised log excerpt, the running build, the alert's runbook — shown under its verdict in Settings › Platform health; an alert incident whose resolution never arrived is reconciled from Alertmanager and closed ([ADR-247](docs/architecture/ADR-247-Self-Diagnostics-And-Answer-Resilience.md), [ADR-266](docs/architecture/ADR-266-Diagnosis-Evidence-At-Diagnosis-Time-And-Exact-Str-Embedding-Inputs.md)).
 
@@ -1481,7 +1515,7 @@ docs/                     # Architecture, technical documents, guides, runbooks,
 
 | Layer         | Technology                                                                                                            | Role                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Backend       | Python 3.14 · FastAPI 0.163.2 · Pydantic 2.14.3 · SQLAlchemy 2.0.54 · Alembic                                         | REST API, SSE streaming, validation, async ORM, migrations        |
+| Backend       | Python 3.14 · FastAPI 0.163.2 · Pydantic 2.14.3 · SQLAlchemy 2.0.59 · Alembic                                         | REST API, SSE streaming, validation, async ORM, migrations        |
 | Orchestration | LangGraph 1.2.14 · LangChain 1.3.15 · `mcp` SDK (Streamable HTTP)                                                     | Multi-agent graph, LLM abstraction, Model Context Protocol        |
 | Data          | PostgreSQL 16 + pgvector · Redis 7.4                                                                                  | Data, checkpoints, vector search · cache, sessions, locks         |
 | Frontend      | Node.js 24 LTS · Next.js 16.4.5 · React 19.3.1 · TypeScript · TailwindCSS · Radix UI · TanStack Query · react-i18next | App Router UI, accessible primitives, server state, six languages |
@@ -1536,8 +1570,8 @@ task test:e2e                      # Playwright + axe journeys (hermetic, mocked
 
 | Metric                  | Value                                                                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Backend tests           | 77,496 collected over `tests/`, across 5,013 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-12-03)    |
-| Frontend tests (vitest) | 26,071 across 1,901 files (`vitest list`, 2026-12-03), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
+| Backend tests           | 78,477 collected over `tests/`, across 5,087 files (`pytest --collect-only -q --no-cov`, Windows/Python 3.14, 2026-12-05)    |
+| Frontend tests (vitest) | 26,263 across 1,917 files (`vitest list`, 2026-12-05), plus hermetic Playwright journeys with axe, dark-mode and zoom checks |
 | Coverage floor          | 88% enforced in CI on the backend — a shrink-only ratchet, never lowered; frontend thresholds per glob                       |
 | Technical audit         | Method, evidence and open findings — [full public report & protocol](docs/audit/README.md)                                   |
 
@@ -1666,10 +1700,10 @@ The [full story](https://lia.jeyswork.com/story) covers the method, trade-offs a
 
 |                                |                                          |                                         |                                                      |
 | ------------------------------ | ---------------------------------------- | --------------------------------------- | ---------------------------------------------------- |
-| **72** backend domain packages | **1,466,454** source lines (excl. tests) | **103,567** inventoried automated tests | **400** ADRs                                         |
-| **300** versions shipped       | **6 languages**, parity enforced in CI   | **714** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
+| **72** backend domain packages | **1,471,973** source lines (excl. tests) | **104,740** inventoried automated tests | **400** ADRs                                         |
+| **301** versions shipped       | **6 languages**, parity enforced in CI   | **690** Prometheus metrics              | [Technical audit and protocol](docs/audit/README.md) |
 
-Source-line figure: 1,466,454 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-03). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
+Source-line figure: 1,471,973 physical lines in Python, TypeScript, JavaScript and CSS under `apps/api/src` and `apps/web/src`, excluding test directories and `*.test.*`/`*.spec.*` files (measured 2026-12-05). The domain figure counts backend domain packages. Test inventory combines backend collection and the frontend suite; release qualification executes the repository's required gates. The published technical audit does not score security.
 
 - **The full story** — method, trade-offs, results and what remains to be done, weaknesses included: [lia.jeyswork.com/story](https://lia.jeyswork.com/story)
 - **The audit itself** — the method, executed evidence, open work and full report: [docs/audit/](docs/audit/README.md)
@@ -1680,7 +1714,7 @@ Source-line figure: 1,466,454 physical lines in Python, TypeScript, JavaScript a
 <summary><strong>Latest release — The news in your language</strong></summary>
 
 <p align="center">
-  <strong>Version 6.1.0</strong> — <strong>The news in your language, and streaming at a glance.</strong> News follows the sources you choose and shows every article in your language, with LIA to sum up the day, explain a subject, check an article's facts and set advertising aside; on a wide screen, a magazine composes the page. Media gains Stream, your country's platforms with their whole catalogues, and both say what their AI cost today. The header gathers its destinations in three rubrics, Reminders and SMS join the Tools, and a file of your storage reaches the chat and Writing — 3 December 2026.
+  <strong>Version 6.2.0</strong> — <strong>Eyes for Live, figures for Writing.</strong> In a Live session LIA can see what your camera shows it; in Writing it draws an image at your cursor or a chart of exactly the figures you selected, and a Word version's history is its formatted page; routines wait on what LIA keeps, skills carry their own keys, the instance's Ollama server speaks and listens, and a worker killed mid-turn no longer leaves anything held — 5 December 2026.
 </p>
 
 [Full changelog](CHANGELOG.md)

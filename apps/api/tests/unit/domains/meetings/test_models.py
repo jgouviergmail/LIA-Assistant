@@ -53,7 +53,13 @@ def test_lifecycle_vocabulary_is_exactly_the_documented_one() -> None:
     }
     # Every member fits the 20-character column the migration created.
     assert max(len(member.name) for member in (*MeetingStatus, *MeetingAudioFormat)) <= 20
-    assert {p.value for p in MeetingSttProvider} == {"elevenlabs", "openai", "fishaudio", "local"}
+    assert {p.value for p in MeetingSttProvider} == {
+        "elevenlabs",
+        "openai",
+        "fishaudio",
+        "ollama",
+        "local",
+    }
     assert {p.value for p in MeetingSttEnginePreference} == {"auto", "remote", "local"}
     assert {s.value for s in MeetingIndexState} == {"pending", "indexed", "error", "disabled"}
 

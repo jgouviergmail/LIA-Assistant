@@ -40,7 +40,6 @@ from src.domains.rag_spaces.source_link_observation import (
 )
 from src.domains.rag_spaces.synced_document_deletion import stage_synced_document_deletion
 from src.infrastructure.observability.logging import get_logger
-from src.infrastructure.observability.metrics_rag_spaces import rag_mail_sources_total_count
 
 logger = get_logger(__name__)
 
@@ -165,7 +164,6 @@ class RAGMailSyncService:
             await self.db.flush()
             return source
         await self.db.commit()
-        rag_mail_sources_total_count.inc()
         logger.info("rag_mail_source_linked", source_id=str(source.id), space_id=str(space_id))
         return source
 
@@ -261,7 +259,6 @@ class RAGMailSyncService:
             await self.db.flush()
             return
         await self.db.commit()
-        rag_mail_sources_total_count.dec()
         if retirements:
             await cleanup_retired_files(only_ids=retirements)
         logger.info(

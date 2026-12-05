@@ -13,6 +13,7 @@ from src.domains.conversations.reservation_repository import ConversationReserva
 from src.domains.live.errors import raise_live_instance_busy
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.streaming.live_orphans import make_room_for_live
 
 logger = structlog.get_logger(__name__)
 
@@ -52,7 +53,12 @@ async def claim_live_capacity(*, language: str) -> None:
 
 @asynccontextmanager
 async def waking_capacity(*, language: str) -> AsyncIterator[None]:
-    """Hold capacity across setup/mint/publication, releasing a refused wake only after join."""
+    """Hold capacity across setup/mint/publication, releasing a refused wake only after join.
+
+    An awake slot a dead worker left taken is given back first; the caller holds no
+    transaction (ADR-304).
+    """
+    await make_room_for_live()
     await claim_live_capacity(language=language)
     try:
         yield

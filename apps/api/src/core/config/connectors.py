@@ -27,10 +27,7 @@ from src.core.constants import (
     APPLE_EMAIL_MESSAGE_CACHE_TTL_DEFAULT,
     APPLE_IMAP_HOST_DEFAULT,
     APPLE_IMAP_PORT_DEFAULT,
-    APPLE_SMTP_DAILY_LIMIT_DEFAULT,
     APPLE_SMTP_HOST_DEFAULT,
-    APPLE_SMTP_MAX_RECIPIENTS_DEFAULT,
-    APPLE_SMTP_MAX_SIZE_MB_DEFAULT,
     APPLE_SMTP_PORT_DEFAULT,
     BRAVE_RATE_LIMIT_CALLS_DEFAULT,
     BRAVE_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
@@ -999,21 +996,6 @@ class ConnectorsSettings(BaseSettings):
         ge=1,
         le=65535,
         description="Apple iCloud SMTP server port (STARTTLS)",
-    )
-    apple_smtp_daily_limit: int = Field(
-        default=APPLE_SMTP_DAILY_LIMIT_DEFAULT,
-        gt=0,
-        description="Apple SMTP daily sending limit (Apple imposes 1000 messages/day)",
-    )
-    apple_smtp_max_recipients: int = Field(
-        default=APPLE_SMTP_MAX_RECIPIENTS_DEFAULT,
-        gt=0,
-        description="Apple SMTP max recipients per message (Apple imposes 500)",
-    )
-    apple_smtp_max_size_mb: int = Field(
-        default=APPLE_SMTP_MAX_SIZE_MB_DEFAULT,
-        gt=0,
-        description="Apple SMTP max message size in MB (Apple imposes 20MB)",
     )
     # CalDAV (Apple Calendar)
     apple_caldav_url: str = Field(

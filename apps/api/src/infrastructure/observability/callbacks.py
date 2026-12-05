@@ -29,6 +29,11 @@ from src.core.field_names import (
 from src.infrastructure.cache.pricing_cache import PricingCacheData, capture_pricing_snapshot
 from src.infrastructure.llm.inference_params import capture_inference_params, requested_model
 from src.infrastructure.llm.usage_metadata import model_name_of
+from src.infrastructure.observability.debug_callback import (
+    DebugObservationCallback,
+    observed_billing,
+)
+from src.infrastructure.observability.debug_values import ValueProjector
 from src.infrastructure.observability.error_taxonomy import classify_llm_error
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_agents import (
@@ -459,7 +464,7 @@ class MetricsCallbackHandler(AsyncCallbackHandler):
         return classify_llm_error(error)
 
 
-class TokenTrackingCallback(AsyncCallbackHandler):
+class TokenTrackingCallback(DebugObservationCallback):
     """
     Callback handler for tracking LLM token usage in TrackingContext.
 
@@ -481,6 +486,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         run_id: str,
         *,
         pricing_snapshot: PricingCacheData | None = None,
+        observation_projector: ValueProjector | None = None,
     ) -> None:
         """
         Initialize token tracking callback.
@@ -489,7 +495,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
             tracker: TrackingContext instance from src.domains.chat.service
             run_id: LangGraph run ID for logging correlation
         """
-        super().__init__()
+        super().__init__(projector=observation_projector)
         self.tracker = tracker
         self.run_id = run_id
         self._fixed_pricing_snapshot = pricing_snapshot
@@ -557,6 +563,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Called when LLM starts (legacy text completion models)."""
+        await super().on_llm_start(serialized, prompts, run_id=run_id, **kwargs)
         self._store_call_context(
             run_id, kwargs.get(FIELD_METADATA), kwargs.get("invocation_params")
         )
@@ -573,6 +580,14 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         **kwargs: Any,
     ) -> None:
         """Called when ChatModel starts (modern chat models like GPT-4)."""
+        await super().on_chat_model_start(
+            serialized,
+            messages,
+            run_id=run_id,
+            parent_run_id=parent_run_id,
+            metadata=metadata,
+            **kwargs,
+        )
         logger.debug(
             "token_tracking_on_chat_model_start_provenance",
             graph_run_id=self.run_id,
@@ -585,6 +600,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         # ``on_llm_start`` above captures the same thing for completion models.
         self._store_call_context(run_id, metadata, kwargs.get("invocation_params"))
 
+    @observed_billing
     async def on_llm_end(
         self,
         response: LLMResult,
@@ -630,6 +646,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
             )
             return
         self._recorded_llm_run_ids.add(run_id_str)
+        await super().on_llm_end(response, run_id=run_id)
 
         # v3.2: Retrieve and cleanup per-call context (parallel-safe)
         call_ctx = self._call_context.pop(run_id_str, {})
@@ -727,6 +744,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
                 exc_info=True,
             )
 
+    @observed_billing
     async def on_llm_error(
         self,
         error: BaseException,
@@ -750,6 +768,7 @@ class TokenTrackingCallback(AsyncCallbackHandler):
         if run_id_str in self._recorded_llm_run_ids:
             return
         self._recorded_llm_run_ids.add(run_id_str)
+        await super().on_llm_error(error, run_id=run_id)
 
         call_ctx = self._call_context.pop(run_id_str, {})
         start_time = call_ctx.get("start_time", 0.0)

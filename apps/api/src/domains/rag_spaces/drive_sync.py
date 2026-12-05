@@ -88,7 +88,6 @@ from src.domains.rag_spaces.synced_document_deletion import stage_synced_documen
 from src.infrastructure.database.session import get_db_context
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.observability.metrics_rag_spaces import (
-    rag_drive_sources_total_count,
     rag_drive_sync_duration_seconds,
     rag_drive_sync_runs_total,
 )
@@ -241,7 +240,6 @@ class RAGDriveSyncService:
             await self.db.flush()
             return source
         await self.db.commit()
-        rag_drive_sources_total_count.inc()
         logger.info(
             "rag_drive_source_linked",
             source_id=str(source.id),
@@ -389,7 +387,6 @@ class RAGDriveSyncService:
             return
         await self.db.commit()
 
-        rag_drive_sources_total_count.dec()
         if retirements:
             await cleanup_retired_files(only_ids=retirements)
 

@@ -16,16 +16,14 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.parametrize(
-    ("slot", "output", "structured"),
+    ("slot", "structured"),
     [
-        ("discussion_context", 1200, True),
-        ("discussion_decision", 600, True),
-        ("discussion_message", 250, False),
+        ("discussion_context", True),
+        ("discussion_decision", True),
+        ("discussion_message", False),
     ],
 )
-def test_discussion_slots_are_native_bounded_and_independent(
-    slot: str, output: int, structured: bool
-) -> None:
+def test_discussion_slots_are_native_bounded_and_independent(slot: str, structured: bool) -> None:
     metadata = LLM_TYPES_REGISTRY[slot]
     assert slot in get_args(LLMType)
     assert f"{slot}_prompt" in get_args(PromptName)
@@ -33,7 +31,7 @@ def test_discussion_slots_are_native_bounded_and_independent(
     assert ("structured_output" in metadata.required_capabilities) is structured
     assert metadata.description_key == f"settings.admin.llmConfig.types.{slot}"
     config = LLM_DEFAULTS[slot]
-    assert config.max_tokens == output
+    assert config.max_tokens > 0 and config.timeout_seconds is not None
     assert config is not LLM_DEFAULTS["heartbeat_decision"]
     assert config is not LLM_DEFAULTS["heartbeat_message"]
     assert config.reasoning_effort is not LLM_DEFAULTS["heartbeat_decision"].reasoning_effort

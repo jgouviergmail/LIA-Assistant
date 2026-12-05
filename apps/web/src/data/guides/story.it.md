@@ -4,7 +4,7 @@
 
 **Versione**: 3.0
 **Data**: 2026-11-14
-**Applicazione**: LIA v6.1.0
+**Applicazione**: LIA v6.2.0
 **Licenza**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ La quasi totalità del codice è stata scritta da un'IA. Il mio lavoro è stato 
 | Indicatore | Valore |
 | --- | --- |
 | Codice scritto da un'IA, diretta, inquadrata e controllata | **≈ 100 %** |
-| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.466.454** |
-| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **103.567** |
+| Righe di codice sorgente (esclusi i test), suddivise in una settantina di pacchetti di dominio backend | **1.471.973** |
+| Test automatizzati inventariati, in suite adatte al commit e al rilascio | **104.740** |
 | Decisioni di architettura documentate (ADR) | **400** |
-| Versioni rilasciate a ritmo regolare | **300** |
+| Versioni rilasciate a ritmo regolare | **301** |
 | Lingue, con una parità verificata automaticamente | **6** |
 | Audit tecnico su 24 perimetri | **7,9/10** |
 
@@ -82,7 +82,7 @@ Ciò che invia uno sconosciuto, un'e-mail o il suo allegato, resta un dato da le
 
 Piloto questo sistema affidandomi agli strumenti.
 
-- **Osservabilità**: una trentina di dashboard coprono la salute dell'applicazione, gli impegni di servizio, i costi dell'IA, il comportamento degli agenti e l'infrastruttura. Si basano su più di 700 metriche, log strutturati centralizzati e un tracciamento distribuito end-to-end. Log, metriche e tracce conservano solo fatti, mai le parole né i nomi delle persone. Sono state scritte più di cinquanta procedure operative, per la diagnosi, la rimediazione e il ripristino. Gli strumenti scendono fino ai processi: ogni worker dell'API pubblica quanta memoria occupa, così il totale di un container si legge processo per processo. Uno strumento, poi, misura ciò che dichiara di misurare: l'allarme di latenza conta solo i turni che una persona attende, e il rapporto quotidiano del server comincia da ciò che la supervisione ha registrato, invece che da un'istantanea.
+- **Osservabilità**: circa trentacinque dashboard coprono la salute dell'applicazione, gli impegni di servizio, i costi dell'IA, il comportamento degli agenti e l'infrastruttura. Si basano su quasi 700 metriche, log strutturati centralizzati e un tracciamento distribuito end-to-end. Log, metriche e tracce conservano solo fatti, mai le parole né i nomi delle persone. Sono state scritte più di cinquanta procedure operative, per la diagnosi, la rimediazione e il ripristino. Gli strumenti scendono fino ai processi: ogni worker dell'API pubblica quanta memoria occupa, così il totale di un container si legge processo per processo. Uno strumento, poi, misura ciò che dichiara di misurare: un allarme entra nel nucleo solo con casi in cui deve scattare e altri in cui deve tacere, una dashboard è verificata rispetto alle serie che legge, l'allarme di latenza conta solo i turni che una persona attende, e il rapporto quotidiano del server comincia da ciò che la supervisione ha registrato, invece che da un'istantanea.
 - **Autodiagnosi**: l'assistente legge da sé questa telemetria. Si controlla a intervalli regolari, ricorda gli incidenti che ha diagnosticato basandosi su quelle procedure e, nelle sue risposte, aggira un guasto noto. Ogni diagnosi mostra le prove su cui si fonda.
 - **Consegna**: deployment in container, migrazioni di schema automatizzate, immagini pubblicate per due architetture hardware (amd64 e arm64).
 - **Catena di fornitura del software**: ogni componente del server è fissato dalla sua impronta e inventariato a ogni versione. Una sorveglianza settimanale legge gli avvisi di sicurezza che ogni dipendenza pubblica, compresi quelli che nessuna banca dati pubblica riprende. Un aggiornamento attende un periodo di prudenza e non torna mai indietro, e ogni versione viene installata su macchine vergini prima di essere pubblicata.

@@ -32,14 +32,13 @@ import structlog
 
 from src.core.config import settings
 from src.core.constants import MEETINGS_LOCAL_BLOCK_SECONDS
-from src.core.remote_stt import request_cap_exceeded
+from src.core.remote_stt import remote_stt_cost, request_cap_exceeded
 from src.core.security.utils import decrypt_data
 from src.domains.meetings.engine import ResolvedEngine, resolve_engine
 from src.domains.meetings.models import MeetingSttEnginePreference, MeetingSttProvider
 from src.domains.meetings.schemas import TranscriptTurn
 from src.domains.voice.stt.exceptions import STTProviderError
 from src.domains.voice.stt.protocol import TranscriptWord
-from src.infrastructure.cache.pricing_cache import get_cached_cost_audio_usd_eur
 
 logger = structlog.get_logger(__name__)
 
@@ -53,6 +52,7 @@ PERMANENT_STT_CODES: frozenset[str] = frozenset(
         "elevenlabs_api_key_missing",
         "openai_api_key_missing",
         "fishaudio_api_key_missing",
+        "ollama_address_missing",
         # An account with no credit left stays so for the life of a retry budget.
         "provider_payment_required",
         "provider_unknown",
@@ -329,13 +329,14 @@ async def _transcribe_remote(
     turns = build_turns(result.words) if result.words else []
     if not turns:
         turns = turns_from_text(result.text, duration_seconds=billed_seconds)
-    cost_usd, cost_eur = get_cached_cost_audio_usd_eur(engine.model, billed_seconds)
+    # ``None`` is an absence of price (no tariff knows the model), never a price
+    # of zero — which an engine the instance runs itself does have.
+    cost = remote_stt_cost(engine.provider.value, engine.model, billed_seconds)
+    priced = cost is not None
+    cost_usd, cost_eur = cost if cost is not None else (0.0, 0.0)
     await _record_remote_spend(user_id, billed_seconds, cost_eur)
     if not turns:
         raise TranscriptionError("no_speech", "the recording contains no speech", transient=False)
-    # The pricing cache answers (0, 0) for a model it does not know: that is an
-    # absence of price, never a price of zero.
-    priced = cost_usd > 0 or cost_eur > 0
     return TranscriptionOutcome(
         turns=turns,
         language_code=result.language_code,

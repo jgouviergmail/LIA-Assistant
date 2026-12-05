@@ -10,11 +10,18 @@ API contract (``ConditionConfig``), the clock (``trigger.py``) and the ledger
 Contract of an evaluator: ``(user, params) -> ConditionVerdict``, a list of
 FACTS. A fact is keyed by what it IS — a message id, a task id and its due
 date, an event id and its start, a file id, a forecast's kind and day, a line
-of a watched page by what it says (ADR-387) — never by how the briefing
-DISPLAYS it: « 09:00 tomorrow » becomes « 09:00 » at midnight, and a key built
-on it announced the same event twice. Each key is hashed, so the ledger stores
-no title, subject or address. An evaluator may raise; the wrapper decides what
-a failure means.
+of a watched page by what it says (ADR-387), an article, an SMS, a ticket and
+why it needs the person, a measure's level and its day, a birthday and its
+year — never by how the briefing DISPLAYS it: « 09:00 tomorrow » becomes
+« 09:00 » at midnight, and a key built on it announced the same event twice.
+Each key is hashed, so the ledger stores no title, subject or address. An
+evaluator may raise; the wrapper decides what a failure means.
+
+The records LIA keeps itself (its News, the SMS it received, the health
+measures, the workboard) and the contact book are read the same way (ADR-322
+amendment 2026-12-04): through the door their own feature reads them by, which
+holds every gate — a capability switched off, a consent not given, a feature
+the person never set up — and answers « not configured » for each.
 
 What this module used to claim and did not do: « their Redis caches bound the
 provider-API cost ». Only the Gmail search is cached; every other source is a
@@ -41,36 +48,51 @@ missing evaluator refuses to boot instead of dying invisibly.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from time import perf_counter
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 from zoneinfo import ZoneInfo
 
 import structlog
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.core.config import settings
+from src.core.constants import (
+    CONTACTS_BIRTHDAYS_DIRECTORY_MAX,
+    ROUTINE_BOARD_WATCH_MAX_TICKETS,
+    ROUTINE_WATCH_MAX_ITEMS,
+)
+from src.core.exceptions import AuthorizationError, ResourceConflictError
 from src.core.i18n import normalize_language
+from src.core.local_day import local_today
 from src.core.time_utils import now_utc, resolve_user_timezone
+from src.domains.briefing.constants import ERROR_CODE_INTERNAL
 from src.domains.briefing.exceptions import ConnectorAccessError, ConnectorNotConfiguredError
 from src.domains.briefing.forecast_alert import (
     ForecastAlertRule,
 )
 from src.domains.briefing.schemas import ForecastAlert, ForecastAlertKind
 from src.domains.scheduled_actions.condition_ledger import ConditionCheckError
+from src.domains.scheduled_actions.condition_schemas import WEATHER_CONDITION_KINDS
 from src.domains.scheduled_actions.models import (
+    CONDITION_TYPE_BIRTHDAY_UPCOMING,
     CONDITION_TYPE_CALENDAR_EVENT,
     CONDITION_TYPE_DOCUMENT_ADDED,
+    CONDITION_TYPE_HEALTH_THRESHOLD,
     CONDITION_TYPE_MAIL_MATCH,
+    CONDITION_TYPE_NEWS_MATCH,
     CONDITION_TYPE_PAGE_CHANGE,
+    CONDITION_TYPE_SMS_RECEIVED,
     CONDITION_TYPE_TASK_OVERDUE,
+    CONDITION_TYPE_TICKET_NEEDS_ME,
     CONDITION_TYPE_WEATHER_CHANGE,
     CONDITION_TYPES,
 )
-from src.domains.scheduled_actions.schemas import WEATHER_CONDITION_KINDS
 from src.domains.shared.consultation_sink import (
     collector_is_active,
     consultation_collector,
@@ -79,6 +101,9 @@ from src.domains.shared.consultation_surfaces import record_surface_consultation
 from src.domains.users.models import User
 from src.infrastructure.proactive.tracking import out_of_turn_spend
 from src.infrastructure.scheduler.page_reading import PageUnreadableError, page_note, read_page
+
+if TYPE_CHECKING:
+    from src.domains.workboard.summary_queries import TicketNeed
 
 logger = structlog.get_logger(__name__)
 
@@ -115,6 +140,11 @@ CONDITION_SECTIONS: Final[Mapping[str, str]] = {
     CONDITION_TYPE_DOCUMENT_ADDED: "documents",
     CONDITION_TYPE_CALENDAR_EVENT: "agenda",
     CONDITION_TYPE_PAGE_CHANGE: "page",
+    CONDITION_TYPE_NEWS_MATCH: "news",
+    CONDITION_TYPE_SMS_RECEIVED: "sms",
+    CONDITION_TYPE_HEALTH_THRESHOLD: "health",
+    CONDITION_TYPE_TICKET_NEEDS_ME: "workboard",
+    CONDITION_TYPE_BIRTHDAY_UPCOMING: "birthdays",
 }
 
 
@@ -390,6 +420,176 @@ async def _eval_page_change(user: User, params: dict[str, Any]) -> ConditionVerd
     )
 
 
+async def _eval_news_match(user: User, params: dict[str, Any]) -> ConditionVerdict:
+    """Each article LIA keeps for the person's News whose title or preview holds the query.
+
+    A read of retained records, the newest first. An article not yet prepared in the
+    person's language is matched once it is.
+    """
+    from src.domains.briefing.news_card import fetch_news_matches
+
+    note = "New articles: "
+    query = str(params.get("query") or "").strip()
+    if not query:  # defensive — the API schema already refuses this
+        return ConditionVerdict(note_prefix=note)
+    page = await fetch_news_matches(
+        user_id=user.id,
+        language=normalize_language(user.language),
+        search=query,
+        limit=ROUTINE_WATCH_MAX_ITEMS,
+    )
+    facts = tuple(
+        ConditionFact(key=_key("news", item.id), label=item.title or item.source_label)
+        for item in page.items
+    )
+    return ConditionVerdict(facts=facts, note_prefix=note)
+
+
+#: How the SMS door says it could not be read this once — the list its two other
+#: callers already give up on (``briefing/sms_context``, ``heartbeat/sms_context``): an SMS
+#: arriving while they are read, the directory or the store not answering in time.
+_SMS_READ_FAILURES: Final = (ResourceConflictError, TimeoutError, SQLAlchemyError, OSError)
+
+
+async def _eval_sms_received(user: User, params: dict[str, Any]) -> ConditionVerdict:
+    """Each SMS received inside the window LIA publishes, from or about what was asked.
+
+    Read through the door a model source reads SMS by: it asks the person's consent to
+    the assistant reading them, and without it nothing was opened. The filter is judged
+    behind that door, on the whole text; the fact's name is its sender, and the words
+    stay in the store for the run to read through its own tools.
+    """
+    from src.domains.sms.summary import read_sms_signal
+
+    if not settings.sms_enabled:
+        raise ConnectorNotConfiguredError("sms")
+    query = str(params.get("query") or "").strip()
+    try:
+        # Naming a sender may ask the contact book: bounded as every reader of this door.
+        async with asyncio.timeout(settings.sms_identity_timeout_seconds):
+            signal = await read_sms_signal(
+                user.id, limit=ROUTINE_WATCH_MAX_ITEMS, matching=query or None
+            )
+    except AuthorizationError as error:
+        raise ConnectorNotConfiguredError("sms") from error
+    except _SMS_READ_FAILURES as error:
+        # Nothing is lost: the next check reads the same window again.
+        raise ConnectorAccessError("sms", ERROR_CODE_INTERNAL, type(error).__name__) from error
+    facts = tuple(
+        ConditionFact(key=_key("sms", message.id), label=message.display_name or message.sender)
+        for message in signal.messages
+    )
+    return ConditionVerdict(facts=facts, note_prefix="New SMS from: ")
+
+
+def _reached(today: float, direction: str, level: float) -> bool:
+    """Whether today's value stands at or past the level, the way the person asked."""
+    return today >= level if direction == "above" else today <= level
+
+
+def _plain(number: float) -> str:
+    """A number as a person writes it: every digit, no exponent, no idle decimal."""
+    return f"{number:f}".rstrip("0").rstrip(".")
+
+
+async def _eval_health_threshold(user: User, params: dict[str, Any]) -> ConditionVerdict:
+    """Today's value of a measure at or past the level the person set — one fact a day.
+
+    The day is the person's: a level reached today is told once, and again tomorrow
+    if tomorrow reaches it too.
+    """
+    from src.domains.briefing.fetchers import fetch_health
+
+    note = "Health measure: "
+    metric, direction = str(params.get("metric") or ""), str(params.get("direction") or "")
+    level = params.get("value")
+    # The day BEFORE the read: across midnight, a value filed under the day that just
+    # ended is told twice at worst, where the other order would spend the new day's key.
+    day = local_today(now_utc(), _user_tz(user))
+    data = await fetch_health(user=user)
+    measure = next((item for item in data.items if item.kind == metric), None)
+    if (
+        measure is None
+        or measure.value_today is None
+        or not isinstance(level, int | float)
+        or not _reached(measure.value_today, direction, level)
+    ):
+        return ConditionVerdict(note_prefix=note)
+    fact = ConditionFact(
+        key=_key("health", metric, direction, _plain(level), day.isoformat()),
+        label=(
+            f"{metric} is {_plain(measure.value_today)} {measure.unit} today "
+            f"({day.isoformat()}), {direction} the level of {_plain(level)}"
+        ),
+    )
+    return ConditionVerdict(facts=(fact,), note_prefix=note)
+
+
+def _ticket_facts(need: TicketNeed, tz: ZoneInfo) -> Iterator[ConditionFact]:
+    """The one or two reasons a ticket needs the person, each a fact of its own.
+
+    Two facts and not one keyed on the ticket's state: a late ticket LIA then asks a
+    question about has a NEW need, and the one it had stays told once it is answered.
+    """
+    if need.waiting:
+        yield ConditionFact(
+            key=_key("ticket", need.ticket_id, "waiting"), label=f"{need.title} (waiting on you)"
+        )
+    if need.late and need.due_at is not None:
+        due = need.due_at.astimezone(tz).date().isoformat()
+        yield ConditionFact(
+            key=_key("ticket", need.ticket_id, "late"), label=f"{need.title} (late since {due})"
+        )
+
+
+async def _eval_ticket_needs_me(user: User, params: dict[str, Any]) -> ConditionVerdict:
+    """Each reason a workboard ticket needs the person: it waits on them, or it is late.
+
+    The board as it stands — the ledger is a snapshot (``SNAPSHOT_CONDITION_TYPES``): a
+    need that stays is told once, one that was met and comes back is told again.
+    """
+    from src.domains.briefing.workboard_card import fetch_board_needs
+
+    needs = await fetch_board_needs(user_id=user.id, limit=ROUTINE_BOARD_WATCH_MAX_TICKETS)
+    tz = _user_tz(user)
+    facts = tuple(fact for need in needs for fact in _ticket_facts(need, tz))
+    return ConditionVerdict(facts=facts, note_prefix="Tickets needing you: ")
+
+
+def _birthday_label(name: str, days_until: int, on: date) -> str:
+    """A birthday as the run reads it: who, how soon, and the day itself."""
+    when = "today" if days_until == 0 else f"in {days_until} day(s)"
+    return f"{name} ({when}, {on.isoformat()})"
+
+
+async def _eval_birthday_upcoming(user: User, params: dict[str, Any]) -> ConditionVerdict:
+    """Each contact whose birthday falls within the days the person chose.
+
+    Keyed by the contact, the day of the year they were born on and the YEAR of the
+    birthday coming: it is told once when it enters the window, and again next year.
+    The whole window is read — the book's own bound, never a page of it.
+    """
+    from src.domains.briefing.fetchers import fetch_birthdays
+
+    within = int(params.get("within_days") or 0)
+    tz = _user_tz(user)
+    data = await fetch_birthdays(
+        user=user, user_tz=tz, horizon_days=within, max_items=CONTACTS_BIRTHDAYS_DIRECTORY_MAX
+    )
+    today = local_today(now_utc(), tz)
+    facts = tuple(
+        ConditionFact(
+            # ``date_iso`` ends on the month and day whether or not the year is known.
+            key=_key("birthday", item.contact_id or item.contact_name, item.date_iso[-5:], on.year),
+            label=_birthday_label(item.contact_name, item.days_until, on),
+        )
+        for item in data.items
+        if item.days_until <= within
+        for on in (today + timedelta(days=item.days_until),)
+    )
+    return ConditionVerdict(facts=facts, note_prefix="Birthdays: ")
+
+
 ConditionEvaluator = Callable[[User, dict[str, Any]], Awaitable[ConditionVerdict]]
 
 CONDITION_EVALUATORS: dict[str, ConditionEvaluator] = {
@@ -399,6 +599,11 @@ CONDITION_EVALUATORS: dict[str, ConditionEvaluator] = {
     CONDITION_TYPE_DOCUMENT_ADDED: _eval_document_added,
     CONDITION_TYPE_CALENDAR_EVENT: _eval_calendar_event,
     CONDITION_TYPE_PAGE_CHANGE: _eval_page_change,
+    CONDITION_TYPE_NEWS_MATCH: _eval_news_match,
+    CONDITION_TYPE_SMS_RECEIVED: _eval_sms_received,
+    CONDITION_TYPE_HEALTH_THRESHOLD: _eval_health_threshold,
+    CONDITION_TYPE_TICKET_NEEDS_ME: _eval_ticket_needs_me,
+    CONDITION_TYPE_BIRTHDAY_UPCOMING: _eval_birthday_upcoming,
 }
 
 # Boot-time completeness (ADR-085): a condition type without an evaluator or a

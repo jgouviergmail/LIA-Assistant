@@ -22,6 +22,7 @@ import {
   type LiveStatus,
 } from '@/lib/live/session-machine';
 import { EMPTY_METER, accumulateUsage, bankConnection, type LiveMeter } from '@/lib/live/meter';
+import { CAMERA_OFF, type LiveCameraView } from '@/lib/live/session-camera';
 import type { WakeListenerState } from '@/lib/audio/wake-word/listener';
 import type {
   LiveOutcome,
@@ -30,6 +31,7 @@ import type {
   LiveSessionMode,
   LiveTranscriptRole,
   LiveUsageReport,
+  LiveVideoInput,
 } from '@/lib/live/types';
 import type { VoiceModeState } from '@/stores/voiceModeStore';
 import type { ConversationSelection } from '@/types/conversation';
@@ -78,6 +80,10 @@ export interface LiveStore {
   extensions: number;
   /** The session model's declared tariff, published by the start (ADR-300 wave 3). */
   rates: LiveRates | null;
+  /** The camera's policy where the session may offer it (ADR-299 amendment 2026-12-04). */
+  video: LiveVideoInput | null;
+  /** The person's camera, as its owner (the controller) publishes it. */
+  camera: LiveCameraView;
   /** The platform prices nothing of this session: the meter shows the clock alone (the vendor's bill comes at the end). */
   vendorBilled: boolean;
   /** What the provider billed the person for the session that just ended — shown once, never recorded. */
@@ -145,6 +151,8 @@ export interface LiveStore {
   setExtensionMinutes: (minutes: number) => void;
   offerExtension: (offered: boolean) => void;
   setRates: (rates: LiveRates | null, budgetEur: number | null) => void;
+  setVideo: (video: LiveVideoInput | null) => void;
+  setCamera: (camera: LiveCameraView) => void;
   setVendorBill: (bill: LiveVendorBill | null) => void;
   setVendorBilled: (vendorBilled: boolean) => void;
   reportUsage: (report: LiveUsageReport) => void;
@@ -185,6 +193,8 @@ const INITIAL = {
   extensionMinutes: 0,
   extensions: 0,
   rates: null,
+  video: null as LiveVideoInput | null,
+  camera: CAMERA_OFF,
   vendorBilled: false,
   vendorBill: null,
   budgetEur: null,
@@ -253,6 +263,8 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
   setExtensionMinutes: extensionMinutes => set({ extensionMinutes }),
   offerExtension: extensionOffered => set({ extensionOffered }),
   setRates: (rates, budgetEur) => set({ rates, budgetEur }),
+  setVideo: video => set({ video }),
+  setCamera: camera => set({ camera }),
   setVendorBilled: vendorBilled => set({ vendorBilled }),
   setVendorBill: bill => set({ vendorBill: bill }),
   reportUsage: report => set(state => ({ meter: accumulateUsage(state.meter, report) })),
@@ -299,6 +311,9 @@ export const useLiveStore = create<LiveStore>((set, get) => ({
       wakeWordState: 'idle',
       wakePhrase: null,
       wakeRefusal: null,
+      // The controller released the camera before the end; no stream outlives it.
+      video: null,
+      camera: CAMERA_OFF,
     }),
   acknowledge: () => set({ outcome: null, error: null, detail: null }),
   reset: () => set(INITIAL),

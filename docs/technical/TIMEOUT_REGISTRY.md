@@ -125,7 +125,6 @@ They are NOT listed here. See section 12.
 | Env var | Field | Default | Range | Used in | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `TASK_ORCHESTRATOR_EXECUTION_TIMEOUT_SECONDS` | `task_orchestrator_execution_timeout_seconds` | 600.0 s | 30.0–1800.0 | `parallel_executor.py` (wave executor) | Wired in Vague 5. Soft plan-wide budget. Raised 120→600 (ADR-100/D1) so it dominates the longest per-step family ceilings (MCP react / browser / sub-agent up to 600 s). |
-| `HITL_MAX_WAIT_SECONDS` | `hitl_max_wait_seconds` | 900 s | 60–3600 | (orphan — see Vague 5 decision section) | Max HITL response wait |
 | `CONTEXT_RESOLUTION_TIMEOUT_MS` | `context_resolution_timeout_ms` | 500 ms | 50–10000 | `analysis/memory_resolver.py` | |
 | `PLAN_PATTERN_SUGGESTION_TIMEOUT_MS` | `plan_pattern_suggestion_timeout_ms` | 100 ms | 10–5000 | `plan_pattern_learner.py` | Redis lookup, fail-open |
 | `HEALTH_METRICS_HEARTBEAT_FETCH_TIMEOUT_SECONDS` | `health_metrics_heartbeat_fetch_timeout_seconds` | 2.0 s | 0.5–30.0 | `heartbeat/context_aggregator.py:1029` | Safety wrapper |
@@ -145,7 +144,7 @@ They are NOT listed here. See section 12.
 | --- | --- | --- | --- | --- | --- |
 | `SSE_HEARTBEAT_INTERVAL` | `sse_heartbeat_interval` | 15 s | 5–120 | `agents/api/router.py` | Backend → frontend heartbeat |
 | `VOICE_WS_IDLE_TIMEOUT_SECONDS` | `voice_ws_idle_timeout_seconds` | 120 s | 30–600 | `voice/router.py` | STT WebSocket idle close |
-| `VOICE_PARALLEL_TIMEOUT_SECONDS` | `voice_parallel_timeout_seconds` | 15.0 s | 1.0–120.0 | `voice/sentence_streamer.py` | Per parallel TTS chunk |
+| `VOICE_PARALLEL_TIMEOUT_SECONDS` | `voice_parallel_timeout_seconds` | `VOICE_PARALLEL_TIMEOUT_SECONDS_DEFAULT` (`core/constants.py`) | the field's bounds (`core/config/voice.py`) | `agents/services/streaming/voice_coordinator.py` | How long the answer's progressive or parallel voice may still run once the answer is complete; past it, it is cancelled, and the answer is voiced again directly unless its engine is down — a sentence sent once a failure was known failed too (ADR-082 amendment 2026-12-04) |
 | `USAGE_LIMIT_WS_IDLE_TIMEOUT_SECONDS` | `usage_limit_ws_idle_timeout_seconds` | 120 s | 30–600 | `usage_limits/websocket.py:163` | Usage limit live-stream WS idle close |
 | `BACKGROUND_RUNS_XREAD_BLOCK_MS` | `background_runs_xread_block_ms` | 2000 ms | 250–15000 | `infrastructure/streaming/run_stream_broker.py` | XREAD BLOCK window for run-stream subscribers (ADR-117). MUST stay well below `REDIS_SOCKET_TIMEOUT`×1000 — redis-py raises `TimeoutError` past it (POC-proven). Doubles as the subscriber keepalive cadence |
 | `BACKGROUND_RUNS_STREAM_TTL_SECONDS` | `background_runs_stream_ttl_seconds` | 3600 s | 60–86400 | `infrastructure/streaming/run_stream_broker.py` | EXPIRE armed on the run stream at the terminal marker; must exceed the longest window during which a reload may still replay the run |
@@ -191,15 +190,15 @@ the [World guide](WORLD_PROTOTYPE.md) explains reconnect and expiry behavior.
 | `OAUTH_REFRESH_WRITE_LOCK_TIMEOUT_MS` | `oauth_refresh_write_lock_timeout_ms` | `OAUTH_REFRESH_WRITE_LOCK_TIMEOUT_MS_DEFAULT` (ms, `core/constants.py`) | the field's bounds (`core/config/locks.py`) | `domains/connectors/oauth_refresh.py` | Longest wait of one refresh-door transition (the conditional write, the verified revocation) for its row (audit AC-029); past it a write is abandoned — the caller is served the new token unstored — and a revocation is reported as a failure |
 | `DATABASE_LOCK_TIMEOUT_MS` | `database_lock_timeout_ms` | `DATABASE_LOCK_TIMEOUT_MS_DEFAULT` (ms, `core/constants.py`) | the field's bounds (`core/config/database.py`) | `infrastructure/database/server_bounds.py` | PostgreSQL `lock_timeout` every application connection starts with (audit AC-028); 0 = the server's own setting; a transaction may tighten it with `SET LOCAL`; reaching it is counted (`db_bound_reached_total`) |
 | `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS` | `database_idle_in_transaction_timeout_ms` | `DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS_DEFAULT` (ms, `core/constants.py`) | the field's bounds (`core/config/database.py`) | `infrastructure/database/server_bounds.py` | PostgreSQL `idle_in_transaction_session_timeout` (audit AC-028, ADR-304): the server ends a session idle inside a transaction past it; 0 = the server's own setting; the migration engine and the LangGraph pools carry neither bound |
-| `BACKGROUND_RUNS_ACTIVE_TTL_SECONDS` | `background_runs_active_ttl_seconds` | 15 s | 5–120 | `infrastructure/streaming/run_stream_broker.py` | TTL of the per-conversation active-run lock (ADR-117 Lot 2); a killed producer frees the conversation in at most this many seconds |
-| `BACKGROUND_RUNS_HEARTBEAT_SECONDS` | `background_runs_heartbeat_seconds` | 5 s | 1–60 | `agents/api/background_runner.py` | Producer heartbeat refreshing the active-run lock; boot-time validator enforces `heartbeat <= active_ttl / 2` (a single missed beat must not expire a healthy run's lock) |
+| `BACKGROUND_RUNS_ACTIVE_TTL_SECONDS` | `background_runs_active_ttl_seconds` | `DEFAULT_BACKGROUND_RUNS_ACTIVE_TTL_SECONDS` (`core/constants.py`) | 5–120 | `infrastructure/streaming/runtime_redis.py`, `agents/api/stream_relay.py` | Heartbeat age past which a reattached subscriber stops reading a running execution as alive, and the TTL of its Redis write grant (ADR-117 Lot 2). It frees no account: occupancy is SQL (ADR-378), released by the owner's close or the recovery runbook |
+| `BACKGROUND_RUNS_HEARTBEAT_SECONDS` | `background_runs_heartbeat_seconds` | `DEFAULT_BACKGROUND_RUNS_HEARTBEAT_SECONDS` (`core/constants.py`) | 1–60 | `infrastructure/streaming/run_admission.py` | Owner heartbeat renewing the execution's SQL supervision and Redis write grant; boot-time validator enforces `heartbeat <= active_ttl / 2` (a single missed beat must not expire a healthy run's grant) |
 
 ## 11. Lifecycle (startup / shutdown)
 
 | Env var | Field | Default | Range | Used in | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | `background_runs_drain_timeout_seconds` | `DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` (`core/constants.py`) | 5–300 | `startup/shutdown.py` (ADR-123) / `agents/api/background_runner.py` | Max wait for in-flight chat producers on shutdown (ADR-117). Drain + generic-task timeouts must stay below the compose `stop_grace_period` of every service running the production image (`api` in `docker-compose.prod.yml`, `demo-instance-api` in `docker-compose.demo-instance.yml`), held by `test_graceful_shutdown_budget_guard.py`; the development `api` (`docker-compose.dev.yml`) is not held by it |
-| `SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS` | `shutdown_background_tasks_timeout_seconds` | 15 s | 1–120 | `startup/shutdown.py` (ADR-123) / `infrastructure/async_utils.py` | Max wait for generic fire-and-forget tasks (memory/interest extraction, warmups) after chat producers are drained |
+| `BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` | `background_runs_drain_timeout_seconds` | `DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS` (`core/constants.py`) | 5–300 | `startup/shutdown.py` (ADR-123) / `infrastructure/streaming/run_admission.py` | How long the executions a worker holds are left to end on their own on shutdown (ADR-117); those still running are then stopped and joined within a further `EXECUTION_STOP_JOIN_SECONDS`, and the worker names what it leaves open within `EXECUTION_REPORT_TIMEOUT_SECONDS` (amendment 2026-12-04). Drain + stop + generic-task timeouts must stay below the compose `stop_grace_period` of every service running the API (`api` in `docker-compose.prod.yml` and `docker-compose.dev.yml`, `demo-instance-api` in `docker-compose.demo-instance.yml`), held by `test_graceful_shutdown_budget_guard.py` |
+| `SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS` | `shutdown_background_tasks_timeout_seconds` | `DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS` (`core/constants.py`) | 1–120 | `startup/shutdown.py` (ADR-123) / `infrastructure/async_utils.py` | Max wait for generic fire-and-forget tasks (memory/interest extraction, warmups) after the executions' drain |
 
 > *Remaining candidates flagged in audit V3 — Vague 6: PostgreSQL*
 > *`statement_timeout`, FastAPI lifespan startup wrap, MCP `session.close()`*
@@ -251,8 +250,6 @@ Cross-stack pairs to keep in sync when tuning either side:
   — backend MUST send the keepalive at least twice per client retry window.
 - Backend `DEFAULT_TOOL_TIMEOUT_MS` (30 000) ↔ frontend `TIMEOUTS.API_REQUEST` (30 000)
   — frontend should match or slightly exceed the backend tool floor.
-- Backend `hitl_max_wait_seconds` (900) ↔ frontend `TIMEOUTS.TOOL_APPROVAL` (300 000 = 300 s)
-  — currently mismatched (frontend = 5 min, backend orphan = 15 min); see *Pending decisions*.
 - Backend `llm_config` row `radio_translator` (its `timeout_seconds`, set in the LLM admin) ↔
   frontend `RADIO_ARTICLE_TIMEOUT_MS` (`apps/web/src/lib/constants.ts`) — the radio page waits
   for an article's translation past the slot's bound, which stays under the edge proxy's
@@ -365,12 +362,15 @@ Behavior change: multi-step plans now abort cleanly past the configured
 budget instead of running forever. Default value (120 s) unchanged from
 prior — the field was previously inert.
 
-`hitl_max_wait_seconds` decision: see *Pending decisions* below.
+`hitl_max_wait_seconds`: removed on 2026-12-04, see *Pending decisions* below.
 
 ## Pending decisions
 
-- **HITL max wait** — `hitl_max_wait_seconds` (900 s) is declared in
-  Settings + `.env.*` but never read in runtime. Two options:
+- **HITL max wait** — decided 2026-12-04: **removed** (ADR-107 amendment
+  2026-12-04 b). A pending question already ends with its Redis record, which
+  lives `HITL_PENDING_DATA_TTL_SECONDS` (3600 s); the second bound, which
+  nothing ever read, left with the other unread settings. An explicit
+  auto-cancel remains possible as a product decision. The options were:
   - **(a) Wire** as a hard cap on HITL pending state: a HITL session left
     pending past `hitl_max_wait_seconds` is auto-cancelled (state moved
     back to a graceful "abandoned" terminal). Preserves resources, predictable
@@ -379,5 +379,4 @@ prior — the field was previously inert.
   - **(b) Remove** if the product position is "HITL stays pending until the
     user acts, no auto-timeout". Then drop the Field, the constant, the
     env lines, and document the decision.
-  Wiring is non-trivial; until a decision is taken, the orphan stays. See
-  audit V3 for context.
+  See audit V3 for context.

@@ -1,10 +1,10 @@
 """The model the image slot names has a catalogue row, on every instance.
 
-The configuration seed is the production configuration, and its ``image_generation``
-slot names ``gpt-image-2.6-flare``: priced, served by its image family, and absent
-from ``llm_models`` -- the slot then resolves to the conservative default profile,
-the defect ADR-244 closed for ``gpt-image-2`` (``b1c2d3e4f5a6``) and that a newer
-image model reopened. Production never replays the seed bundle, so ``45cf916cc02f``
+The image slot of a fresh install (its code default, production's configuration since
+2026-12-05) names ``gpt-image-2.6-flare``: priced, served by its image family, and absent
+from ``llm_models`` until ``45cf916cc02f`` -- the slot then resolved to the conservative
+default profile, the defect ADR-244 closed for ``gpt-image-2`` (``b1c2d3e4f5a6``) and that
+a newer image model reopened. Production never replays the seed bundle, so the migration
 carries the row; two copies of one row drift unless something holds them equal.
 """
 
@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from src.domains.image_generation.families import OPENAI_GPT_IMAGE, resolve_image_family
+from src.domains.llm_config.constants import LLM_DEFAULTS
 from tests.unit.infrastructure.llm.reasoning.test_family_coverage import _catalogue_rows
 
 pytestmark = pytest.mark.unit
@@ -32,10 +33,6 @@ _MIGRATION = (
     / "2026_11_11_2000-45cf916cc02f_catalogue_row_for_the_image_slot_model.py"
 )
 _SEEDS = _API_ROOT.parents[1] / "infrastructure" / "database" / "seeds"
-_CONFIG_ROW = re.compile(
-    r"^\s*\(gen_random_uuid\(\),\s*'(?P<slot>[^']+)',\s*(?:NULL|'[^']*'),\s*(?P<model>NULL|'[^']*'),",
-    re.M,
-)
 _IMAGE_PRICE = re.compile(
     r"'(?P<provider>\w+)'::llm_provider_enum, '(?P<model>[^']+)', '(?P<quality>[^']+)', "
     r"'(?P<size>[0-9x]+)', (?P<price>[0-9.]+), (?P<input>NULL|[0-9.]+), "
@@ -66,12 +63,10 @@ def test_the_migration_chains_after_the_catalogue_alignment() -> None:
     assert module.down_revision == "43891b5db14c"
 
 
-def test_the_row_is_the_one_the_configuration_seed_names_for_the_image_slot() -> None:
+def test_the_row_is_the_model_the_image_slot_of_a_fresh_install_names() -> None:
     """The reason the row exists: a slot of every fresh install points at it."""
     module = _load()
-    text = (_SEEDS / "llm_config_seed.sql").read_text(encoding="utf-8")
-    named = {m["slot"]: m["model"].strip("'") for m in _CONFIG_ROW.finditer(text)}
-    assert named["image_generation"] == module.CATALOGUE_ROW["model_name"]
+    assert LLM_DEFAULTS["image_generation"].model == module.CATALOGUE_ROW["model_name"]
 
 
 def test_the_migrated_row_equals_its_seed_row() -> None:

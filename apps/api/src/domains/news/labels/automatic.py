@@ -8,9 +8,12 @@ short transaction of its own. The account's open pages are told once per pass th
 judgement: they re-read in place, and a reader never waits for a whole feed to be judged
 before seeing its first categories.
 
-Two bounds hold the spend: a pass judges at most ``news_labelling_batch`` articles per
-account, and an account at most ``news_labelling_daily_max`` per UTC day; an account whose
-News allowance is nothing is never judged. The decision provider's own door enforces the
+The account's daily News allowance bounds the spend, as it bounds everything News asks of a
+model (ADR-402 amendment (n)): a judgement is automatic work, admitted while that work's
+share has room, the day's earlier judgements counted at their invoice; an account whose
+allowance is nothing is never judged. Two counts guard against a runaway beside it: a pass
+judges at most ``news_labelling_batch`` articles per account, and an account at most
+``news_labelling_daily_max`` per UTC day. The decision provider's own door enforces the
 account's and the instance's ceilings; a refusal there ends the account's pass, counted as
 skipped. A request that was billed and answered nothing usable is filed too, with its
 attempts, so one article is never paid for without end.
@@ -19,6 +22,7 @@ attempts, so one article is never paid for without end.
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from time import monotonic, perf_counter
 from uuid import UUID, uuid4
 
@@ -44,8 +48,10 @@ from src.domains.llm_config.jev_settings import (
 )
 from src.domains.llm_config.jev_statistics_sink import count_jev_outcome
 from src.domains.news.access import news_enabled
+from src.domains.news.budget import news_room
 from src.domains.news.consultations import news_labels_run_id
 from src.domains.news.events import arm_news_changed
+from src.domains.news.job_state import NewsWorkClass
 from src.domains.news.labels.conditions import NEWS_CONDITIONS, article_state
 from src.domains.news.labels.models import NewsLabel
 from src.domains.news.labels.verdict import USAGE, LabelVerdict, read_verdict
@@ -316,20 +322,37 @@ async def _file(owner: UUID, revision_id: UUID, verdict: LabelVerdict | None) ->
     return True
 
 
+async def _open_pass(
+    owner: UUID, language: str, *, now: datetime
+) -> tuple[Decimal, list[_Candidate]]:
+    """What one account's pass may spend, and, while that is something, what it may judge.
+
+    The automatic share of the account's allowance is read once: the pass takes each billed
+    judgement from it and stops when it is spent; the next day starts it again. Nothing is
+    held across a request: the room is a reading, the invoice is the provider's.
+    """
+    async with get_db_context() as db:
+        room = await news_room(db, owner, NewsWorkClass.AUTOMATIC, now=now)
+        if room <= 0:
+            return room, []
+        limit = min(settings.news_labelling_batch, await _room_today(db, owner, now))
+        return room, await take_label_candidates(db, owner, language, now=now, limit=limit)
+
+
 async def _label_account(
     owner: UUID, language: str, snapshot: JevSnapshot, *, now: datetime, deadline: float
 ) -> _AccountPass:
     """Judge one account's newest unlabelled articles, under one run of its own."""
-    async with get_db_context() as db:
-        limit = min(settings.news_labelling_batch, await _room_today(db, owner, now))
-        waiting = await take_label_candidates(db, owner, language, now=now, limit=limit)
+    room, waiting = await _open_pass(owner, language, now=now)
     run_id = news_labels_run_id(uuid4())
     labelled, billed = 0, False
     for candidate in waiting:
-        if monotonic() >= deadline:
+        if monotonic() >= deadline or room <= 0:
             break
         attempt, verdict = await _judge(owner, run_id, candidate, language, snapshot)
         billed = billed or attempt.charge is not None
+        if attempt.charge is not None:
+            room -= Decimal(str(attempt.charge.cost_eur))
         # What was billed is filed, verdict or not; what was never billed files nothing.
         if verdict is not None or attempt.charge is not None:
             filed = await _file(owner, candidate.revision_id, verdict)

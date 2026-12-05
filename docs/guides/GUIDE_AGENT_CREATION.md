@@ -2060,7 +2060,7 @@ Le routing vers les agents MCP fonctionne de maniere transparente grace a l'inje
 1. **Au demarrage** : `_admin_mcp_domains` (dict `slug → description`) est peuple par `register_mcp_tools()`
 2. **Par requete** : `collect_all_mcp_domains()` dans `domain_taxonomy.py` fusionne les domaines admin MCP et user MCP (via `ContextVar`)
 3. **Dans le prompt** : Les domaines MCP sont injectes dans le prompt du query analyzer au meme niveau que les domaines statiques
-4. **Description auto-generee** : Si le serveur n'a pas de `description` dans sa config, `auto_generate_server_description()` en genere une a partir des descriptions des outils. Un appel LLM optionnel (configure via `MCP_DESCRIPTION_LLM_*`) peut produire une description plus riche lors du `test_connection()`
+4. **Description auto-generee** : Si le serveur n'a pas de `description` dans sa config, `auto_generate_server_description()` en genere une a partir des descriptions des outils. Un appel LLM optionnel (le créneau `mcp_description`, réglé dans la configuration LLM de l'administration) peut produire une description plus riche lors du `test_connection()`
 
 Le LLM routeur voit donc les domaines MCP comme n'importe quel autre domaine et peut les selectionner naturellement.
 

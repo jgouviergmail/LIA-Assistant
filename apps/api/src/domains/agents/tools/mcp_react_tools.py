@@ -36,6 +36,7 @@ from pydantic import PrivateAttr
 from src.core.config import settings
 from src.core.tool_outcome import explicit_success
 from src.domains.agents.context.runtime_context import LiaRuntimeContext, tool_runtime_context
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.effects.scope import current_scope, effect_scope, sub_call_scope
 from src.domains.agents.orchestration.step_results import PENDING_DRAFTS_KEY, drafts_of
 from src.domains.agents.tools.mcp_task_record import pending_approval_line, with_record
@@ -210,7 +211,7 @@ class _MCPReActWrapper(BaseTool):
         """
         # Capture registry items (MCP App HTML, etc.) — a queued draft's card too.
         if hasattr(result, "registry_updates") and result.registry_updates:
-            self._accumulated_registry.update(result.registry_updates)
+            merge_registry_items_into(self._accumulated_registry, result.registry_updates)
 
         # Spec D5: a call that owes the person's approval is kept for the end of
         # the task; the sub-agent reads one technical line, never the person's

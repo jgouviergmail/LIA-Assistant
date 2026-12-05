@@ -97,6 +97,8 @@ class MeetingSttProvider(str, Enum):
     ELEVENLABS = "elevenlabs"
     OPENAI = "openai"
     FISHAUDIO = "fishaudio"
+    #: The instance's own Ollama server: remote to the API, billed nothing.
+    OLLAMA = "ollama"
     LOCAL = "local"
 
 

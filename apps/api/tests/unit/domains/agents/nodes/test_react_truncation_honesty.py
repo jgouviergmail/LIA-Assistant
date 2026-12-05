@@ -124,10 +124,10 @@ class TestOnePredicateForBothReaders:
         assert react_exit_reason(_state(AIMessage(""), 2, 90)) is None
 
     def test_the_compute_budget_is_a_named_reason(self) -> None:
-        from src.core.config import settings
+        from src.domains.agents.utils.react_budget import react_compute_budget_seconds
 
         state = _state(AIMessage(""), iteration=2, budget=90)
-        state["react_elapsed_seconds"] = float(settings.react_agent_timeout_seconds) + 1.0
+        state["react_elapsed_seconds"] = react_compute_budget_seconds() + 1.0
 
         assert react_exit_reason(state) == "compute_budget"
 

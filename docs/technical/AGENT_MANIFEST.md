@@ -32,7 +32,7 @@
 
 Le **catalogue de manifests** est une base de données déclarative qui décrit de manière exhaustive tous les agents et outils disponibles dans LIA. Ce catalogue sert de **source unique de vérité** pour :
 
-- **Planner LLM** : Génération de plans d'exécution (via `export_for_prompt()`)
+- **Planner LLM** : Génération de plans d'exécution (via `SmartCatalogueService`)
 - **Validator** : Validation des permissions, coûts, et paramètres
 - **Orchestrateur** : Exécution de plans et context management
 - **Documentation** : Génération automatique de l'inventaire des outils
@@ -114,7 +114,7 @@ directement (le builder fluent a été retiré en v1.21.16, ADR-107).
 Ce document ne recopie ni la liste des agents ni celle de leurs outils : une
 copie cessait d'être vraie à chaque capacité ajoutée. Ils se lisent dans le code
 (voir [Catalogue Loader](#catalogue-loader)) ou, à l'exécution, par
-`export_catalogue()`.
+`registry.list_agent_manifests()` et `registry.list_tool_manifests()`.
 
 ---
 
@@ -142,11 +142,10 @@ graph TB
         J --> K[AgentManifest]
     end
 
-    subgraph "Export Layer"
-        H --> L[export_for_prompt]
-        H --> M[export_for_prompt_filtered]
-        L --> N[Planner Prompt]
-        M --> N
+    subgraph "Catalogue du tour"
+        H --> L[build_turn_catalogue]
+        L --> M[SmartCatalogueService]
+        M --> N[Planner Prompt]
     end
 
     style A fill:#3498db
@@ -167,11 +166,10 @@ sequenceDiagram
 
     Dev->>Registry: register_tool_manifest(manifest)
     Registry->>Registry: Store in _tool_manifests
-    Registry->>Registry: Invalidate prompt cache
 
-    Planner->>Registry: export_for_prompt_filtered(domains)
-    Registry->>Registry: Filter by domains
-    Registry-->>Planner: Filtered catalogue
+    Planner->>Registry: SmartCatalogueService.filter_for_intelligence(intelligence)
+    Registry->>Registry: Keep the detected domains' tools
+    Registry-->>Planner: FilteredCatalogue
 
     Planner->>Planner: Generate ExecutionPlan
     Planner->>Validator: Validate plan
@@ -840,7 +838,7 @@ capacité, enregistre ses manifests d'agent et d'outil, puis construit l'index d
 domaines (`registry._build_domain_index()`). La liste des agents, leurs fournisseurs
 et le nombre d'outils ne sont pas recopiés ici — une copie de cette liste avait
 cessé d'être vraie (onze agents, « 52+ » outils, la météo sur OpenWeatherMap seul) :
-ils se lisent dans le code, ou à l'exécution par `export_catalogue()`.
+ils se lisent dans le code, ou à l'exécution par `registry.list_agent_manifests()`.
 
 ### Agent Manifests
 
@@ -852,156 +850,43 @@ directement, par `registry/program_manifests.py`, ou par le
 `catalogue_registration.py` d'une capacité ; les serveurs MCP ajoutent les leurs à
 l'exécution (`infrastructure/mcp/registration.py`). Une description d'agent est de
 la documentation de code, en anglais technique : aucun prompt ni aucun embedding ne
-la lit — l'export du planner porte le NOM de l'agent et ses outils, et seul
-`export_catalogue()` la renvoie (ADR-323).
+la lit — le catalogue du planner porte, pour chaque outil, le NOM de son agent
+(ADR-323).
 
 ---
 
-## Export pour Planner
+## Le catalogue que lit le planner
 
-### export_for_prompt()
+Le registre garde les manifests ; il ne sérialise aucun catalogue. Ce que le planner lit
+est construit à chaque tour par `SmartCatalogueService`
+(`apps/api/src/domains/agents/services/smart_catalogue_service.py`), depuis le catalogue du
+tour (`services/turn_catalogue.build_turn_catalogue`, ADR-280) :
 
-La méthode `export_for_prompt()` génère un dictionnaire optimisé pour injection dans le prompt du planner.
-L'extrait ci-dessous est abrégé : le code en service exporte aussi, par outil, le type
-sémantique de chaque paramètre, ses champs et son schéma de réponse, et, pour tout le
-catalogue, un guide de référence.
+- `filter_for_intelligence(intelligence, panic_mode=...)` retient les outils des domaines que
+  l'analyse de la requête a détectés ; le mode « panic » élargit une seule fois, quand le
+  planner a échoué sur le catalogue filtré ;
+- `_manifest_to_dict(manifest)` écrit chaque outil sous sa forme compacte.
 
-```python
-def export_for_prompt(self) -> dict[str, Any]:
-    """
-    Export catalogue optimized for LLM planner prompt.
+Ce que porte un outil dans le prompt :
 
-    Returns concise format suitable for prompt injection.
-    Includes only essential info for plan generation.
+| Clé | Ce qu'elle dit |
+|---|---|
+| `name`, `description`, `agent` | l'identité de l'outil |
+| `parameters` | `name`, `type`, `required` ; la `description` d'un paramètre requis, typé sémantiquement, à motif ou liste d'identifiants ; son `semantic_type` et son `semantic_role` ; ses bornes `min` / `max`, son `enum` et son `pattern` quand le validateur les applique (ADR-184) ; le `schema` d'un type composé |
+| `result_key` | la clé sous laquelle une étape suivante référence le résultat (`$steps.ID.<result_key>`) |
+| `outputs` | une ligne compacte par sortie, `chemin:type` ou `chemin:type:type sémantique` |
+| `output_contracts` | les contrats sémantiques des sorties |
 
-    Performance: Cached for 1 hour to avoid rebuilding on every planner invocation.
+Ce que le prompt ne porte pas : le coût estimé d'un outil, et s'il demandera une
+confirmation. La confirmation n'a jamais dépendu de ce que le planner sait : elle est
+appliquée à l'exécution par la porte de l'outil (`mutation_policy`,
+`registry/confirmation_rule`, ADR-263).
 
-    Returns:
-        Dictionary optimized for planner LLM
-
-    Example:
-        >>> prompt_data = registry.export_for_prompt()
-        >>> # Use in planner prompt:
-        >>> prompt = f"Available tools: {json.dumps(prompt_data)}"
-    """
-    # Check cache first
-    current_time = time.time()
-    if (
-        self._prompt_export_cache is not None
-        and self._cache_timestamp is not None
-        and (current_time - self._cache_timestamp) < self._cache_ttl_seconds
-    ):
-        logger.debug("catalogue_export_cache_hit")
-        return self._prompt_export_cache
-
-    # Cache miss - rebuild catalogue export
-    with self._catalogue_lock:
-        agents_data = []
-
-        for agent_manifest in self._agent_manifests.values():
-            tools_data = []
-
-            for tool_name in agent_manifest.tools:
-                if tool_name in self._tool_manifests:
-                    tm = self._tool_manifests[tool_name]
-
-                    # Format parameters for prompt
-                    params_data = [
-                        {
-                            "name": p.name,
-                            "type": p.type,
-                            "required": p.required,
-                            "description": p.description,
-                        }
-                        for p in tm.parameters
-                    ]
-
-                    tool_data = {
-                        "name": tm.name,
-                        "description": tm.description,
-                        "parameters": params_data,
-                        "cost_estimate": {
-                            "tokens": tm.cost.est_tokens_in + tm.cost.est_tokens_out,
-                            "latency_ms": tm.cost.est_latency_ms,
-                        },
-                        "requires_approval": requires_user_approval(tm),
-                    }
-
-                    tools_data.append(tool_data)
-
-            agents_data.append(
-                {
-                    "agent": agent_manifest.name,
-                    "tools": tools_data,
-                }
-            )
-
-        result = {
-            "agents": agents_data,
-            "max_plan_cost_usd": settings.planner_max_cost_usd,
-            "max_plan_steps": settings.planner_max_steps,
-        }
-
-        # Update cache
-        self._prompt_export_cache = result
-        self._cache_timestamp = current_time
-
-        return result
-```
-
-**Format de sortie** :
-
-```json
-{
-  "agents": [
-    {
-      "agent": "contact_agent",
-      "tools": [
-        {
-          "name": "get_contacts_tool",
-          "description": "**Tool: get_contacts_tool** - Get contacts with full details.",
-          "parameters": [
-            {
-              "name": "query",
-              "type": "string",
-              "required": false,
-              "description": "Query (name, email, phone). Optional - empty for all contacts."
-            },
-            {
-              "name": "max_results",
-              "type": "integer",
-              "required": false,
-              "description": "Max results (def: <CONTACTS_TOOL_DEFAULT_LIMIT>, max: <CONTACTS_TOOL_DEFAULT_MAX_RESULTS>)"
-            }
-          ],
-          "cost_estimate": {
-            "tokens": "<est_tokens_in + est_tokens_out>",
-            "latency_ms": "<est_latency_ms>"
-          },
-          "requires_approval": false
-        }
-      ]
-    }
-  ],
-  "max_plan_cost_usd": "<PLANNER_MAX_COST_USD>",
-  "max_plan_steps": "<PLANNER_MAX_STEPS>"
-}
-```
-
-Extrait abrégé : la description de l'outil est coupée après sa première ligne et
-deux de ses quatre paramètres sont montrés (`resource_name` et `resource_names`
-manquent) ; l'export porte aussi, non montrés ici, le `reference_guide` de premier
-niveau et, par outil, `response_fields`, `field_mappings`, `reference_examples`
-et `provides_semantic_types` (celui de `get_contacts_tool`).
-`requires_approval` vient de `requires_user_approval(tm)`, pas du seul drapeau
-`hitl_required` — un outil qui bâtit un brouillon demande sa confirmation au
-brouillon. Un chevron nomme la source d'une valeur que le code ou les réglages
-possèdent, au lieu de la recopier.
-
-**Performance** :
-- Cache HIT: ~1ms
-- Cache MISS: ~50-100ms
-- TTL: 1 hour (invalidated on manifest registration)
+Les exports que le registre portait (`export_for_prompt`, `export_for_prompt_filtered`,
+`export_catalogue`), leurs caches et l'indicateur `requires_approval` qu'eux seuls
+publiaient n'avaient plus d'appelant ; ils ont été retirés le 2026-12-04, avec les deux
+réglages `PLANNER_MAX_STEPS` et `PLANNER_MAX_COST_USD` qu'eux seuls lisaient (ADR-107,
+amendement du même jour).
 
 ---
 
@@ -1034,9 +919,10 @@ Le `PlanValidator` (`apps/api/src/domains/agents/orchestration/validator.py`) va
 les plans contre les manifests. Le planificateur appelle `validate_execution_plan` :
 chaque étape passe par `_validate_execution_step`, ses paramètres par
 `_validate_step_parameters` (bornes et contraintes publiées, ADR-184) et ses droits
-par `_validate_permissions` (les scopes OAuth et les rôles autorisés du manifest). `validate_plan` et son
-`_validate_parameters` restent une porte publique qu'aucun code de production
-n'appelle. Ce document ne recopie pas leur code.
+par `_validate_permissions` (les scopes OAuth et les rôles autorisés du manifest).
+L'ancienne porte `validate_plan` (un plan écrit en dictionnaire), qu'aucun code de
+production n'appelait, a été retirée le 2026-12-04 : sa suite de tests passe par
+`validate_execution_plan`. Ce document ne recopie pas leur code.
 
 ---
 
@@ -1195,8 +1081,6 @@ SEARCH_CONTACTS_MANIFEST = ToolManifest(
 **✅ DO** :
 - Load all manifests at startup
 - Build domain index after loading
-- Cache export_for_prompt() results
-- Invalidate cache on manifest changes
 
 **❌ DON'T** :
 - Register manifests at runtime

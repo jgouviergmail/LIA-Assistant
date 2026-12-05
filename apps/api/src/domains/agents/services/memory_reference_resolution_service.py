@@ -361,6 +361,9 @@ class MemoryReferenceResolutionService:
             prompt_length=len(full_prompt),
         )
 
+        # Read by the handler of an unreadable reply, which the call itself can reach
+        # before any reply exists (an SDK that cannot decode a gateway's answer).
+        response = ""
         try:
             result = await asyncio.wait_for(
                 llm.ainvoke(full_prompt, config=config),

@@ -319,6 +319,31 @@ class TestWrites:
         assert row["audio_input_unit_price"] is None
         assert row["audio_output_unit_price"] is None
 
+    async def test_an_image_rate_travels_the_sheet_and_an_emptied_cell_clears_it(
+        self, async_session: AsyncSession
+    ) -> None:
+        """A live model's image rate (ADR-299 amendment 2026-12-04) is exported, edited
+        and cleared like a price: an emptied cell means NULL, never the old rate kept."""
+        await create_llm_pricing_async(
+            async_session,
+            model_name="imp-video",
+            input_price=Decimal("0.75"),
+            output_price=Decimal("4.5"),
+            video_input_price=Decimal("1"),
+        )
+        payload = await _export(async_session)
+        row = next(r for r in payload.models if r["model_name"] == "imp-video")
+        assert row["video_input_unit_price"] == Decimal("1")
+
+        await _apply(
+            async_session, payload, [_row_for(payload, "imp-video", video_input_unit_price=None)]
+        )
+        await async_session.flush()
+
+        after = await _export(async_session)
+        row = next(r for r in after.models if r["model_name"] == "imp-video")
+        assert row["video_input_unit_price"] is None
+
     async def test_an_audio_rate_edit_supersedes_the_tariff(
         self, async_session: AsyncSession
     ) -> None:

@@ -1,7 +1,7 @@
 /**
  * ANTI-REGRESSION GUARDS for the "/more" small-attentions page.
  *
- * 1. Structural contract: exactly 139 unique cards across 6 sections, every
+ * 1. Structural contract: exactly 141 unique cards across 6 sections, every
  *    card mapped to one icon and one scene-label list — a card cannot be
  *    added or dropped as a silent side effect of an edit.
  * 2. Level contract: the page presents craft, one level below capabilities —
@@ -70,11 +70,11 @@ const STATIC_KEYS = [
 ] as const;
 
 describe('more-data structural contract', () => {
-  it('has 139 unique cards across 6 sections', () => {
+  it('has 141 unique cards across 6 sections', () => {
     expect(MORE_SECTIONS).toHaveLength(6);
-    expect(MORE_CARD_KEYS).toHaveLength(139);
-    expect(new Set(MORE_CARD_KEYS).size).toBe(139);
-    expect(MORE_SECTIONS.map(s => s.cards.length)).toEqual([9, 29, 15, 25, 29, 32]);
+    expect(MORE_CARD_KEYS).toHaveLength(141);
+    expect(new Set(MORE_CARD_KEYS).size).toBe(141);
+    expect(MORE_SECTIONS.map(s => s.cards.length)).toEqual([9, 29, 15, 26, 30, 32]);
   });
 
   it('presents the dock header beside the phone logo, and the quiet refresh among the unseen attentions', () => {

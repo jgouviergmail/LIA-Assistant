@@ -62,6 +62,7 @@ async def create_llm_pricing_async(
     provider: LLMProviderEnum = LLMProviderEnum.openai,
     audio_input_price: Decimal | None = None,
     audio_output_price: Decimal | None = None,
+    video_input_price: Decimal | None = None,
 ) -> LLMModelPricing:
     """Async TEST HELPER: create both an LLMModel (if missing) and a pricing row.
 
@@ -91,6 +92,7 @@ async def create_llm_pricing_async(
         output_unit_price=output_price,
         audio_input_unit_price=audio_input_price,
         audio_output_unit_price=audio_output_price,
+        video_input_unit_price=video_input_price,
         pricing_unit=PricingUnitEnum.per_1m_tokens,
         effective_from=datetime.now(UTC),
         is_active=is_active,

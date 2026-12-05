@@ -111,23 +111,31 @@ rag_embedding_tokens_total = Counter(
 # Space Lifecycle Metrics
 # ============================================================================
 
+# The counts below (and the two ``*_sources_total_count`` further down) have ONE writer:
+# the periodic sync, which reads an aggregate in the database
+# (``table_volume_metrics.sync_space_census``, ADR-185). Moved by ``inc()`` / ``dec()`` at
+# each event, as they were until 2026-12-04, they restarted from zero with every worker
+# and went negative on the deletion of an older row. Every worker sets the same figure,
+# so the latest reading is the value (``mostrecent``): ``livesum`` would multiply it by the
+# worker count, and ``mostrecent`` refuses ``inc()`` / ``dec()`` — which is the point.
+
 rag_spaces_active_count = Gauge(
     "rag_spaces_active_count",
-    "Current number of active RAG spaces (across all users)",
-    multiprocess_mode="livesum",
+    "Knowledge spaces owned by an account and switched on, counted in the database",
+    multiprocess_mode="mostrecent",
 )
 
 rag_spaces_total_count = Gauge(
     "rag_spaces_total_count",
-    "Total number of RAG spaces (across all users)",
-    multiprocess_mode="livesum",
+    "Knowledge spaces owned by an account, counted in the database",
+    multiprocess_mode="mostrecent",
 )
 
 rag_documents_total_count = Gauge(
     "rag_documents_total_count",
-    "Total number of RAG documents (across all users)",
-    ["status"],  # status: processing|ready|error|reindexing
-    multiprocess_mode="livesum",
+    "Documents held by the accounts' knowledge spaces, counted in the database",
+    ["status"],  # status: pending|processing|ready|error|reindexing
+    multiprocess_mode="mostrecent",
 )
 
 # ============================================================================
@@ -178,10 +186,11 @@ rag_drive_sync_files_total = Counter(
     ["result"],  # result: synced|skipped|failed|deleted
 )
 
+# Counted in the database, like the space counts above (ADR-185).
 rag_drive_sources_total_count = Gauge(
     "rag_drive_sources_total_count",
-    "Total number of linked Drive folder sources",
-    multiprocess_mode="livesum",
+    "Drive folders linked to a knowledge space, counted in the database",
+    multiprocess_mode="mostrecent",
 )
 
 # Mail source (ADR-262): a Gmail label's threads indexed as documents.
@@ -197,10 +206,11 @@ rag_mail_sync_threads_total = Counter(
     ["result"],  # result: synced|skipped|failed|deleted
 )
 
+# Counted in the database, like the space counts above (ADR-185).
 rag_mail_sources_total_count = Gauge(
     "rag_mail_sources_total_count",
-    "Total number of linked Gmail label sources",
-    multiprocess_mode="livesum",
+    "Mail labels linked to a knowledge space, counted in the database",
+    multiprocess_mode="mostrecent",
 )
 
 rag_mail_push_index_total = Counter(

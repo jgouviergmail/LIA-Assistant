@@ -137,8 +137,7 @@ class TestTheDeclaration:
         the scripts of the previous one. A list is an accumulator too."""
         reset = react_turn_reset()
 
-        assert reset["react_scripts"] == []
-        assert reset["react_scripts"] is not react_turn_reset()["react_scripts"]
+        assert "react_scripts" not in reset
 
     def test_keeps_the_counters_the_router_already_reset(self) -> None:
         """Moving the list must not lose an entry on the way."""

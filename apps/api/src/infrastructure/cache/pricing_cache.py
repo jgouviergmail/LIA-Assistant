@@ -124,6 +124,10 @@ class CachedModelPrice:
     #: tariff declares none. Defaults keep a pre-audio blob deserializable.
     audio_input_unit_price: float | None = None
     audio_output_unit_price: float | None = None
+    #: What a live model that sees bills a camera's images at (ADR-299
+    #: amendment 2026-12-04), None when the tariff declares none. The default
+    #: keeps a blob an older worker wrote deserializable.
+    video_input_unit_price: float | None = None
     #: What a token written to the prompt cache costs, as a multiple of the
     #: input price: the provider's rule, set when the index is built (ADR-306).
     #: 1.0 = no surcharge, which also keeps a pre-surcharge blob deserializable.
@@ -245,6 +249,11 @@ def build_price_index(rows: Iterable[LLMModelPricing]) -> dict[str, CachedModelP
                     None
                     if pricing.audio_output_unit_price is None
                     else float(pricing.audio_output_unit_price)
+                ),
+                video_input_unit_price=(
+                    None
+                    if pricing.video_input_unit_price is None
+                    else float(pricing.video_input_unit_price)
                 ),
                 cache_write_multiplier=_CACHE_WRITE_MULTIPLIERS.get(provider, 1.0),
                 cache_write_extended_multiplier=_CACHE_WRITE_EXTENDED_MULTIPLIERS.get(provider),

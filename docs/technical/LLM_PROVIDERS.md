@@ -225,6 +225,8 @@ Les trois premiers forment la **famille thinking** (une seule déclaration, `DEE
 
 | Modèle (valeur config) | Context | Notes |
 |------------------------|---------|-------|
+| `qwen4-max` | 1M | Tools + Vision (image, vidéo) + Thinking (hybride, actif par défaut chez le fournisseur) ; entrée 991 808, sortie 131 072 hors réflexion |
+| `qwen4-35b-a3b` | 1M | Version ouverte de Qwen4 (MoE, ~3 milliards de paramètres actifs) : Tools + Vision + Thinking ; la page annonce « 991K » / « 128K », que le catalogue lit en milliers |
 | `qwen3.8-max` | 1M | Tools + Vision + Thinking |
 | `qwen3.8-flash` | 1M | Tools + Vision + Thinking, coût réduit |
 | `qwen3.7-max` | 1M | Tools + Thinking, texte seul (l'alias pointe l'instantané du 2026-05-20) |
@@ -241,7 +243,7 @@ Les trois premiers forment la **famille thinking** (une seule déclaration, `DEE
 - Thinking mode : `enable_thinking` + `thinking_budget` via `extra_body`
 - Cache de prompt : deux mécanismes exclusifs l'un de l'autre. Le cache IMPLICITE (préfixe commun d'au moins 1 024 jetons, taux de réussite non garanti, lecture à 20 % du prix d'entrée, sauf la famille qwen3.8 dont le taux n'est publié que dans la console) ne couvre pas tous les modèles : mesuré le 2026-09-23 sur l'endpoint de Francfort (périmètre Global), `qwen3.7-plus`, `qwen3.7-flash`, `qwen3.7-max`, `qwen3.8-flash`, `qwen3.8-max` et `qwen3-max` relisent leur préfixe, tandis que `qwen3.5-flash`, `qwen3.5-plus`, `qwen3.6-flash` et `qwen3.6-plus` n'ont AUCUN cache implicite (la table des modèles du guide DashScope le confirme, dans toutes les régions). Pour ces quatre familles, LIA pose des marqueurs EXPLICITES (`providers/qwen_chat.py`, `ChatQwenCached`, [ADR-309](../architecture/ADR-309-One-Prompt-Layout-For-Every-Cache-Mechanism.md)) : le préfixe système fixe (outils compris) et, dans une boucle d'outils, un marqueur roulant sur le dernier message ; écriture à 125 %, lecture à 10 %, 5 minutes. Mesuré le même jour : `qwen3.6-plus` écrit 5 191 jetons puis les relit, `qwen3.5-flash` 5 198. L'écriture, que DashScope rapporte dans `cache_creation_input_tokens` (champ que langchain ne lit pas), est recopiée dans le champ standard et facturée à ×1,25.
 - `frequency_penalty` non supporté (utiliser `presence_penalty`)
-- Prix : ceux du seed de référence (`infrastructure/database/seeds/llm_pricing_seed.sql`), jamais recopiés ici. Les modèles ajoutés le 2026-09-23 portent la grille **Allemagne (Francfort), périmètre de déploiement Global**. La facture réelle suit la région que l'instance appelle, et `QWEN_BASE_URL` pointe par défaut la région US. Un modèle à paliers porte son premier palier, qui est son prix pour une requête courte : `qwen3.7-flash` est facturé 3 fois plus cher au-delà de 32K jetons d'entrée par requête, ce que LIA ne sait pas exprimer.
+- Prix : ceux du seed de référence (`infrastructure/database/seeds/llm_pricing_seed.sql`), jamais recopiés ici. Les modèles ajoutés le 2026-09-23 et les deux Qwen4 ajoutés le 2026-12-04 portent la grille **Allemagne (Francfort), périmètre de déploiement Global**, au prix d'origine (hors promotion). Les deux Qwen4 ont un cache implicite (LIA ne pose donc aucun marqueur) dont le prix de lecture ne suit pas les ratios génériques : `qwen4-35b-a3b` le publie sur sa page, `qwen4-max` seulement dans la console Model Studio, relevée le 2026-12-04 (une lecture explicite y coûte autant qu'une lecture implicite). La facture réelle suit la région que l'instance appelle, et `QWEN_BASE_URL` pointe par défaut la région US. Un modèle à paliers porte son premier palier, qui est son prix pour une requête courte : `qwen3.7-flash` est facturé 3 fois plus cher au-delà de 32K jetons d'entrée par requête, ce que LIA ne sait pas exprimer.
 - Génération d'images : `qwen-image-3.0` et `qwen-image-3.0-pro` sont servis par le domaine image, pas par la fabrique de chat — voir [IMAGE_GENERATION.md](IMAGE_GENERATION.md) et [ADR-305](../architecture/ADR-305-Image-Model-Declares-Its-Offer.md). Même clé, même `QWEN_BASE_URL` ; le résultat est une URL valable 24 heures, téléchargée aussitôt.
 
 ### Ollama (local)
@@ -371,7 +373,6 @@ Chaque composant a son propre poste ; la liste complete est `LLM_TYPES_REGISTRY`
 | `planner` | Generation du plan d'execution | Non | Oui | 0.0 |
 | `response` | Synthese de la reponse finale | Non | Non | 0.7 |
 | `query_agent` | Agent de requete generique | Oui | Non | 0.0 |
-| `evaluator` | Evaluation de la qualite | Non | Oui | 0.0 |
 
 ### Redaction des e-mails
 

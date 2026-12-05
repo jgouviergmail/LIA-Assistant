@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v6.1.0
+**Anwendung**: LIA v6.2.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Fast der gesamte Code wurde von einer KI geschrieben. Meine Arbeit bestand darin
 | Indikator | Wert |
 | --- | --- |
 | Code, geschrieben von einer KI, die geführt, in einen Rahmen eingebunden und kontrolliert wurde | **≈ 100 %** |
-| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.466.454** |
-| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **103.567** |
+| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.471.973** |
+| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **104.740** |
 | Dokumentierte Architekturentscheidungen (ADR) | **400** |
-| In regelmäßigem Rhythmus gelieferte Versionen | **300** |
+| In regelmäßigem Rhythmus gelieferte Versionen | **301** |
 | Sprachen, mit automatisch geprüfter Parität | **6** |
 | Technisches Audit über 24 Bereiche | **7,9/10** |
 
@@ -82,7 +82,7 @@ Was ein Unbekannter schickt, eine E-Mail oder ihr Anhang, wird als Daten gelesen
 
 Ich steuere dieses System nach Instrumenten.
 
-- **Observability**: Rund dreißig Dashboards decken die Gesundheit der Anwendung ab, die Service-Zusagen, die KI-Kosten, das Verhalten der Agenten und die Infrastruktur. Sie stützen sich auf mehr als 700 Metriken, zentralisierte strukturierte Logs und durchgängiges verteiltes Tracing. Logs, Metriken und Traces behalten nur Fakten, nie die Worte oder Namen der Menschen. Mehr als fünfzig Betriebsprozeduren sind schriftlich festgehalten, für Diagnose, Behebung und Wiederherstellung. Die Instrumente reichen bis zu den Prozessen: Jeder API-Worker veröffentlicht, wie viel Speicher er belegt, sodass sich die Summe eines Containers Prozess für Prozess lesen lässt. Ein Instrument misst außerdem, was es ankündigt: Der Latenzalarm zählt nur Durchläufe, auf die eine Person wartet, und der Tagesbericht des Servers beginnt mit dem, was die Überwachung aufgezeichnet hat, statt mit einer Momentaufnahme.
+- **Observability**: Rund fünfunddreißig Dashboards decken die Gesundheit der Anwendung ab, die Service-Zusagen, die KI-Kosten, das Verhalten der Agenten und die Infrastruktur. Sie stützen sich auf fast 700 Metriken, zentralisierte strukturierte Logs und durchgängiges verteiltes Tracing. Logs, Metriken und Traces behalten nur Fakten, nie die Worte oder Namen der Menschen. Mehr als fünfzig Betriebsprozeduren sind schriftlich festgehalten, für Diagnose, Behebung und Wiederherstellung. Die Instrumente reichen bis zu den Prozessen: Jeder API-Worker veröffentlicht, wie viel Speicher er belegt, sodass sich die Summe eines Containers Prozess für Prozess lesen lässt. Ein Instrument misst außerdem, was es ankündigt: Ein Alarm kommt nur mit Fällen in den Kern, in denen er auslösen muss, und solchen, in denen er schweigen muss, ein Dashboard wird an den Reihen geprüft, die es liest, der Latenzalarm zählt nur Durchläufe, auf die eine Person wartet, und der Tagesbericht des Servers beginnt mit dem, was die Überwachung aufgezeichnet hat, statt mit einer Momentaufnahme.
 - **Selbstdiagnose**: Die Assistentin liest diese Telemetrie selbst. Sie prüft sich in regelmäßigen Abständen, merkt sich die Vorfälle, die sie anhand dieser Prozeduren diagnostiziert hat, und umgeht in ihren Antworten einen bekannten Ausfall. Jede Diagnose zeigt die Belege, auf denen sie beruht.
 - **Lieferung**: Deployment in Containern, automatisierte Schemamigrationen, veröffentlichte Images für zwei Hardwarearchitekturen (amd64 und arm64).
 - **Lieferkette**: Jeder Baustein des Servers ist per Digest fixiert und wird mit jeder Version inventarisiert. Eine wöchentliche Prüfung liest die Sicherheitshinweise, die jede Abhängigkeit veröffentlicht, auch jene, die keine öffentliche Datenbank weitergibt. Ein Update wartet eine Karenzzeit ab und fällt nie auf einen älteren Stand zurück, und jede Version wird vor ihrer Veröffentlichung auf frisch aufgesetzten Maschinen installiert.

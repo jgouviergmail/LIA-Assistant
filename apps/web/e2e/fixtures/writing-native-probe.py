@@ -107,6 +107,22 @@ def main() -> None:
                 for target in FIELD_LINK.findall(instruction.text or ""):
                     sys.stdout.write(f"{encoded(target)}\t\n")
             return
+        if "--body" in sys.argv:
+            # The body's blocks in order: a table, or a paragraph with the pictures it holds
+            # (their words for a reader who cannot see them) and its text.
+            body = root.find(WORD + "body")
+            for block in body if body is not None else ():
+                if block.tag == WORD + "tbl":
+                    sys.stdout.write("tbl\t\t\n")
+                elif block.tag == WORD + "p":
+                    described = "\n".join(
+                        node.get("descr", "") for node in block.iter(DRAWING + "docPr")
+                    )
+                    pictures = len(list(block.iter(WORD + "drawing")))
+                    sys.stdout.write(
+                        f"p\t{pictures}\t{encoded(described)}\t{encoded(visible(block))}\n"
+                    )
+            return
         if "--tracked-counts" in sys.argv:
             inserted = len(list(root.iter(WORD + "ins")))
             deleted = len(list(root.iter(WORD + "del")))

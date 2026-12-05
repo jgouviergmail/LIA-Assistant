@@ -225,6 +225,82 @@ What is given up: no magazine on a phone or a tablet held upright; in the magazi
 of stacked headlines and of briefs are not shown, and a picture beside a tall column of words is
 cropped closer than 3:2.
 
+## Amendment 2026-12-04 (n) — the account's budget is the one lever, and paid work keeps up with a heavy feed
+
+Owner request: size News for a heavy reader, then « the budget can be changed by each user to
+their needs: is it generic, optimal, reliable and robust? ». Measured in production, read only
+(2026-12-02 to 12-04, one account, fourteen sources, about 350 articles a day after one
+subscription brought 1,714 at once), and answered in the code rather than by instance values
+tuned to one account: every value the environment templates carry is the code's default again.
+
+1. **Everything News pays for draws on the account's budget, category judgements included.**
+   Amendment (d) left it to be arbitrated: judgements were bounded by a count alone
+   (`NEWS_LABELLING_DAILY_MAX`, then 1000), outside the euro allowance, while the setting
+   promised a ceiling « for everything News asks of a model ». The count was reached two days
+   running (323 articles left unfiled) with the account's budget unspent. A judgement is now
+   automatic work: `budget.read_exposure` counts the day's judgements at their invoice, read in
+   the usage ledger where the decision door files them (`labels/verdict.JUDGED_AS`, the one
+   spelling the day's usage block reads too), so every admission sees them; a labelling pass
+   reads the automatic room once (`budget.news_room`, the one computation admission and
+   labelling share) and takes each billed judgement from it, stopping when it is spent. The
+   count stays as a runaway guard the budget cannot see (a tariff read as nothing, a feed
+   rewriting every item), its default raised to 10,000. What is given up: under a tight
+   budget, categories wait with the translations; the last judgement of a pass may pass the
+   share by its own price (a hold is not a strict ceiling, amendment (g)).
+2. **Foreign titles are admitted by the window, not one per pass.** Amendment (e) kept paid
+   translation « one at a time per account »: a pass admitted one title, so the account's
+   background pace was its translation rate, about 51 titles an hour at 60 s. A source's 1,800
+   foreign titles took more than a day, and new English articles waited 6 to 24 hours behind
+   them (42 of 68). The paid door now admits each foreign title of its window while the budget
+   has room, up to `NEWS_TRANSLATION_QUEUE_MAX` waiting per account
+   (`admission._check_automatic_backlog`; a reading of the feed stays one at a time, since it
+   reads the current corpus); the calls still leave one at a time per account, the person's
+   own requests first (`scheduling.claim_due_jobs`). The pace no longer sets the throughput,
+   so no instance value has to make up for it. What is given up: up to twenty holds may wait
+   together, each priced as before.
+3. **A figure is its value, not its spelling.** 88 title translations (4.7 %) and 11 of 44
+   whole-article translations were billed, then refused. Every refused title held a figure,
+   half of them an English thousands separator against 0.2 % of the accepted ones: the model
+   wrote « 10 000 » and « 1,5 » as French does, and the rule compared spellings, refusing the
+   typography the reader needs. `translation/validation.figures` reads each figure as the
+   values it may stand for (a period or a comma before exactly three digits reads both ways),
+   and `same_figures` pairs the source's figures with the answer's, one for one: « 1.5 % »
+   written « 15 % » is still refused. A refusal is a `NewsTranslationRefused` whose code
+   reaches the logs (`news_paid_answer_unusable`, `refusal`), and the prompt states what the
+   rule enforces. What is not done: the refused rows are not retried on their own (a retry is a
+   new paid act, which the reader offers), and the change was not replayed on a provider.
+4. **A source's archive is not collected.** One feed listed its 1,442 items back to 2015, and
+   each was translated and judged: of the account's articles, 769 were more than a year old
+   when first seen, nearly all from that source, and they held the translation door for a day. An item a source dates before the
+   longest horizon of its subscribers is no longer created (`repository._ingest_batch`; the
+   horizon is read with the fenced source row, so collection makes no read of its own for it);
+   an item already known keeps being observed, an undated one is created as before, and a
+   subscriber who keeps articles longer brings older items in at the next read. What is given
+   up: a new source shows nothing published before the horizon.
+5. **What a reader is told.** A refused translation said « not available in your language
+   yet », though nothing retries it: it now says the translation is unavailable, in the six
+   languages. The settings panel and the FAQ say a judgement is paid from the daily budget.
+6. **A warning is a problem; a page of pictures can be browsed.** A budget refusal of work
+   nobody asked for logs as information (47 warnings a day), and so does a refusal raised
+   inside a freshness check (`errors.refusals_answer`: the home card asking whether the feed's
+   brief is still current filled the warnings 63 times a day while every request succeeded).
+   The picture door allows 250 requests a minute per account, two and a half of the longest
+   page, where 120 refused 96 and then 68 pictures within single minutes; it stays under the
+   per-address flood backstop with the page's other reads, which a unit test holds.
+
+Kept, and why: APScheduler's « skipped: maximum number of running instances » (21 to 80 a day
+for the model work; the next tick waits, nothing is lost, amendment (k)); the default shares
+and pace (a person who wants more of a function raises the budget, which raises every share at
+once); the hold sized on an answer as long as its request (amendment (g): a thinking model's
+answer is not known in advance).
+
+Evidence: `tests/unit/domains/news/test_translation_figures.py` (figures read, paired and
+refused), `test_refusal_levels.py`, `test_images.py`; on PostgreSQL,
+`tests/integration/domains/news/test_labels.py` (judgements stop with the account's share and
+resume when the person raises the budget), `test_budget.py` (the day's judgements in every
+admission), `test_metadata_scan.py` (a pass admits its window up to the queue),
+`test_news_retention.py` (an archive item is never created, and is when a horizon reaches it).
+
 ## Operational references
 
 - [Technical contracts](../technical/NEWS.md)

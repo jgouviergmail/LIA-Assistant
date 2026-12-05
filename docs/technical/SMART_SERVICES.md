@@ -1001,10 +1001,7 @@ L'analyse d'intention et de domaine est le poste `query_analyzer` : ses valeurs 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `V3_DOMAIN_SCORE_DELTA_MIN` | 0.05 | Delta minimum entre top domain et secondaires |
-| `V3_DOMAIN_SECONDARY_THRESHOLD` | 0.80 | Score minimum absolu pour domaines secondaires |
 | `V3_DOMAIN_SOFTMAX_TEMPERATURE` | 0.1 | Temperature softmax pour calibration scores |
-| `V3_DOMAIN_MIN_RANGE_FOR_DISCRIMINATION` | 0.03 | Range minimale pour discrimination significative |
 | `V3_DOMAIN_CALIBRATED_PRIMARY_MIN` | 0.15 | Score calibre minimum pour domaine primaire |
 | `V3_DOMAIN_CALIBRATED_SECONDARY_RATIO` | 0.25 | Ratio score secondaire vs primaire |
 

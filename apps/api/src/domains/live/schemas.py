@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from src.core.config.live import LiveVideoResolution
 from src.core.constants import (
     CHAT_MESSAGE_MAX_LENGTH,
     LIVE_END_DETAIL_MAX_CHARS,
@@ -62,6 +63,13 @@ class LiveModelCapabilitiesResponse(BaseModel):
     )
     resumes: bool = Field(..., description="A dropped connection can resume with a handle.")
     thinking: bool = Field(..., description="A thinking level is required by the model.")
+    video_input: bool = Field(
+        False,
+        description=(
+            "The model reads images sent while it listens: the session may offer the "
+            "person's camera, where its tariff prices them (ADR-299 amendment 2026-12-04)."
+        ),
+    )
     direct_tools: bool = Field(
         False,
         description=(
@@ -155,7 +163,30 @@ class LiveRates(BaseModel):
     audio_output_unit_price: float | None = Field(
         None, ge=0, description="USD per 1M audio output tokens; None = not declared."
     )
+    video_input_unit_price: float | None = Field(
+        None,
+        ge=0,
+        description="USD per 1M image and video input tokens (a camera's); None = not declared.",
+    )
     usd_eur_rate: float = Field(..., gt=0, description="The cached USD→EUR rate.")
+
+
+class LiveVideoInput(BaseModel):
+    """How the camera's images are sent on THIS session (ADR-299 amendment 2026-12-04).
+
+    Published only where the camera may be offered: the model sees, the
+    deployment allows it, and the session's tariff prices an image — a frame
+    the meter could not price would leave the person's ceiling unenforceable.
+    """
+
+    frame_interval_ms: int = Field(
+        ..., ge=1, description="Milliseconds between two images; the provider's bound at least."
+    )
+    max_edge_px: int = Field(..., ge=1, description="The longest edge of an image, in pixels.")
+    jpeg_quality: float = Field(..., gt=0, le=1, description="JPEG quality of an image, 0..1.")
+    resolution: LiveVideoResolution = Field(
+        ..., description="How much detail the model reads in an image (tokens per image)."
+    )
 
 
 class LiveVendorBill(BaseModel):
@@ -500,6 +531,14 @@ class LiveConnectionStartResponse(LiveCredentialResponse):
         description=(
             "The connector's per-session spend ceiling (euros), if the person set one: the "
             "browser ends the session at it (outcome budget_reached)."
+        ),
+    )
+    video: LiveVideoInput | None = Field(
+        None,
+        description=(
+            "The camera's image policy where the session may offer it (ADR-299 amendment "
+            "2026-12-04); None where the model does not see, the deployment withholds "
+            "it, or the tariff prices no image."
         ),
     )
 

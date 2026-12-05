@@ -1465,3 +1465,33 @@ sentence in every language, the boot assert names a missing wording, legacy and
 unlabelled rows), `test_every_claim_names_its_line.py` (red on
 `sms_ui_commands.py:136` before the fix), `test_sms_ui_commands.py` (a settings
 action reads « Jeton SMS créé », the secret absent), `test_application_named_effect.py`.
+
+## Amendment 2026-12-04 — « nothing of the kind » is an answer, and a run outside the graph says its surface
+
+**What was measured.** Production's decision register, 45 days, read-only: 13 tool
+assists filed `failed`, each after a model call that succeeded. Their output sizes told
+what they were: the seven « event from this mail » runs had written 122 to 146 tokens —
+an empty form, `found: false` — against 486 to 592 for the six that filled one; the
+« task from this mail » and « task from these words » failures, 132 and 83 tokens against
+179 to 767. The assists had answered « there is nothing of the kind here », as designed
+(ADR-372), and the door filed every refusal after a model call as a failure: its
+`capture_spend_on_failure` reads any exception as « spent and did not deliver ».
+
+**A refusal that IS the answer is filed `answered`.** `workbench/errors.py` declares
+`REFUSALS_THAT_ANSWER` — today `ASSIST_NOT_FOUND` alone — and the assists' door bills a
+run ending on one as an answer, then lets the refusal reach the person unchanged. Any
+other refusal after a model call (`ASSIST_FAILED`, a provider's) stays a failure. A new
+member is a decision about what an answer is, held by a test that names the set.
+
+**A run outside the graph is counted under its surface.** `lia_decisions_total` said that
+a background run failed, never which feature broke. `_write` now also counts each filing
+of a `direct` run in `lia_out_of_turn_runs_total{surface, outcome}`, the surface being the
+row's route (`unrouted` when its filer names none), exported at zero by the surface's first
+filing; the label is bounded by the code that names routes (37 values in production), never
+by a person's words. ADR-119's `OutOfTurnRunsFailing` reads it (amendment 2026-12-04 (b)).
+
+Evidence: `test_door.py` (« nothing of the kind » billed `failed=False` — red against a
+door whose declaration is emptied —, `ASSIST_FAILED` after a call billed `failed=True`, the
+declaration pinned), `test_decision_recording.py` (a surface's first filing exports its
+three outcomes, an unrouted run is counted as such, a graph turn is not counted by surface),
+`test_effect_metric_label_bounds.py` (`surface` declared with its bound).

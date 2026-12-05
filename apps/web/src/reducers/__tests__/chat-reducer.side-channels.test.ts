@@ -1,5 +1,5 @@
 /**
- * chat-reducer — side-channel actions: LARS registry, debug panel metrics,
+ * chat-reducer — side-channel actions: LARS registry,
  * browser screenshots, HITL approval messages, router decision no-op and the
  * exhaustiveness fallback.
  */
@@ -7,13 +7,8 @@
 import { describe, it, expect } from 'vitest';
 
 import { chatReducer } from '@/reducers/chat-reducer';
-import {
-  initialChatState,
-  type ChatAction,
-  type ChatState,
-  type DebugMetricsEntry,
-} from '@/types/chat-state';
-import type { DebugMetrics, Message, RegistryItem } from '@/types/chat';
+import { initialChatState, type ChatAction, type ChatState } from '@/types/chat-state';
+import type { Message, RegistryItem } from '@/types/chat';
 import { deepFreeze } from '@/__tests__/deep-freeze';
 
 function makeMessage(id: string, role: Message['role'] = 'assistant'): Message {
@@ -27,16 +22,6 @@ function makeRegistryItem(id: string, payload: Record<string, unknown> = {}): Re
     payload,
     meta: { source: 'google_contacts', timestamp: '2026-07-09T00:00:00Z' },
   };
-}
-
-function makeMetrics(query = 'q'): DebugMetrics {
-  // The reducer treats DebugMetrics as an opaque payload — a minimal cast
-  // fixture keeps the test independent from the (large) debug panel schema.
-  return { query_info: { original_query: query } } as unknown as DebugMetrics;
-}
-
-function makeHistoryEntry(id: string): DebugMetricsEntry {
-  return { id, timestamp: new Date(), query: `query-${id}`, metrics: makeMetrics(id) };
 }
 
 function frozenState(overrides: Partial<ChatState> = {}): ChatState {
@@ -129,85 +114,6 @@ describe('chatReducer — LARS registry', () => {
     const next = chatReducer(state, { type: 'REGISTRY_CLEAR' });
 
     expect(next.registry).toEqual({});
-  });
-});
-
-describe('chatReducer — debug panel metrics', () => {
-  it('DEBUG_METRICS_SET stores the current request metrics', () => {
-    const metrics = makeMetrics();
-
-    const next = chatReducer(frozenState(), {
-      type: 'DEBUG_METRICS_SET',
-      payload: { metrics },
-    });
-
-    expect(next.currentDebugMetrics).toBe(metrics);
-  });
-
-  it('DEBUG_METRICS_ADD_TO_HISTORY prepends (most recent first)', () => {
-    const older = makeHistoryEntry('older');
-    const state = frozenState({ debugMetricsHistory: [older] });
-    const newer = makeHistoryEntry('newer');
-
-    const next = chatReducer(state, {
-      type: 'DEBUG_METRICS_ADD_TO_HISTORY',
-      payload: { entry: newer },
-    });
-
-    expect(next.debugMetricsHistory.map(e => e.id)).toEqual(['newer', 'older']);
-  });
-
-  it('DEBUG_METRICS_ADD_TO_HISTORY caps the history at 20 entries', () => {
-    const full = Array.from({ length: 20 }, (_, i) => makeHistoryEntry(`e-${i}`));
-    const state = frozenState({ debugMetricsHistory: full });
-
-    const next = chatReducer(state, {
-      type: 'DEBUG_METRICS_ADD_TO_HISTORY',
-      payload: { entry: makeHistoryEntry('overflow') },
-    });
-
-    expect(next.debugMetricsHistory).toHaveLength(20);
-    expect(next.debugMetricsHistory[0].id).toBe('overflow');
-    expect(next.debugMetricsHistory[19].id).toBe('e-18'); // e-19 dropped
-  });
-
-  it('DEBUG_METRICS_UPDATE merges into current metrics and the latest history entry', () => {
-    const state = frozenState({
-      currentDebugMetrics: makeMetrics('original'),
-      debugMetricsHistory: [makeHistoryEntry('latest'), makeHistoryEntry('previous')],
-    });
-    const update = { journal_extraction: { entries: 2 } } as unknown as Partial<DebugMetrics>;
-
-    const next = chatReducer(state, { type: 'DEBUG_METRICS_UPDATE', payload: { metrics: update } });
-
-    expect(next.currentDebugMetrics).toMatchObject(update);
-    expect(next.debugMetricsHistory[0].metrics).toMatchObject(update);
-    // Only the LATEST history entry is enriched.
-    expect(next.debugMetricsHistory[1].metrics).not.toMatchObject(update);
-  });
-
-  it('DEBUG_METRICS_UPDATE keeps current=null when nothing is being tracked', () => {
-    const state = frozenState({ currentDebugMetrics: null, debugMetricsHistory: [] });
-
-    const next = chatReducer(state, {
-      type: 'DEBUG_METRICS_UPDATE',
-      payload: { metrics: {} as Partial<DebugMetrics> },
-    });
-
-    expect(next.currentDebugMetrics).toBeNull();
-    expect(next.debugMetricsHistory).toEqual([]);
-  });
-
-  it('DEBUG_METRICS_CLEAR wipes current metrics and history', () => {
-    const state = frozenState({
-      currentDebugMetrics: makeMetrics(),
-      debugMetricsHistory: [makeHistoryEntry('e-1')],
-    });
-
-    const next = chatReducer(state, { type: 'DEBUG_METRICS_CLEAR' });
-
-    expect(next.currentDebugMetrics).toBeNull();
-    expect(next.debugMetricsHistory).toEqual([]);
   });
 });
 

@@ -129,6 +129,25 @@ INTERACTIVE_WIDGET_TYPES: frozenset[RegistryItemType] = frozenset(
 READING_TYPES: frozenset[RegistryItemType] = frozenset({RegistryItemType.WEATHER})
 
 
+class CardReading(BaseModel):
+    """A richer reading of an item, kept for its card when a narrower one followed.
+
+    Settled by the one merge door (``data_registry/merge.py``, ADR-022 amendment
+    2026-12-04): the payload stays the newest reading, read by the model and its
+    proofs; the card draws this one, made earlier in the same turn and the same
+    effect epoch, over a strictly wider set of provider fields.
+    """
+
+    coverage: list[str] = Field(
+        ...,
+        description="Provider fields the kept reading fetched (sorted)",
+    )
+    view: dict[str, Any] = Field(
+        ...,
+        description="What the card draws of the kept reading: its payload and display fields",
+    )
+
+
 class RegistryItemMeta(BaseModel):
     """
     Metadata for a registry item.
@@ -183,6 +202,28 @@ class RegistryItemMeta(BaseModel):
             "Payload fields a tool withheld from the model but the card still draws "
             "(e.g. an e-mail body under detail=metadata). Card renderers merge them "
             "over the payload (card_payload); no model projection reads meta."
+        ),
+    )
+    coverage: list[str] | None = Field(
+        default=None,
+        description=(
+            "Provider fields this reading fetched, declared by its producer (sorted); "
+            "None = undeclared, and a later reading of the item replaces it whole"
+        ),
+    )
+    read_epoch: str | None = Field(
+        default=None,
+        description=(
+            "Effect epoch of a clean reading, filed beside its read proof: the cutoff "
+            "of the last admitted effect, or 'origin' before any. None = the reading "
+            "overlapped an effect, failed, or ran outside a proof window"
+        ),
+    )
+    card_reading: CardReading | None = Field(
+        default=None,
+        description=(
+            "A richer reading of this item from the same turn and effect epoch, which "
+            "the card draws instead of the payload (data_registry/merge.py)"
         ),
     )
 

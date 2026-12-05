@@ -196,6 +196,28 @@ class TestModelAndEffort:
         assert launched == [("claude", *expected)]
         assert result.success is False
 
+    async def test_a_timeout_before_the_process_exists_is_still_answered(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The timeout handler stops the process it finds — and there may be none yet.
+
+        Reading the process a failed launch never bound crashed the handler itself
+        (``UnboundLocalError``) instead of answering the timeout.
+        """
+
+        async def _never_launched(*_argv: Any, **_kwargs: Any) -> None:
+            raise TimeoutError("the launch itself timed out")
+
+        monkeypatch.setattr(
+            "src.domains.agents.services.devops_ssh_service.asyncio.create_subprocess_exec",
+            _never_launched,
+        )
+
+        result = await self.service.execute_claude_task(server_config=self.config, task="t")
+
+        assert result.success is False
+        assert result.error is not None and "timed out" in result.error
+
 
 class TestBuildShellCommand:
     """Tests for DevOpsService._build_shell_command (SSH mode)."""

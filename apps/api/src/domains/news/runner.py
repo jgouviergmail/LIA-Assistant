@@ -30,7 +30,12 @@ from src.domains.news.job_state import (
 )
 from src.domains.news.jobs_repository import NewsJobsRepository
 from src.domains.news.preferences import NewsPreferencesService
-from src.domains.news.retries import NewsCallNotSent, NewsProviderBackpressure, close_unsent_attempt
+from src.domains.news.retries import (
+    NewsCallCancelledBeforeStart,
+    NewsCallNotSent,
+    NewsProviderBackpressure,
+    close_unsent_attempt,
+)
 from src.domains.news.work_policy import work_allowed
 from src.infrastructure.async_utils import write_through_cancellation
 from src.infrastructure.database.owner_lock import INSTANCE_OWNER, hold_owner_lock
@@ -193,15 +198,24 @@ async def _accept_result(
 async def _close_model_failure(
     claim: NewsJobClaim, permit: NewsCallPermit, error: BaseException, *, now: datetime
 ) -> bool:
-    """Classify ONLY provider/local-preflight failures, never an accounting failure."""
+    """Classify ONLY provider/local-preflight failures, never an accounting failure.
+
+    A run stopped before its call began is released like any unsent attempt and waits for
+    another one: nothing refused it. Its books closed, it stays a cancellation.
+
+    Raises:
+        asyncio.CancelledError: The run was stopped, before its call or during this write.
+    """
     not_sent = isinstance(error, NewsCallNotSent) or never_reached_the_server(error)
+    stopped = isinstance(error, NewsCallCancelledBeforeStart)
 
     async def close() -> None:
         if not_sent:
             await close_unsent_attempt(
                 claim,
                 permit.call_id,
-                retryable=isinstance(error, NewsProviderBackpressure)
+                retryable=stopped
+                or isinstance(error, NewsProviderBackpressure)
                 or not isinstance(error, NewsCallNotSent),
                 retry_after=(
                     error.retry_after if isinstance(error, NewsProviderBackpressure) else None
@@ -211,9 +225,10 @@ async def _close_model_failure(
         else:
             await _unknown(claim, permit, now=now)
 
-    if await write_through_cancellation(
+    interrupted = await write_through_cancellation(
         close, attempts=NEWS_SETTLE_CANCEL_ATTEMPTS, label="news_call_failure"
-    ):
+    )
+    if interrupted or stopped:
         raise asyncio.CancelledError
     return not_sent
 

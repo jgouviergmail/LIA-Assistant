@@ -13,7 +13,9 @@ export type JevUsage =
   | 'hitl_rejection'
   | 'parameter_kind'
   | 'email_classification'
-  | 'event_classification';
+  | 'event_classification'
+  | 'execution_mode'
+  | 'news_categories';
 export type JevReadiness =
   | 'ready'
   | 'missing_key'
@@ -125,10 +127,19 @@ export interface JevCallTrace {
   requested_model: string;
   reported_model: string | null;
   duration_ms: number;
-  context: { text: string; original_characters: number; omitted_characters: number };
+  /** Exact submitted question count; absent on historical traces. */
+  question_count?: number | null;
+  context: {
+    text: string;
+    original_characters: number;
+    omitted_characters: number;
+    source_limited?: boolean;
+  };
   observed_result?: JevCallTrace['context'] | null;
+  observed_result_origin?: 'extraction_proposal' | 'classification' | null;
   response: JevChoicePreview | null;
   responses?: Record<string, JevChoicePreview>;
+  omitted_responses?: number;
   outcome: string;
   invalid_response_reason?: JevInvalidResponseReason | null;
   status_code: number | null;

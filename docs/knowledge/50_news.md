@@ -4,6 +4,7 @@
 
 Open **Settings › News**, add a public website or feed, and review the detected source
 before adding it. RSS, Atom, JSON Feed and supported HTML listings are accepted.
+A source brings what it published within your retention, not its whole archive.
 Collection requires News to be enabled on your instance. A site requiring sign-in
 or a subscription cannot be bypassed.
 
@@ -83,7 +84,8 @@ and the **My categories** view gathers your favourites. **Set advertising aside*
 from your feed, your views and what LIA reads of them the articles judged to be
 advertising or sponsored; the page says how many and lets you show them. An article not
 judged yet stays shown. Each article is one request to the instance's decision provider,
-counted in your usage and bounded per day; it is offered only where the administrator
+paid from your daily News allowance like a translation: when its share for automatic work
+is spent, the rest waits for the next day. It is offered only where the administrator
 switched it on.
 
 ## How does LIA check the facts of an article?

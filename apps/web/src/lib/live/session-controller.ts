@@ -43,6 +43,12 @@ import { meterCost, providerSeconds } from '@/lib/live/meter';
 import { useLiveStore } from '@/stores/liveStore';
 
 import { ActivityClock } from './activity-clock';
+import {
+  countCameras,
+  startCameraCapture,
+  type CameraCapture,
+  type CameraCaptureOptions,
+} from './camera-capture';
 import { heardText } from './cue-strip';
 import { observeTrainingUsage } from './training-usage';
 import { DelegationBridge, type ReadAnswer } from './delegation';
@@ -55,6 +61,7 @@ import {
   isSessionGone,
   isSessionOpen,
 } from './session-machine';
+import { LiveCamera } from './session-camera';
 import { LiveStandby, type LiveWakeListener, type LiveWakeListenerOptions } from './standby';
 import { isAppleMobile } from './support';
 import type { LiveTransport } from './transport';
@@ -130,6 +137,13 @@ export interface LiveControllerDeps {
   startMic: (options: MicCaptureOptions) => Promise<MicCapture>;
   /** Whether this browser can hold a session — asked before anything is minted. */
   isSupported: () => boolean;
+  /**
+   * The person's camera, opened only when they turn it on (ADR-299 amendment
+   * 2026-12-04); the page's own when not handed.
+   */
+  startCamera?: (options: CameraCaptureOptions) => Promise<CameraCapture>;
+  /** How many cameras the device has: whether « switch camera » is offered. */
+  countCameras?: () => Promise<number>;
   chat: LiveChatBindings | null;
   /** The wake word of a sleeping session (ADR-329); null where this browser cannot run it. */
   createWakeListener: (options: LiveWakeListenerOptions) => LiveWakeListener | null;
@@ -218,6 +232,11 @@ export class LiveSessionController {
   /** The provider's own conversation id, when its wire named one (ElevenLabs). */
   private providerConversationId: string | null = null;
   private attempts = 0;
+  /**
+   * The provider's own word on the last close it caused (`close 1007: …`), kept for the
+   * end's detail: a session that reconnected, or failed to, still tells the API's log why.
+   */
+  private lastProviderClose: string | null = null;
   /** Bumped at every connection; events of an older socket are ignored. */
   private generation = 0;
   private turn: TurnBuffer = freshTurn();
@@ -230,10 +249,18 @@ export class LiveSessionController {
   private awaitingMicrophone = false;
   private pageIsHidden = false;
   private readonly sleeper: LiveStandby;
+  /** The person's camera: its one owner, its state published for the screen. */
+  private readonly camera: LiveCamera;
 
   constructor(private readonly deps: LiveControllerDeps) {
     this.chat = deps.chat;
     this.nextChat = deps.chat;
+    this.camera = new LiveCamera({
+      start: deps.startCamera ?? startCameraCapture,
+      countCameras: deps.countCameras ?? countCameras,
+      send: jpeg => this.sendVideoFrame(jpeg),
+      publish: view => this.store.getState().setCamera(view),
+    });
     this.sleeper = new LiveStandby(
       {
         api: deps.api,
@@ -306,6 +333,7 @@ export class LiveSessionController {
     this.handle = null;
     this.providerConversationId = null;
     this.attempts = 0;
+    this.lastProviderClose = null;
     const purpose = training ? 'training' : 'ordinary';
     const player = this.deps.createPlayer(purpose);
     this.player = player;
@@ -393,6 +421,8 @@ export class LiveSessionController {
     this.store.getState().apply('minted');
     this.store.getState().setRates(session.rates, session.session_budget_eur);
     this.store.getState().setVendorBilled(session.capabilities.vendor_billed);
+    // Where the API published no camera policy, the screen offers none.
+    this.store.getState().setVideo(session.video ?? null);
     this.bindPlayer(player);
     // A direct session delegates nothing: no bridge, the chat's doors unused.
     this.bridge = session.mode === 'direct' || !chat ? null : this.buildBridge(session, chat);
@@ -558,12 +588,19 @@ export class LiveSessionController {
       return;
     }
     await this.archiveTurn();
-    await this.closeBooks(session, outcome, detail ?? error, audioDiagnostics);
+    // A session that resumed after a close the provider caused still says that close.
+    await this.closeBooks(
+      session,
+      outcome,
+      detail ?? error ?? this.lastProviderClose,
+      audioDiagnostics
+    );
     this.store.getState().finish(outcome, error, detail);
     this.release();
   }
 
   private async closeMedia(): Promise<PcmPlayerDiagnostics | null> {
+    this.camera.stop();
     this.clearTimers();
     this.sleeper.dispose();
     this.clock?.stop();
@@ -600,9 +637,43 @@ export class LiveSessionController {
     this.setMuted(!this.store.getState().muted);
   }
 
+  /**
+   * The person's camera, on or off (ADR-299 amendment 2026-12-04): turned on only
+   * on a live session whose policy the API published — a model that sees, under a
+   * tariff that prices its images. A refusal is published, never thrown.
+   */
+  async toggleCamera(): Promise<void> {
+    if (this.camera.status !== 'off') {
+      this.camera.stop();
+      return;
+    }
+    const policy = this.session?.video ?? null;
+    if (!policy || this.store.getState().status !== 'live') return;
+    await this.camera.turnOn(policy);
+  }
+
+  /** The device's other camera (front, back). */
+  async switchCamera(): Promise<void> {
+    const policy = this.session?.video ?? null;
+    if (policy) await this.camera.switchFacing(policy);
+  }
+
+  /** An image reaches the provider only while the session is live: never into a reconnection. */
+  private sendVideoFrame(jpeg: ArrayBuffer): void {
+    const policy = this.session?.video ?? null;
+    if (!policy || this.store.getState().status !== 'live') return;
+    this.transport?.sendVideoFrame?.(jpeg, policy.resolution);
+  }
+
   /** The page went hidden (or came back): a hidden page past the grace puts the session to sleep. */
   pageHidden(hidden: boolean): void {
     this.pageIsHidden = hidden;
+    // A camera nobody looks at is a camera nobody should have on: off at once,
+    // the person turns it on again when they come back. One still OPENING is let
+    // land: the system's permission sheet can hide the page meanwhile (measured
+    // for the microphone on iOS, below), and a page that stays hidden puts the
+    // session — its camera with it — to sleep past the grace.
+    if (hidden && this.camera.status === 'on') this.camera.stop();
     this.clearTimer('hidden');
     this.sleeper.pageHidden(hidden);
     // iOS may mark the page hidden while its system microphone permission
@@ -631,6 +702,8 @@ export class LiveSessionController {
    */
   private async closeForSleep(): Promise<boolean> {
     const session = this.session;
+    // Asleep nothing is sent, nothing billed: the camera goes with the socket.
+    this.camera.stop();
     this.clearTimers();
     this.clock?.stop();
     this.clock = null;
@@ -973,8 +1046,16 @@ export class LiveSessionController {
       return;
     }
     const decision = closeDecision(code, this.handle, this.attempts);
-    if (decision === 'reconnect') void this.reconnect();
-    else void this.end(decision, null, closeDetail(code, reason));
+    if (decision !== 'reconnect') {
+      void this.end(decision, null, closeDetail(code, reason));
+      return;
+    }
+    this.lastProviderClose = closeDetail(code, reason);
+    // An image may be what the provider refused: the resumed connection gets none, or
+    // every image closes it again (production 2026-12-04, eleven reconnections in forty
+    // seconds). The person turns the camera on again once the session is back.
+    this.camera.interrupt();
+    void this.reconnect();
   }
 
   /** Reopen the connection on the resumption handle, with a credential minted for it or a fresh one. */
@@ -1003,7 +1084,14 @@ export class LiveSessionController {
     } catch {
       const decision = closeDecision(1006, this.handle, this.attempts);
       if (decision === 'reconnect') void this.reconnect();
-      else void this.end(decision, null, 'reconnect failed');
+      else
+        void this.end(
+          decision,
+          null,
+          this.lastProviderClose
+            ? `reconnect failed after ${this.lastProviderClose}`
+            : 'reconnect failed'
+        );
     }
   }
 

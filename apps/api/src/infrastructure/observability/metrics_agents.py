@@ -774,23 +774,6 @@ hitl_security_events_total = Counter(
 )
 
 # ============================================================================
-# HITL RESUMPTION METRICS
-# ============================================================================
-
-hitl_resumption_total = Counter(
-    "hitl_resumption_total",
-    "HITL graph resumption attempts after user approval",
-    ["strategy", "status"],  # strategy: conversational/button, status: success/error
-)
-
-hitl_resumption_duration_seconds = Histogram(
-    "hitl_resumption_duration_seconds",
-    "HITL graph resumption duration (from approval decision to completion)",
-    ["strategy"],  # conversational/button
-    buckets=[0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0],
-)
-
-# ============================================================================
 # HITL USER BEHAVIOR METRICS (Sprint 1 - Phase 1.2)
 # ============================================================================
 
@@ -890,21 +873,6 @@ planner_plans_created_total = Counter(
 # PLANNER TOKEN COUNTING METRICS (Phase A - Reliability Improvement)
 # ============================================================================
 
-planner_token_count = Histogram(
-    "planner_token_count",
-    "Distribution of token counts for planner prompts",
-    buckets=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 15000, 20000],
-)
-
-planner_fallback_triggered_total = Counter(
-    "planner_fallback_triggered_total",
-    "Total fallback strategy triggers due to token overflow",
-    [
-        "from_level",
-        "to_level",
-    ],  # from_level/to_level: full_catalogue/filtered_catalogue/reduced_descriptions/etc
-)
-
 planner_plans_rejected_total = Counter(
     "planner_plans_rejected_total",
     "Total execution plans rejected by validator",
@@ -971,12 +939,6 @@ planner_domain_confidence_score = Histogram(
     "Router confidence score for domain detection (used for planner filtering)",
     ["fallback_triggered"],  # fallback_triggered: true/false (confidence < threshold)
     buckets=[0.0, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0],  # Confidence score buckets
-)
-
-planner_domain_filtering_cache_hits = Counter(
-    "planner_domain_filtering_cache_hits_total",
-    "Cache hits/misses for filtered catalogues (TTL 5min)",
-    ["cache_status", "domains"],  # cache_status: hit/miss, domains: contacts/contacts+email/etc
 )
 
 # ============================================================================
@@ -1159,12 +1121,6 @@ langgraph_plan_execution_efficiency = Histogram(
 # PLAN VALIDATION METRICS (ADR-006)
 # ============================================================================
 
-langgraph_plan_validation_warnings_total = Counter(
-    "langgraph_plan_validation_warnings_total",
-    "Total soft validation warnings issued for inefficient plan patterns (ADR-006)",
-    ["warning_type", "plan_type"],  # warning_type: list_contacts_without_query, etc.
-)
-
 langgraph_tool_safeguard_applied_total = Counter(
     "langgraph_tool_safeguard_applied_total",
     "Total tool safeguards applied at runtime to prevent resource waste (ADR-006)",
@@ -1256,35 +1212,6 @@ registry_drafts_executed_total = Counter(
     # outcome: success, error
     # Tracks execution success rate per draft type
     # Low success rate may indicate integration issues
-)
-
-registry_draft_actions_total = Counter(
-    "registry_draft_actions_total",
-    "Total draft actions by type and action",
-    ["draft_type", "action"],
-    # draft_type: email, event, contact
-    # action: confirm, edit, cancel
-    # Tracks user behavior patterns with drafts
-    # High cancel rate may indicate poor draft quality
-)
-
-registry_draft_lifecycle_duration_seconds = Histogram(
-    "registry_draft_lifecycle_duration_seconds",
-    "Time from draft creation to final action (confirm/cancel)",
-    ["draft_type", "final_action"],
-    buckets=[5, 15, 30, 60, 120, 300, 600, 1800, 3600],
-    # draft_type: email, event, contact
-    # final_action: confirmed, cancelled, expired
-    # Tracks how long users take to review drafts
-    # Very long durations may indicate abandoned drafts
-)
-
-registry_draft_edit_iterations_total = Counter(
-    "registry_draft_edit_iterations_total",
-    "Total edit iterations per draft before final action",
-    ["draft_type"],
-    # Tracks how many times users edit before confirming
-    # High iteration count indicates poor initial draft quality
 )
 
 registry_draft_critique_questions_total = Counter(

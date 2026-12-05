@@ -6,7 +6,7 @@ Provides data access layer for user FCM tokens and broadcast messages.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import delete, exists, literal, or_, select, update
@@ -268,25 +268,6 @@ class FCMTokenRepository(BaseRepository[UserFCMToken]):
             .values(last_used_at=datetime.now(UTC))
         )
         await self.db.execute(stmt)
-
-    async def cleanup_inactive_tokens(self, older_than_days: int = 30) -> int:
-        """
-        Delete inactive tokens older than specified days.
-
-        Args:
-            older_than_days: Delete inactive tokens older than this
-
-        Returns:
-            Number of tokens deleted
-        """
-        cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
-        stmt = (
-            delete(UserFCMToken)
-            .where(UserFCMToken.is_active.is_(False))
-            .where(UserFCMToken.updated_at < cutoff)
-        )
-        result = await self.db.execute(stmt)
-        return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
 class BroadcastRepository(BaseRepository[AdminBroadcast]):

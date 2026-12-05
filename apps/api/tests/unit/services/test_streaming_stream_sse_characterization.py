@@ -10,7 +10,6 @@ Every assertion below was verified GREEN against the pre-refactoring code.
 """
 
 import uuid
-from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -76,51 +75,6 @@ async def test_char_content_final_replacement_chunk_emitted():
     replacements = [c for c, _ in chunks if c.type == "content_replacement"]
     assert len(replacements) == 1
     assert replacements[0].content == "FINAL POST-PROCESSED"
-
-
-@pytest.mark.asyncio
-async def test_char_debug_metrics_chunk_emitted_when_panel_enabled():
-    """With the debug panel enabled + cached query intelligence, a debug_metrics chunk is emitted."""
-    service = StreamingService(debug_panel_enabled=True)
-    service._cached_query_intelligence = Mock(
-        to_debug_metrics=Mock(return_value={"routing_decision": {"intention": "conversation"}})
-    )
-
-    async def graph_stream():
-        yield ("values", {"routing_history": [], "messages": []})
-        yield ("messages", (AIMessage(content="hi"), {"langgraph_node": "response"}))
-
-    with patch(
-        "src.infrastructure.async_utils.await_run_id_tasks",
-        AsyncMock(return_value=[]),
-    ):
-        chunks = await _collect(
-            service.stream_sse_chunks(graph_stream(), streaming_target(uuid.uuid4()), "run-y")
-        )
-
-    debug_chunks = [c for c, _ in chunks if c.type == "debug_metrics"]
-    assert len(debug_chunks) == 1
-    # Base section from to_debug_metrics + sections added by the builder are merged.
-    assert debug_chunks[0].metadata["routing_decision"] == {"intention": "conversation"}
-    assert "token_budget" in debug_chunks[0].metadata
-    assert "knowledge_enrichment" in debug_chunks[0].metadata
-
-
-@pytest.mark.asyncio
-async def test_char_debug_metrics_not_emitted_when_panel_disabled():
-    """No debug_metrics chunk when the panel is disabled (default)."""
-    service = StreamingService(debug_panel_enabled=False)
-    service._cached_query_intelligence = Mock(to_debug_metrics=Mock(return_value={}))
-
-    async def graph_stream():
-        yield ("values", {"routing_history": []})
-        yield ("messages", (AIMessage(content="hi"), {"langgraph_node": "response"}))
-
-    chunks = await _collect(
-        service.stream_sse_chunks(graph_stream(), streaming_target(uuid.uuid4()), "run-z")
-    )
-
-    assert not [c for c, _ in chunks if c.type == "debug_metrics"]
 
 
 @pytest.mark.unit

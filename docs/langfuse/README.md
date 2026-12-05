@@ -1,5 +1,7 @@
 # Langfuse LLM Observability - Guide Utilisateur
 
+> **2026-12-03** — the counter `langfuse_ab_test_variant` named below was removed: no code assigned a variant, so nothing ever wrote it (there is no `ab_testing` package). The A/B passages of this document describe a design that was never wired.
+
 **Version**: 1.1.1
 **Phase**: 3.1 - Advanced Langfuse Integration
 **Date**: 2025-12-27
@@ -240,7 +242,7 @@ Dashboard 14: Langfuse LLM Observability
 8. Cost Analysis (by model, by prompt)
 9. Performance (latency, errors, cache)
 
-**Access**: `http://localhost:3000/d/langfuse-llm-observability`
+**Access**: `http://localhost:3000/d/15-langgraph-deep`
 
 ---
 
@@ -490,7 +492,7 @@ See ab-testing.md for details.
 
 ### Grafana Dashboard 14
 
-**Access**: `http://localhost:3000/d/langfuse-llm-observability`
+**Access**: `http://localhost:3000/d/15-langgraph-deep`
 
 **24 Panels**:
 

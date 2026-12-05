@@ -87,54 +87,42 @@ route:
 # INHIBITION
 # ===================================================================
 inhibit_rules:
-  # Suppression always stays inside one environment and host.
-  # If service is down, don't alert on high error rate or latency
+  # Suppression always stays inside one environment and host. A cause that
+  # fires silences the symptoms it explains, and only those; a symptom speaks
+  # again as soon as its cause resolves. Every name here is a rule of
+  # alerts-core.yml (test_alerts_core_guard): until 2026-12-04 these rules named
+  # the legacy catalog, which nothing loaded, and the one pair whose two alerts
+  # existed compared a `service` label HighErrorRate never carries — none of
+  # them ever silenced anything (ADR-119 amendment 2026-12-04 b).
+
+  # The API is down: its error rate says nothing more.
   - source_match:
       alertname: 'ServiceDown'
     target_match:
-      component: 'api'
-    target_match_re:
-      alertname: '(HighErrorRate|HighLatency.*|CriticalLatency.*)'
-    equal: ['service', 'environment', 'host']
+      alertname: 'HighErrorRate'
+    equal: ['environment', 'host']
 
-  # If Redis is down, don't alert on connection issues
+  # PostgreSQL is down: its connections, the conversations' state and the turns
+  # that need it fail with it.
+  - source_match:
+      alertname: 'DatabaseDown'
+    target_match_re:
+      alertname: '(PostgresConnectionsNearLimit|CheckpointOperationsFailing|ChatTurnsFailing)'
+    equal: ['environment', 'host']
+
+  # Redis is down: the OAuth states it held are lost with it.
   - source_match:
       alertname: 'RedisDown'
     target_match:
-      component: 'redis'
-    target_match_re:
-      alertname: '(RedisConnectionsHigh|RedisMemoryHigh)'
+      alertname: 'OAuthCallbacksRefused'
     equal: ['environment', 'host']
 
-  # If PostgreSQL is down, don't alert on connection pool issues
-  - source_match:
-      alertname: 'PostgreSQLDown'
-    target_match:
-      component: 'postgresql'
-    target_match_re:
-      alertname: '(HighDatabaseConnections|CriticalDatabaseConnections|SlowQueries)'
-    equal: ['environment', 'host']
-
-  # If container is down, don't alert on container-specific metrics
-  - source_match:
-      alertname: 'ContainerDown'
-    target_match_re:
-      alertname: '(HighCPUUsage|HighMemoryUsage|ContainerRestartingFrequently)'
-    equal: ['container', 'environment', 'host']
-
-  # If daily budget exceeded, weekly/monthly alerts are redundant
-  - source_match_re:
-      alertname: '.*DailyBudget.*'
-    target_match_re:
-      alertname: '.*(Weekly|Monthly)Budget.*'
-    equal: ['component', 'environment', 'host']
-
-  # If LLM API has high failure rate, don't alert on latency
+  # Most model calls are failing: the conversation turns fail because of it.
   - source_match:
       alertname: 'LLMAPIFailureRateHigh'
-    target_match_re:
-      alertname: '.*Latency.*'
-    equal: ['component', 'environment', 'host']
+    target_match:
+      alertname: 'ChatTurnsFailing'
+    equal: ['environment', 'host']
 
   # Critical severity inhibits warnings for same alert
   - source_match:

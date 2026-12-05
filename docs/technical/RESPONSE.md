@@ -1085,8 +1085,12 @@ except Exception as voice_error:
 ```
 
 Une phrase dont la synthèse échoue est sautée et comptée
-(`voice_fallback_total{reason="tts_error"}`) ; la voix d'un tour qui dépasse son
-attente est redite par le chemin direct (`reason="timeout"`).
+(`voice_fallback_total{reason="tts_error"}`), et la suivante est envoyée : un échec
+isolé est un accroc. Le moteur est tenu pour tombé quand une phrase envoyée après
+un échec connu échoue à son tour ; plus aucune phrase ne lui est alors envoyée. La
+voix d'un tour qui dépasse son attente (`reason="timeout"`) est redite par le
+chemin direct sauf si son moteur est tombé ; ce chemin s'arrête lui aussi dès que
+le moteur tombe (amendement de l'ADR-082 du 2026-12-04).
 
 ### Ressources Voice
 

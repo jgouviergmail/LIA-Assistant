@@ -216,7 +216,6 @@ Toutes les variables sont definies dans `core/config/channels.py` via la classe 
 | `CHANNEL_OTP_MAX_ATTEMPTS` | `5` | Max tentatives OTP avant blocage |
 | `CHANNEL_OTP_BLOCK_TTL_SECONDS` | `900` | Duree blocage brute-force |
 | `CHANNEL_RATE_LIMIT_PER_USER_PER_MINUTE` | `10` | Rate limit inbound par utilisateur |
-| `CHANNEL_RATE_LIMIT_GLOBAL_PER_SECOND` | `25` | Rate limit global bot |
 | `CHANNEL_MESSAGE_LOCK_TTL_SECONDS` | `120` | Borne de crash du verrou de tour (rearme pendant le tour) |
 
 ### 3.3 Mode Dev vs Prod

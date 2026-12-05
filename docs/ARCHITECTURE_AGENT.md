@@ -2823,8 +2823,6 @@ VALID_SSE_TYPES = [
     "router_decision",            # Décision du router (domaine sélectionné)
     "execution_step",             # Progression step (nodes/tools/compaction/reasoning)
     "registry_update",            # Data Registry items (avant LLM)
-    "debug_metrics",              # Métriques de scoring (DEBUG=true)
-    "debug_metrics_update",       # Métriques supplémentaires (post-background)
     "error",                      # Erreur générale
     "done",                       # Fin de réponse
 
@@ -2855,7 +2853,6 @@ VALID_SSE_TYPES = [
 | **Core** | token, content_replacement, done, error | Streaming LLM de base |
 | **Routing** | router_decision, execution_step | Progression (steps, compaction, reasoning) |
 | **Registry** | registry_update | Envoi données avant LLM |
-| **Debug** | debug_metrics, debug_metrics_update | Panel debug (DEBUG=true) |
 | **HITL** | hitl_interrupt, hitl_interrupt_metadata, hitl_question_token, hitl_interrupt_complete, hitl_streaming_fallback | Interruption + question streaming |
 | **Voice** | voice_comment_start, voice_audio_chunk, voice_complete, voice_error | Commentaire vocal TTS |
 | **Browser** | browser_screenshot | Screenshots progressifs |
@@ -2904,20 +2901,13 @@ ChatStreamChunk(
     )
 )
 
-# Debug metrics (émis à chaque chunk values, DEBUG=true uniquement)
-ChatStreamChunk(
-    type="debug_metrics",
-    content="",
-    metadata={...}  # QueryIntelligence.to_debug_metrics()
-)
-
-# Debug metrics update (v1.8.1 — émis après background tasks)
-ChatStreamChunk(
-    type="debug_metrics_update",
-    content="",
-    metadata={"journal_extraction": {...}}  # Supplementary metrics merged by frontend
-)
 ```
+
+Le [panneau de diagnostic](technical/DEBUG_PANEL_ARCHITECTURE.md) utilise un flux SSE
+indépendant, activé par un bail de visibilité. Le transport du chat n'émet plus
+d'agrégat de debug et n'attend aucune collecte pour alimenter le panneau. Les
+producteurs offrent des faits déjà produits via le port passif d'observation ;
+les décisions, écritures, coûts et confirmations gardent leurs propriétaires.
 
 ### 18.3 StreamingService
 
@@ -3242,10 +3232,10 @@ planner_validation_errors_total = Counter(
 # HITL METRICS
 # ═══════════════════════════════════════════════════════════════════════
 
-hitl_interrupts_total = Counter(
-    "hitl_interrupts_total",
+registry_hitl_interrupts_total = Counter(
+    "registry_hitl_interrupts_total",
     "Total HITL interruptions",
-    ["interrupt_type"],  # plan_approval, tool_confirmation, draft_critique
+    ["type", "has_registry_items"],
 )
 
 hitl_decisions_total = Counter(

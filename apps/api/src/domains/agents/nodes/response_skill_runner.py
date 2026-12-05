@@ -249,7 +249,9 @@ async def run_skill_runner(
             # hosts it needs no question for — never a connector for a skill
             # written elsewhere.
             "command_network": await runner_network_line(
-                third_party=third_party, context=runtime_context_if_running()
+                third_party=third_party,
+                context=runtime_context_if_running(),
+                skill_name=skill_name,
             ),
         },
         parent_runtime=parent,

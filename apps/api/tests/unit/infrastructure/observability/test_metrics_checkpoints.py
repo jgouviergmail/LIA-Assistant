@@ -14,15 +14,22 @@ the parent does not define.
 """
 
 import pickle
+from itertools import product
+from typing import get_args
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import Checkpoint, CheckpointMetadata, CheckpointTuple
 
+from src.core.conversation_execution import ExecutionRevoked
 from src.domains.conversations.instrumented_checkpointer import (
+    CheckpointErrorType,
+    CheckpointOperation,
     InstrumentedAsyncPostgresSaver,
+    export_error_series,
 )
+from src.domains.conversations.runtime_persistence import RetiredConversationRuntime
 from src.infrastructure.observability.metrics_agents import (
     checkpoint_errors_total,
     checkpoint_load_duration_seconds,
@@ -386,6 +393,61 @@ class TestCheckpointErrorCategorization:
                 error_type="unknown", operation="save"
             )._value.get()
             assert final_value == initial_value + 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("error", "error_type"),
+        [
+            (RetiredConversationRuntime(), "retired_runtime"),
+            (ExecutionRevoked(), "execution_revoked"),
+        ],
+    )
+    async def test_a_refused_write_is_counted_as_its_fence_never_as_unknown(
+        self, checkpointer, sample_config, sample_checkpoint, sample_metadata, error, error_type
+    ):
+        """A write with no authority is the fence working: CheckpointOperationsFailing
+        leaves both fences out, so neither may hide under ``unknown``."""
+        with patch.object(
+            checkpointer.__class__.__bases__[0],
+            "aput",
+            new_callable=AsyncMock,
+            side_effect=error,
+        ):
+            fence_before = checkpoint_errors_total.labels(
+                error_type=error_type, operation="save"
+            )._value.get()
+            unknown_before = checkpoint_errors_total.labels(
+                error_type="unknown", operation="save"
+            )._value.get()
+
+            with pytest.raises(type(error)):
+                await checkpointer.aput(sample_config, sample_checkpoint, sample_metadata, {})
+
+            assert (
+                checkpoint_errors_total.labels(error_type=error_type, operation="save")._value.get()
+                == fence_before + 1
+            )
+            assert (
+                checkpoint_errors_total.labels(error_type="unknown", operation="save")._value.get()
+                == unknown_before
+            )
+
+
+def test_every_error_series_exists_before_its_first_failure() -> None:
+    """CheckpointOperationsFailing reads ``increase()``: each series exists at zero.
+
+    The export is called here rather than read from the import: other tests clear
+    the shared registry. The boot-time call is held by the zero-export guard.
+    """
+    export_error_series()
+    exported = {
+        (sample.labels["error_type"], sample.labels["operation"])
+        for family in checkpoint_errors_total.collect()
+        for sample in family.samples
+        if sample.name == "checkpoint_errors_total"
+    }
+    expected = set(product(get_args(CheckpointErrorType), get_args(CheckpointOperation)))
+    assert expected <= exported
 
 
 class TestCheckpointSizeTracking:

@@ -913,7 +913,7 @@ class TestFetchJournals:
             result = await aggregator._fetch_journals(uuid4(), user, query="focus patterns")
 
         assert builder.await_args.kwargs["query"] == "focus patterns"
-        assert builder.await_args.kwargs["include_debug"] is True
+        assert builder.await_args.kwargs["include_entries"] is True
         assert result == [
             {
                 "title": "Entry",

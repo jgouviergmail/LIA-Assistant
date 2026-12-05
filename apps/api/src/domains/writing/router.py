@@ -36,6 +36,7 @@ from src.domains.writing.assist_router import router as assist_router
 from src.domains.writing.errors import refuse
 from src.domains.writing.export_router import router as export_router
 from src.domains.writing.exports import render_file
+from src.domains.writing.figure_router import router as figure_router
 from src.domains.writing.native_editor import editor_document
 from src.domains.writing.native_router import router as native_router
 from src.domains.writing.review_router import router as review_router
@@ -75,6 +76,7 @@ _source_dependencies = (
     else []
 )
 router.include_router(assist_router)
+router.include_router(figure_router)
 router.include_router(export_router)
 router.include_router(structure_router)
 router.include_router(native_router)

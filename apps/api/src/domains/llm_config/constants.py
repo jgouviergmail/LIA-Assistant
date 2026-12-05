@@ -1,11 +1,11 @@
 """
 LLM Configuration Constants — Single source of truth for LLM types and defaults.
 
-LLM_TYPES_REGISTRY: Metadata for each LLM type (display name, category, capabilities).
-LLM_DEFAULTS: Proven default values extracted from production .env (code = source of truth).
+LLM_TYPES_REGISTRY: Metadata for each LLM type (display name, category, capabilities, power tier).
+LLM_DEFAULTS: Production's configuration read on 2026-12-05 (code = source of truth).
 
 Resolution flow: LLM_DEFAULTS (code) → DB override (if exists) → Effective config.
-Reset button restores these proven defaults.
+The Reset button restores these defaults, and a fresh install starts from them.
 
 Created: 2026-03-08
 """
@@ -13,31 +13,14 @@ Created: 2026-03-08
 from dataclasses import dataclass
 
 from src.core.constants import (
-    EMAIL_DIGEST_MAX_OUTPUT_TOKENS,
-    FOCUS_COACH_MAX_OUTPUT_TOKENS,
-    IMAGE_PROMPT_ENHANCEMENT_MAX_OUTPUT_TOKENS,
-    LANGUAGE_COACH_MAX_OUTPUT_TOKENS,
     MAIL_ANALYSIS_BRIEF_LLM_TYPE,
-    MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS,
     MAIL_ANALYSIS_SORT_LLM_TYPE,
-    MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS,
     MEDIA_CURATOR_LLM_TYPE,
-    MEDIA_CURATOR_MAX_OUTPUT_TOKENS,
     MEDIA_TRANSLATION_LLM_TYPE,
-    MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS,
-    NEWS_AI_OUTPUT_TOKENS,
     NEWS_ARTICLE_SLOT,
     NEWS_CURATOR_SLOT,
-    NEWS_TRANSLATION_OUTPUT_TOKENS,
     NEWS_TRANSLATION_SLOT,
-    TOOL_ASSIST_MAX_OUTPUT_TOKENS,
-    TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
-    TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS,
-    TRAINING_MODEL_TIMEOUT_SECONDS,
-    TRAINING_RESEARCH_MAX_OUTPUT_TOKENS,
-    TRAINING_RESEARCH_TIMEOUT_SECONDS,
     WORKBOARD_CONTRACT_JUDGE_LLM_TYPE,
-    WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS,
     WRITING_ASSIST_OUTPUT_TOKENS,
     WRITING_ASSIST_SLOT,
 )
@@ -48,14 +31,17 @@ from src.domains.llm.models import LLMModelKindEnum
 # --- LLM Type Metadata ---
 
 
-# Power tier constants — visual indicator of the computational weight of an LLM slot.
-# Assigned per LLM type (not per model) so admins can see at a glance which slots
-# require expensive models vs. lightweight ones.
-POWER_TIER_CRITICAL = "critical"  # Red pastel — needs the most powerful model available
-POWER_TIER_HIGH = "high"  # Orange pastel — needs a strong reasoning model
-POWER_TIER_MEDIUM = "medium"  # Blue pastel — moderate capability sufficient
-POWER_TIER_LOW = "low"  # Green pastel — lightweight model sufficient
-# None → no visual indicator (special-purpose slots like image_generation)
+# Power tier — the weight of the model an LLM slot needs, shown as a pale tint on its card
+# in the admin screen. Declared per LLM type (never read from the model configured), so the
+# colour says what the slot NEEDS whatever an administrator points it at. Calibrated on
+# 2026-12-05 from production's configuration, which the owner holds representative, with
+# his table: Haiku 5.5 up to a medium effort is low, Sonnet 5.5 with no effort or a low one
+# is medium, Sonnet 5.5 from a medium effort and every DeepSeek model are high.
+POWER_TIER_HIGH = "high"  # Red pastel
+POWER_TIER_MEDIUM = "medium"  # Blue pastel
+POWER_TIER_LOW = "low"  # Green pastel
+POWER_TIERS: tuple[str, ...] = (POWER_TIER_LOW, POWER_TIER_MEDIUM, POWER_TIER_HIGH)
+# None → no tint (a slot the table does not classify: decisions, voices, images)
 
 
 @dataclass(frozen=True)
@@ -115,35 +101,35 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Language Partner",
         description_key="settings.admin.llmConfig.types.language_partner",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "theatre_actor": LLMTypeMetadata(
         llm_type="theatre_actor",
         display_name="Theatre Actor",
         description_key="settings.admin.llmConfig.types.theatre_actor",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "language_coach": LLMTypeMetadata(
         llm_type="language_coach",
         display_name="Language Coach",
         description_key="settings.admin.llmConfig.types.language_coach",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "theatre_feedback": LLMTypeMetadata(
         llm_type="theatre_feedback",
         display_name="Theatre Coach",
         description_key="settings.admin.llmConfig.types.theatre_feedback",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "focus_coach": LLMTypeMetadata(
         llm_type="focus_coach",
         display_name="Focus Coach",
         description_key="settings.admin.llmConfig.types.focus_coach",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     NEWS_TRANSLATION_SLOT: LLMTypeMetadata(
         llm_type=NEWS_TRANSLATION_SLOT,
@@ -164,14 +150,14 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="News Curator",
         description_key="settings.admin.llmConfig.types.news_curator",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     WRITING_ASSIST_SLOT: LLMTypeMetadata(
         llm_type=WRITING_ASSIST_SLOT,
         display_name="Writing Assistant",
         description_key="settings.admin.llmConfig.types.writing_assist",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "world_message_translator": LLMTypeMetadata(
         llm_type="world_message_translator",
@@ -185,7 +171,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="World Companion Remarks",
         description_key="settings.admin.llmConfig.types.world_companion_remarks",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     # --- Pipeline (execution order) ---
     "semantic_pivot": LLMTypeMetadata(
@@ -193,7 +179,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Semantic Pivot",
         description_key="settings.admin.llmConfig.types.semantic_pivot",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "query_analyzer": LLMTypeMetadata(
         llm_type="query_analyzer",
@@ -201,14 +187,14 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key="settings.admin.llmConfig.types.query_analyzer",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "planner": LLMTypeMetadata(
         llm_type="planner",
         display_name="Planner",
         description_key="settings.admin.llmConfig.types.planner",
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "semantic_validator": LLMTypeMetadata(
         llm_type="semantic_validator",
@@ -216,7 +202,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key="settings.admin.llmConfig.types.semantic_validator",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     # --- Domain Agents ---
     "emails_agent": LLMTypeMetadata(
@@ -224,7 +210,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Emails Agent",
         description_key="settings.admin.llmConfig.types.emails_agent",
         required_capabilities=["tools"],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     "browser_agent": LLMTypeMetadata(
         llm_type="browser_agent",
@@ -239,7 +225,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Query Agent",
         description_key="settings.admin.llmConfig.types.query_agent",
         required_capabilities=["tools"],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "response": LLMTypeMetadata(
         llm_type="response",
@@ -261,14 +247,14 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="HITL Question Generator",
         description_key="settings.admin.llmConfig.types.hitl_question_generator",
         required_capabilities=[],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "hitl_plan_approval_question_generator": LLMTypeMetadata(
         llm_type="hitl_plan_approval_question_generator",
         display_name="HITL Plan Approval",
         description_key="settings.admin.llmConfig.types.hitl_plan_approval_question_generator",
         required_capabilities=[],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     # --- Memory ---
     "memory_extraction": LLMTypeMetadata(
@@ -276,7 +262,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Memory Extraction",
         description_key="settings.admin.llmConfig.types.memory_extraction",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "memory_reference_extraction": LLMTypeMetadata(
         llm_type="memory_reference_extraction",
@@ -299,7 +285,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Memory Reference Resolution",
         description_key="settings.admin.llmConfig.types.memory_reference_resolution",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     # --- Background ---
     "interest_extraction": LLMTypeMetadata(
@@ -307,35 +293,35 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Interest Extraction",
         description_key="settings.admin.llmConfig.types.interest_extraction",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "interest_content": LLMTypeMetadata(
         llm_type="interest_content",
         display_name="Interest Content",
         description_key="settings.admin.llmConfig.types.interest_content",
         required_capabilities=[],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "heartbeat_decision": LLMTypeMetadata(
         llm_type="heartbeat_decision",
         display_name="Heartbeat Decision",
         description_key="settings.admin.llmConfig.types.heartbeat_decision",
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "heartbeat_message": LLMTypeMetadata(
         llm_type="heartbeat_message",
         display_name="Heartbeat Message",
         description_key="settings.admin.llmConfig.types.heartbeat_message",
         required_capabilities=[],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_LOW,
     ),
     "broadcast_translator": LLMTypeMetadata(
         llm_type="broadcast_translator",
         display_name="Broadcast Translator",
         description_key="settings.admin.llmConfig.types.broadcast_translator",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "personality_translation": LLMTypeMetadata(
         llm_type="personality_translation",
@@ -350,14 +336,14 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Briefing (Greeting + Synthesis)",
         description_key="settings.admin.llmConfig.types.briefing",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_MEDIUM,
     ),
     "telephony_synthesis": LLMTypeMetadata(
         llm_type="telephony_synthesis",
         display_name="Telephony Return Synthesis",
         description_key="settings.admin.llmConfig.types.telephony_synthesis",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     # --- Relations (personal CRM) ---
     "relation_debrief": LLMTypeMetadata(
@@ -375,28 +361,28 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Voice Comment",
         description_key="settings.admin.llmConfig.types.voice_comment",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "mcp_description": LLMTypeMetadata(
         llm_type="mcp_description",
         display_name="MCP Description",
         description_key="settings.admin.llmConfig.types.mcp_description",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "mcp_app_react_agent": LLMTypeMetadata(
         llm_type="mcp_app_react_agent",
         display_name="MCP App (ReAct)",
         description_key="settings.admin.llmConfig.types.mcp_app_react_agent",
         required_capabilities=["tools"],
-        power_tier=POWER_TIER_CRITICAL,
+        power_tier=POWER_TIER_HIGH,
     ),
     "vision_analysis": LLMTypeMetadata(
         llm_type="vision_analysis",
         display_name="Vision Analysis",
         description_key="settings.admin.llmConfig.types.vision_analysis",
         required_capabilities=["vision"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     # Documents whose words are pictures, read one page per call (owner request 2026-11-26).
     "document_ocr": LLMTypeMetadata(
@@ -404,35 +390,28 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Document OCR",
         description_key="settings.admin.llmConfig.types.document_ocr",
         required_capabilities=["vision"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     "skill_description_translator": LLMTypeMetadata(
         llm_type="skill_description_translator",
         display_name="Skill Description Translator",
         description_key="settings.admin.llmConfig.types.skill_description_translator",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
-    ),
-    "evaluator": LLMTypeMetadata(
-        llm_type="evaluator",
-        display_name="Evaluator (LLM-as-Judge)",
-        description_key="settings.admin.llmConfig.types.evaluator",
-        required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "diagnostician": LLMTypeMetadata(
         llm_type="diagnostician",
         display_name="Platform Diagnostician",
         description_key="settings.admin.llmConfig.types.diagnostician",
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     "compaction": LLMTypeMetadata(
         llm_type="compaction",
         display_name="Context Compaction",
         description_key="settings.admin.llmConfig.types.compaction",
         required_capabilities=[],
-        power_tier=POWER_TIER_HIGH,
+        power_tier=POWER_TIER_MEDIUM,
     ),
     "subagent": LLMTypeMetadata(
         llm_type="subagent",
@@ -450,7 +429,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Journal Extraction",
         description_key="settings.admin.llmConfig.types.journal_extraction",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     "journal_consolidation": LLMTypeMetadata(
         llm_type="journal_consolidation",
@@ -488,7 +467,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Psyche Summary",
         description_key="settings.admin.llmConfig.types.psyche_summary",
         required_capabilities=[],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_LOW,
     ),
     # AI Image Generation (evolution)
     "image_generation": LLMTypeMetadata(
@@ -517,7 +496,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key="settings.admin.llmConfig.types.email_digest",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     # What LIA does from the Tools (ADR-372): one short structured call a click asks
     # for: a rewrite, a translation, a date read from a sentence. A row of its own, so an
@@ -528,7 +507,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key="settings.admin.llmConfig.types.tool_assist",
         # Verified at the call site: this slot asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     # The inbox analysis of the Tools (2026-11-24): two short structured calls about one
     # mail, out of any turn. A slot each, so an administrator sizes the sort, asked for every
@@ -539,7 +518,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_SORT_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     MAIL_ANALYSIS_BRIEF_LLM_TYPE: LLMTypeMetadata(
         llm_type=MAIL_ANALYSIS_BRIEF_LLM_TYPE,
@@ -547,7 +526,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key=f"settings.admin.llmConfig.types.{MAIL_ANALYSIS_BRIEF_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_LOW,
+        power_tier=POWER_TIER_HIGH,
     ),
     # The Media section's AI (lot H): what a click asks about tonight's programmes and films —
     # the reasons of tonight's picks, a search's filters, why watch a work — and, apart, the
@@ -578,7 +557,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         description_key=f"settings.admin.llmConfig.types.{WORKBOARD_CONTRACT_JUDGE_LLM_TYPE}",
         # The call asks the model for a schema.
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     "document_generation": LLMTypeMetadata(
         llm_type="document_generation",
@@ -604,7 +583,6 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Meeting template selection (Jev)",
         description_key="settings.admin.llmConfig.types.meeting_template_selection",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
         required_kind=LLMModelKindEnum.decision,
     ),
     # Meeting minutes (ADR-258): one structured-output call over a whole
@@ -647,7 +625,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Radio Script Writer",
         description_key="settings.admin.llmConfig.types.radio_writer",
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     "radio_analyst": LLMTypeMetadata(
         llm_type="radio_analyst",
@@ -661,7 +639,7 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
         display_name="Radio Fact Verifier",
         description_key="settings.admin.llmConfig.types.radio_verifier",
         required_capabilities=["structured_output"],
-        power_tier=POWER_TIER_MEDIUM,
+        power_tier=POWER_TIER_HIGH,
     ),
     # The radio page's article, translated when the listener opens it: one
     # schema-bound answer per article, billed to that listener (ADR-324).
@@ -682,662 +660,657 @@ LLM_TYPES_REGISTRY: dict[str, LLMTypeMetadata] = {
 }
 
 
-# --- Proven Defaults (extracted from production configuration) ---
-# These values are the optimized baseline for the application.
-# The "Reset" button in the admin UI restores these values.
-# Updated: 2026-04-08 — Merged from DEV admin UI overrides into code defaults.
-# Strategy:
-#   - Pipeline fast (routing, validation, resolution): openai/gpt-5-mini (reasoning_effort=minimal)
-#   - Pipeline heavy (planning, analysis, initiative): qwen/qwen3.5-plus (reasoning_effort=none)
-#   - Domain agents (simple): openai/gpt-4.1-nano (no reasoning)
-#   - Domain agents (advanced): qwen/qwen3.5-plus (reasoning_effort=none)
-#   - Query & Response: qwen/qwen3.5-plus (reasoning_effort=none)
-#   - HITL & Memory: qwen/qwen3.5-plus (reasoning_effort=none)
-#   - Background: qwen/qwen3.5-plus (reasoning_effort=none)
-#   - Specialized: openai/gpt-5-mini (reasoning_effort=minimal) or provider-specific
-
-
+# --- Defaults: production's configuration ---
+# The configuration production ran on 2026-12-05 (owner's decision; read with a
+# read-only session), every field of every slot except the voices of the speech
+# slots: a voice belongs to the account that chose it, and a fresh install speaks
+# with the defaults its provider ships (``voice/factory.py``). This is what a slot
+# with no row in ``llm_config_overrides`` runs, what the admin screen's Reset button
+# restores, and what a fresh install starts from: the installer seeds no LLM row
+# (``llm_config_seed.sql``, ADR-215 amendment 2026-12-05). The Writing slot's budgets
+# stay environment-backed (``llm_defaults_for_slot``). The sampling fields of a speech
+# or decision slot are placeholders its client never sends, and a provider that
+# refuses a sampling value while it thinks has it omitted at call time.
 LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
-    "theatre_research": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+    # --- Pipeline ---
+    "semantic_pivot": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=TRAINING_RESEARCH_MAX_OUTPUT_TOKENS,
-        timeout_seconds=TRAINING_RESEARCH_TIMEOUT_SECONDS,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
     ),
-    "language_partner": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.5,
+    "query_analyzer": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
-        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+        presence_penalty=1.7,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
     ),
-    "theatre_actor": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.5,
+    "planner": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=TRAINING_ACTOR_MAX_OUTPUT_TOKENS,
-        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+        presence_penalty=1.6,
+        max_tokens=100_000,
+        timeout_seconds=600.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
     ),
-    "language_coach": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+    "semantic_validator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=LANGUAGE_COACH_MAX_OUTPUT_TOKENS,
-        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
     ),
-    "theatre_feedback": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+    "initiative": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS,
-        timeout_seconds=TRAINING_MODEL_TIMEOUT_SECONDS,
-    ),
-    "focus_coach": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=FOCUS_COACH_MAX_OUTPUT_TOKENS,
+        max_tokens=50_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
+    "react_agent": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=600.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    "compaction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="low", exclude_from_output=True),
+    ),
+    # --- Query & response ---
+    "query_agent": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
+    ),
+    "response": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.1,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    # --- Domain agents ---
+    "emails_agent": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "browser_agent": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=0.9,
+        frequency_penalty=0.0,
+        presence_penalty=2.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "subagent": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="high"),
+    ),
+    "mcp_react_agent": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "mcp_app_react_agent": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- HITL (human in the loop) ---
+    "hitl_classifier": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "hitl_question_generator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.7,
+        presence_penalty=0.3,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "hitl_plan_approval_question_generator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.7,
+        presence_penalty=0.3,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Memory & journals ---
+    "memory_extraction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "memory_reference_extraction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "memory_reference_resolution": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "open_loop_extraction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "journal_extraction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "journal_consolidation": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=600.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    "psyche_summary": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.7,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "relation_debrief": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.4,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Proactivity ---
+    "interest_extraction": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "interest_content": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "heartbeat_decision": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "heartbeat_message": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "discussion_context": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=900.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    "discussion_decision": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.3,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "discussion_message": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.7,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Briefing ---
+    "briefing": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.7,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
+    ),
+    # --- Tools & e-mails ---
+    "tool_assist": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    "email_digest": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    MAIL_ANALYSIS_SORT_LLM_TYPE: LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="high"),
+    ),
+    MAIL_ANALYSIS_BRIEF_LLM_TYPE: LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="high"),
+    ),
+    # --- Stay informed (News, Media) ---
     NEWS_TRANSLATION_SLOT: LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=NEWS_TRANSLATION_OUTPUT_TOKENS,
+        max_tokens=50_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     NEWS_ARTICLE_SLOT: LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=NEWS_AI_OUTPUT_TOKENS,
+        max_tokens=50_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     NEWS_CURATOR_SLOT: LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=0.5,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=NEWS_AI_OUTPUT_TOKENS,
+        max_tokens=50_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="low"),
+    ),
+    MEDIA_CURATOR_LLM_TYPE: LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    MEDIA_TRANSLATION_LLM_TYPE: LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Document (meetings, workboard, writing) ---
+    "meeting_synthesis": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=600.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    WORKBOARD_CONTRACT_JUDGE_LLM_TYPE: LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     WRITING_ASSIST_SLOT: LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
         max_tokens=WRITING_ASSIST_OUTPUT_TOKENS,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    "world_message_translator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+    # --- Practise (focus, theatre, languages) ---
+    "focus_coach": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "theatre_research": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=2048,
-        timeout_seconds=8.0,
+        max_tokens=10_000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    # A handful of one-line remarks in the companion's voice: the slot's own
-    # ``max_tokens`` is the cap of the whole lot (``short_answer_config``).
-    "world_companion_remarks": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=15.0,
-    ),
-    # --- Pipeline ---
-    "compaction": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
+    "theatre_actor": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.5,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        timeout_seconds=180.0,
-        reasoning_effort=ReasoningIntent(budget_tokens=4096),
-    ),
-    "initiative": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "planner": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        # ADR-221: p99 44.7s measured on 30d of production — 60s left 34% margin.
-        timeout_seconds=90.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "query_analyzer": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "semantic_pivot": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    "semantic_validator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    # --- Domain Agents ---
-    "browser_agent": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=0.9,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=50000,
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "emails_agent": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=2000,
-        timeout_seconds=30.0,
-    ),
-    "mcp_react_agent": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=50000,
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(budget_tokens=16384),
-    ),
-    # ADR-070: ReAct Execution Mode — autonomous reasoning loop (pipeline alternative)
-    "react_agent": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=50000,
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(budget_tokens=16384),
-    ),
-    "subagent": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    # Telephony agent: a single draft-producing tool call (place_phone_call) —
-    # small deterministic model, same profile as the other domain agents.
-    # --- Query & Response ---
-    "query_agent": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
         max_tokens=5000,
         timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    "response": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.1,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        # ADR-221: p99 47.4s measured on 30d of production — 60s left 27% margin.
-        # The chat path keeps its tighter 60s wait_for barrier (UX bound); this
-        # value also covers the slot's barrier-less callers (reminders).
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    # --- HITL ---
-    "hitl_classifier": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
+    "theatre_feedback": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=300,
-        timeout_seconds=30.0,
+        max_tokens=10_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    "hitl_plan_approval_question_generator": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.7,
-        presence_penalty=0.3,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "hitl_question_generator": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.7,
-        presence_penalty=0.3,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    # --- Memory ---
-    "memory_extraction": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5.4-mini",
+    "language_partner": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.5,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=1000,
+        max_tokens=10_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium"),
+    ),
+    "language_coach": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Documents & images ---
+    "document_generation": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "interactive_page": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "document_ocr": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
         reasoning_effort=ReasoningIntent(level="low"),
     ),
-    "open_loop_extraction": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5.4-mini",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=800,
-        # ADR-221: p99 35.1s measured on 30d of production — 45s left 28% margin.
-        timeout_seconds=90.0,
-        reasoning_effort=ReasoningIntent(level="low"),
-    ),
-    "memory_reference_extraction": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=500,
-        # ADR-221: p99 15.3s measured on 30d of production — 30s left 96% margin only.
-        timeout_seconds=45.0,
-        # was "minimal" — invalid for non-reasoning gpt-4.1-nano (option-(a) drop).
-        reasoning_effort=None,
-    ),
-    "memory_reference_resolution": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    # --- Background ---
-    "briefing": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.7,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=500,
-        timeout_seconds=20.0,
-    ),
-    # Telephony return synthesis: a single tool-less call summarizing a finished
-    # call + proposing a follow-up. Low temperature (factual). The budget must
-    # fit the FULL debrief-era output (ADR-174: summary + proposal_text + 6
-    # debrief fields) PLUS reasoning tokens when the admin routes the type to a
-    # thinking model — measured 2026-07-29 on deepseek-v4-flash effort=high: a
-    # 600-token cap was consumed entirely by reasoning (empty/truncated JSON on
-    # every call). Calibrated like heartbeat_decision (same shape of task).
-    "telephony_synthesis": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.4,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=5000,
-        timeout_seconds=60.0,
-    ),
-    # Relationship debrief: ONE structured call over an evidence payload bounded
-    # by the reader's own scope (max_items per section), so the input is small
-    # and the output is five short fields. The budget is nonetheless sized for a
-    # thinking model: an admin routing this slot to one would otherwise spend the
-    # whole cap on reasoning and return an empty body — the defect measured on
-    # telephony_synthesis, whose comment above says so.
-    "relation_debrief": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.4,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=5000,
-        timeout_seconds=60.0,
-    ),
-    "broadcast_translator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.3,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=5000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    # Personality title/description translation — preserves the previous
-    # hardcoded behavior (gpt-4.1-nano, temp 0.3, 500 tokens) as code default;
-    # now overridable from the admin LLM Configuration UI (N-219.1).
-    "personality_translation": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.3,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=500,
-        timeout_seconds=20.0,
-    ),
-    "heartbeat_decision": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.5,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=5000,
-        # ADR-221: p99 59.7s AND 2 calls beyond 60s measured on 30d of
-        # production — the old 60s would have cut calls that succeed today.
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(budget_tokens=4096),
-    ),
-    "heartbeat_message": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
+    "vision_analysis": LLMAgentConfig(
+        provider="deepseek",
+        model="deepseek-flash",
         temperature=1.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=5000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "interest_content": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        # ADR-221: p99 at the 60s bucket edge AND 1 call beyond 60s measured on
-        # 30d of production — the old 60s would have cut calls that succeed.
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    "interest_extraction": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5.4-mini",
-        temperature=0.5,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=500,
-        timeout_seconds=60.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
         reasoning_effort=ReasoningIntent(level="low"),
     ),
-    "journal_consolidation": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.5,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=10000,
-        timeout_seconds=180.0,
-        reasoning_effort=ReasoningIntent(budget_tokens=4096),
-    ),
-    "journal_extraction": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5.4-mini",
-        temperature=0.5,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=5000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="low"),
-    ),
-    "psyche_summary": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.7,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    # --- Specialized ---
-    "evaluator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-    ),
-    # Self-diagnostics incident diagnosis (spec 2026-08-27): cheap, factual,
-    # structured-output; budget-capped by DIAGNOSTICS_DIAGNOSIS_DAILY_COST_CAP_USD.
-    "diagnostician": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1200,
-        timeout_seconds=45.0,
-    ),
-    # gpt-image-1 retires 2026-10-23; gpt-image-2 is what the reference seed
-    # already pins for this slot (its llm_models row was missing until ADR-244).
     "image_generation": LLMAgentConfig(
         provider="openai",
-        model="gpt-image-2",
-        temperature=0.0,
+        model="gpt-image-2.6-flare",
+        temperature=0.5,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=50000,
-        # What the client waited before the slot reached it: a high-quality
-        # render measured 138.3 s (ADR-221 amendment 2026-11-05).
-        timeout_seconds=300.0,
+        max_tokens=20_000,
+        timeout_seconds=240.0,
     ),
-    # Document Generation (ADR-226) — writes whole documents in one
-    # structured-output call. gpt-4.1: active pricing rows in the llm_pricing
-    # seed (cost tracking stays non-zero) and a 32k output cap >= max_tokens.
-    "document_generation": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=16000,
-        # The transport's bound: a whole document outlasts the generic 120 s, and
-        # the client must not cut what its step still waits for (ADR-226).
-        timeout_seconds=300.0,
-    ),
-    # Interactive pages (ADR-370): a document's default, so that a page runs as it
-    # did on that slot until someone tunes this one.
-    "interactive_page": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=16000,
-        timeout_seconds=300.0,
-    ),
-    # Image prompt enhancement (ADR-315): one short schema-bound rewrite per
-    # generated image. No reasoning is declared here; `short_answer_config`
-    # declares `none` at the call site where the resolved profile can (ADR-285).
     "image_prompt_enhancement": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.4,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=IMAGE_PROMPT_ENHANCEMENT_MAX_OUTPUT_TOKENS,
+        max_tokens=50_000,
         timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    # E-mail digest (ADR-287): a short, schema-bound answer with no reasoning.
-    # `short_answer_config` declares `none` at the call site where the resolved
-    # profile can (ADR-285); this row is the seed's twin.
-    "email_digest": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=EMAIL_DIGEST_MAX_OUTPUT_TOKENS,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    # What LIA does from the Tools (ADR-372): the digest's default, reached only by an
-    # instance with no row for this slot: the seed and the migration both give it one,
-    # because this default needs a key the installer never asks for. Someone is waiting
-    # on the page.
-    "tool_assist": LLMAgentConfig(
-        provider="qwen",
-        model="qwen3.5-plus",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=TOOL_ASSIST_MAX_OUTPUT_TOKENS,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="none"),
-    ),
-    # Meeting minutes (ADR-258) — gpt-4.1 like document generation: a 1M-token
-    # window swallows a three-hour transcript, the pricing rows are active, and
-    # structured output is native. Low temperature: minutes report, never invent.
-    "meeting_template_selection": LLMAgentConfig(
-        provider="typesafe",
-        # Every JEV threshold is tuned per model version; they were re-measured on
-        # 1.14 (2026-10-26, docs/superpowers/qualification/jev-audit-2026-10-25).
-        model="jev-1.14.0",
-        # Native decisions have no sampling or output-budget parameters.
-        # Shared configuration placeholders are never sent to the provider.
-        temperature=0.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1,
-        timeout_seconds=2.0,
-    ),
-    "meeting_synthesis": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=8000,
-        timeout_seconds=180.0,
-    ),
-    # Voice STT — ElevenLabs Scribe v2 by default ($0.22/hour). The sampling
-    # parameters are not consumed by the STT API (no token sampling); they
-    # carry safe placeholders so the LLMAgentConfig validation passes.
+    # --- Voice & telephony ---
     "voice_transcription": LLMAgentConfig(
         provider="elevenlabs",
         model="scribe_v2",
@@ -1345,175 +1318,337 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=1000,  # placeholder; STT does not produce token output
+        max_tokens=1000,
         timeout_seconds=60.0,
     ),
-    # Voice TTS — Edge (Microsoft) by default, free. Voice + provider-
-    # specific tuning live in ``provider_config`` (JSONB string) so the
-    # admin can switch providers without losing the per-model defaults.
-    # The default carries Edge's standard French voices and rate.
     "voice_tts": LLMAgentConfig(
-        provider="edge",
-        model="edge-tts",
-        provider_config=(
-            "{"
-            '"voice_male": "fr-FR-RemyMultilingualNeural",'
-            '"voice_female": "fr-FR-VivienneMultilingualNeural",'
-            '"rate": "+10%",'
-            '"pitch": "+0Hz",'
-            '"volume": "+0%"'
-            "}"
-        ),
+        provider="fishaudio",
+        model="s2.1-pro-free",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=1000,  # placeholder; TTS does not produce token output
+        max_tokens=10_000,
         timeout_seconds=60.0,
+        provider_config='{"latency":"balanced","output_format":"pcm_44100"}',
     ),
-    "mcp_description": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.3,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    "mcp_app_react_agent": LLMAgentConfig(
+    "voice_comment": LLMAgentConfig(
         provider="anthropic",
-        model="claude-opus-4-6",
-        # Reasoning (adaptive thinking) is enabled → Anthropic forbids a custom
-        # temperature; the factory omits it at call time. We keep 1.0 here (the
-        # only value Anthropic accepts with thinking) for a coherent default.
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=50000,
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(level="medium"),
-    ),
-    "skill_description_translator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=0.2,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
-        timeout_seconds=30.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    "vision_analysis": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
+        model="claude-haiku-5-5",
         temperature=1.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
         max_tokens=5000,
-        timeout_seconds=60.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    # One page per call: a dense page of small print runs to a few thousand tokens.
-    "document_ocr": LLMAgentConfig(
-        provider="openai",
-        model="gpt-5-mini",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=8000,
-        timeout_seconds=120.0,
-        reasoning_effort=ReasoningIntent(level="minimal"),
-    ),
-    "voice_comment": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
-        temperature=1.0,
-        top_p=1.0,
-        frequency_penalty=0.0,
-        presence_penalty=0.0,
-        max_tokens=1000,
         timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="none", exclude_from_output=True),
     ),
-    # Personal radio (ADR-324). Each call is ONE schema-bound answer; the output
-    # caps are sized for a model that bills its thinking inside them (the
-    # telephony_synthesis measurement above), so a slot routed to one still
-    # returns a whole script rather than a truncated refusal (ADR-275). The
-    # verifier's verdict grows with the lines it reads, an analysis the most:
-    # measured 2026-09-26 on dev, a verifier slot left at its provider's default
-    # reasoning stopped at exactly 4 000 tokens on three analyses of six, and
-    # each refusal threw away the paid script, analysis and voices before it —
-    # it now has the writer's room. The verifier judges and the analyst
-    # explains: both run cool; the writer writes for the ear, a little warmer.
-    # The writer's room is sized for its LONGEST programmes, thinking included:
-    # measured 2026-09-27 on dev (a writer slot reasoning « low »), a dossier, a
-    # debate or a discussion is a script of 1 to 2 k tokens, yet their calls used
-    # 3.6 to 8 k — and 7 of 12 were cut at exactly the former 8 000. A cap is
-    # billed only as far as it is used.
+    "telephony_synthesis": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.4,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Personal radio ---
     "radio_writer": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.6,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=16000,
-        timeout_seconds=90.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     "radio_analyst": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.3,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=6000,
-        timeout_seconds=90.0,
+        max_tokens=50_000,
+        timeout_seconds=120.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
     "radio_verifier": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-sonnet-5-5",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=16000,
+        max_tokens=50_000,
         timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    # The radio page's article translator: a whole article in, a whole article
-    # out — the cap leaves room for the longest text the newsroom keeps
-    # (``newsroom.fulltext.ARTICLE_MAX_CHARS``) and for a model that bills its
-    # thinking inside it.
-    # The reader WAITS for this call (a plain request, no stream), so it ends
-    # under the edge proxy's documented 100 s read timeout: past it the page
-    # would receive the edge's error, never the original said as such.
     "radio_translator": LLMAgentConfig(
-        provider="openai",
-        model="gpt-4.1-mini",
+        provider="anthropic",
+        model="claude-haiku-5-5",
         temperature=0.2,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=16000,
-        timeout_seconds=90.0,
+        max_tokens=50_000,
+        timeout_seconds=60.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
     ),
-    # The radio's voices: the free engine by default, like the chat's. A session
-    # is cast from the engine's own catalogue in the listener's language, so no
-    # voice is fixed here (``provider_config`` stays empty).
     "radio_voice": LLMAgentConfig(
-        provider="edge",
-        model="edge-tts",
+        provider="fishaudio",
+        model="s2.1-pro-free",
         temperature=0.0,
         top_p=1.0,
         frequency_penalty=0.0,
         presence_penalty=0.0,
-        max_tokens=1000,  # placeholder; TTS does not produce token output
+        max_tokens=1000,
         timeout_seconds=60.0,
+        provider_config='{"output_format":"pcm_44100","transport":"http"}',
+    ),
+    # --- LIA World ---
+    "world_message_translator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=50_000,
+        timeout_seconds=10.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "world_companion_remarks": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=1.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=10_000,
+        timeout_seconds=15.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Platform ---
+    "mcp_description": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.3,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "skill_description_translator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.2,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "broadcast_translator": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.3,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "personality_translation": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        temperature=0.3,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=5000,
+        timeout_seconds=30.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    "diagnostician": LLMAgentConfig(
+        provider="anthropic",
+        model="claude-sonnet-5-5",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=100_000,
+        timeout_seconds=300.0,
+        reasoning_effort=ReasoningIntent(level="medium", exclude_from_output=True),
+    ),
+    # --- Native decisions (JEV) ---
+    "jev_execution_mode": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=5.0,
+    ),
+    "jev_parameter_kind": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=5.0,
+    ),
+    "jev_hitl_exclusion": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_hitl_rejection": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_memory_reference_presence": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_observe_memory": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_observe_interests": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_observe_journal": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_observe_open_loops": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_consultation_path": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_consultation_bounded": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_email_classification": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=5.0,
+    ),
+    "jev_event_classification": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=5.0,
+    ),
+    "jev_radio_verification": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "jev_news_categories": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
+    ),
+    "meeting_template_selection": LLMAgentConfig(
+        provider="typesafe",
+        model="jev-1.14.0",
+        temperature=0.0,
+        top_p=1.0,
+        frequency_penalty=0.0,
+        presence_penalty=0.0,
+        max_tokens=1,
+        timeout_seconds=2.0,
     ),
 }
 
@@ -1527,8 +1662,7 @@ LLM_DEFAULTS: dict[str, LLMAgentConfig] = {
 
 
 # Native decisions share transport capabilities, while each owns its saved
-# configuration and hot switch. The meeting slot supplies the same pinned
-# provider defaults; copies prevent one slot's configuration mutating another.
+# configuration and hot switch (its default is declared in ``LLM_DEFAULTS``).
 for _slot, _name in (
     ("jev_radio_verification", "Radio verification (Jev)"),
     ("jev_consultation_path", "Known consultation paths (Jev)"),
@@ -1551,65 +1685,22 @@ for _slot, _name in (
         display_name=_name,
         description_key=f"settings.admin.llmConfig.types.{_slot}",
         required_capabilities=[],
-        power_tier=POWER_TIER_LOW,
         required_kind=LLMModelKindEnum.decision,
     )
-    LLM_DEFAULTS[_slot] = LLM_DEFAULTS["meeting_template_selection"].model_copy(deep=True)
 
-# Independent discussion stages reuse native model defaults, never runtime heartbeat overrides.
-for _discussion_slot, _discussion_name, _discussion_capabilities, _discussion_output in (
-    ("discussion_context", "Discussion Context", ["structured_output"], 1200),
-    ("discussion_decision", "Discussion Decision", ["structured_output"], 600),
-    ("discussion_message", "Discussion Message", [], 250),
+# Independent discussion stages: each owns its slot (its default is declared in ``LLM_DEFAULTS``).
+for _discussion_slot, _discussion_name, _discussion_capabilities, _discussion_tier in (
+    ("discussion_context", "Discussion Context", ["structured_output"], POWER_TIER_HIGH),
+    ("discussion_decision", "Discussion Decision", ["structured_output"], POWER_TIER_LOW),
+    ("discussion_message", "Discussion Message", [], POWER_TIER_LOW),
 ):
     LLM_TYPES_REGISTRY[_discussion_slot] = LLMTypeMetadata(
         llm_type=_discussion_slot,
         display_name=_discussion_name,
         description_key=f"settings.admin.llmConfig.types.{_discussion_slot}",
         required_capabilities=_discussion_capabilities,
-        power_tier=POWER_TIER_HIGH,
+        power_tier=_discussion_tier,
     )
-    LLM_DEFAULTS[_discussion_slot] = LLM_DEFAULTS["heartbeat_decision"].model_copy(
-        deep=True,
-        update={
-            "max_tokens": _discussion_output,
-            "temperature": 0.7 if _discussion_slot == "discussion_message" else 0.3,
-            "reasoning_effort": ReasoningIntent(level="none"),
-        },
-    )
-
-# The inbox analysis (2026-11-24) starts on the e-mail digest's default — the slot the bench
-# measured it on. Reached only by an instance with no row for these slots: the seed and the
-# migration both give one, because this default needs a key the installer never asks for.
-# Only the output cap is its own. A copy, so one slot's configuration never mutates another's.
-for _mail_slot, _mail_output in (
-    (MAIL_ANALYSIS_SORT_LLM_TYPE, MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS),
-    (MAIL_ANALYSIS_BRIEF_LLM_TYPE, MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS),
-):
-    LLM_DEFAULTS[_mail_slot] = LLM_DEFAULTS["email_digest"].model_copy(
-        deep=True, update={"max_tokens": _mail_output}
-    )
-
-# The Media section's AI (lot H) starts on the Tools' assists' default: the same class of call,
-# a short structured answer someone waits for on a page. Reached only by an instance with no row
-# for these slots: the seed and the migration both give one. Only the output cap is its own; a
-# copy, so one slot's configuration never mutates another's.
-for _media_slot, _media_output in (
-    (MEDIA_CURATOR_LLM_TYPE, MEDIA_CURATOR_MAX_OUTPUT_TOKENS),
-    (MEDIA_TRANSLATION_LLM_TYPE, MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS),
-):
-    LLM_DEFAULTS[_media_slot] = LLM_DEFAULTS["tool_assist"].model_copy(
-        deep=True, update={"max_tokens": _media_output}
-    )
-
-# The contract check of a ticket (lot 29b) judges what a run produced against what was asked: it
-# starts on the slot that already does that (``semantic_validator``), its output cap its own.
-# Reached only by an instance with no row for it: the seed and the migration give one, copied from
-# that slot — the one every turn runs, so one the instance surely pays for, which the unused
-# ``evaluator`` slot (no row of its own, a code default no installer asks a key for) is not.
-LLM_DEFAULTS[WORKBOARD_CONTRACT_JUDGE_LLM_TYPE] = LLM_DEFAULTS["semantic_validator"].model_copy(
-    deep=True, update={"max_tokens": WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS}
-)
 
 # Validate that REGISTRY and DEFAULTS are synchronized
 assert set(LLM_TYPES_REGISTRY.keys()) == set(LLM_DEFAULTS.keys()), (
@@ -1723,7 +1814,6 @@ LLM_CATEGORY_LAYOUT: dict[str, tuple[str, ...]] = {
         "skill_description_translator",
         "broadcast_translator",
         "personality_translation",
-        "evaluator",
         "diagnostician",
     ),
     CATEGORY_JEV: (

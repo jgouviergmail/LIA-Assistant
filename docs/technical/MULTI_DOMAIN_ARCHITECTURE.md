@@ -228,7 +228,6 @@ response_message_window_size = 10
 agent_max_iterations = 10
 
 # HITL thresholds
-approval_cost_threshold_usd = 5.00
 semantic_validation_confidence_threshold = 0.7
 ```
 
@@ -239,7 +238,7 @@ semantic_validation_confidence_threshold = 0.7
 - `planner_node_duration_seconds`: Plan generation time
 - `parallel_executor_duration_seconds`: Execution time
 - `tool_execution_total`: Tool calls by domain
-- `hitl_interrupts_total`: User interactions
+- `registry_hitl_interrupts_total`: User interactions
 
 ### Langfuse Tracing
 

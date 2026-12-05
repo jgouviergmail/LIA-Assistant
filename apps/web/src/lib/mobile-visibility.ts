@@ -214,17 +214,17 @@ export const MOBILE_SURFACES: readonly MobileSurface[] = [
   },
   {
     id: 'chat-debug-panel',
-    location: 'components/chat/ChatWorkspace',
+    location: 'components/debug/{visibility,DebugObservationBoundary}',
     kind: 'observation',
-    tier: 'desktop-only',
+    tier: 'substituted',
     minWidth: 1024,
-    substitute: null,
+    substitute: 'The same explicit toggle opens the diagnostic view in a mobile dialog.',
     mountedOnly: true,
     costly: true,
     reason:
-      'Operator tooling gated by an admin setting. It accumulates per-request metrics, so it ' +
-      'is conditionally MOUNTED via matchMedia rather than CSS-hidden — hiding it would keep ' +
-      'the collection running on phones that never display it.',
+      'Authorized observation is mounted only while explicitly open on a visible surface. ' +
+      'The media query chooses a resizable desktop pane or a mobile dialog; either layout ' +
+      'stops its diagnostic owner when hidden.',
   },
   {
     id: 'meeting-recorder-control',

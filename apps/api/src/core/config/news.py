@@ -141,7 +141,10 @@ class NewsSettings(BaseSettings):
     news_labelling_daily_max: int = Field(
         default=NEWS_LABELLING_DAILY_MAX_DEFAULT,
         ge=0,
-        description="Maximum articles judged per account and UTC day; 0 judges none.",
+        description=(
+            "Runaway guard: maximum articles judged per account and UTC day, beside the "
+            "account's allowance that bounds their cost; 0 judges none."
+        ),
     )
     news_sources_max: int = Field(
         default=NEWS_SOURCES_MAX_DEFAULT, ge=1, description="Maximum subscriptions per account."

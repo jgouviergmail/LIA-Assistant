@@ -79,6 +79,83 @@ _SEARCH_FULL_EXTRA_FIELDS: tuple[str, ...] = (
 )
 
 
+#: The Place Details field mask — one constant read by the request AND by the
+#: coverage a details reading declares (``data_registry/merge.py``).
+PLACE_DETAILS_FIELDS: tuple[str, ...] = (
+    "id",
+    "displayName",
+    "formattedAddress",
+    "shortFormattedAddress",
+    "location",
+    "businessStatus",
+    "primaryTypeDisplayName",
+    "rating",
+    "userRatingCount",
+    "priceLevel",
+    "priceRange",
+    "types",
+    "websiteUri",
+    "nationalPhoneNumber",
+    "internationalPhoneNumber",
+    "currentOpeningHours",
+    "regularOpeningHours",
+    "timeZone",
+    "utcOffsetMinutes",
+    "googleMapsUri",
+    "reviews",
+    "editorialSummary",
+    "photos",
+    # Service options (boolean attributes for features)
+    "dineIn",
+    "takeout",
+    "delivery",
+    "curbsidePickup",
+    "reservable",
+    # Amenities
+    "outdoorSeating",
+    "liveMusic",
+    "restroom",
+    "allowsDogs",
+    "goodForChildren",
+    "goodForGroups",
+    "goodForWatchingSports",
+    "menuForChildren",
+    # Food & drink
+    "servesBeer",
+    "servesBreakfast",
+    "servesBrunch",
+    "servesCocktails",
+    "servesCoffee",
+    "servesDessert",
+    "servesDinner",
+    "servesLunch",
+    "servesVegetarianFood",
+    "servesWine",
+    # Accessibility
+    "accessibilityOptions",
+    # Parking
+    "parkingOptions",
+    # Payment
+    "paymentOptions",
+)
+
+
+def place_search_fields(detail_level: str) -> tuple[str, ...]:
+    """The fields a search of this tier asks for, per place.
+
+    One function read by the request's field mask AND by the coverage a search
+    reading declares, so the two cannot drift.
+
+    Args:
+        detail_level: ``lite`` or anything else (repaired to the full tier).
+
+    Returns:
+        The Places API field names, without the ``places.`` prefix.
+    """
+    is_lite = _normalize_detail_level(detail_level) == PLACES_DETAIL_LEVEL_LITE
+    return _SEARCH_LITE_FIELDS if is_lite else _SEARCH_LITE_FIELDS + _SEARCH_FULL_EXTRA_FIELDS
+
+
 def _normalize_detail_level(detail_level: str) -> str:
     """Repair-before-validate: any unknown value falls back to the full tier.
 
@@ -91,9 +168,7 @@ def _normalize_detail_level(detail_level: str) -> str:
 
 def _search_field_mask(detail_level: str) -> str:
     """Build the search field mask for the requested billing tier."""
-    is_lite = detail_level == PLACES_DETAIL_LEVEL_LITE
-    fields = _SEARCH_LITE_FIELDS if is_lite else _SEARCH_LITE_FIELDS + _SEARCH_FULL_EXTRA_FIELDS
-    return ",".join(f"places.{field}" for field in fields)
+    return ",".join(f"places.{field}" for field in place_search_fields(detail_level))
 
 
 def _tracked_search_endpoint(base_endpoint: str, detail_level: str) -> str:
@@ -618,65 +693,7 @@ class GooglePlacesClient(CacheableMixin[PlacesCache]):
                 cached_data[FIELD_CACHED_AT] = cached_at
                 return cached_data
 
-        field_mask = ",".join(
-            [
-                "id",
-                "displayName",
-                "formattedAddress",
-                "shortFormattedAddress",
-                "location",
-                "businessStatus",
-                "primaryTypeDisplayName",
-                "rating",
-                "userRatingCount",
-                "priceLevel",
-                "priceRange",
-                "types",
-                "websiteUri",
-                "nationalPhoneNumber",
-                "internationalPhoneNumber",
-                "currentOpeningHours",
-                "regularOpeningHours",
-                "timeZone",
-                "utcOffsetMinutes",
-                "googleMapsUri",
-                "reviews",
-                "editorialSummary",
-                "photos",
-                # Service options (boolean attributes for features)
-                "dineIn",
-                "takeout",
-                "delivery",
-                "curbsidePickup",
-                "reservable",
-                # Amenities
-                "outdoorSeating",
-                "liveMusic",
-                "restroom",
-                "allowsDogs",
-                "goodForChildren",
-                "goodForGroups",
-                "goodForWatchingSports",
-                "menuForChildren",
-                # Food & drink
-                "servesBeer",
-                "servesBreakfast",
-                "servesBrunch",
-                "servesCocktails",
-                "servesCoffee",
-                "servesDessert",
-                "servesDinner",
-                "servesLunch",
-                "servesVegetarianFood",
-                "servesWine",
-                # Accessibility
-                "accessibilityOptions",
-                # Parking
-                "parkingOptions",
-                # Payment
-                "paymentOptions",
-            ]
-        )
+        field_mask = ",".join(PLACE_DETAILS_FIELDS)
 
         response = await self._make_request(
             "GET",

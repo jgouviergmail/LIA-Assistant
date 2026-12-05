@@ -16,17 +16,25 @@ telling a free engine from an unpriced one is the voice families' knowledge,
 and ``voice`` already reads this domain. Absence of evidence is never a
 rejection: with a cache not loaded yet, nothing is refused on what it would
 have said.
+
+A provider whose catalogue is its own SERVER's (Ollama) is known per worker,
+from the moment that worker asked the server: the write path asks it first
+(:func:`refuse_unserved_speech_write`), and a server that answers nothing
+proves nothing either (ADR-267 amendment 2026-12-04).
 """
 
 from __future__ import annotations
 
 from typing import Final
 
+from src.core.constants import OLLAMA_PROVIDER_NAME
 from src.core.exceptions import raise_structured_validation_error
 from src.domains.llm.models import LLMModelKindEnum, PricingUnitEnum
 from src.domains.llm_config.constants import LLM_DEFAULTS, LLM_TYPES_REGISTRY
 from src.infrastructure.cache.pricing_cache import get_cached_model_price, is_cache_initialized
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
+from src.infrastructure.llm.model_profiles import serves_kind
+from src.infrastructure.llm.providers.ollama_discovery import refresh_ollama_capabilities
 
 #: The units each speech kind's recorder prices: a synthesis per million billed
 #: units (``tts_usage_record``), a transcription per audio duration.
@@ -36,6 +44,38 @@ _PRICED_UNITS: Final[dict[LLMModelKindEnum, frozenset[str]]] = {
         {PricingUnitEnum.per_audio_minute.value, PricingUnitEnum.per_audio_hour.value}
     ),
 }
+
+
+async def refuse_unserved_speech_write(
+    llm_type: str, provider: str | None, model: str | None
+) -> None:
+    """The write path's door: ask a server-held catalogue, then judge the slot.
+
+    What a worker knows of the instance's Ollama server is its OWN memory (the
+    discovered layer of the capabilities cache), filled when THAT worker asked
+    the server. The administrator's listing reaches one worker and the save may
+    reach another, which would refuse — « not in the catalogue » — a model it
+    never heard of. The server is asked here, so the judgement reads what it
+    holds now; one that answers nothing proves nothing, and only what needs no
+    catalogue is still refused.
+
+    Args:
+        llm_type: The slot being written.
+        provider: The provider it would be configured with; ``None`` keeps the
+            slot's default.
+        model: The model it would be configured with; ``None`` keeps the
+            slot's default.
+
+    Raises:
+        HTTPException: 422, as :func:`refuse_unserved_speech_model` raises it.
+    """
+    metadata = LLM_TYPES_REGISTRY.get(llm_type)
+    speech = metadata is not None and metadata.required_kind in _PRICED_UNITS
+    if speech and (provider or LLM_DEFAULTS[llm_type].provider) == OLLAMA_PROVIDER_NAME:
+        if not await refresh_ollama_capabilities():
+            _model_for_provider(llm_type, provider, model)
+            return
+    refuse_unserved_speech_model(llm_type, provider, model)
 
 
 def refuse_unserved_speech_model(llm_type: str, provider: str | None, model: str | None) -> None:
@@ -72,7 +112,7 @@ def refuse_unserved_speech_model(llm_type: str, provider: str | None, model: str
             input_value=model,
             ctx={"model": model},
         )
-    if profile.kind != required.value:
+    if not serves_kind(profile, required.value):
         raise_structured_validation_error(
             error_type="model_kind_mismatch",
             loc=["body", "model"],
@@ -121,4 +161,4 @@ def _model_for_provider(llm_type: str, provider: str | None, model: str | None) 
     return model
 
 
-__all__ = ["refuse_unserved_speech_model"]
+__all__ = ["refuse_unserved_speech_model", "refuse_unserved_speech_write"]

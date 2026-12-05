@@ -22,7 +22,14 @@ from src.core.exceptions_domains import UsageLimitExceededError
 from src.domains.tool_assists import door
 from src.domains.tool_assists.catalogue import ToolAssist
 from src.domains.tool_assists.door import AssistRun, run_assist
-from src.domains.workbench.errors import ITEM_GONE, refuse
+from src.domains.workbench.errors import (
+    ASSIST_FAILED,
+    ASSIST_NOT_FOUND,
+    ITEM_GONE,
+    REFUSALS_THAT_ANSWER,
+    WORKBENCH_CODES,
+    refuse,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -249,6 +256,54 @@ async def test_a_failed_model_call_is_said_and_what_it_cost_is_billed(
     assert refused.value.status_code == 502
     (bill,) = ledger["bills"]
     assert bill["failed"] is True
+
+
+async def test_nothing_of_the_kind_is_an_answer_and_is_filed_as_one(
+    ledger: dict[str, list[Any]],
+) -> None:
+    """The model read the mail and found no event: the person is told so, and the run answered.
+
+    Production, 2026-11-06 to 11-15: seven « event from this mail » runs filed ``failed`` had
+    each written 122 to 146 tokens — an empty form, ``found: false`` — against 486 to 592 for
+    the six that filled one (ADR-263 amendment 2026-12-04).
+    """
+
+    async def no_event_here(run: AssistRun) -> str:
+        async with run.reading():
+            _spent(run)
+        refuse(ASSIST_NOT_FOUND)
+
+    with pytest.raises(BaseAPIException) as refused:
+        await run_assist(ToolAssist.MAIL_EVENT, PERSON, LANGUAGE, no_event_here)
+
+    assert _code(refused) == ASSIST_NOT_FOUND
+    (bill,) = ledger["bills"]
+    assert bill["failed"] is False
+    (read,) = ledger["reads"]
+    assert read["failed"] == []
+
+
+async def test_a_refusal_that_is_no_answer_stays_a_failure(
+    ledger: dict[str, list[Any]],
+) -> None:
+    """A refusal after the model was paid, saying it could not answer, is a run that did not deliver."""
+
+    async def unusable(run: AssistRun) -> str:
+        _spent(run)
+        refuse(ASSIST_FAILED)
+
+    with pytest.raises(BaseAPIException) as refused:
+        await run_assist(ToolAssist.MAIL_REPLY, PERSON, LANGUAGE, unusable)
+
+    assert _code(refused) == ASSIST_FAILED
+    (bill,) = ledger["bills"]
+    assert bill["failed"] is True
+
+
+def test_only_nothing_of_the_kind_answers() -> None:
+    """The declaration names exactly the refusal a run answers with: a new one is a decision."""
+    assert REFUSALS_THAT_ANSWER == frozenset({ASSIST_NOT_FOUND})
+    assert REFUSALS_THAT_ANSWER <= WORKBENCH_CODES
 
 
 async def test_a_message_gone_stays_the_refusal_it_is(ledger: dict[str, list[Any]]) -> None:

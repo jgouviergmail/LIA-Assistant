@@ -1,73 +1,72 @@
 {
-  "title": "14 - Data Registry & Checkpoints",
-  "uid": "14-registry-checkpoints",
-  "tags": [
-    "lia",
-    "registry",
-    "checkpoints"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "What a turn carries and keeps: the data registry of a conversation, LangGraph's checkpoints in PostgreSQL, the BM25 index cache of the knowledge spaces, drafts.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {
-          "text": "Prometheus",
-          "value": "Prometheus"
-        }
-      },
-      {
-        "name": "tool",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "$datasource"
-        },
-        "query": "label_values(registry_tool_executions_total, tool)",
-        "multi": true,
-        "includeAll": true,
-        "refresh": 1,
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        }
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Data Registry",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -75,32 +74,19 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 1,
+      "panels": [],
+      "title": "Data Registry",
+      "type": "row"
     },
     {
-      "id": 2,
-      "type": "timeseries",
-      "title": "Tool Executions Rate",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum by (tool, status) (rate(registry_tool_executions_total{tool=~\"$tool\"}[$__rate_interval]))",
-          "legendFormat": "{{tool}} ({{status}})",
-          "refId": "A"
-        }
-      ],
+      "description": "Items the data registry held at its most recent update, whichever conversation it was: a snapshot per update, not a live count of every registry (the gauge carries one fixed label).",
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -109,144 +95,54 @@
                 "value": null
               }
             ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total registry-enabled tool executions."
-    },
-    {
-      "id": 3,
-      "type": "timeseries",
-      "title": "Tool Duration P95",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (tool, le) (rate(registry_tool_execution_duration_seconds_bucket[1h])))",
-          "legendFormat": "{{tool}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Duration of registry-enabled tool executions. Shown: p95 percentile."
-    },
-    {
-      "id": 4,
-      "type": "timeseries",
-      "title": "Registry Items by Type",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 1
-      },
-      "targets": [
-        {
-          "expr": "sum by (type) (rate(registry_items_total[$__rate_interval]))",
-          "legendFormat": "{{type}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "custom": {
-            "stacking": {
-              "mode": "normal"
-            }
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
+          "unit": "short"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total items added to data registry."
-    },
-    {
-      "id": 5,
-      "type": "timeseries",
-      "title": "Registry Size",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 9
+        "y": 1
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
-          "expr": "registry_size",
-          "legendFormat": "Size",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(registry_size)",
+          "instant": false,
+          "legendFormat": "Items",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Registry items at the last update",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total items expired/removed from data registry. Empty panel = zero events in the window (healthy).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -255,87 +151,255 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "ops"
         },
         "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Current number of items in data registry per thread."
-    },
-    {
-      "id": 6,
-      "type": "timeseries",
-      "title": "Expired Items",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
       },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 9
+        "y": 1
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (type) (rate(registry_expired_total[$__rate_interval]))",
+          "instant": false,
           "legendFormat": "{{type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi"
-        },
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "description": "Total items expired/removed from data registry. Empty panel = zero events in the window (healthy)."
+      "title": "Expired Items",
+      "type": "timeseries"
     },
     {
-      "id": 7,
-      "type": "row",
-      "title": "Query Engine",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 9
       },
+      "id": 11,
       "panels": [
         {
-          "id": 8,
-          "type": "timeseries",
-          "title": "Operations Rate",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Time to save checkpoint to PostgreSQL. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 10
+          },
+          "id": 12,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(checkpoint_save_duration_seconds_bucket[$__rate_interval])))",
+              "instant": false,
+              "legendFormat": "Save P95",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(checkpoint_save_duration:p99_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Save P99",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Save Latency P95/P99",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Checkpoint load P95 latency Cold start performance \"checkpoint_load\"); the previous `conversation_exists` grouping label.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 10
+          },
+          "id": 13,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(checkpoint_load_duration:p95_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Load P95",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Load Latency P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Checkpoint size P90 (by node) Storage optimization.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "bytes"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 10
+          },
+          "id": 14,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "max_over_time(checkpoint_size:p90_5m[$__rate_interval])",
+              "instant": false,
+              "legendFormat": "Size P90",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Checkpoint Size P90",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total checkpoint operations by type and outcome.",
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -343,16 +407,43 @@
             "x": 0,
             "y": 18
           },
+          "id": 15,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "sum by (operation, status) (rate(query_engine_operations_total[$__rate_interval]))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (operation, status) (rate(checkpoint_operations_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{operation}} ({{status}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Operations (success/error)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total checkpoint errors by error type. Empty panel = zero events in the window (healthy).",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -361,28 +452,10 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total LocalQueryEngine operations by type."
-        },
-        {
-          "id": 9,
-          "type": "timeseries",
-          "title": "Items Processed vs Results",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
@@ -390,18 +463,41 @@
             "x": 8,
             "y": 18
           },
+          "id": 16,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "histogram_quantile(0.5, sum by (le) (rate(query_engine_items_processed_bucket[1h])))",
-              "legendFormat": "Items Processed P50",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (error_type, operation) (rate(checkpoint_errors_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{operation}} - {{error_type}}",
+              "range": true,
               "refId": "A"
-            },
-            {
-              "expr": "histogram_quantile(0.5, sum by (le) (rate(query_engine_results_returned_bucket[1h])))",
-              "legendFormat": "Results Returned P50",
-              "refId": "B"
             }
           ],
+          "title": "Checkpoint Errors",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Size of checkpoints table in bytes.",
           "fieldConfig": {
             "defaults": {
               "thresholds": {
@@ -412,74 +508,51 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "bytes"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Number of items processed by LocalQueryEngine per query. Shown: p50 percentile."
-        },
-        {
-          "id": 10,
-          "type": "timeseries",
-          "title": "Query Duration P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
-            "w": 8,
+            "w": 4,
             "x": 16,
             "y": 18
           },
+          "id": 17,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum by (operation, le) (rate(query_engine_duration_seconds_bucket[1h])))",
-              "legendFormat": "{{operation}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "checkpoints_table_size_bytes",
+              "instant": false,
+              "legendFormat": "Table Size",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Duration of LocalQueryEngine query execution. Shown: p95 percentile."
+          "title": "Table Size",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "LangGraph Checkpoints",
+      "type": "row"
     },
     {
-      "id": 11,
-      "type": "row",
-      "title": "LangGraph Checkpoints",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -487,332 +560,30 @@
         "x": 0,
         "y": 26
       },
-      "panels": [
-        {
-          "id": 12,
-          "type": "timeseries",
-          "title": "Save Latency P95/P99",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(checkpoint_save_duration_seconds_bucket[$__rate_interval])))",
-              "legendFormat": "Save P95",
-              "refId": "A"
-            },
-            {
-              "expr": "checkpoint_save_duration:p99_5m",
-              "legendFormat": "Save P99",
-              "refId": "B"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time to save checkpoint to PostgreSQL. Shown: p95 percentile."
-        },
-        {
-          "id": 13,
-          "type": "timeseries",
-          "title": "Load Latency P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "checkpoint_load_duration:p95_5m",
-              "legendFormat": "Load P95",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Checkpoint load P95 latency Cold start performance \"checkpoint_load\"); the previous `conversation_exists` grouping label."
-        },
-        {
-          "id": 14,
-          "type": "timeseries",
-          "title": "Checkpoint Size P90",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 16,
-            "y": 27
-          },
-          "targets": [
-            {
-              "expr": "checkpoint_size:p90_5m",
-              "legendFormat": "Size P90",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Checkpoint size P90 (by node) Storage optimization."
-        },
-        {
-          "id": 15,
-          "type": "timeseries",
-          "title": "Operations (success/error)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 0,
-            "y": 35
-          },
-          "targets": [
-            {
-              "expr": "sum by (operation, status) (rate(checkpoint_operations_total[$__rate_interval]))",
-              "legendFormat": "{{operation}} ({{status}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total checkpoint operations by type and outcome."
-        },
-        {
-          "id": 16,
-          "type": "timeseries",
-          "title": "Checkpoint Errors",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 8,
-            "x": 8,
-            "y": 35
-          },
-          "targets": [
-            {
-              "expr": "sum by (error_type, operation) (rate(checkpoint_errors_total[$__rate_interval]))",
-              "legendFormat": "{{operation}} - {{error_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total checkpoint errors by error type. Empty panel = zero events in the window (healthy)."
-        },
-        {
-          "id": 17,
-          "type": "timeseries",
-          "title": "Table Size",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 4,
-            "x": 16,
-            "y": 35
-          },
-          "targets": [
-            {
-              "expr": "checkpoints_table_size_bytes",
-              "legendFormat": "Table Size",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "bytes",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Size of checkpoints table in bytes."
-        }
-      ]
-    },
-    {
       "id": 19,
-      "type": "row",
-      "title": "BM25 Index Cache (RAG Spaces)",
-      "collapsed": true,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 43
-      },
       "panels": [
         {
-          "id": 22,
-          "type": "stat",
-          "title": "BM25 Cache Hit Rate",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 44
-          },
-          "targets": [
-            {
-              "expr": "rate(memory_bm25_cache_hits_total[$__rate_interval]) / (rate(memory_bm25_cache_hits_total[$__rate_interval]) + rate(memory_bm25_cache_misses_total[$__rate_interval])) * 100",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "BM25 index cache hits.",
           "fieldConfig": {
             "defaults": {
-              "unit": "percent",
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "color": "text",
+                      "index": 0,
+                      "text": "n/a"
+                    }
+                  },
+                  "type": "special"
+                }
+              ],
+              "noValue": "n/a",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -830,45 +601,55 @@
                   }
                 ]
               },
-              "noValue": "n/a"
+              "unit": "percent"
             },
             "overrides": []
-          },
-          "options": {
-            "graphMode": "area",
-            "colorMode": "value",
-            "reduceOptions": {
-              "calcs": [
-                "lastNotNull"
-              ]
-            }
-          },
-          "description": "BM25 index cache hits."
-        },
-        {
-          "id": 23,
-          "type": "timeseries",
-          "title": "BM25 Cache Size",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 12,
-            "x": 12,
-            "y": 44
+            "x": 0,
+            "y": 27
+          },
+          "id": 22,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "expr": "memory_bm25_cache_size",
-              "legendFormat": "Cache Size",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(memory_bm25_cache_hits_total[$__range])) / (sum(increase(memory_bm25_cache_hits_total[$__range])) + sum(increase(memory_bm25_cache_misses_total[$__range]))) * 100",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "BM25 index cache hit rate (over the range)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Current BM25 cache size (users).",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -877,59 +658,68 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 27
+          },
+          "id": 23,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Current BM25 cache size (users)."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "memory_bm25_cache_size",
+              "instant": false,
+              "legendFormat": "Cache Size",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "BM25 Cache Size",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "BM25 Index Cache (RAG Spaces)",
+      "type": "row"
     },
     {
-      "id": 24,
-      "type": "row",
-      "title": "Registry — Drafts Lifecycle",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 35
       },
+      "id": 24,
       "panels": [
         {
-          "id": 25,
-          "type": "timeseries",
-          "title": "Drafts Created (by type)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 53
-          },
-          "targets": [
-            {
-              "expr": "sum by (draft_type) (rate(registry_drafts_created_total[$__rate_interval]))",
-              "legendFormat": "{{draft_type}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Total drafts created by type.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -942,45 +732,114 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 36
+          },
+          "id": 25,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total drafts created by type."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (draft_type) (rate(registry_drafts_created_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{draft_type}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Drafts Created (by type)",
+          "type": "timeseries"
         },
         {
-          "id": 26,
-          "type": "timeseries",
-          "title": "Drafts Executed (by outcome)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total drafts executed after user confirmation.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 53
+            "y": 36
+          },
+          "id": 26,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (draft_type, outcome) (rate(registry_drafts_executed_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{draft_type}} ({{outcome}})",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Drafts Executed (by outcome)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total HITL critique questions generated for drafts.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -993,320 +852,202 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total drafts executed after user confirmation."
-        },
-        {
-          "id": 27,
-          "type": "timeseries",
-          "title": "Draft Actions (by action)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 53
+            "y": 36
           },
-          "targets": [
-            {
-              "expr": "sum by (draft_type, action) (rate(registry_draft_actions_total[$__rate_interval]))",
-              "legendFormat": "{{draft_type}} - {{action}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total draft actions by type and action."
-        },
-        {
           "id": 28,
-          "type": "timeseries",
-          "title": "Critique Questions Generated",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 18,
-            "y": 53
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (draft_type) (rate(registry_draft_critique_questions_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{draft_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total HITL critique questions generated for drafts."
-        },
-        {
-          "id": 29,
-          "type": "timeseries",
-          "title": "Draft Lifecycle Duration P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 0,
-            "y": 61
-          },
-          "targets": [
-            {
-              "expr": "histogram_quantile(0.95, sum by (draft_type, final_action, le) (rate(registry_draft_lifecycle_duration_seconds_bucket[1h])))",
-              "legendFormat": "P95 {{draft_type}} ({{final_action}})",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Time from draft creation to final action (confirm/cancel). Shown: p95 percentile."
-        },
-        {
-          "id": 30,
-          "type": "timeseries",
-          "title": "Edit Iterations Rate (by draft)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
-          },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 61
-          },
-          "targets": [
-            {
-              "expr": "sum by (draft_type) (rate(registry_draft_edit_iterations_total[$__rate_interval]))",
-              "legendFormat": "P95 {{draft_type}}",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total edit iterations per draft before final action."
+          "title": "Critique Questions Generated",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Drafts",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 31,
-      "title": "Repository Health",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 69
+        "y": 44
       },
+      "id": 31,
       "panels": [
         {
-          "id": 32,
-          "title": "Conversation repository errors (by version / type)",
-          "type": "timeseries",
-          "datasource": "$datasource",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "description": "Errors raised by the conversation repository layer. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 70
+            "y": 45
+          },
+          "id": 32,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (version, error_type) (rate(conversation_repository_errors_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{version}} · {{error_type}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Conversation repository errors (by version / type)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Conversation-id resolution cache outcomes — misses fall through to PostgreSQL.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
             },
             "overrides": []
           },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
-        },
-        {
-          "id": 33,
-          "title": "Conversation-id cache (hit / miss)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "Conversation-id resolution cache outcomes — misses fall through to PostgreSQL.",
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 70
+            "y": 45
+          },
+          "id": 33,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (result) (rate(conversation_id_cache_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{result}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            },
-            "tooltip": {
-              "mode": "multi"
-            }
-          }
+          "title": "Conversation-id cache (hit / miss)",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Repository Health",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "registry",
+    "checkpoints"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "14 - Data Registry & Checkpoints",
+  "uid": "14-registry-checkpoints",
+  "version": 1,
+  "weekStart": ""
 }

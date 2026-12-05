@@ -48,6 +48,7 @@ import { DormantSkillsNotice } from '@/components/settings/DormantSkillsNotice';
 import { SkillRestoreDialog } from '@/components/settings/SkillRestoreDialog';
 import { SkillLibraryDialog } from '@/components/settings/skill-library/SkillLibraryDialog';
 import { useAppConfig } from '@/hooks/useAppConfig';
+import { capabilityAvailable } from '@/lib/capability-availability';
 import { useSkills, type DormantDecision, type Skill } from '@/hooks/useSkills';
 import { dormantSkills } from '@/lib/skill-life';
 import { skillLibraryAvailable } from '@/lib/skill-library/availability';
@@ -550,6 +551,7 @@ export function SkillsSettings({ lng }: SkillsSettingsProps) {
         }}
         downloading={downloadingName === selectedLive?.name}
         toggling={toggling}
+        keysOffered={capabilityAvailable(config, 'skills')}
         onOpenLibrary={
           libraryOffered
             ? () => {

@@ -346,6 +346,7 @@ class TestLifetimeMetricsUpdateTask:
             patch(f"{module}._sync_channel_bindings_from_db", AsyncMock()),
             patch(f"{module}._sync_ledger_volume_from_db", AsyncMock()),
             patch(f"{module}._sync_discussion_volume_from_db", AsyncMock()),
+            patch(f"{module}.sync_space_census", AsyncMock()) as space_census_sync,
             patch(f"{module}.get_db_context") as mock_context,
         ):
             mock_context.return_value.__aenter__.return_value = mock_db
@@ -370,6 +371,10 @@ class TestLifetimeMetricsUpdateTask:
                     await task
                 except asyncio.CancelledError:
                     pass  # Expected
+
+            # ADR-185: the knowledge spaces' counts are read with every pass, on the
+            # pass's own session.
+            space_census_sync.assert_awaited_with(mock_db)
 
     @pytest.mark.asyncio
     async def test_update_lifetime_metrics_error_handling(self):

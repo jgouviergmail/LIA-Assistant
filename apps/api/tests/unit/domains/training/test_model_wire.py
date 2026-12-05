@@ -107,7 +107,10 @@ def authority(monkeypatch: pytest.MonkeyPatch) -> tuple[Producer, LLMAgentConfig
         lambda: PricingCacheData({"gpt-4.1-mini": CachedModelPrice(0, 0, 0)}, 1, 1),
     )
     snapshot = get_llm_config_for_agent(settings, "theatre_actor").model_copy(deep=True)
-    snapshot.model, snapshot.context_window = "gpt-4.1-mini", 128000
+    # The wire below is OpenAI's: the snapshot names that provider and its model whole,
+    # whatever the slot's default runs (production's configuration since 2026-12-05).
+    snapshot.provider, snapshot.model = "openai", "gpt-4.1-mini"
+    snapshot.context_window, snapshot.reasoning_effort = 128000, None
     return producer, snapshot
 
 

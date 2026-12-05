@@ -70,6 +70,14 @@ export function discussionFixture(
     { url: '**/api/v1/config', json: { ...appConfig, conversations: rules } },
     { url: '**/api/v1/conversations/me', json: main },
     {
+      url: `**/api/v1/conversations/${MAIN_DISCUSSION_ID}`,
+      method: 'GET',
+      handler: async route => {
+        const row = catalogue.get(MAIN_DISCUSSION_ID);
+        await route.fulfill(row ? { json: row } : { status: 404, json: {} });
+      },
+    },
+    {
       url: '**/api/v1/conversations?*',
       method: 'GET',
       handler: async route => {

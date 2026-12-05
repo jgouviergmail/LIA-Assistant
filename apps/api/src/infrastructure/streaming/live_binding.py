@@ -21,6 +21,7 @@ from src.domains.live.errors import raise_live_session_not_found
 from src.domains.live.session_store import LiveSessionRecord, LiveSessionStore
 from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.streaming.live_orphans import release_dead_live_work
 
 
 async def bind_record(
@@ -133,9 +134,12 @@ async def delegated_target(
 async def prepare_live_retirement(owner_id: UUID) -> None:
     """Protect a legacy session before a reset, or retire an empty orphan reservation.
 
-    Redis is read before the SQL transaction. A missing record never releases
-    unfinished work: the repository checks every contribution atomically.
+    Work dead workers left unfinished in the reservation is freed first, in a
+    transaction of its own (``live_orphans``, ADR-378 amendment 2026-12-04). Redis is
+    then read before the SQL transaction. A missing record never releases unfinished
+    work: the repository checks every contribution atomically.
     """
+    await release_dead_live_work(owner_id)
     store = LiveSessionStore(await get_redis_cache())
     record = await store.get(owner_id)
     release = False

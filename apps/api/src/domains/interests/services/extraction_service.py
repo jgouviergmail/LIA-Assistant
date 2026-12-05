@@ -11,7 +11,7 @@ Key features:
 - Deduplication against existing interests via embedding similarity
 - Token tracking via TrackingContext
 - DRY architecture with shared _analyze_interests_core()
-- Redis cache to avoid duplicate LLM calls between debug and background
+- Existing Redis analysis cache and native accounting remain owned by extraction
 
 Architecture:
     response_node -> safe_fire_and_forget(extract_interests_background(...))
@@ -20,11 +20,8 @@ Architecture:
                                           |
                          LLM analysis -> new/consolidated interests -> PostgreSQL
 
-    streaming_service -> analyze_interests_for_debug(...)
-                                          |
-                         [Sync - for debug panel]
-                                          |
-                         LLM analysis (cached) -> debug data -> SSE
+    Optional observations read the extraction's actual results. Opening the panel
+    never launches an analysis or a similarity search.
 
 Example:
     >>> from src.infrastructure.async_utils import safe_fire_and_forget
@@ -49,10 +46,12 @@ from langchain_core.messages import AIMessage, BaseMessage
 
 from src.core.config import settings
 from src.core.constants import (
+    DEBUG_OBSERVATION_PROJECTION_NODES,
     INTEREST_ACTIVE_LIST_LIMIT,
     INTEREST_ANALYSIS_CACHE_TTL,
     REDIS_KEY_INTEREST_ANALYSIS_PREFIX,
 )
+from src.core.debug_observation import observe
 from src.core.i18n import get_language_name, resolve_language
 from src.core.llm_config_helper import get_llm_config_for_agent
 from src.core.prompt_layout import single_call_messages
@@ -65,9 +64,6 @@ from src.domains.agents.services.jev_extraction_observer import (
 )
 from src.domains.interests.repository import InterestRepository
 from src.domains.interests.schemas import ExtractedInterest
-from src.domains.interests.services.action_applier import (
-    find_similar_interest,
-)
 from src.domains.interests.services.extraction_reading import (
     format_messages_for_extraction as _format_messages_for_extraction,
 )
@@ -88,6 +84,7 @@ from src.infrastructure.llm import get_llm
 from src.infrastructure.llm.invoke_helpers import invoke_with_instrumentation
 from src.infrastructure.llm.message_view import present_label
 from src.infrastructure.llm.usage_metadata import UsageTokens, tokens_from_response
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 
 logger = get_logger(__name__)
@@ -111,8 +108,7 @@ class InterestAnalysisResult:
     """
     Result of interest extraction analysis (LLM-based).
 
-    Used by both debug panel and background extraction to avoid
-    duplicate LLM calls via caching.
+    The background extractor owns this result and its existing cache.
     """
 
     # Analysis metadata
@@ -141,6 +137,7 @@ class InterestAnalysisResult:
 
     # Raw AIMessage for token persistence (not serialized to cache)
     _raw_result: AIMessage | None = field(default=None, repr=False)
+    _observed_model: ObservedModel | None = field(default=None, repr=False, compare=False)
 
     def to_cache_dict(self) -> dict:
         """Serialize to dict for Redis cache (excludes _raw_result)."""
@@ -276,6 +273,7 @@ async def _persist_interest_tokens(
     model_name: str,
     *,
     replayed: bool,
+    observed_model: ObservedModel | None = None,
     parent_run_id: str | None = None,
     duration_ms: float = 0.0,
 ) -> None:
@@ -283,7 +281,7 @@ async def _persist_interest_tokens(
     Persist what the interest extraction's model call consumed.
 
     Two sources, one record: a fresh call, and a replay from the analysis cache
-    when the debug panel ran the same analysis first — that call was paid once
+    from a previously completed analysis — that call was paid once
     and must still be accounted. Uses TrackingContext to reuse the existing
     persistence (TokenUsageLog, MessageTokenSummary, UserStatistics).
 
@@ -330,6 +328,7 @@ async def _persist_interest_tokens(
         ) as tracker:
             await tracker.record_node_tokens(
                 node_name="interest_extraction",
+                observed_model=observed_model,
                 model_name=model_name,
                 prompt_tokens=usage.prompt,
                 completion_tokens=usage.completion,
@@ -374,7 +373,7 @@ def _get_extraction_prompt() -> str:
 
 
 # ============================================================================
-# Core Analysis Function (DRY - used by both debug and background)
+# Core Analysis Function (background extraction)
 # ============================================================================
 
 
@@ -411,12 +410,8 @@ async def _analyze_interests_core(
     """
     Core interest extraction analysis (LLM-based).
 
-    This is the shared implementation used by both:
-    - analyze_interests_for_debug() - for debug panel display
-    - extract_interests_background() - for background persistence
-
-    Uses Redis cache to avoid duplicate LLM calls when the same message
-    is analyzed by both functions.
+    The background extractor owns the analysis and its existing Redis cache.
+    Diagnostics receive only the result it actually produces.
 
     Args:
         user_id: Target user ID
@@ -504,6 +499,7 @@ async def _analyze_interests_core(
 
     # Get extraction LLM from unified config (LLM_DEFAULTS + admin overrides)
     llm = get_llm("interest_extraction")
+    observed_model = ObservedModel.from_client(llm)
 
     # DEBUG: Log what we're sending to LLM
     logger.info(
@@ -562,6 +558,7 @@ async def _analyze_interests_core(
         context_messages_count=len(context_messages),
         llm_duration_ms=_llm_duration_ms,
         _raw_result=result,
+        _observed_model=observed_model,
     )
 
     # Store in cache
@@ -603,8 +600,7 @@ async def extract_interests_background(
     - Duplicate interest extraction
     - Analyzing assistant messages (no user info there)
 
-    Uses _analyze_interests_core() with Redis cache to avoid duplicate
-    LLM calls if analyze_interests_for_debug() already ran.
+    Uses _analyze_interests_core() and its existing analysis cache.
 
     Token Tracking:
         LLM tokens are persisted to database for:
@@ -655,7 +651,7 @@ async def extract_interests_background(
             return 0
 
         # Persist tokens — a fresh call and a replay from the analysis cache
-        # (the debug panel ran first) carry the same counts on the analysis.
+        # carry the same counters on the analysis; accounting owns their ingestion.
         await _persist_interest_tokens(
             user_id=user_id,
             session_id=session_id,
@@ -669,6 +665,7 @@ async def extract_interests_background(
             model_name=analysis.llm_model
             or get_llm_config_for_agent(settings, "interest_extraction").model,
             replayed=analysis._raw_result is None,
+            observed_model=analysis._observed_model,
             parent_run_id=parent_run_id,
             duration_ms=analysis.llm_duration_ms,
         )
@@ -681,7 +678,7 @@ async def extract_interests_background(
             )
             return 0
 
-        return await store_interest_extraction(
+        applied = await store_interest_extraction(
             get_db_context,
             actor_id,
             revision,
@@ -690,6 +687,27 @@ async def extract_interests_background(
             conversation_id=conversation_id,
             run_id=parent_run_id,
         )
+        observe(
+            "extraction",
+            "interest_extraction",
+            lambda: {
+                "actions_parsed": len(analysis.extracted_interests),
+                "actions_applied": applied,
+                "proposals": [
+                    {
+                        "action": item.action,
+                        "interest_id": item.interest_id,
+                        "topic": item.topic,
+                        "category": item.category.value if item.category else None,
+                        "confidence": item.confidence,
+                    }
+                    for item in analysis.extracted_interests[:DEBUG_OBSERVATION_PROJECTION_NODES]
+                ],
+                "truncated": len(analysis.extracted_interests) > DEBUG_OBSERVATION_PROJECTION_NODES,
+            },
+            run_id=parent_run_id,
+        )
+        return applied
 
     except Exception as e:
         logger.error(
@@ -703,250 +721,15 @@ async def extract_interests_background(
 
 
 # ============================================================================
-# Public API: Debug Panel Analysis
+# Initiative context: existing interest profile
 # ============================================================================
 
 
-@observe_extractor(JevUsage.OBSERVE_INTERESTS)
-async def analyze_interests_for_debug(
-    user_id: str,
-    messages: list[BaseMessage],
-    session_id: str,
-    user_language: str | None = None,
-    *,
-    user_timezone: str | None,
-) -> dict:
-    """
-    Analyze conversation for interests (debug panel - LLM-based).
-
-    Uses _analyze_interests_core() with Redis cache. Results are cached
-    so that extract_interests_background() can reuse them without
-    making another LLM call.
-
-    This function does NOT persist interests to database - it only
-    returns debug information for the debug panel.
-
-    Args:
-        user_id: Target user ID
-        messages: Conversation messages to analyze
-        session_id: Session ID for logging
-        user_language: User's preferred language for LLM output (default: the declared language)
-
-    Returns:
-        Dict with:
-        - enabled: bool (feature enabled)
-        - analyzed: bool (whether analysis was performed)
-        - extracted_interests: list of extracted interests with confidence
-        - matching_decisions: list of dedup/consolidation decisions
-        - existing_interests: list of current user interests
-        - llm_metadata: tokens used, model, etc.
-        - error: str if any error occurred
-
-    Example:
-        >>> result = await analyze_interests_for_debug("user-123", messages, "session-456", "en")
-        >>> # Returns: {
-        >>> #   "enabled": True,
-        >>> #   "analyzed": True,
-        >>> #   "extracted_interests": [
-        >>> #     {"topic": "iOS development", "category": "technology", "confidence": 0.85}
-        >>> #   ],
-        >>> #   ...
-        >>> # }
-    """
-    try:
-        # Check if interest extraction is enabled
-        if not settings.interest_extraction_enabled:
-            return {
-                "enabled": False,
-                "analyzed": False,
-                "extracted_interests": [],
-                "matching_decisions": [],
-                "existing_interests": [],
-                "llm_metadata": None,
-                "analysis_skipped_reason": "Feature disabled globally",
-            }
-
-        # Run core analysis (results are cached for background extraction)
-        analysis = await _analyze_interests_core(
-            user_id=user_id,
-            messages=messages,
-            session_id=session_id,
-            user_language=resolve_language(user_language),
-            use_cache=True,
-            user_timezone=user_timezone,
-        )
-
-        if not analysis.analyzed:
-            return {
-                "enabled": True,
-                "analyzed": False,
-                "extracted_interests": [],
-                "matching_decisions": [],
-                "existing_interests": [],
-                "llm_metadata": None,
-                "analysis_skipped_reason": analysis.analysis_skipped_reason,
-            }
-
-        # Build LLM metadata
-        llm_metadata = {
-            "model": analysis.llm_model,
-            "input_tokens": analysis.llm_input_tokens,
-            "output_tokens": analysis.llm_output_tokens,
-            "cached_tokens": analysis.llm_cached_tokens,
-            "total_tokens": (
-                analysis.llm_input_tokens + analysis.llm_output_tokens + analysis.llm_cached_tokens
-            ),
-            "temperature": analysis.llm_temperature,
-        }
-
-        # Build extracted interests data (include action/interest_id for debug panel)
-        # Provide safe defaults for fields the frontend accesses (topic, confidence)
-        extracted_interests_data = [
-            {
-                "action": interest.action,
-                "interest_id": interest.interest_id,
-                "topic": interest.topic or "(deleted)",
-                "category": interest.category.value if interest.category else "other",
-                "confidence": round(interest.confidence, 3) if interest.confidence else 0.0,
-            }
-            for interest in analysis.extracted_interests
-        ]
-
-        # Get existing interests for matching decisions
-        user_uuid = UUID(user_id)
-        async with get_db_context() as db:
-            repo = InterestRepository(db)
-
-            # Same candidate set as the background path, so the panel cannot
-            # show a dedup decision the runtime would not take.
-            existing_interests = await repo.get_for_dedup(
-                user_uuid, limit=settings.interest_dedup_scan_limit
-            )
-
-            # Format existing interests for debug output
-            existing_interests_data = [
-                {
-                    "topic": interest.topic,
-                    "category": interest.category,
-                    "weight": round(
-                        repo.calculate_effective_weight(
-                            interest,
-                            decay_rate_per_day=settings.interest_decay_rate_per_day,
-                        ),
-                        3,
-                    ),
-                    "status": interest.status,
-                    "positive_signals": interest.positive_signals,
-                    "negative_signals": interest.negative_signals,
-                }
-                for interest in existing_interests
-            ]
-
-            # Determine matching decisions for each extracted interest
-            matching_decisions: list[dict[str, str | None]] = []
-
-            for extracted in analysis.extracted_interests:
-                # Explicit LLM actions (delete/update) take precedence
-                if extracted.action == "delete" and extracted.interest_id:
-                    matching_decisions.append(
-                        {
-                            "extracted_topic": extracted.topic or "N/A",
-                            "action": "delete",
-                            "interest_id": extracted.interest_id,
-                            "matched_interest": None,
-                            "reason": "LLM recommends deletion",
-                        }
-                    )
-                    continue
-
-                if extracted.action == "update" and extracted.interest_id:
-                    matching_decisions.append(
-                        {
-                            "extracted_topic": extracted.topic,
-                            "action": "update",
-                            "interest_id": extracted.interest_id,
-                            "matched_interest": None,
-                            "reason": "LLM recommends update",
-                        }
-                    )
-                    continue
-
-                # For create actions: show dedup logic
-                if not extracted.topic:
-                    continue
-
-                is_similar, existing = await find_similar_interest(
-                    extracted.topic, existing_interests
-                )
-
-                if is_similar and existing:
-                    matching_decisions.append(
-                        {
-                            "extracted_topic": extracted.topic,
-                            "action": "consolidate",
-                            "matched_interest": existing.topic,
-                            "matched_category": existing.category,
-                            "reason": "Similar topic found in existing interests",
-                        }
-                    )
-                else:
-                    matching_decisions.append(
-                        {
-                            "extracted_topic": extracted.topic,
-                            "action": "create_new",
-                            "matched_interest": None,
-                            "reason": "No similar existing interest found",
-                        }
-                    )
-
-        logger.info(
-            "interest_extraction_debug_completed",
-            user_id=user_id,
-            session_id=session_id,
-            extracted_count=len(analysis.extracted_interests),
-            existing_count=len(existing_interests),
-        )
-
-        return {
-            "enabled": True,
-            "analyzed": True,
-            "extracted_interests": extracted_interests_data,
-            "matching_decisions": matching_decisions,
-            "existing_interests": existing_interests_data,
-            "llm_metadata": llm_metadata,
-            "analyzed_message": analysis.analyzed_message,
-            "context_messages_count": analysis.context_messages_count,
-        }
-
-    except Exception as e:
-        logger.warning(
-            "analyze_interests_for_debug_failed",
-            user_id=user_id,
-            session_id=session_id,
-            error=str(e),
-            exc_info=True,
-        )
-        return {
-            "enabled": True,
-            "analyzed": False,
-            "extracted_interests": [],
-            "matching_decisions": [],
-            "existing_interests": [],
-            "llm_metadata": None,
-            "error": str(e),
-        }
-
-
-# ============================================================================
-# Debug Panel: User Interest Profile (DB-only, fast)
-# ============================================================================
-
-
-async def get_user_interests_for_debug(
+async def get_user_interest_profile(
     user_id: str,
 ) -> dict:
     """
-    Get user's interest profile for debug panel display.
+    Get the existing interest profile used by the initiative context.
 
     Returns the user's existing interests with their computed weights,
     without running any LLM analysis (fast, no latency impact).
@@ -962,7 +745,7 @@ async def get_user_interests_for_debug(
         - active_count: int
 
     Example:
-        >>> profile = await get_user_interests_for_debug("user-123")
+        >>> profile = await get_user_interest_profile("user-123")
         >>> # Returns: {
         >>> #   "enabled": True,
         >>> #   "interests": [
@@ -1026,7 +809,7 @@ async def get_user_interests_for_debug(
 
     except Exception as e:
         logger.warning(
-            "get_user_interests_for_debug_failed",
+            "get_user_interest_profile_failed",
             user_id=user_id,
             error=str(e),
         )

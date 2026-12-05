@@ -332,8 +332,8 @@ class TestTheBodyIsReadForItsWords:
 
 
 class TestTheOutputCapIsTheSlots:
-    """The digest has a slot of its own: its ``max_tokens`` — seeded from
-    ``EMAIL_DIGEST_MAX_OUTPUT_TOKENS`` and edited by the admin — is the cap.
+    """The digest has a slot of its own: its ``max_tokens`` — the slot's default
+    (``LLM_DEFAULTS``) unless the admin edits it — is the cap.
     The code passes no cap of its own, so what an administrator types is what
     the model gets; a ``.env`` key here would be a third authority."""
 

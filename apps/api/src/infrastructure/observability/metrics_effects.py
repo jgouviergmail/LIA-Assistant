@@ -184,3 +184,18 @@ decisions_total = Counter(
     "holding only the turns that went well is an account nobody should trust",
     ["outcome", "execution_mode", "source"],
 )
+
+# The runs outside the conversation graph (execution_mode ``direct``), by the
+# surface their row is filed under: ``lia_decisions_total`` says that a
+# background run failed, never which surface broke. Counted per FILING, like
+# ``lia_decisions_total``: a run filed in several segments (a proactive
+# discussion files each of its calls, up to eight measured) is counted at each,
+# which dilutes that surface's share of failures and never inflates it.
+# OutOfTurnRunsFailing reads it (ADR-119 amendment 2026-12-04 b).
+out_of_turn_runs_total = Counter(
+    "lia_out_of_turn_runs_total",
+    "Filings of runs outside the conversation graph, by the surface they are filed "
+    "under (a task type, a slot or a route constant the code names) and how the run "
+    "ended; a run filed in several segments is counted at each",
+    ["surface", "outcome"],
+)

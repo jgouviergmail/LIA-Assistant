@@ -110,8 +110,35 @@ _VOICE_NAMES: Final[frozenset[str]] = frozenset(name for name, _ in GEMINI_VOICE
 #: the tool response »), ``scheduling`` is refused and ``interactionStatus``
 #: reported on Extended Thinking. ``thinking`` is NOT written here: it is the
 #: ADR-245 ladder, one authority. Longest prefix wins; an unknown live model
-#: gets the conservative row.
+#: gets the conservative row. ``video_input``: every one of these reads images
+#: sent as ``realtimeInput.video``, one a second at most (live-guide « Sending
+#: video » and the model comparison, read 2026-12-04).
+#:
+#: Gemini 4 Live (model page, « Thinking in the Live API » and the model
+#: comparison, read 2026-12-04) is ONE endpoint with two lifecycles, chosen by
+#: ``thinkingLevel``. Omitted, it runs its fast default mode, which the vendor
+#: gives as the 3.8 Live migration path: ``BLOCKING`` and ``NON_BLOCKING`` calls,
+#: result scheduling, ``turnComplete`` closing the turn — the row below. At
+#: ``LOW``/``MEDIUM``/``HIGH`` the lifecycle becomes Extended Thinking's
+#: (``NON_BLOCKING`` only, scheduling an error, ``interactionStatus``): a row
+#: that would depend on the chosen level, which this per-model table cannot
+#: state. So no level is offered (its ladder stays empty in
+#: ``core/reasoning_profiles``) and no ``thinkingConfig`` is ever sent. Its
+#: translation sibling never reaches this table: the listing drops it by name.
 _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
+    (
+        "gemini-4-live",
+        LiveModelCapabilities(
+            async_delegation=True,
+            delivery_scheduling=True,
+            reports_idle=False,
+            cancels_on_interruption=True,
+            configurable_vad=True,
+            resumes=True,
+            thinking=False,
+            video_input=True,
+        ),
+    ),
     (
         "gemini-3.8-live-extended-thinking",
         LiveModelCapabilities(
@@ -122,6 +149,7 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=True,
+            video_input=True,
         ),
     ),
     (
@@ -134,6 +162,7 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=False,
+            video_input=True,
         ),
     ),
     (
@@ -146,6 +175,7 @@ _CAPABILITY_RULES: Final[tuple[tuple[str, LiveModelCapabilities], ...]] = (
             configurable_vad=True,
             resumes=True,
             thinking=False,
+            video_input=True,
         ),
     ),
 )

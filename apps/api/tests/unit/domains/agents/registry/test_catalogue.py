@@ -15,7 +15,6 @@ import pytest
 from src.domains.agents.registry.catalogue import (
     AgentManifest,
     AgentManifestAlreadyRegistered,
-    AgentManifestNotFound,
     CatalogueError,
     CostProfile,
     DisplayMetadata,
@@ -473,14 +472,6 @@ class TestCatalogueExceptions:
         assert isinstance(error, Exception)
         assert str(error) == "Test error message"
 
-    def test_agent_manifest_not_found(self):
-        """Test AgentManifestNotFound exception (Lines 483-484)."""
-        error = AgentManifestNotFound("contacts_agent")
-
-        assert isinstance(error, CatalogueError)
-        assert error.agent_name == "contacts_agent"
-        assert "Agent manifest not found: contacts_agent" in str(error)
-
     def test_tool_manifest_not_found(self):
         """Test ToolManifestNotFound exception (Lines 491-492)."""
         error = ToolManifestNotFound("search_contacts_tool")
@@ -508,7 +499,6 @@ class TestCatalogueExceptions:
     def test_exceptions_can_be_caught_as_catalogue_error(self):
         """Test that all custom exceptions can be caught as CatalogueError."""
         exceptions = [
-            AgentManifestNotFound("test"),
             ToolManifestNotFound("test"),
             ToolManifestAlreadyRegistered("test"),
             AgentManifestAlreadyRegistered("test"),
@@ -521,7 +511,6 @@ class TestCatalogueExceptions:
         """Test that all exceptions inherit from Exception."""
         exceptions = [
             CatalogueError("test"),
-            AgentManifestNotFound("test"),
             ToolManifestNotFound("test"),
             ToolManifestAlreadyRegistered("test"),
             AgentManifestAlreadyRegistered("test"),

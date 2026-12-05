@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from src.infrastructure.database.models import BaseModel
+from src.infrastructure.database.models import BaseModel, liveness_attested_column
 
 
 class FocusExecution(BaseModel):
@@ -41,6 +41,7 @@ class FocusExecution(BaseModel):
     usage_state: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     decision_available: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     operator_closed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    liveness_attested: Mapped[bool] = liveness_attested_column()
 
     __table_args__ = (
         CheckConstraint(

@@ -238,3 +238,35 @@ Known limit, written: a key inside a compressed or otherwise encoded binary is
 not found.
 
 Guard: `tests/unit/domains/agents/python_sandbox/egress/test_scrub.py`.
+
+## Amendment 2026-12-04 — a fifth status: a key the person typed for a skill
+
+[ADR-327's amendment of the same day](ADR-327-Skill-Library-And-Third-Party-Skills.md) lets a
+person keep, in a skill's or a plugin's own screen, a key one of its commands needs. It
+travels as every credential of this ADR does — a per-run token the proxy swaps — with three
+additions to the decision above:
+
+- **`skill_key`, a fifth status** (`egress/hosts.py`), after `connector`, `operator` and
+  `grant`, before `unknown`: the host of a key typed for the skill whose command runs is
+  permitted for THAT run, with no question and without the turn's data (the data scope is the
+  minimum over the hosts, and this status reads as « without »). A stronger status keeps its
+  own rule: a grant given « with the data » on the same host still shares it.
+- **The token is read under the variable's own name**, not `LIA_KEY_<CONNECTOR>`, and only
+  when the command DECLARED the key's host (`run.plan_network_run`). Its identity in the run
+  (`skill_key_label`) is one no connector type carries: both share the run's secrets
+  directory.
+- **One rule, two carriers** (`auth_method = "header_or_query"`): nobody but the skill's
+  author knows whether the service reads the key from a header or from the address, so the
+  rule names the declared header AND the query. Measured on iron-proxy 0.49.0 (2026-12-04):
+  one `secrets` rule may name both; a header NAME is matched whatever its case; a token inside
+  a header value is swapped and what precedes it kept (`Bearer `); a token in the query is
+  swapped under any parameter; a header the rule does not name is left alone. **Never in a
+  body** (`match_body` stays off): a service stores and returns what a body carries, so a
+  token placed there would come back to the command as the key itself.
+
+The real key joins the run's secrets, so amendment (b)'s scrub removes it from what the
+command prints and writes. A key shorter than the scrub's bound is never kept:
+`MIN_SECRET_CHARS` is now read by the form's validation too.
+
+Guards: `tests/unit/domains/agents/python_sandbox/egress/test_skill_keys.py`; on the real
+proxy, the section of `scripts/sandbox_egress/probe.py` on a skill's key.

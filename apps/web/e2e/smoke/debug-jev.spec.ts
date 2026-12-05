@@ -1,5 +1,7 @@
 /** Native background calls remain observable independently of chat history. */
-import { test, expect, chatRoutes, idleNotificationStream } from '../fixtures';
+import { test, expect, idleNotificationStream } from '../fixtures';
+import { discussionFixture } from '../fixtures/discussions';
+import { debugObservationFixture } from '../fixtures/debug-observation';
 import type { JevCallTrace } from '../../src/types/jev';
 import { scanPage } from '../a11y/scan';
 
@@ -8,6 +10,7 @@ for (const lng of ['en', 'fr'] as const) {
     page,
     authenticate,
     mockApi,
+    apiNetworkGuard,
   }, testInfo) => {
     const errors: string[] = [];
     const unmatched: string[] = [];
@@ -15,9 +18,11 @@ for (const lng of ['en', 'fr'] as const) {
     page.on('response', response => {
       if (response.status() === 501) unmatched.push(new URL(response.url()).pathname);
     });
-    await authenticate({ language: lng, is_superuser: true });
+    const account = await authenticate({ language: lng, is_superuser: true });
+    const debug = debugObservationFixture(page, apiNetworkGuard);
     let reads = 0;
     let denied = false;
+    let arrived = false;
     const trace: JevCallTrace = {
       id: 'native-call',
       run_id: 'background-meeting-run',
@@ -48,10 +53,10 @@ for (const lng of ['en', 'fr'] as const) {
       cost_eur: 0.00001134,
     };
     await mockApi([
-      ...chatRoutes([]),
+      ...discussionFixture(account.id).routes,
+      ...debug.routes,
       { url: '**/api/v1/habits/presence', json: {} },
       { url: '**/api/v1/telephony/calls*', method: 'GET', json: [] },
-      { url: '**/api/v1/conversations/me', json: { id: '00000000-0000-4000-8000-0000000000ff' } },
       { url: '**/api/v1/notifications/broadcasts/unread', json: { broadcasts: [] } },
       idleNotificationStream,
       { url: '**/api/v1/briefing/companion-context', json: { timezone: 'UTC', weather: null } },
@@ -70,20 +75,33 @@ for (const lng of ['en', 'fr'] as const) {
           await route.fulfill(
             denied
               ? { status: 403, json: { detail: 'Permission denied' } }
-              : { json: { calls: [trace], limit: 30, retention_seconds: 3600 } }
+              : { json: { calls: arrived ? [trace] : [], limit: 30, retention_seconds: 3600 } }
           );
         },
       },
     ]);
     await page.goto(`/${lng}/dashboard/chat`);
     const toggle = page.getByRole('button', {
-      name: lng === 'fr' ? 'Appels JEV' : 'JEV calls',
+      name: lng === 'fr' ? 'Diagnostic d’exécution' : 'Execution diagnostics',
       exact: true,
     });
     await expect(toggle).toBeVisible({ timeout: 60_000 });
     expect(reads).toBe(0);
     await toggle.focus();
     await page.keyboard.press('Enter');
+    // Both capture and reads start before JEV is selected; changing tabs owns neither.
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    expect(debug.counts().created).toBe(2);
+    const beforeArrival = reads;
+    arrived = true;
+    // A native call finishes later while the human execution view stays selected.
+    await expect.poll(() => reads, { timeout: 12000 }).toBeGreaterThan(beforeArrival);
+    await expect(
+      page.getByRole('tab', { name: lng === 'fr' ? 'Étapes' : 'Steps', exact: true })
+    ).toHaveAttribute('aria-selected', 'true');
+    await page
+      .getByRole('tab', { name: lng === 'fr' ? 'Appels JEV' : 'JEV calls', exact: true })
+      .click();
     await page
       .getByText(lng === 'fr' ? 'Détails techniques' : 'Technical details', { exact: true })
       .click();
@@ -97,10 +115,11 @@ for (const lng of ['en', 'fr'] as const) {
     await article
       .getByText(lng === 'fr' ? 'Contexte envoyé' : 'Submitted context', { exact: true })
       .click();
-    await expect(article.locator('pre')).toContainText('<script>');
     const context = article.getByRole('region', {
       name: lng === 'fr' ? 'Contexte envoyé' : 'Submitted context',
     });
+    // A source's markup reads as text in its one scrolling box, and never runs.
+    await expect(context).toContainText('<script>window.jevInjected=true</script>');
     await context.focus();
     await page.keyboard.press('PageDown');
     await expect.poll(() => context.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
@@ -134,10 +153,13 @@ for (const lng of ['en', 'fr'] as const) {
       page.getByRole('alert').filter({ hasText: lng === 'fr' ? 'accès retiré' : 'access removed' })
     ).toBeVisible();
     await expect(page.getByText('background-meeting-run')).toHaveCount(0);
-    await expect(refresh).toBeFocused();
+    await expect(
+      page.getByRole('button', { name: lng === 'fr' ? 'Réessayer' : 'Retry', exact: true })
+    ).toBeFocused();
     denied = false;
     trace.action = 'observed';
     trace.usage = 'observe_journal';
+    trace.observed_result_origin = 'extraction_proposal';
     trace.observed_result = {
       text: '{"action":"create","content":"Synthetic journal proposal"}',
       original_characters: 65,
@@ -162,6 +184,9 @@ for (const lng of ['en', 'fr'] as const) {
     await expect(page.getByText('background-meeting-run', { exact: true })).toBeVisible();
     await toggle.click();
     await expect(page.getByText('background-meeting-run')).toHaveCount(0);
+    const stoppedReads = reads;
+    await page.waitForTimeout(5500);
+    expect(reads).toBe(stoppedReads);
     expect(errors).toEqual([]);
     expect(unmatched).toEqual([]);
   });

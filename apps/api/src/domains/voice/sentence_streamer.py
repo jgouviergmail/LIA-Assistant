@@ -51,6 +51,7 @@ from typing import Any
 import structlog
 
 from src.core.constants import VOICE_TTS_MS_PER_CHAR_HEURISTIC
+from src.domains.voice.engine_watch import EngineFailureWatch
 from src.domains.voice.exceptions import tts_failure_facts
 from src.domains.voice.schemas import (
     AUDIO_MIME_TYPES,
@@ -219,6 +220,11 @@ class ProgressiveSentenceStreamer:
         self._failed: set[int] = set()
         self._next_emit_idx: int = 0
         self._drain_lock: asyncio.Lock = asyncio.Lock()
+        # Whether the engine is down for this stream (engine_watch): one failed
+        # sentence is skipped, as always; once a sentence sent after a known failure
+        # fails too, no new sentence is sent (those in flight end on their own bound)
+        # instead of failing sentence by sentence.
+        self._engine = EngineFailureWatch()
 
         # The end-of-stream sentinel ``None`` MUST be pushed exactly once.
         # Several producers can race to push it (cancel_pending, the last
@@ -321,6 +327,11 @@ class ProgressiveSentenceStreamer:
     def dispatched_sentences(self) -> int:
         return self._dispatched
 
+    @property
+    def engine_down(self) -> bool:
+        """Whether the engine is down for this stream: from then on, nothing was sent."""
+        return self._engine.down
+
     # ------------------------------------------------------------------
     # Internals
     # ------------------------------------------------------------------
@@ -346,10 +357,14 @@ class ProgressiveSentenceStreamer:
         """Spawn a TTS task for the given sentence, if it holds anything to say.
 
         A sentence with nothing to pronounce (:func:`is_speakable`) takes no
-        slot and no call.
+        slot and no call, and neither does any sentence once the engine is down
+        for this stream (:class:`EngineFailureWatch`): it is asked nothing more.
         """
         if not is_speakable(sentence):
             logger.debug("progressive_sentence_unspeakable_skipped", sentence_length=len(sentence))
+            return
+        if self._engine.down:
+            logger.debug("progressive_sentence_skipped_engine_down", sentence_length=len(sentence))
             return
         idx = self._dispatched
         self._dispatched += 1
@@ -360,11 +375,12 @@ class ProgressiveSentenceStreamer:
     async def _synth_and_queue(self, sentence: str, idx: int) -> None:
         """Synthesise the sentence and stage the resulting chunk for in-order
         emission. Errors are logged and the slot is marked as failed so the
-        rest of the stream keeps flowing.
+        rest of the stream keeps flowing — until the engine is down for it.
         """
         chunk: VoiceAudioChunk | None = None
         try:
             audio_b64 = await self._synth(sentence)
+            self._engine.succeeded()
             duration_ms = len(sentence) * VOICE_TTS_MS_PER_CHAR_HEURISTIC
             mime = AUDIO_MIME_TYPES.get(self._audio_format, DEFAULT_AUDIO_MIME_TYPE)
             chunk = VoiceAudioChunk(
@@ -385,6 +401,7 @@ class ProgressiveSentenceStreamer:
                 **tts_failure_facts(exc),
             )
             chunk = None  # mark as failed so the slot is skipped in-order
+            self._engine.failed(idx, sent=self._dispatched)
 
         await self._stage_and_drain(idx, chunk)
 

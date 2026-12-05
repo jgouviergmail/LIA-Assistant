@@ -33,6 +33,7 @@ from src.domains.agents.python_sandbox.egress.grants import load_grants, mark_re
 from src.domains.agents.python_sandbox.egress.hosts import (
     HostDecision,
     InvalidHost,
+    RunKey,
     normalize_hosts,
 )
 from src.domains.agents.python_sandbox.egress.proxy_client import EgressProxyUnavailable
@@ -115,6 +116,7 @@ async def authorize_network(
     items: Mapping[str, Any],
     tool_name: str,
     third_party_skill: bool = False,
+    skill_keys: tuple[RunKey, ...] = (),
 ) -> NetworkRunPlan | NetworkRefusal:
     """Validate, classify, ask or refuse — the plan of a permitted network run.
 
@@ -128,6 +130,10 @@ async def authorize_network(
         third_party_skill: Whether a skill written elsewhere asks (ADR-327):
             the person's connector hosts and their tokens are then withheld,
             and the card says who asks.
+        skill_keys: The keys the person typed for the skill whose command runs
+            (ADR-327 amendment 2026-12-04): their hosts are permitted for this
+            run, and each travels as a token — a third-party skill's too, since
+            the person gave it THAT key, for THAT host.
 
     Returns:
         The plan, or the refusal (or question) the tool returns as is.
@@ -155,7 +161,12 @@ async def authorize_network(
     # — remembered or not (one-shot at the cap), the answer holds for the run.
     grants = {**await load_grants(user_id), **approved_hosts()}
     decision = await decide_hosts(
-        hosts, user_id=user_id, gate=gate, grants=grants, with_connectors=not third_party_skill
+        hosts,
+        user_id=user_id,
+        gate=gate,
+        grants=grants,
+        with_connectors=not third_party_skill,
+        skill_keys=skill_keys,
     )
     if decision.unknown:
         return _unknown_hosts(
@@ -168,7 +179,11 @@ async def authorize_network(
             third_party_skill=third_party_skill,
         )
     return await plan_network_run(
-        decision, run_id=uuid.uuid4().hex[:16], user_id=user_id, gate=gate
+        decision,
+        run_id=uuid.uuid4().hex[:16],
+        user_id=user_id,
+        gate=gate,
+        skill_keys=skill_keys,
     )
 
 

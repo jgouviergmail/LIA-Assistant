@@ -669,11 +669,11 @@ The briefing uses a single LLM slot in `LLM_TYPES_REGISTRY`:
     display_name="Briefing (Greeting + Synthesis)",
     category=CATEGORY_BRIEFING,
     required_capabilities=[],
-    power_tier=POWER_TIER_LOW,
+    power_tier=POWER_TIER_MEDIUM,
 )
 ```
 
-Default config: `openai/gpt-4.1-mini`, `temperature=0.7`, `max_tokens=500`, `timeout_seconds=20.0`. Admin can override via the existing LLM config UI.
+Default config: the slot's entry in `LLM_DEFAULTS` (production's configuration since 2026-12-05). Admin can override via the existing LLM config UI.
 
 Prompts live in `apps/api/src/domains/agents/prompts/v1/`:
 - `briefing_greeting_prompt.txt` — single sentence, max 20 words

@@ -41,7 +41,7 @@ P95 Latency: [XX]s (threshold: 20s)
 Duration: [XX] minutes
 
 ESCALATION REQUIRED
-Dashboard: http://localhost:3000/d/langgraph-framework-observability
+Dashboard: http://localhost:3000/d/15-langgraph-deep
 ```
 
 ---

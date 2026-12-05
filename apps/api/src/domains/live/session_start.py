@@ -36,9 +36,11 @@ from src.domains.live.schemas import (
 )
 from src.domains.live.session_store import LiveSessionRecord
 from src.domains.live.setup_render import render_setup_inputs
+from src.domains.live.video import video_input_for
 from src.domains.voice_sessions.expression import expression_of
 from src.infrastructure.observability.metrics_live import live_mint_total, live_sessions_active
 from src.infrastructure.streaming.live_binding import prepare_live_retirement
+from src.infrastructure.streaming.live_orphans import make_room_for_live
 
 if TYPE_CHECKING:
     from src.domains.live.service import LiveService
@@ -67,6 +69,8 @@ async def start_session(
     connector, provider, chosen, rates = await service._admit(user, mode, language=language)
     await service.db.commit()
     await prepare_live_retirement(user.id)
+    # An awake slot a dead worker left taken is given back before this one is claimed.
+    await make_room_for_live()
     previous = await (await service._store()).get(user.id)
     if previous is not None and not await service._supersede(user, previous, language=language):
         raise_live_session_in_progress(language)
@@ -227,4 +231,5 @@ async def _open_session(
         turn_text_max_chars=LIVE_TURN_TEXT_MAX_CHARS,
         rates=rates,
         session_budget_eur=chosen.session_budget_eur,
+        video=video_input_for(capabilities, rates),
     )

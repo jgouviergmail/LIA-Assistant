@@ -30,7 +30,7 @@ from src.core.i18n import get_language_name, normalize_language, resolve_languag
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
 from src.domains.personalities.service import PersonalityService
 from src.domains.world.messages import literal_text
-from src.domains.world.translation import AccountedCall, accounted_translation
+from src.domains.world.translation import AccountedCall, AnswerRefused, accounted_translation
 from src.domains.world.wire_models import StrictModel
 from src.infrastructure.database.session import get_db_context
 
@@ -207,9 +207,9 @@ def parse_lot(
     lot = _WrittenLot.model_validate_json(raw)
     lines = {line.place: line.text for line in lot.lines}
     if len(lines) != len(lot.lines) or not lines.keys() <= set(asked):
-        raise ValueError("world_remarks_places")
+        raise AnswerRefused("world_remarks_places")
     if any(len(text) > bound for text in lines.values()):
-        raise ValueError("world_remarks_line_length")
+        raise AnswerRefused("world_remarks_line_length")
     return lines
 
 

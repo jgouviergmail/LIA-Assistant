@@ -21,6 +21,7 @@ from src.infrastructure.llm.typesafe_client import (
     NoulCriteria,
     NoulQuestion,
 )
+from tests.helpers.billing_records import pending_calls
 
 pytestmark = pytest.mark.unit
 
@@ -106,7 +107,7 @@ async def test_each_usage_preserves_the_shared_native_contract_and_owns_one_bill
     assert set(json.loads(sent[0].content)["questions"]) == set(answers)
     quota.assert_awaited_once_with(tracker.user_id, layer="jev_decision")
     assert attempt.charge is not None and attempt.charge.input_tokens == 1000
-    calls = tracker.get_llm_calls_breakdown()
+    calls = pending_calls(tracker)
     assert len(calls) == 1
     assert calls[0]["node_name"] == f"jev_{usage.value}"
     assert calls[0]["status"] == ("error" if malformed else "success")

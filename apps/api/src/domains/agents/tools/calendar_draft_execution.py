@@ -54,7 +54,7 @@ async def execute_event_draft(
     """
     Execute an event draft: actually create the calendar event.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
 
     Args:
         draft_content: Dict with event content from draft
@@ -214,7 +214,7 @@ async def execute_event_update_draft(
     """
     Execute an event update draft: actually update the calendar event.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
 
     Args:
         draft_content: Dict with update content from draft
@@ -349,7 +349,7 @@ async def execute_event_delete_draft(
     """
     Execute an event delete draft: actually delete the calendar event.
 
-    Called by DraftCritiqueInteraction.process_draft_action() when user confirms.
+    Called by the draft executor (``services/draft_executor.py``) once the person confirms.
 
     Args:
         draft_content: Dict with delete content from draft

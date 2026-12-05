@@ -693,12 +693,12 @@ for model in models_to_test:
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **LangGraph Agents Observability** - `http://localhost:3000/d/agents-langgraph`
+- **LangGraph Agents Observability** - `http://localhost:3000/d/07-agents-pipeline`
   - Panel: "Time to First Token (P50/P95/P99)" - TTFT distribution
   - Panel: "TTFT by Intention" - Breakdown by user intent
   - Panel: "Router Latency" - Router decision time
 
-- **LLM Tokens & Cost** - `http://localhost:3000/d/llm-tokens-cost`
+- **LLM Tokens & Cost** - `http://localhost:3000/d/05-llm-tokens-cost`
   - Panel: "Prompt Tokens Distribution" - Context size impact
   - Panel: "LLM API Latency" - External API performance
 

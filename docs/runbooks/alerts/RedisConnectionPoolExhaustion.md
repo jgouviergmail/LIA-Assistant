@@ -19,8 +19,9 @@ sum(increase(redis_rate_limit_errors_total{error_type="MaxConnectionsError"}[10m
 The rule watches the **direct failure signal**: the global HTTP rate limiter
 runs on every request, so a `MaxConnectionsError` recorded there means the
 pool is really exhausted, not merely busy. History: a utilisation-ratio rule
-(`100 * (1 - available/size) > 142.5`) existed in the legacy, **disabled**
-`alerts.yml` — a 0-100 ratio can never exceed 142.5, so it could never fire;
+(`100 * (1 - available/size) > 142.5`) existed in the legacy `alerts.yml`, never
+loaded and removed on 2026-12-04 — a 0-100 ratio can never exceed 142.5, so it could
+never have fired;
 the 2026-08-14/15 exhaustion incident (hours of MaxConnectionsError across
 SSE, caches and scheduler leadership) raised no alert at all. The gauges
 (`redis_connection_pool_available_current` / `_size_current`) remain useful
@@ -542,7 +543,7 @@ async def get_redis():
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **Redis Rate Limiting** - `http://localhost:3000/d/redis-rate-limiting`
+- **Redis Rate Limiting** - `http://localhost:3000/d/04-http-api`
   - Panel: "Connection Pool" - Utilization percentage
   - Panel: "Available Connections" - Real-time available count
   - Panel: "Connection Errors" - Timeout/exhaustion errors

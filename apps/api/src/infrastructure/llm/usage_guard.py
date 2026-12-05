@@ -59,9 +59,9 @@ LLM_CHOKEPOINTS: tuple[tuple[str, str], ...] = (
     ("infrastructure/llm/jev_runtime.py", "choose_many_with_jev"),
     ("infrastructure/llm/invoke_helpers.py", "invoke_with_instrumentation"),
     # The INNERMOST door, not its retry wrapper: ``get_structured_output`` is
-    # public and nine modules call it directly, bypassing the wrapper entirely
-    # (``open_loop_extractor`` and ``evaluation_pipeline`` among them). Naming
-    # the wrapper guarded one path and left its sibling open, in the same file.
+    # public and modules call it directly, bypassing the wrapper entirely
+    # (``open_loop_extractor`` among them). Naming the wrapper guarded one
+    # path and left its sibling open, in the same file.
     ("infrastructure/llm/structured_output.py", "get_structured_output"),
 )
 

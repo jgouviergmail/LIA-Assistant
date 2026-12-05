@@ -535,6 +535,60 @@ stateDiagram-v2
   `live_session_wakes_total{provider,reason,outcome}`, `live_sessions_standby`; three panels on
   dashboard 30.
 
+## The camera (ADR-299 amendment 2026-12-04)
+
+A model that SEES may be shown the person's camera — the webcam on a desktop, the phone's
+camera in the web app and in the shells — while it talks with them.
+
+- **Offered by the start, never by the browser alone**: `domains/live/video.py::video_input_for`
+  publishes `LiveConnectionStartResponse.video` (`LiveVideoInput`: `frame_interval_ms`,
+  `max_edge_px`, `jpeg_quality`, `resolution`) only where `LIVE_VIDEO_ENABLED` is on, the model
+  declares `LiveModelCapabilities.video_input`, and the session's `LiveRates` carry
+  `video_input_unit_price`. A missing fact = no field = no camera control.
+- **The image rate is a tariff column** (`llm_model_pricing.video_input_unit_price`, migration
+  `c63f9e1ad2b8`): the admin form and its table, the workbook (a cell emptied clears it), the
+  pricing cache, `LiveRates`. Token-billed units only, like the audio pair.
+- **One owner** (`lib/live/session-camera.ts`, `LiveCamera`, held by the controller): off at
+  every start; `toggleCamera()` turns it on only while the session is `live`; `switchCamera()`
+  reopens on the other side where `countCameras()` saw two AND the open track reports its
+  `facingMode` (a phone; a desktop webcam reports none, so « the other side » could reopen the
+  same one); `stop()` at the standby, at every close, and when the page is hidden with the camera
+  on — one still opening is let land (a system permission sheet can hide the page; a page that
+  stays hidden sleeps past the grace, the camera with it); `interrupt()` when the PROVIDER closes
+  a connection the session resumes: the resumed connection gets no image (production 2026-12-04:
+  every image the provider refused closed it again, eleven reconnections in forty seconds, until
+  the per-account credential limit ended the session). A start that resolves after a change of
+  mind is released at once (a generation counter). A refusal is published once, by its kind
+  (`denied` for `NotAllowedError` / `SecurityError`, `unavailable` otherwise, `interrupted` for a
+  lost connection), for one toast.
+- **Still images** (`lib/live/camera-capture.ts`): `getUserMedia({audio: false, video:
+  {facingMode: {ideal}}})` into an off-screen video, drawn on a canvas bounded to `max_edge_px`,
+  encoded as JPEG at `jpeg_quality`; the first image at once, then one per `frame_interval_ms`;
+  one encode at a time (a slow device skips a frame, never queues one). The side reported is the
+  track's own `facingMode` when the browser gives one, else the side asked: the preview mirrors
+  the camera that opened. The controller sends an image only while the session is `live`.
+- **The wire** (`lib/live/transports/gemini-ws.ts::sendVideoFrame`): `{realtimeInput: {video:
+  {mimeType: 'image/jpeg', data}, mediaResolution: {level}}}` — the resolution with EACH image,
+  so the setup of a session that never shows anything is unchanged. `mediaResolution` is the
+  MediaResolution MESSAGE: measured on a real gemini-3.8-live session (2026-12-04, the owner's
+  key, approved), the bare enum the first release sent closed the socket at the first image
+  (1007 « Invalid value at 'realtime_input.media_resolution' »); `{level}` is accepted and
+  applied — 266 image tokens at `low` and `medium` alike, 540 at `high`, the same at 640×480 and
+  768×576. A transport whose provider reads no image has no `sendVideoFrame`.
+- **A provider close is said**: the controller keeps the provider's last close word
+  (`close 1007: …`) and sends it as the end's `detail` when nothing else explains the end — a
+  failed resumption reads `reconnect failed after close …` in the API's log.
+- **The meter**: `promptTokensDetails` entries of modality `VIDEO` or `IMAGE` count as
+  `videoIn`, priced at `video_input_unit_price`; image tokens with no image rate make the cost
+  read unavailable.
+- **What the person sees**: the band's camera button (`live.camera.toggle`, one constant name,
+  `aria-pressed`, hidden asleep or where nothing is offered), the preview (mirrored for the
+  front camera) with its witness `live.camera.on_notice`, the « other camera » button where
+  there are two (`components/live/LiveCamera.tsx`).
+- **Shells**: Android declares `CAMERA` (the WebView's video capture is granted only then) with
+  `android.hardware.camera` not required; iOS's `NSCameraUsageDescription` names the photo and
+  the live camera.
+
 ## Backend (`apps/api/src/domains/live/`)
 
 | File | Role |
@@ -546,11 +600,12 @@ stateDiagram-v2
 | `service.py` | `LiveService`: the session lifecycle — the session claim (Redis owner token, instance cap, mint rate limit; a new start by the same account SUPERSEDES the session it holds), the mint with the rendered mandate (a nonce kept on the record for an `offer` connection; LIA's inner state read through the psyche engine's own block), credential renewal for the SAME record, the offer exchange (nonce consumed BEFORE the provider is asked), the extension (re-mint on `token` only), turn archiving, the closing card with EXACT figures, the decision row, the learning pass. **The cap is the MODEL's** (`session_max_minutes`), and `0` means the cap ROLLS: the credential and the record still carry one (a slice of `LIVE_EXTENSION_MINUTES` — a provider token cannot outlive its expiry, and a key with no TTL is never written) that the client renews in silence; the record says so (`unlimited_cap`), a renewal is never counted as the person's extension (the card would say « extended 5 times » about a session nobody prolonged) and the metric names the kind (`live_session_extensions_total{kind=explicit|rolling}`). The start hands the client the model's `idle_timeout_seconds` (`0`: no silence clock at all). |
 | `mandate.py` | The live system prompt (`prompts/v1/live_system_prompt.txt`) rendered with the person's name, language, local time, the voice sessions' **personality block** (ADR-373), the **cue block** of a `cues` session, **LIA's inner state** (`{psyche_block}`: the psyche engine's own `<InnerVoice>` block, the one the reminders and the proactive messages carry — placed verbatim when the engine hands one, nothing said otherwise) and ONE delegation verb per wire (`delegate_by_call` / `delegate_native`, `live_lines.txt`); the delegation block per wire and capability; the **delivery-note rule** (`tone_note_call` / `tone_note_native`, emitted only under `EXPRESSIVITY_ENABLED`); the `send_to_lia` declaration (`NON_BLOCKING`); the bridge lines; the **tone lines** (`live_tone_lines.txt`, one per register of `TONE_REGISTERS`, a guard holds the file complete and closed); the sample's greeting. |
 | `providers/protocol.py` | `LiveProvider` (`connection`, `delegation_wire`, `billing` — `tariff` or `vendor` —, `default_model`, models, voices, `knows_voice`, `thinking_levels_of`, `capabilities_of`, `build_setup`, `mint`, `sample_voice`, `probe`), `OfferExchanging` (`exchange_offer`) for `offer` connections, `VendorBilling` (`conversation_bill`) for a `vendor`-billed provider, `AgentSyncing` (`sync_agent`) for a provider whose sessions run on the person's agent, and the setup-inputs pair (`setup_inputs_to_dict` / `setup_inputs_from_dict`, pinned by a round-trip equality test — a DIRECT session keeps `direct_tools` and no `tool_declaration`). `LiveModelCapabilities` gained `direct_tools` and `portal_voice` (wave 4), then `vendor_billed` (2026-09-20). |
-| `providers/gemini.py` | Gemini: the ephemeral token (`uses=1`, constrained), the documented capability rows per family, the vendored voices, the TTS sample. The listing lives in `infrastructure/llm/providers/gemini_live_listing.py`, shared with the API-key verifier so `connectors` never imports `live`. **No `enableAffectiveDialog`, on purpose** (measured 2026-09-19, see below; a negative test pins it). |
+| `providers/gemini.py` | Gemini: the ephemeral token (`uses=1`, constrained), the documented capability rows per family, the vendored voices, the TTS sample. Gemini 4 Live (read 2026-12-04, priced by migration `d4f7a2c9e1b3`) runs its fast default mode alone: a `thinkingLevel` would switch it to Extended Thinking's lifecycle (`NON_BLOCKING` only, no scheduling, `interactionStatus`), which a per-model row cannot state, so no level is offered and none is sent. The listing lives in `infrastructure/llm/providers/gemini_live_listing.py`, shared with the API-key verifier so `connectors` never imports `live`. **No `enableAffectiveDialog`, on purpose** (measured 2026-09-19, see below; a negative test pins it). |
 | `providers/openai_live.py`, `providers/openai_live_socket.py` | GPT-Live: the `session` object with `delegation: {type: client}`, the nonce as credential, the offer exchange (`POST /v1/live/sessions`), the twelve vendored voices, the probe and the sample over a server-side WebSocket (input silence at real-time pace, the sentence through an instruction append, the continuous output trimmed by `infrastructure/media/pcm.py`). The listing lives in `infrastructure/llm/providers/openai_live_listing.py` (a transcription model under the live prefix is dropped). |
 | `providers/elevenlabs_live.py` | ElevenLabs Agents (wave 4): the agents as models (`label` = the agent's name; the listing in `infrastructure/llm/providers/elevenlabs_live_listing.py`, shared with the key verifier so `connectors` imports neither `live` nor `telephony`), the initiation frame with the prompt and an empty greeting, the signed URL as credential, `expression_dialect` (the agent's speaking engine), `sync_agent` (the frame's permission merged, the default persona off and the palette where they drifted, client tools by fingerprint of their bodies, a recorded set held against the workspace and repaired before the attach, `tool_ids` = EXACTLY this session's set, what LIA left released without force), the probe over aiohttp after granting the frame's permission, no sample (`portal_voice`). The agent doors it needs (`get_agent`, `signed_url`, `patch_agent`, `create_tool`, `update_tool`, `set_agent_tool_ids`, `list_tools`, `release_tool`) are the phone's `telephony/client.py`, and the verification of a set the phone's `telephony/workspace_tools.py`. |
 | `direct_mandate.py`, `tool_door.py` | The DIRECT session (wave 4, above): the mandate, the declarations, the context block; the tool door. |
 | `session_store.py` | `LiveSessionRecord` (claim + record, `live:session`, USER_RUNTIME; TTL = cap + `LIVE_SESSION_RECORD_GRACE_SECONDS` awake, the standby bound + the same grace asleep — `life_seconds`; `nonce` / `nonce_until` for an offer connection; `mode`; the standby fields `standby_since`, `awake_since`, `awake_seconds`, `standbys`, `provider_conversation_ids`, pinned by the round-trip test; `rewrite` under the claim), the active set (`live:active`, GLOBAL), the standby set (`live:standby`, GLOBAL, the gauge's source), the lookup budget of a direct session (`live_tools:<session>`, USER_RUNTIME), a direct session's kept turns (drained atomically at a standby) and the fates of its standby relays (a list of its own). |
+| `video.py` | `video_input_for`: the camera's policy of a session, published only where the deployment allows it, the model sees and the tariff prices an image (amendment 2026-12-04, above). |
 | `standby.py`, `session_end.py`, `setup_render.py` | The standby and the wake (ADR-329, above); the end, measured on the time awake with the sleeps named; the setup rendered at an instant, ONE function for the start and every wake. Extracted from `service.py`, which only routes to them. |
 | `summary.py`, `learning.py`, `preferences.py`, `errors.py` | As in ADR-299: the exact figures of the card, the learning pass, the four reflexes plus the provider choice, the coded refusals (`credential_invalid` for a used or stale nonce). |
 | `infrastructure/observability/metrics_live.py` + dashboard 30 | Sessions by outcome, mints by outcome (`mode_unsupported` among them), active sessions, duration, extensions by kind (`explicit` / `rolling`), voice samples, **offer exchanges**, archived exchanges, **direct-session lookups** by provider and outcome. |
@@ -571,6 +626,7 @@ stateDiagram-v2
 |---|---|
 | `lib/live/types.ts` | The wire contracts, mirrors of `domains/live/schemas.py` (`LiveCredential.connection`, `LiveConnectOptions.exchangeOffer`, `LiveModelCapabilities`). |
 | `lib/live/transport.ts`, `lib/live/transports/{gemini-ws,openai-webrtc,elevenlabs-ws,elevenlabs-webrtc,index}.ts` | The `LiveTransport` seam (intentions, never frames) and the four transports; `createLiveTransport(provider, audioTransport)` — ElevenLabs over WebRTC on iOS, its audio `managed` by the vendor SDK. A `LiveDelegation` carries the CALL itself (`call: {name, args}`) on a tool wire, so a direct session reads the tool's name where a delegated one reads the request. |
+| `lib/live/camera-capture.ts`, `lib/live/session-camera.ts`, `components/live/LiveCamera.tsx` | The camera (amendment 2026-12-04, above): still JPEG images at the published interval; `LiveCamera`, its one owner (on, switch, stop, the refusal's kind); the band's button, preview and witness. |
 | `lib/live/request-composer.ts` | The request of a native delegation, from the input transcript. |
 | `lib/live/providers.ts` | The providers the browser speaks: id, connector type, brand, billed account — read by the settings, the connector form and its group; held equal to the API's `PROVIDERS` by the cross-stack guard. `LIVE_PORTAL_VOICE` (`agent`), the sentinel stored for a portal-voiced model, held equal to `ELEVENLABS_LIVE_PORTAL_VOICE`. |
 | `lib/live/pcm-player.ts`, `lib/live/mic-capture.ts` | Gapless PCM playback (Gemini) through ONE `AudioWorkletNode` reading a queue of chunks continuously (linear resampling ACROSS chunk boundaries, an exact `drained` report from the render thread, a flush inside the worklet) — never one `AudioBufferSourceNode` per chunk: that shape is the one Chrome 152 (152.0.7977.83, the owner's build) sometimes renders with a 128-sample block repeated ~100 times at a chunk start, the « biiiip » heard on every session (see Measured). The microphone as PCM chunks through the shared worklet, or the bare stream a native transport carries (`pcm: false`). |
@@ -622,6 +678,9 @@ SLEEPS. `LIVE_STANDBY_MAX_SECONDS` (default `LIVE_STANDBY_MAX_SECONDS_DEFAULT`, 
 `LIVE_MINT_RATE_LIMIT_*` (the voice sample shares its family), `LIVE_DELEGATION_TIMEOUT_SECONDS`,
 `LIVE_DELEGATION_RESULT_MAX_TOKENS`, `LIVE_CONTEXT_TRIGGER_TOKENS` / `LIVE_CONTEXT_TARGET_TOKENS`,
 `LIVE_PROBE_TIMEOUT_SECONDS` (the probe, the sample's start, the SDP exchange, the Gemini sample's synthesis),
+`LIVE_VIDEO_ENABLED` / `LIVE_VIDEO_FRAME_INTERVAL_MS` (1000–10000, never faster than the vendor's one image a second) /
+`LIVE_VIDEO_MAX_EDGE_PX` (256–2048) / `LIVE_VIDEO_JPEG_QUALITY` (0.3–0.95) / `LIVE_VIDEO_RESOLUTION` (`low`, `medium`,
+`high`) — the camera's policy, published in the start's `video` rather than here, because it is the session's,
 `LIVE_VOICE_SAMPLE_MODEL` (a model the Gemini TTS client speaks — never a preview Google dates for shutdown: the deprecated-model guard reads its default), `LIVE_SESSION_BUDGET_EUR_MAX` (100, the most a connector's optional
 per-session ceiling may be). Every refusal is coded (`connector_missing`, `session_in_progress`,
 `instance_busy`, `mint_rate_limited`, `provider_refused`, `voice_unknown`,
@@ -662,6 +721,15 @@ listed worker has been stopped and verified may `close` be used, supplying one
 `--confirm-worker-stopped <boot-uuid>` for every listed boot. Closing releases
 the reservation, not a claim that the provider succeeded; unknown external
 results and an interrupted transcript are not reconstructed or replayed.
+
+A contribution whose creation the server attested (`liveness_attested`) needs no
+operator once its worker boot's PostgreSQL session is gone: the next Live start
+or reset of the account, its training Live start or run, its erasure, or a start
+or wake that finds every awake slot taken closes that dead boot's contributions
+with the same transition (`infrastructure/streaming/live_orphans.py`, ADR-378
+amendment 2026-12-04). The reservation closes too when it was closing,
+quarantined, or never finished opening; a running session keeps its browser.
+A contribution a living worker marked unknown keeps the operator path.
 
 Upgrade rollout must drain workers running the earlier code before activating
 the new lifecycle: those workers do not register durable contributions. Apply

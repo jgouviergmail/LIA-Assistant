@@ -168,15 +168,17 @@ All settings in `ConnectorsSettings` (`core/config/connectors.py`):
 | `APPLE_IMAP_PORT` | `993` | IMAP server port (SSL) |
 | `APPLE_SMTP_HOST` | `smtp.mail.me.com` | SMTP server hostname |
 | `APPLE_SMTP_PORT` | `587` | SMTP server port (STARTTLS) |
-| `APPLE_SMTP_DAILY_LIMIT` | `1000` | Max messages per day (Apple-imposed) |
-| `APPLE_SMTP_MAX_RECIPIENTS` | `500` | Max recipients per message |
-| `APPLE_SMTP_MAX_SIZE_MB` | `20` | Max message size in MB |
 | `APPLE_CALDAV_URL` | `https://caldav.icloud.com` | CalDAV discovery URL |
 | `APPLE_CARDDAV_URL` | `https://contacts.icloud.com` | CardDAV discovery URL |
 | `APPLE_CONNECTION_TIMEOUT` | `30.0` | Connection timeout (seconds) |
 | `CLIENT_RATE_LIMIT_APPLE_PER_SECOND` | `5` | Max API requests per second per user |
 | `APPLE_CONTACTS_CACHE_TTL` | `600` | Full contacts list Redis cache TTL (seconds) |
 | `APPLE_EMAIL_MESSAGE_CACHE_TTL` | `60` | Individual IMAP message Redis cache TTL (seconds) |
+
+Apple's own sending limits — 1,000 messages a day, 500 recipients and 20 MB per
+message — are not settings: the message size is checked before sending
+(`APPLE_MAIL_MESSAGE_MAX_BYTES`), the other two are Apple's refusal, which the client
+reports as such.
 
 ---
 

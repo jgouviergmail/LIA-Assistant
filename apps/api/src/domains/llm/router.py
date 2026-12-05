@@ -43,6 +43,7 @@ from src.domains.llm.service import (
     AudioRatesMergeError,
     LLMModelService,
     TimeSlotsUnitMismatchError,
+    VideoRateMergeError,
 )
 from src.domains.users.models import AdminAuditLog, User
 from src.infrastructure.cache.pricing_cache import refresh_and_publish_pricing_cache
@@ -67,6 +68,7 @@ def _pricing_to_response(pricing: LLMModelPricing) -> ModelPriceResponse:
             "output_unit_price": pricing.output_unit_price,
             "audio_input_unit_price": pricing.audio_input_unit_price,
             "audio_output_unit_price": pricing.audio_output_unit_price,
+            "video_input_unit_price": pricing.video_input_unit_price,
             "pricing_unit": pricing.pricing_unit.value,
             "effective_from": pricing.effective_from,
             "is_active": pricing.is_active,
@@ -444,10 +446,10 @@ async def update_pricing(
         model, new_pricing = await service.update(model_name, data)
     except LookupError:
         raise_pricing_not_found(model_name)
-    except (TimeSlotsUnitMismatchError, AudioRatesMergeError) as exc:
-        # Merged state pairs time slots with an audio unit, or breaks the audio
-        # pair — a 400, caught BEFORE plain ValueError whose handler answers
-        # 409 already_exists.
+    except (TimeSlotsUnitMismatchError, AudioRatesMergeError, VideoRateMergeError) as exc:
+        # Merged state pairs time slots or an image rate with an audio unit, or
+        # breaks the audio pair — a 400, caught BEFORE plain ValueError whose
+        # handler answers 409 already_exists.
         raise_invalid_input(str(exc))
     except ValueError:
         # Rename target conflicts with an existing model.

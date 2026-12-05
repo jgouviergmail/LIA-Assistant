@@ -62,9 +62,6 @@ logger = get_logger(__name__)
 # CONFIGURATION CONSTANTS (defaults, can be overridden via settings)
 # =============================================================================
 
-# Legacy thresholds (kept for backwards compatibility, not used in selection)
-DEFAULT_HARD_THRESHOLD = 0.70
-DEFAULT_SOFT_THRESHOLD = 0.60
 DEFAULT_MAX_TOOLS = 8
 
 # Softmax Temperature Calibration (AFTER min-max stretching)

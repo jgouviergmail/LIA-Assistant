@@ -320,6 +320,8 @@ class DevOpsService:
         )
 
         start_time = time.monotonic()
+        # What the timeout handler stops; none exists while the launch itself can time out.
+        launched: asyncio.subprocess.Process | None = None
 
         try:
             logger.info(
@@ -340,6 +342,7 @@ class DevOpsService:
                 stderr=asyncio.subprocess.PIPE,
                 cwd=working_dir,
             )
+            launched = process
 
             # Read stdout line by line for streaming progress
             result_line: str | None = None
@@ -397,8 +400,8 @@ class DevOpsService:
             return self._parse_claude_output(raw_output, duration_ms, max_output_chars)
 
         except TimeoutError:
-            if process and process.returncode is None:
-                process.kill()
+            if launched is not None and launched.returncode is None:
+                launched.kill()
             duration_ms = int((time.monotonic() - start_time) * 1000)
             logger.warning("devops_command_timeout", mode="local", timeout=timeout)
             self._emit_progress(side_channel_queue, "⏱️ Timeout", f"Exceeded {timeout}s")

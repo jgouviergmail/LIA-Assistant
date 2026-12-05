@@ -19,6 +19,7 @@ from src.core.exceptions import (
     BaseAPIException,
     ResourceNotFoundError,
     ValidationError,
+    raise_structured_validation_error,
 )
 
 #: What an import refusal means to a caller that names its own refusals — the
@@ -324,4 +325,62 @@ def raise_url_import_not_skill_content() -> NoReturn:
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail="url_not_skill_content: expected a .zip package or a SKILL.md file",
         log_event="skill_url_import_not_skill_content",
+    )
+
+
+# ----------------------------------------------------------------------
+# Skill keys (ADR-327 amendment 2026-12-04)
+# ----------------------------------------------------------------------
+
+
+def raise_skill_key_not_found() -> NoReturn:
+    """Raise 404 for a key the scope does not keep.
+
+    The name stays out of the refusal: it is the person's own wording.
+
+    Raises:
+        ResourceNotFoundError: 404 Not Found.
+    """
+    raise ResourceNotFoundError(
+        resource_type="skill_key", resource_id="key", detail="Skill key not found"
+    )
+
+
+def raise_skill_key_invalid(field: str, reason: str) -> NoReturn:
+    """Raise 422 for a key the screen must correct, by the field at fault.
+
+    Args:
+        field: ``name``, ``host``, ``header_name`` or ``value``.
+        reason: The stable code of what is wrong with it (``malformed``,
+            ``reserved``, ``empty``, ``too_short``, ``too_long``).
+
+    Raises:
+        StructuredValidationError: 422, typed ``skill_key_<field>_<reason>`` —
+            what the screen translates; never the value typed.
+    """
+    raise_structured_validation_error(
+        error_type=f"skill_key_{field}_{reason}",
+        loc=["path" if field == "name" else "body", field],
+        msg=f"The key's {field} is not acceptable ({reason}).",
+        input_value=None,
+        ctx={"field": field, "reason": reason},
+    )
+
+
+def raise_skill_keys_limit_reached(max_keys: int) -> NoReturn:
+    """Raise 422 when a skill or a plugin already keeps as many keys as it may.
+
+    Args:
+        max_keys: The ceiling the instance publishes (``0``: the feature is off).
+
+    Raises:
+        StructuredValidationError: 422 ``skill_keys_limit_reached``, or
+            ``skill_keys_disabled`` when the instance keeps none at all.
+    """
+    raise_structured_validation_error(
+        error_type="skill_keys_limit_reached" if max_keys > 0 else "skill_keys_disabled",
+        loc=["path", "name"],
+        msg=f"A skill or a plugin keeps at most {max_keys} keys.",
+        input_value=None,
+        ctx={"max_keys": max_keys},
     )

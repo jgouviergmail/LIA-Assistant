@@ -81,7 +81,7 @@
   "entries": {
     "398": {
       "title": "Les propositions de rédaction se rattachent à une version",
-      "summary": "LIA travaille à partir d’une version enregistrée. La personne examine le passage avant d’accepter la modification. L’original et les versions précédentes restent disponibles."
+      "summary": "LIA travaille à partir d’une version enregistrée. La personne examine le passage avant d’accepter la modification. L’original et les versions précédentes restent disponibles. Dans un document Word, LIA place aussi une image ou un graphique des chiffres sélectionnés, et l’historique montre chaque version sur sa page mise en forme."
     },
     "350": {
       "title": "Partager une capacité sans ses identifiants",
@@ -277,7 +277,7 @@
     },
     "46": {
       "title": "Des tâches de fond planifiées",
-      "summary": "Taux de change, nettoyage des souvenirs, envoi des rappels : certaines tâches doivent tourner seules. Un ordonnanceur asynchrone les lance selon des expressions cron, s'arrête proprement et publie ses métriques."
+      "summary": "Taux de change, nettoyage des souvenirs, envoi des rappels : certaines tâches doivent tourner seules. Un ordonnanceur asynchrone les lance selon des expressions cron, s'arrête proprement et publie ses métriques. Un agenda montre aux administrateurs chaque tâche, sa fréquence et sa prochaine exécution, tel que le publie le seul processus qui les lance."
     },
     "47": {
       "title": "Google Workspace, une seule intégration",
@@ -569,7 +569,7 @@
     },
     "119": {
       "title": "Des alertes qui réveillent vraiment",
-      "summary": "L'alerting avait été désactivé sans décision écrite. Un noyau minimal d'alertes vitales repart, évaluées par Prometheus et envoyées par e-mail, chacune avec sa procédure."
+      "summary": "L'alerting avait été désactivé sans décision écrite. Un noyau minimal d'alertes vitales repart, évaluées par Prometheus et envoyées par e-mail, chacune avec sa procédure. Le noyau couvre aussi les tours qui échouent, les points de sauvegarde, les rappels OAuth refusés et les connexions saturées : chaque alerte y entre avec ses cas de test, et chaque environnement charge ses propres seuils."
     },
     "120": {
       "title": "« Chez mon frère » ne mène plus n'importe où",
@@ -929,7 +929,7 @@
     },
     "209": {
       "title": "Un panneau de debug chronologique",
-      "summary": "Le panneau de debug affichait les étapes dans le désordre. Chaque appel porte désormais son instant mesuré depuis le début du run, et le panneau suit l'ordre réel d'exécution."
+      "summary": "Les tentatives et invocations restent distinctes dans l'ordre des événements reçus. L'observation est liée à la visibilité, les durées et coûts inconnus restent inconnus, et les registres sont relus explicitement sans modifier le travail de l'assistant."
     },
     "210": {
       "title": "Une action ne se rejoue pas",
@@ -953,7 +953,7 @@
     },
     "215": {
       "title": "Installer LIA chez soi",
-      "summary": "Un installateur guidé construit l'application localement ou utilise des images vérifiées par empreinte, et ne lit jamais un secret ailleurs que sur l'entrée standard."
+      "summary": "Un installateur guidé construit l'application localement ou utilise des images vérifiées par empreinte, et ne lit jamais un secret ailleurs que sur l'entrée standard. Une installation neuve part de la configuration de modèles que fait tourner la production : les défauts du code sont cette configuration, et aucune ligne n’est écrite pour eux."
     },
     "216": {
       "title": "Un plafond pour toute l'instance",
@@ -1161,7 +1161,7 @@
     },
     "267": {
       "title": "Ollama en fournisseur natif",
-      "summary": "Ollama est servi par son client natif, et son serveur déclare lui-même ce que ses modèles savent faire : outils, vision, raisonnement, taille de contexte."
+      "summary": "Ollama est servi par son client natif, et son serveur déclare lui-même ce que ses modèles savent faire : outils, vision, raisonnement, taille de contexte. Le serveur de l’instance peut aussi lire les réponses à voix haute et transcrire la parole, avec les voix de son modèle, sans rien facturer."
     },
     "268": {
       "title": "Un moteur de récurrence, un rappel qui se répète",
@@ -1289,7 +1289,7 @@
     },
     "299": {
       "title": "Le mode Live : parler en temps réel",
-      "summary": "Un modèle vocal écoute et répond dans le même souffle, sur ta propre clé ; chaque demande de données ou d'action est déléguée au moteur de LIA, avec les mêmes règles que le chat."
+      "summary": "Un modèle vocal écoute et répond dans le même souffle, sur ta propre clé ; chaque demande de données ou d'action est déléguée au moteur de LIA, avec les mêmes règles que le chat. Avec un modèle qui voit, la personne peut aussi lui montrer sa caméra : des images fixes, une par seconde au plus, seulement pendant la session et éteintes à chaque démarrage."
     },
     "300": {
       "title": "Un deuxième fournisseur Live",
@@ -1381,7 +1381,7 @@
     },
     "322": {
       "title": "Une routine a une seule horloge",
-      "summary": "Une routine suit soit une planification, soit une condition — jamais les deux : on choisit d'abord quand elle s'exécute, et seuls les champs de ce choix s'affichent. Une routine qui attend quelque chose n'a plus d'horaire : LIA vérifie la condition elle-même, jour et nuit, jusqu'à un dernier jour facultatif. Elle ne s'exécute que sur un fait nouveau, jamais deux fois pour le même, dans une limite quotidienne."
+      "summary": "Une routine suit soit une planification, soit une condition — jamais les deux : on choisit d'abord quand elle s'exécute, et seuls les champs de ce choix s'affichent. Une routine qui attend quelque chose n'a plus d'horaire : LIA vérifie la condition elle-même, jour et nuit, jusqu'à un dernier jour facultatif. Elle ne s'exécute que sur un fait nouveau, jamais deux fois pour le même, dans une limite quotidienne. Une condition peut aussi porter sur ce que LIA garde elle-même — un article de News, un SMS reçu, une mesure de santé, un ticket du Workboard — ou sur l'anniversaire d'un contact."
     },
     "323": {
       "title": "Chaque phrase dans ta langue",
@@ -1401,7 +1401,7 @@
     },
     "327": {
       "title": "Une skill venue d'ailleurs est lue comme une donnée, et la bibliothèque installe ce qu'on a lu",
-      "summary": "On peut chercher des skills sur skills.sh ou à une adresse GitHub, lire chacune avant de l'installer et la garder à jour ; l'installation reprend exactement le commit lu, chaque fichier vérifié. Une skill écrite ailleurs tourne à part, avec ses seuls fichiers : jamais les connecteurs de la personne, ni image ni contenu web dans ses réponses. Une skill peut exécuter ses propres commandes dans une copie jetable de son dossier, le réseau seulement vers les hôtes permis, et celle que le chat écrit n'entre qu'au clic de la personne."
+      "summary": "On peut chercher des skills sur skills.sh ou à une adresse GitHub, lire chacune avant de l'installer et la garder à jour ; l'installation reprend exactement le commit lu, chaque fichier vérifié. Une skill écrite ailleurs tourne à part, avec ses seuls fichiers : jamais les connecteurs de la personne, ni image ni contenu web dans ses réponses. Une skill peut exécuter ses propres commandes dans une copie jetable de son dossier, le réseau seulement vers les hôtes permis, et celle que le chat écrit n'entre qu'au clic de la personne. Une personne peut confier à une skill, ou à toutes celles d’un plugin, ses propres clés d’API : chiffrées, jamais réaffichées, chacune envoyée à un seul hôte."
     },
     "328": {
       "title": "Le heartbeat n'a plus de quota quotidien : chaque passage atteint la décision",
@@ -1425,7 +1425,7 @@
     },
     "333": {
       "title": "Journaux, traces et métriques se répondent, et la chaîne d'observation se surveille elle-même",
-      "summary": "Une ligne de journal ouvre la trace de sa requête, une trace ouvre ses journaux et ses métriques, un point de latence ouvre l'exemple qui l'a produit : des liens mesurés hors service en production fonctionnent désormais. La chaîne qui transporte ces signaux est surveillée à son tour, avec une alerte quand des journaux se perdent, et tous les tableaux de bord suivent une même convention : une semaine d'historique et un menu commun."
+      "summary": "Une ligne de journal ouvre la trace de sa requête, une trace ouvre ses journaux et ses métriques, un point de latence ouvre l'exemple qui l'a produit : des liens mesurés hors service en production fonctionnent désormais. La chaîne qui transporte ces signaux est surveillée à son tour, avec une alerte quand des journaux se perdent, et tous les tableaux de bord suivent une même convention : une semaine d'historique et un menu commun. Une vérification lit ce que chaque panneau interroge et refuse celui qui affirme ce que ses séries ne disent pas ; chaque métrique atteint un panneau."
     },
     "334": {
       "title": "Un avatar parlant personnel, une seule sortie audible — conception proposée",
@@ -1589,7 +1589,7 @@
     },
     "378": {
       "title": "Principale reste permanente et chaque discussion a son propre contexte d’exécution",
-      "summary": "Un badge ouvre Principale et les annexes nommées, avec leurs historiques et leurs compteurs. Les messages automatiques arrivent dans Principale, tandis que les réglages et les apprentissages sont communs au compte. Réinitialiser ou supprimer retire la génération visée et laisse un reçu qui suit son nettoyage."
+      "summary": "Un badge ouvre Principale et les annexes nommées, avec leurs historiques et leurs compteurs. Les messages automatiques arrivent dans Principale, tandis que les réglages et les apprentissages sont communs au compte. Réinitialiser ou supprimer retire la génération visée et laisse un reçu qui suit son nettoyage. Un processus tué en plein travail ne bloque plus rien : PostgreSQL atteste qu’il est mort, et ce qu’il tenait est libéré par le prochain qui en a besoin."
     },
     "379": {
       "title": "Un e-mail listé dit si l'on y a déjà répondu",
@@ -1681,7 +1681,7 @@
     },
     "402": {
       "title": "News : des sources choisies, des coûts tracés",
-      "summary": "News réunit tes sources, sujets et copies conservées dans un flux lisible dans ta langue. Les textes déjà dans cette langue restent inchangés. Chaque aide IA est choisie, ses citations sont vérifiées et son coût est enregistré ; une réponse fournisseur inconnue n'est jamais relancée automatiquement."
+      "summary": "News réunit tes sources, sujets et copies conservées dans un flux lisible dans ta langue. Les textes déjà dans cette langue restent inchangés. Chaque aide IA est choisie, ses citations sont vérifiées et son coût est enregistré ; une réponse fournisseur inconnue n'est jamais relancée automatiquement. Le budget du compte est le seul levier de tout ce que News paie, et le travail payé suit un flux chargé."
     }
   }
 }

@@ -7,6 +7,7 @@ import json
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from functools import partial
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -205,7 +206,7 @@ class AdmissionAuthority:
             # An unacknowledged close keeps the place until its bounded quarantine expires.
             if permit.closed:
                 if await write_through_cancellation(
-                    lambda: self.release(owner, granted),
+                    partial(self.release, owner, granted),
                     attempts=MEDIA_STREAM_SETTLE_CANCEL_ATTEMPTS,
                     label="media_stream_attempt_release",
                 ):

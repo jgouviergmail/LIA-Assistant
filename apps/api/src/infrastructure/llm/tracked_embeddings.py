@@ -287,6 +287,7 @@ class TrackedOpenAIEmbeddings(OpenAIEmbeddings):
 
             await persist_embedding_tokens(
                 model_name=model_name,
+                provider="openai",
                 token_count=token_count,
                 cost_usd=cost_usd,
                 operation="embed_documents",
@@ -374,6 +375,7 @@ class TrackedOpenAIEmbeddings(OpenAIEmbeddings):
 
             await persist_embedding_tokens(
                 model_name=model_name,
+                provider="openai",
                 token_count=token_count,
                 cost_usd=cost_usd,
                 operation="embed_query",

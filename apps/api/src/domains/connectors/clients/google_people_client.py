@@ -256,14 +256,18 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
 
         cache = await self._get_cache()
 
-        # Only cache first page (no page_token) - V2: returns tuple with metadata
-        from_cache = False
-        cached_at = None
-        cache_age_seconds = None
+        # Build dynamic personFields (default: LIST_FIELDS for minimal token usage in listings)
+        person_fields = ",".join(fields) if fields else ",".join(GOOGLE_CONTACTS_LIST_FIELDS)
+        # Apply security limit: min of requested, global limit, and API max
+        effective_page_size = min(page_size, settings.api_max_items_per_request)
+        # The whole identity of what the page holds: a page read with fewer fields
+        # or fewer people never answers a request for more (the field order is none).
+        request = f"{','.join(sorted(person_fields.split(',')))}|{effective_page_size}"
 
+        # Only cache first page (no page_token) - V2: returns tuple with metadata
         if use_cache and not page_token:
             cached_data, from_cache, cached_at, cache_age_seconds = await cache.get_list(
-                self.user_id
+                self.user_id, request=request
             )
             if from_cache and cached_data:
                 logger.info(
@@ -275,12 +279,6 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
                 cached_data["from_cache"] = True
                 cached_data[FIELD_CACHED_AT] = cached_at
                 return cached_data
-
-        # Build dynamic personFields (default: LIST_FIELDS for minimal token usage in listings)
-        person_fields = ",".join(fields) if fields else ",".join(GOOGLE_CONTACTS_LIST_FIELDS)
-
-        # Apply security limit: min of requested, global limit, and API max
-        effective_page_size = min(page_size, settings.api_max_items_per_request)
 
         logger.info(
             "contacts_list_security_limit",
@@ -320,6 +318,7 @@ class GooglePeopleClient(GoogleContactGroupsMixin, CacheableMixin[ContactsCache]
             await cache.set_list(
                 self.user_id,
                 results,
+                request=request,
                 ttl_seconds=ttl,
             )
             logger.info(

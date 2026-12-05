@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
 from src.core.config import settings
 from src.core.constants import ATTACHMENTS_FILE_SUFFIX_MAX_CHARS
@@ -21,6 +22,7 @@ from src.domains.attachments.file_contracts import (
 )
 from src.domains.attachments.models import Attachment, AttachmentStatus
 from src.domains.users.conversation_authority import hold_conversation_source
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock
 from src.infrastructure.observability.metrics_attachments import (
     DELETION_REASON_EXPIRED,
     DELETION_REASON_FAILED_UPLOAD,
@@ -71,6 +73,9 @@ class AttachmentFileRepository(BaseRepository[Attachment]):
                 io_owner_token=token,
                 io_fence=0,
                 io_claimed_at=datetime.now(UTC),
+                # The server attests, in this very transaction, that this boot holds its
+                # liveness lock: only then is a stuck upload retired once the boot is gone.
+                io_liveness_attested=await boot_holds_its_lock(self.db, WORKER_BOOT_ID),
             )
         )
         await self.db.flush()
@@ -207,12 +212,46 @@ class AttachmentFileRepository(BaseRepository[Attachment]):
         No caller may infer that condition from age, Redis, a lease or a missing PID.
         The recovery CLI owns the attestation; this method performs no disk work.
         """
+        return await self._retire_uploads(Attachment.io_worker_id == worker_id)
+
+    async def attested_upload_boots(self, owner_id: UUID) -> set[UUID]:
+        """The other boots whose attested uploads of this account are still unfinished."""
+        return set(
+            await self.db.scalars(
+                select(Attachment.io_worker_id)
+                .where(
+                    Attachment.user_id == owner_id,
+                    Attachment.status == AttachmentStatus.UPLOADED,
+                    Attachment.io_liveness_attested.is_(True),
+                    Attachment.io_worker_id.is_not(None),
+                    Attachment.io_worker_id != WORKER_BOOT_ID,
+                )
+                .distinct()
+            )
+        )
+
+    async def retire_dead_uploads(self, owner_id: UUID, dead: Collection[UUID]) -> int:
+        """Retire the account's uploads whose writer boot the server attests gone.
+
+        The operator's transition (:meth:`retire_stopped_worker`), attested by the
+        server instead (``worker_liveness.dead_boots``, ADR-378 amendment 2026-12-04):
+        the partial file becomes a failed upload the cleanup removes; no disk work here.
+        A boot that outlived its session finds its upload retired and publishes nothing.
+        """
+        return await self._retire_uploads(
+            Attachment.user_id == owner_id,
+            Attachment.io_worker_id.in_(dead),
+            Attachment.io_liveness_attested.is_(True),
+        )
+
+    async def _retire_uploads(self, *where: ColumnElement[bool]) -> int:
+        """Turn unfinished uploads into failed ones, conditioned on their writer."""
         rows = await self.db.scalars(
             update(Attachment)
             .where(
                 Attachment.status == AttachmentStatus.UPLOADED,
-                Attachment.io_worker_id == worker_id,
                 Attachment.io_owner_token.is_not(None),
+                *where,
             )
             .values(
                 status=AttachmentStatus.DELETING,

@@ -13,11 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.config import settings
 from src.core.constants import HITL_RATE_LIMIT_REQUESTS, HITL_RATE_LIMIT_WINDOW_SECONDS
 from src.core.conversation_execution import RunEnd
-from src.domains.agents.api.background_runner import drain_chat_producers
 from src.domains.agents.utils.hitl_store import HITLStore
 from src.domains.conversations.execution_repository import ConversationExecutionRepository
 from src.domains.conversations.models import Conversation
-from src.infrastructure.streaming.run_admission import owned_execution
+from src.infrastructure.streaming.run_admission import await_held_executions, owned_execution
 from src.infrastructure.streaming.run_stream_broker import listeners_key
 from tests.fixtures.chat_http import HttpHarness
 from tests.fixtures.chat_http import http as http
@@ -159,8 +158,7 @@ async def test_exhausted_hitl_limit_is_an_http_429_before_any_stream_or_model(
         assert (
             await http.client.post("/agents/chat/stream", json=http.payload())
         ).status_code == 200
-        _, pending = await drain_chat_producers(timeout=5)
-        assert pending == 0
+        assert await await_held_executions(timeout=5)
     response = await http.client.post("/agents/chat/stream", json=http.payload())
     assert response.status_code == 429
     assert response.headers["content-type"].startswith("application/json")

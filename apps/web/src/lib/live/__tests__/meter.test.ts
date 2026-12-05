@@ -45,6 +45,22 @@ const FRAME_1 = {
   responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 48 }],
   thoughtsTokenCount: 115,
 };
+/**
+ * A turn of a session whose camera is on: the frames come under `VIDEO`, an
+ * image shown once under `IMAGE` — one rate for both on the vendor's list.
+ */
+const FRAME_SEEN = {
+  promptTokenCount: 2000,
+  responseTokenCount: 50,
+  totalTokenCount: 2050,
+  promptTokensDetails: [
+    { modality: 'TEXT', tokenCount: 900 },
+    { modality: 'AUDIO', tokenCount: 300 },
+    { modality: 'VIDEO', tokenCount: 700 },
+    { modality: 'IMAGE', tokenCount: 60 },
+  ],
+  responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 50 }],
+};
 const FRAME_2 = {
   promptTokenCount: 1342,
   responseTokenCount: 160,
@@ -64,6 +80,7 @@ describe('geminiUsageReport', () => {
     expect(report?.tokens).toEqual({
       textIn: 1029,
       audioIn: 198,
+      videoIn: 0,
       textOut: 20,
       audioOut: 48,
       thoughts: 115,
@@ -137,6 +154,39 @@ describe('accumulateUsage', () => {
   });
 });
 
+describe('a session whose camera is on', () => {
+  const SEEING_RATES: LiveRates = { ...GEMINI_RATES, video_input_unit_price: 1 };
+
+  it('counts the frames apart: never as text, never as audio', () => {
+    // 2000 prompt − 300 audio − 760 video = 940 text (900 listed + 40 unattributed).
+    expect(geminiUsageReport(FRAME_SEEN)?.tokens).toMatchObject({
+      textIn: 940,
+      audioIn: 300,
+      videoIn: 760,
+    });
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_SEEN)!);
+    // What was sent is still the whole prompt.
+    expect(meterTotals(meter).tokensIn).toBe(2000);
+  });
+
+  it('prices the frames at the rate the tariff declares for them', () => {
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_SEEN)!);
+    const usd = (940 * 0.75 + 300 * 3 + 760 * 1 + 50 * 12) / 1_000_000;
+    expect(meterCost(meter, SEEING_RATES)?.usd).toBeCloseTo(usd, 12);
+  });
+
+  it.each([
+    ['declares none', { ...GEMINI_RATES, video_input_unit_price: null }],
+    ['predates the rate', GEMINI_RATES],
+  ])('gives no figure when the tariff %s — never one that prices them as text', (_why, rates) => {
+    const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_SEEN)!);
+    expect(meterCost(meter, rates)).toBeNull();
+    // A session that sent no frame is priced as before, whatever the tariff says of video.
+    const blind = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_1)!);
+    expect(meterCost(blind, rates)).not.toBeNull();
+  });
+});
+
 describe('meterCost', () => {
   it('prices a token-billed session by modality, thoughts at the text output rate', () => {
     const meter = accumulateUsage(EMPTY_METER, geminiUsageReport(FRAME_1)!);
@@ -156,7 +206,15 @@ describe('meterCost', () => {
     expect(meterCost(meter, noAudio)).toBeNull();
     // Text only: the text rates suffice.
     const textOnly = accumulateUsage(EMPTY_METER, {
-      tokens: { textIn: 100, audioIn: 0, textOut: 10, audioOut: 0, thoughts: 0, context: 110 },
+      tokens: {
+        textIn: 100,
+        audioIn: 0,
+        videoIn: 0,
+        textOut: 10,
+        audioOut: 0,
+        thoughts: 0,
+        context: 110,
+      },
     });
     expect(meterCost(textOnly, noAudio)?.usd).toBeCloseTo((100 * 0.75 + 10 * 4.5) / 1_000_000, 12);
   });

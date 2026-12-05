@@ -136,7 +136,7 @@ def remote(monkeypatch: pytest.MonkeyPatch):
         return fake
 
     monkeypatch.setattr(
-        transcription, "get_cached_cost_audio_usd_eur", lambda model, seconds: (0.11, 0.10)
+        transcription, "remote_stt_cost", lambda provider, model, seconds: (0.11, 0.10)
     )
 
     async def _spend(user_id: uuid.UUID, seconds: float, eur: float) -> None:
@@ -183,11 +183,9 @@ async def test_remote_words_become_turns_and_the_spend_is_recorded(remote: dict[
 async def test_an_unpriced_model_reports_no_cost_rather_than_a_free_one(
     remote: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The pricing cache answers (0, 0) for a model it does not know (measured on the dev
-    instance before its seed was applied): that is an absence of price, not a price."""
-    monkeypatch.setattr(
-        transcription, "get_cached_cost_audio_usd_eur", lambda model, seconds: (0.0, 0.0)
-    )
+    """No tariff knows the model (measured on the dev instance before its seed was
+    applied): that is an absence of price, not a price."""
+    monkeypatch.setattr(transcription, "remote_stt_cost", lambda provider, model, seconds: None)
     remote["install"](
         STTFileResult(
             text="Bonjour",

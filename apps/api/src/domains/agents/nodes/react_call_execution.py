@@ -18,6 +18,7 @@ from src.core.config import get_settings
 from src.core.constants import DEFAULT_USER_DISPLAY_TIMEZONE
 from src.core.i18n import resolve_language
 from src.domains.agents.context.runtime_context import runtime_context_if_running
+from src.domains.agents.data_registry.merge import merge_registry_items
 from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.effects.gate import (
     UNATTENDED_REFUSAL_MESSAGE,
@@ -48,16 +49,16 @@ from src.domains.agents.semantic.param_guard import (
 from src.domains.agents.semantic.plan_proof_scope import (
     effective_source_cutoff,
     effective_source_revision,
+    file_readings,
     plan_proof_config,
     plan_proof_scope,
-    record_registry_proofs,
 )
 from src.domains.agents.semantic.registry_value_bindings import registry_source_observations
 from src.domains.agents.services.connector_error_notice import emit_connector_notice_for_exception
 from src.domains.agents.services.hitl.protocols import HitlInteractionType
 from src.domains.agents.services.outcome_evidence import observe_requested_outcome
 from src.domains.agents.tools.common import ToolErrorCode
-from src.domains.agents.tools.python_sandbox_tools import drain_turn_scripts, runs_spent, seed_turn
+from src.domains.agents.tools.python_sandbox_tools import runs_spent, seed_turn
 from src.domains.agents.tools.react_tool_wrapper import ReactToolWrapper, item_counts
 from src.domains.agents.tools.tool_resolution import classify_unresolved_tool_call
 from src.domains.agents.utils.loop_guard import (
@@ -368,7 +369,9 @@ async def _invoke(
                 tool_name=call["name"],
             )
         result = _process(call, raw, wrapper, ports, state)
-        result.registry_proofs = record_registry_proofs(proof_window, result.registry, result=raw)
+        # Each reading's proof, then its epoch (ADR-022 amendment 2026-12-04).
+        filed = file_readings(proof_window, result.registry, result=raw)
+        result.registry_proofs, result.registry = filed.proofs, filed.registry or {}
     except GraphInterrupt:
         raise
     except TimeoutError:
@@ -446,18 +449,14 @@ def _book(
         result["semantic_source_revision"] = outcome.source_revision
     if outcome.registry:
         result["registry"] = outcome.registry
-        result["current_turn_registry"] = {
-            **(state.get("current_turn_registry") or {}),
-            **outcome.registry,
-        }
+        result["current_turn_registry"] = merge_registry_items(
+            state.get("current_turn_registry"), outcome.registry
+        )
     return result
 
 
 def _sandbox_update(state: MessagesState, outcome: Executed) -> dict[str, object]:
     result: dict[str, object] = {}
-    scripts = drain_turn_scripts()
-    if scripts:
-        result["react_scripts"] = list(state.get("react_scripts") or []) + scripts
     if outcome.activated_skill:
         result["react_activated_skills"] = [
             *(state.get("react_activated_skills") or []),

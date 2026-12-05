@@ -1,7 +1,7 @@
 # LIA Runbooks
 
-**Version**: 1.0
-**Last Updated**: 2025-11-22
+**Version**: 1.1
+**Last Updated**: 2026-12-04
 **Maintainer**: SRE Team
 
 ---
@@ -23,94 +23,99 @@ This directory contains operational runbooks for troubleshooting and resolving i
 
 ### Alert → Runbook Mapping
 
-| Alert Name | Severity | Component | Impact | Runbook |
-|------------|----------|-----------|--------|---------|
-| **HighErrorRate** | Critical | API | Users see 5xx errors | [HighErrorRate.md](../runbooks/alerts/HighErrorRate.md) |
-| **CriticalDatabaseConnections** | Critical | Database | Pool exhaustion → outage | [CriticalDatabaseConnections.md](../runbooks/alerts/CriticalDatabaseConnections.md) |
-| **LLMAPIFailureRateHigh** | Critical | LLM | Core functionality down | [LLMAPIFailureRateHigh.md](../runbooks/alerts/LLMAPIFailureRateHigh.md) |
-| **CriticalLatencyP99** | Critical | API | Severe UX degradation | [CriticalLatencyP99.md](../runbooks/alerts/CriticalLatencyP99.md) |
-| **DiskSpaceCritical** | Critical | Infrastructure | Imminent crash | [DiskSpaceCritical.md](../runbooks/alerts/DiskSpaceCritical.md) |
-| **ContainerDown** | Critical | Infrastructure | Service component offline | [ContainerDown.md](../runbooks/alerts/ContainerDown.md) |
-| **AgentsRouterLatencyHigh** | Warning | Agents | Delayed routing | [AgentsRouterLatencyHigh.md](../runbooks/alerts/AgentsRouterLatencyHigh.md) |
-| **CheckpointSaveSlowCritical** | Warning | Agents | Slow state persistence | [CheckpointSaveSlowCritical.md](../runbooks/alerts/CheckpointSaveSlowCritical.md) |
-| **PKCEValidationFailures** | Warning | Authentication | Auth failures | [PKCEValidationFailures.md](../runbooks/alerts/PKCEValidationFailures.md) |
-| **PasswordResetAbuse** | Warning | Authentication | Reset requests refused at an account's budget, or naming an administrator | [PasswordResetAbuse.md](../runbooks/alerts/PasswordResetAbuse.md) |
-| **RegistrationBurst** | Warning | Authentication | Sign-ups beyond the hourly threshold | [RegistrationBurst.md](../runbooks/alerts/RegistrationBurst.md) |
-| **TurnstileUnavailable** | Warning | Authentication | Sign-ups and reset requests refused, sign-in kept | [TurnstileUnavailable.md](../runbooks/alerts/TurnstileUnavailable.md) |
-| **DatabaseDown** | Critical | Database | Total outage | [DatabaseDown.md](../runbooks/alerts/DatabaseDown.md) |
-| **ServiceDown** | Critical | API | Total outage | [ServiceDown.md](../runbooks/alerts/ServiceDown.md) |
-| **DailyCostBudgetExceeded** | Warning | LLM | Budget overrun | [DailyCostBudgetExceeded.md](../runbooks/alerts/DailyCostBudgetExceeded.md) |
-| **AgentsStreamingErrorRateHigh** | Warning | Agents | Streaming UX broken | [AgentsStreamingErrorRateHigh.md](../runbooks/alerts/AgentsStreamingErrorRateHigh.md) |
-| **HighConversationResetRate** | Warning | Agents | Context loss | [HighConversationResetRate.md](../runbooks/alerts/HighConversationResetRate.md) |
-| **HighDatabaseConnections** | Warning | Database | Preventive alert | [HighDatabaseConnections.md](../runbooks/alerts/HighDatabaseConnections.md) |
-| **DatabaseBoundReached** | Warning | Database | One operation ended by a PostgreSQL bound | [DatabaseBoundReached.md](../runbooks/alerts/DatabaseBoundReached.md) |
-| **ProductAggregatesStale** | Warning | Product | Dashboard 26 figures stale | [ProductAggregatesStale.md](../runbooks/alerts/ProductAggregatesStale.md) |
+This table is rendered from the rule file: never edit it by hand. After a rule
+changes, `python scripts/observability/runbook_index.py --fix` re-renders it, and
+`task lint:observability` refuses an index that is not the rule file's.
 
----
+<!-- alert-index:start (rendered by scripts/observability/runbook_index.py) -->
 
-## Runbooks by Component
+The 60 alerts Prometheus loads (`alerts-core.yml`, ADR-119), critical first.
+Nothing else can fire.
 
-### API (FastAPI)
-- [HighErrorRate.md](../runbooks/alerts/HighErrorRate.md) - Error rate >3%
-- [CriticalLatencyP99.md](../runbooks/alerts/CriticalLatencyP99.md) - P99 latency >1.5s
-- [ServiceDown.md](../runbooks/alerts/ServiceDown.md) - API unreachable
+| Alert | Severity | Component | What it says | Runbook |
+|-------|----------|-----------|--------------|---------|
+| **AlertmanagerDown** | Critical | observability | Alertmanager is down — notifications are NOT being delivered | [AlertmanagerDown.md](alerts/AlertmanagerDown.md) |
+| **BackupFailed** | Critical | backup | PostgreSQL backup sidecar unhealthy | [BackupFailed.md](alerts/BackupFailed.md) |
+| **ChatTurnsFailing** | Critical | agents | N conversation turns failed in the last hour | [ChatTurnsFailing.md](alerts/ChatTurnsFailing.md) |
+| **ContainerRestartLoop** | Critical | container | Container {name} is restart-looping | [ContainerDown.md](alerts/ContainerDown.md) |
+| **DatabaseDown** | Critical | postgresql | PostgreSQL is down | [DatabaseDown.md](alerts/DatabaseDown.md) |
+| **DiskSpaceCritical** | Critical | storage | Disk space critical on {mountpoint} | [DiskSpaceCritical.md](alerts/DiskSpaceCritical.md) |
+| **EffectLedgerUnavailable** | Critical | effects | The effect ledger is failing to record what the assistant does | [EffectLedgerUnavailable.md](alerts/EffectLedgerUnavailable.md) |
+| **HighErrorRate** | Critical | api | High HTTP 5xx error rate | [HighErrorRate.md](alerts/HighErrorRate.md) |
+| **InstanceSpendCeilingReached** | Critical | billing | The instance's daily spend ceiling is refusing model calls | [InstanceSpendCeilingReached.md](alerts/InstanceSpendCeilingReached.md) |
+| **LLMAPIFailureRateHigh** | Critical | llm | Most model calls are failing | [LLMAPIFailureRateHigh.md](alerts/LLMAPIFailureRateHigh.md) |
+| **LedgerChainBroken** | Critical | effects | A transparency register was altered outside the application | [LedgerChainBroken.md](alerts/LedgerChainBroken.md) |
+| **PublicEndpointDown** | Critical | tunnel | Public endpoint unreachable (tunnel down?) | [PublicEndpointDown.md](alerts/PublicEndpointDown.md) |
+| **RedisConnectionPoolExhaustion** | Critical | redis | Redis connection pool exhausted — API degrading | [RedisConnectionPoolExhaustion.md](alerts/RedisConnectionPoolExhaustion.md) |
+| **RedisDown** | Critical | redis | Redis is down | [RedisDown.md](alerts/RedisDown.md) |
+| **ServiceDown** | Critical | api | LIA API is down | [ServiceDown.md](alerts/ServiceDown.md) |
+| **TransparencyRegisterNotOpen** | Critical | effects | Consultations were recorded by nobody | [TransparencyRegisterNotOpen.md](alerts/TransparencyRegisterNotOpen.md) |
+| **TunnelOriginOutagesRepeated** | Critical | tunnel | The tunnel keeps losing an origin | [TunnelOriginOutagesRepeated.md](alerts/TunnelOriginOutagesRepeated.md) |
+| **TunnelServerErrorRate** | Critical | tunnel | Users receive server errors through the tunnel | [TunnelServerErrorRate.md](alerts/TunnelServerErrorRate.md) |
+| **AlertNotificationsFailing** | Warning | observability | Alert notifications by {integration} are failing | [AlertNotificationsFailing.md](alerts/AlertNotificationsFailing.md) |
+| **ApiWorkerMemoryHigh** | Warning | api | API worker {pid} holds N MB of heap | [ApiWorkerMemoryHigh.md](alerts/ApiWorkerMemoryHigh.md) |
+| **CertificateExpirySoon** | Warning | tunnel | Public TLS certificate expires soon | [PublicEndpointDown.md](alerts/PublicEndpointDown.md) |
+| **CheckpointOperationsFailing** | Warning | conversations | Conversation checkpoint {operation} operations are failing | [CheckpointOperationsFailing.md](alerts/CheckpointOperationsFailing.md) |
+| **ContainerMemoryNearLimit** | Warning | container | Container {name} near its memory limit | [ContainerMemoryNearLimit.md](alerts/ContainerMemoryNearLimit.md) |
+| **ConversationCleanupDelayed** | Warning | conversations | A retired discussion runtime still needs cleanup | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
+| **ConversationCleanupSnapshotStale** | Warning | conversations | The discussion cleanup snapshot is stale | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
+| **ConversationExecutionRecoveryRequired** | Warning | conversations | A discussion execution remains in recovery | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
+| **DatabaseBoundReached** | Warning | postgresql | A PostgreSQL bound ended a statement or a session ({bound}) | [DatabaseBoundReached.md](alerts/DatabaseBoundReached.md) |
+| **EffectLedgerClaimedOrphans** | Warning | effects | N effect(s) stuck in CLAIMED | [EffectLedgerClaimedOrphans.md](alerts/EffectLedgerClaimedOrphans.md) |
+| **EmbeddingOperationsFailing** | Warning | llm | Embeddings are failing after their retries | [EmbeddingOperationsFailing.md](alerts/EmbeddingOperationsFailing.md) |
+| **GlobalRateLimitDegraded** | Warning | api | HTTP abuse protection degraded — Redis checks failing open | [GlobalRateLimitDegraded.md](alerts/GlobalRateLimitDegraded.md) |
+| **GoogleApiCallsUnaccounted** | Warning | connectors | Google Maps Platform calls completing unaccounted on {api_name} | [GoogleApiCallsUnaccounted.md](alerts/GoogleApiCallsUnaccounted.md) |
+| **HighMemoryUsage** | Warning | host | Host memory is N % used | [HighMemoryUsage.md](alerts/HighMemoryUsage.md) |
+| **LLMCacheWriteLifetimeUnreported** | Warning | agents | Streamed Claude responses writing to the prompt cache without their lifetime on {model} | [LLMCacheWriteLifetimeUnreported.md](alerts/LLMCacheWriteLifetimeUnreported.md) |
+| **LLMCallsWithoutUsage** | Warning | agents | LLM calls completing without token usage on {node_name} | [LLMCallsWithoutUsage.md](alerts/LLMCallsWithoutUsage.md) |
+| **LedgerNotaryStalled** | Warning | effects | The oldest unsealed register row is N old | [LedgerNotaryStalled.md](alerts/LedgerNotaryStalled.md) |
+| **LogsNotDelivered** | Warning | observability | Log lines are lost before Loki stores them | [LogsNotDelivered.md](alerts/LogsNotDelivered.md) |
+| **MailAnalysisModelFailing** | Warning | mail_analysis | The inbox analysis asked its models in 6 h and got no usable answer (N) | [MailAnalysisModelFailing.md](alerts/MailAnalysisModelFailing.md) |
+| **OAuthCallbacksRefused** | Warning | auth | N {provider} OAuth callbacks refused in the last hour | [OAuthCallbacksRefused.md](alerts/OAuthCallbacksRefused.md) |
+| **OOMKillDetected** | Warning | host | The kernel OOM-killed a process | [OOMKillDetected.md](alerts/OOMKillDetected.md) |
+| **ObservabilityScrapeTargetMissing** | Warning | observability | Scrape target {job} is down | [ContainerDown.md](alerts/ContainerDown.md) |
+| **OrphanWorkRecovered** | Warning | api | {work} work left by a dead worker was freed in the last hour | [ConversationLifecycle.md](alerts/ConversationLifecycle.md) |
+| **OutOfTurnRunsFailing** | Warning | agents | N {surface} runs failed in 6 hours | [OutOfTurnRunsFailing.md](alerts/OutOfTurnRunsFailing.md) |
+| **PasswordResetAbuse** | Warning | auth | N password-reset requests refused in the last hour | [PasswordResetAbuse.md](alerts/PasswordResetAbuse.md) |
+| **PhoneIngestionDeliveryUncertain** | Warning | ingestion | A phone notice has an uncertain delivery result | [PhoneIngestionDeliveryUncertain.md](alerts/PhoneIngestionDeliveryUncertain.md) |
+| **PostgresConnectionsNearLimit** | Warning | postgresql | PostgreSQL connections near max_connections | [PostgresConnectionsNearLimit.md](alerts/PostgresConnectionsNearLimit.md) |
+| **ProductAggregatesStale** | Warning | product | The product aggregates were last refreshed N ago | [ProductAggregatesStale.md](alerts/ProductAggregatesStale.md) |
+| **PushWakeSweepStalled** | Warning | push | Push wakes are queued and none is served | [PushWakeSweepStalled.md](alerts/PushWakeSweepStalled.md) |
+| **RadioNewsroomStalled** | Warning | radio | The radio newsroom last ran to its end N ago | [RadioNewsroomStalled.md](alerts/RadioNewsroomStalled.md) |
+| **RagSourceRecoveryLoop** | Warning | rag | RAG source syncs are recovered over and over ({job_type}) | [RagSourceRecoveryLoop.md](alerts/RagSourceRecoveryLoop.md) |
+| **RecurrenceLedgerSilent** | Warning | habits | Recurrence ledger recorded nothing in 7 days (N human actionable turns) | [RecurrenceLedgerSilent.md](alerts/RecurrenceLedgerSilent.md) |
+| **RegistrationBurst** | Warning | auth | N accounts created in the last hour | [RegistrationBurst.md](alerts/RegistrationBurst.md) |
+| **SSELatencyP95High** | Warning | agents | SSE time-to-first-token p95 degraded | [AgentsTTFTViolation.md](alerts/AgentsTTFTViolation.md) |
+| **SandboxEgressProxyDown** | Warning | sandbox | Sandbox egress proxy is down while network runs are enabled | [SandboxEgressProxyDown.md](alerts/SandboxEgressProxyDown.md) |
+| **SemanticToolSelectorNotReady** | Warning | llm | An API worker has run without semantic tool ranking for 30 minutes | [SemanticToolSelectorNotReady.md](alerts/SemanticToolSelectorNotReady.md) |
+| **StructuredOutputFormRefused** | Warning | llm | {provider} refused the request shape of {schema} | [StructuredOutputFormRefused.md](alerts/StructuredOutputFormRefused.md) |
+| **SystemKnowledgeIndexationFailing** | Warning | rag | System knowledge base is no longer being updated | [SystemKnowledgeIndexationFailing.md](alerts/SystemKnowledgeIndexationFailing.md) |
+| **TransparencyRegisterGrowth** | Warning | effects | Register {table} holds NB | [TransparencyRegisterGrowth.md](alerts/TransparencyRegisterGrowth.md) |
+| **TunnelMetricsStale** | Warning | tunnel | The tunnel's traffic is no longer read | [TunnelMetricsStale.md](alerts/TunnelMetricsStale.md) |
+| **TurnstileUnavailable** | Warning | auth | N bot checks Cloudflare did not answer in the last 15 minutes | [TurnstileUnavailable.md](alerts/TurnstileUnavailable.md) |
+| **WeatherAlertsNotDelivered** | Warning | weather_alerts | Weather alerts met facts in 6 h and delivered none (N) | [WeatherAlertsNotDelivered.md](alerts/WeatherAlertsNotDelivered.md) |
 
-### Database (PostgreSQL)
-- [CriticalDatabaseConnections.md](../runbooks/alerts/CriticalDatabaseConnections.md) - Pool >85%
-- [HighDatabaseConnections.md](../runbooks/alerts/HighDatabaseConnections.md) - Pool >70%
-- [DatabaseDown.md](../runbooks/alerts/DatabaseDown.md) - PostgreSQL unreachable
-- [DatabaseBoundReached.md](../runbooks/alerts/DatabaseBoundReached.md) - A lock wait or an idle transaction ended by the engine's bounds
+### Troubleshooting guides no alert points at
 
-### LLM (Anthropic Claude)
-- [LLMAPIFailureRateHigh.md](../runbooks/alerts/LLMAPIFailureRateHigh.md) - API failures >3%
-- [DailyCostBudgetExceeded.md](../runbooks/alerts/DailyCostBudgetExceeded.md) - Budget overrun
+14 pages describe a failure no rule watches under that name. Each says so
+at its head; its thresholds and expressions describe rule files removed on 2026-12-04.
 
-### Agents (LangGraph)
-- [AgentsRouterLatencyHigh.md](../runbooks/alerts/AgentsRouterLatencyHigh.md) - Router P95 >2s
-- [CheckpointSaveSlowCritical.md](../runbooks/alerts/CheckpointSaveSlowCritical.md) - Checkpoint P95 >3s
-- [AgentsStreamingErrorRateHigh.md](../runbooks/alerts/AgentsStreamingErrorRateHigh.md) - Streaming errors >3%
-- [HighConversationResetRate.md](../runbooks/alerts/HighConversationResetRate.md) - Resets >10%
+- [AgentsRouterLatencyHigh.md](alerts/AgentsRouterLatencyHigh.md)
+- [AgentsRouterLowConfidenceHigh.md](alerts/AgentsRouterLowConfidenceHigh.md)
+- [AgentsStreamingErrorRateHigh.md](alerts/AgentsStreamingErrorRateHigh.md)
+- [CheckpointSaveSlowCritical.md](alerts/CheckpointSaveSlowCritical.md)
+- [CriticalDatabaseConnections.md](alerts/CriticalDatabaseConnections.md)
+- [CriticalLatencyP99.md](alerts/CriticalLatencyP99.md)
+- [DailyCostBudgetExceeded.md](alerts/DailyCostBudgetExceeded.md)
+- [HighCPUUsage.md](alerts/HighCPUUsage.md)
+- [HighConversationResetRate.md](alerts/HighConversationResetRate.md)
+- [HighDatabaseConnections.md](alerts/HighDatabaseConnections.md)
+- [PKCEValidationFailures.md](alerts/PKCEValidationFailures.md)
+- [RedisRateLimitCheckLatencyHigh.md](alerts/RedisRateLimitCheckLatencyHigh.md)
+- [RedisRateLimitErrors.md](alerts/RedisRateLimitErrors.md)
+- [RedisRateLimitHighHitRate.md](alerts/RedisRateLimitHighHitRate.md)
 
-### Authentication (OAuth/PKCE)
-- [PKCEValidationFailures.md](../runbooks/alerts/PKCEValidationFailures.md) - PKCE failures >5%
-- [PasswordResetAbuse.md](../runbooks/alerts/PasswordResetAbuse.md) - Reset requests refused at an account's budget, or naming an administrator
-- [RegistrationBurst.md](../runbooks/alerts/RegistrationBurst.md) - Sign-ups beyond the hourly threshold
-- [TurnstileUnavailable.md](../runbooks/alerts/TurnstileUnavailable.md) - The anti-robot check gets no usable answer from Cloudflare
-
-### Product analytics
-- [ProductAggregatesStale.md](../runbooks/alerts/ProductAggregatesStale.md) - No hourly product rollup completed: dashboard 26 is stale
-
-### Infrastructure (Docker/System)
-- [DiskSpaceCritical.md](../runbooks/alerts/DiskSpaceCritical.md) - Disk <10% free
-- [ContainerDown.md](../runbooks/alerts/ContainerDown.md) - Container offline
-
----
-
-## Runbooks by Severity
-
-### Critical (Immediate Action Required)
-1. [HighErrorRate.md](../runbooks/alerts/HighErrorRate.md)
-2. [CriticalDatabaseConnections.md](../runbooks/alerts/CriticalDatabaseConnections.md)
-3. [LLMAPIFailureRateHigh.md](../runbooks/alerts/LLMAPIFailureRateHigh.md)
-4. [CriticalLatencyP99.md](../runbooks/alerts/CriticalLatencyP99.md)
-5. [DiskSpaceCritical.md](../runbooks/alerts/DiskSpaceCritical.md)
-6. [ContainerDown.md](../runbooks/alerts/ContainerDown.md)
-7. [DatabaseDown.md](../runbooks/alerts/DatabaseDown.md)
-8. [ServiceDown.md](../runbooks/alerts/ServiceDown.md)
-
-### Warning (Monitor and Plan)
-1. [AgentsRouterLatencyHigh.md](../runbooks/alerts/AgentsRouterLatencyHigh.md)
-2. [CheckpointSaveSlowCritical.md](../runbooks/alerts/CheckpointSaveSlowCritical.md)
-3. [PKCEValidationFailures.md](../runbooks/alerts/PKCEValidationFailures.md)
-4. [DailyCostBudgetExceeded.md](../runbooks/alerts/DailyCostBudgetExceeded.md)
-5. [AgentsStreamingErrorRateHigh.md](../runbooks/alerts/AgentsStreamingErrorRateHigh.md)
-6. [HighConversationResetRate.md](../runbooks/alerts/HighConversationResetRate.md)
-7. [HighDatabaseConnections.md](../runbooks/alerts/HighDatabaseConnections.md)
-8. [DatabaseBoundReached.md](../runbooks/alerts/DatabaseBoundReached.md)
-9. [ProductAggregatesStale.md](../runbooks/alerts/ProductAggregatesStale.md)
-10. [PasswordResetAbuse.md](../runbooks/alerts/PasswordResetAbuse.md)
-11. [RegistrationBurst.md](../runbooks/alerts/RegistrationBurst.md)
-12. [TurnstileUnavailable.md](../runbooks/alerts/TurnstileUnavailable.md)
+<!-- alert-index:end -->
 
 ---
 
@@ -209,9 +214,9 @@ All runbooks follow a consistent 15-section structure:
 - **URL**: `http://localhost:3000`
 - **Default credentials**: admin/admin
 - **Key dashboards**:
-  - Infrastructure Overview: `http://localhost:3000/d/infrastructure-overview`
-  - Database Monitoring: `http://localhost:3000/d/database-monitoring`
-  - LLM Cost Monitoring: `http://localhost:3000/d/llm-costs`
+  - Infrastructure Overview: `http://localhost:3000/d/03-infra-resources`
+  - Database Monitoring: `http://localhost:3000/d/03-infra-resources`
+  - LLM Cost Monitoring: `http://localhost:3000/d/05-llm-tokens-cost`
 
 ### AlertManager
 - **URL**: `http://localhost:9093` (host port 9094 in dev/prod compose)
@@ -347,7 +352,7 @@ curl "http://localhost:9090/api/v1/query?query=[promql]"
 
 ### Validation Checklist
 Before marking a runbook as production-ready:
-- [ ] Alert definition verified in `alerts.yml.template`
+- [ ] Alert definition verified in `alerts-core.yml.template`
 - [ ] All commands tested in staging
 - [ ] All SQL queries tested against PostgreSQL 16
 - [ ] Prometheus queries validated

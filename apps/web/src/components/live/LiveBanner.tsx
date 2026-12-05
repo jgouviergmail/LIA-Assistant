@@ -10,7 +10,9 @@
  * captions fold (an icon, like its neighbours — owner request 2026-09-19),
  * End, and —
  * while a delegation runs — Stop, which cancels LIA's current turn AND ends
- * the session (the one door that kills a turn).
+ * the session (the one door that kills a turn). Where the session's model sees,
+ * the camera beside the microphone, and its preview while it is on
+ * (ADR-299 amendment 2026-12-04, `LiveCamera.tsx`).
  *
  * An ending the person did not choose is told once as a toast — a failed
  * start names the API's reason — and the outcome is acknowledged so a later
@@ -59,6 +61,7 @@ import type { LiveOutcome } from '@/lib/live/types';
 import { cn } from '@/lib/utils';
 import { useLiveStore } from '@/stores/liveStore';
 
+import { CameraControl, LiveCameraPreview, useCameraRefusalToast } from './LiveCamera';
 import { LiveCaptions } from './LiveCaptions';
 import { LiveExtendDialog } from './LiveExtendDialog';
 import { LiveMeter } from './LiveMeter';
@@ -294,6 +297,7 @@ function OrdinaryLiveBanner({ session, onStopAll, discussion }: LiveBannerProps)
   useVendorBillToast();
   useStartedToast();
   useWakeRefusalToast();
+  useCameraRefusalToast();
 
   if (status === 'idle' || status === 'ended') return null;
 
@@ -345,6 +349,7 @@ function OrdinaryLiveBanner({ session, onStopAll, discussion }: LiveBannerProps)
           </Button>
           <StandbyControl session={session} />
           <MicrophoneControl session={session} />
+          <CameraControl session={session} />
           {delegating && !direct && (
             <Button
               type="button"
@@ -382,6 +387,7 @@ function OrdinaryLiveBanner({ session, onStopAll, discussion }: LiveBannerProps)
         </p>
       )}
       <StandbyNote />
+      <LiveCameraPreview session={session} />
       <LiveCaptions captions={captions} expanded={expanded} />
       <LiveMeter />
       <LiveExtendDialog session={session} />

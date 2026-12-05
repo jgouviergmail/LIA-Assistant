@@ -9,6 +9,12 @@ from datetime import UTC, datetime
 import pytest
 from PIL import Image
 
+from src.core.constants import (
+    NEWS_PAGE_SIZE_MAX,
+    RATE_LIMIT_GLOBAL_PER_MINUTE_DEFAULT,
+    RATE_LIMIT_NEWS_IMAGES_PER_MINUTE,
+    RATE_LIMIT_NEWS_READS_PER_MINUTE,
+)
 from src.domains.news.content import item_content
 from src.domains.news.sources.images import feed_images
 from src.domains.news.sources.parsing import parse_public_feed
@@ -189,3 +195,15 @@ def test_parallel_decodes_refuse_excess_memory_work_and_release_slots(
         ]
         ready.wait(timeout=5)
         assert all(future.result(timeout=5) == b"later" for future in later)
+
+
+def test_a_reader_may_scroll_the_longest_page_twice_a_minute_under_the_flood_backstop() -> None:
+    """Measured in production (2026-12-03/04): at 120 pictures a minute, one page of 100
+    illustrated articles refused 96 and then 68 of them in a minute. The door's own bound
+    now holds two of the longest pages, and stays under the per-address backstop with the
+    page's other reads, so browsing News never refuses the rest of the application."""
+    assert RATE_LIMIT_NEWS_IMAGES_PER_MINUTE >= 2 * NEWS_PAGE_SIZE_MAX
+    assert (
+        RATE_LIMIT_NEWS_IMAGES_PER_MINUTE + RATE_LIMIT_NEWS_READS_PER_MINUTE // 4
+        <= RATE_LIMIT_GLOBAL_PER_MINUTE_DEFAULT
+    )

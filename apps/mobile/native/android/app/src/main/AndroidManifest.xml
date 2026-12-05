@@ -89,11 +89,25 @@
          asked, and the permission does not even appear in the app's settings
          to be repaired. The cascade then falls back to the remembered position
          silently — which is the failure nobody diagnoses. Same class as the
-         microphone above, measured on a OneUI 9 device 2026-09-04.
-
-         NOT declared, deliberately: CAMERA. Capacitor treats an undeclared
-         CAMERA as "capture supported" and delegates to the camera app, so
-         declaring it would only add a prompt and a failure mode. -->
+         microphone above, measured on a OneUI 9 device 2026-09-04. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Camera for the web page's getUserMedia({ video }): a live session whose
+         model sees may show it the person's camera, on their press (ADR-299
+         amendment 2026-12-04). Same class as the microphone: Capacitor's
+         BridgeWebChromeClient grants a WebView VIDEO_CAPTURE request only when
+         CAMERA is declared and granted, and denies it in silence otherwise.
+
+         What it costs, on purpose (owner request 2026-12-04): until this
+         declaration CAMERA was left out, so the photo a file input takes went to
+         the camera app with no prompt. Declared, Android refuses that intent to
+         an app that does not HOLD it, so the first photo now asks for the
+         permission too.
+
+         Not required: a permission implies the hardware, and Google Play would
+         otherwise hide the app from a device without a camera. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

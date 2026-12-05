@@ -40,6 +40,11 @@ _MIGRATIONS: dict[str, tuple[str, str]] = {
     ),
 }
 _AUDIO_MIGRATION = "2026_09_19_1500-f1a3c5e7b9d2_live_audio_pricing.py"
+#: Later migrations that bring a live model with its audio pair in their own
+#: ``TARIFFS`` rows: the seed's one audio block names their models too.
+_LATER_AUDIO_PAIRS: tuple[str, ...] = (
+    "2026_12_04_2100-d4f7a2c9e1b3_seed_gemini_4_live_and_qwen4.py",
+)
 _SEED = _API_ROOT.parents[1] / "infrastructure" / "database" / "seeds" / "llm_pricing_seed.sql"
 
 _SEED_TARIFF = re.compile(
@@ -144,22 +149,38 @@ def test_every_migrated_tariff_equals_the_seed_bundle_row_at_its_date(file_name:
         assert float(bundle.group("output")) == tariff["output"], model_name
 
 
-def test_the_seeds_audio_block_names_exactly_the_models_the_migration_pairs() -> None:
-    """The bundle's temp table has no audio columns: the pair lives in ONE UPDATE block."""
+def _later_audio_pairs() -> dict[str, tuple[float, float]]:
+    """The audio pair each later live model's migration writes in its tariff row."""
+    pairs: dict[str, tuple[float, float]] = {}
+    for file_name in _LATER_AUDIO_PAIRS:
+        for name, tariff in _load_migration(file_name).TARIFFS.items():
+            if tariff.audio_input is not None:
+                pairs[name] = (float(tariff.audio_input), float(tariff.audio_output))
+    return pairs
+
+
+def test_the_seeds_audio_block_names_exactly_the_models_the_migrations_pair() -> None:
+    """The bundle's temp table has no audio columns: the pair lives in ONE UPDATE block,
+    which names every model a migration pairs -- the first wave's and every later one's."""
     module = _load_migration()
-    block = _SEED_AUDIO_BLOCK.search(_SEED.read_text(encoding="utf-8"))
+    seed = _SEED.read_text(encoding="utf-8")
+    block = _SEED_AUDIO_BLOCK.search(seed)
     assert block is not None, "the seed carries no audio-rate block"
+    assert len(_SEED_AUDIO_BLOCK.findall(seed)) == 1, "a second audio block escapes this guard"
     named = set(re.findall(r"'([^']+)'", block.group("names")))
     paired = {
-        name
+        name: (tariff["audio_input"], tariff["audio_output"])
         for name, (_provider, tariff) in module.LIVE_MODELS.items()
         if tariff["audio_input"] is not None
     }
-    assert named == paired
-    for name in paired:
-        tariff = module.LIVE_MODELS[name][1]
-        assert float(block.group("input")) == tariff["audio_input"], name
-        assert float(block.group("output")) == tariff["audio_output"], name
+    later = _later_audio_pairs()
+    assert later, "a later live model's migration no longer declares its audio pair"
+    assert not set(later) & set(paired), "a model is paired by two migrations"
+    paired.update(later)
+    assert named == set(paired)
+    for name, (audio_input, audio_output) in paired.items():
+        assert float(block.group("input")) == audio_input, name
+        assert float(block.group("output")) == audio_output, name
 
 
 @migrated

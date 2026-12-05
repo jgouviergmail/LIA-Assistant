@@ -32,3 +32,7 @@ Whatever a package contains, LIA holds the same lines. A plugin cannot:
 • **open your data to its skills**: they run apart, never with your mailbox, calendar or connectors, and their scripts and commands run in the sandbox
 • **take over a name**: it cannot replace one of your own skills or servers, nor one brought by another plugin — a clash is skipped and reported
 • **exceed your instance's limits**: quotas are checked before anything is written, so an installation is never left half-done
+
+## Can I give all of a plugin's skills the same keys?
+
+Yes. In **Settings → Plugins**, a plugin that installed skills offers **Keys of …** among its row's actions: the keys typed there serve every skill of that plugin, read the same way as a skill's own — a stand-in in the command, the real key swapped on its address only. Removing a key there removes it for all those skills.

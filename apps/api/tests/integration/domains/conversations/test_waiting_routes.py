@@ -14,11 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.config import settings
 from src.core.constants import CHAT_MESSAGE_MAX_LENGTH
 from src.core.conversation_execution import RunAdmission, RunEnd
-from src.domains.agents.api.background_runner import drain_chat_producers
 from src.domains.agents.utils.hitl_store import HITLStore
 from src.domains.conversations.execution_models import ConversationExecution
 from src.domains.conversations.waiting_models import WaitingMessage
-from src.infrastructure.streaming.run_admission import owned_execution
+from src.infrastructure.streaming.run_admission import await_held_executions, owned_execution
 from src.infrastructure.streaming.run_stream_broker import is_cancel_requested
 from tests.fixtures.chat_http import HttpHarness
 from tests.fixtures.chat_http import http as http
@@ -133,8 +132,7 @@ async def test_on_a_free_account_a_plain_send_leaves_at_once(
     assert response.status_code == 200
     body = response.json()
     assert body["departed"] is True and body["waiting"] is None and body["stream_id"]
-    _, pending = await drain_chat_producers(timeout=5)
-    assert pending == 0
+    assert await await_held_executions(timeout=5)
     assert [call.stream_id for call in http.calls] == [body["stream_id"]]
 
 
@@ -150,7 +148,7 @@ async def test_written_behind_a_run_that_just_ended_its_end_decides(
         json={"message": "Written behind it", "behind_stream_id": http.admission.stream_id},
     )
     assert response.status_code == 200 and response.json()["departed"] is departed
-    await drain_chat_producers(timeout=5)
+    await await_held_executions(timeout=5)
     if not departed:
         assert response.json()["waiting"]["status"] == "held"
         async with AsyncSession(async_engine) as db:

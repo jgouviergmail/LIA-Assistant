@@ -261,13 +261,7 @@ class TestSystemRagDeferral:
 @pytest.mark.unit
 @pytest.mark.asyncio
 class TestUserRagDebugPayload:
-    """The RAG debug payload publishes the bounds it enforced (ADR-242).
-
-    A score shown next to a threshold nobody can see is unreadable: the debug
-    panel draws ``min_score`` as a tick on every bar, and explains an empty
-    result with the value that caused it. That only works if the backend ships
-    the number alongside the results.
-    """
+    """The response observes the injected results; retrieval owns its at-use bounds."""
 
     async def _run(self, monkeypatch: pytest.MonkeyPatch, chunks: list[Any]) -> dict[str, Any]:
         from uuid import uuid4
@@ -322,15 +316,21 @@ class TestUserRagDebugPayload:
 
         from langchain_core.messages import HumanMessage
 
-        with installed_runtime_context(user_id=uuid4(), thread_id="t-1"):
+        from tests.helpers.debug_observation import observing
+
+        with (
+            observing("run-1") as probe,
+            installed_runtime_context(user_id=uuid4(), thread_id="t-1"),
+        ):
             bundle = await rc.fetch_response_context(
                 {"messages": [HumanMessage(content="what does my contract say?")]},
                 {"configurable": {"thread_id": "t-1"}},
                 "run-1",
             )
-        return bundle.rag_injection_debug or {}
+        assert bundle.rag_context == ("CTX" if chunks else None)
+        return next((e.data for e in probe.events if e.phase == "rag_context"), {})
 
-    async def test_payload_carries_the_enforced_bounds(
+    async def test_payload_describes_the_chunks_actually_injected(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         chunk = type(
@@ -339,15 +339,20 @@ class TestUserRagDebugPayload:
 
         debug = await self._run(monkeypatch, [chunk])
 
-        assert debug.get("settings") == {"min_score": 0.62, "max_results": 5}
+        assert debug == {
+            "spaces_searched": 1,
+            "chunks_found": 1,
+            "chunks_injected": 1,
+            "chunks": [{"space": "Legal", "file": "c.pdf", "score": 0.74}],
+        }
 
-    async def test_bounds_are_published_even_when_nothing_matched(
+    async def test_no_injection_snapshot_when_nothing_is_injected(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The empty case is precisely when the reader needs the threshold."""
+        """The retrieval observation separately explains the empty search."""
         debug = await self._run(monkeypatch, [])
 
-        assert debug == {} or debug.get("settings") == {"min_score": 0.62, "max_results": 5}
+        assert debug == {}
 
 
 @pytest.mark.unit

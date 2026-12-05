@@ -1790,6 +1790,121 @@ def test_an_alert_dismissed_on_a_file_the_watch_does_not_read_is_named_unread() 
     ]
 
 
+# GET /repos/<owner>/<repo>/code-scanning/alerts?state=open, two of the 22 rows of
+# 2026-12-03, trimmed: 13 had arrived with the push of 28 November and 9 with that
+# day's, and waited for somebody to open the Security tab.
+_OPEN_ALERTS_URL = (
+    "https://api.github.com/repos/acme/assistant/code-scanning/alerts?state=open&per_page=100"
+)
+OPEN_ALERTS = [
+    {
+        "number": 1028,
+        "state": "open",
+        "rule": {
+            "id": "py/polynomial-redos",
+            "severity": "warning",
+            "security_severity_level": "high",
+        },
+        "most_recent_instance": {
+            "ref": "refs/heads/main",
+            "location": {"path": "apps/api/src/core/validators.py", "start_line": 44},
+        },
+    },
+    {
+        "number": 1026,
+        "state": "open",
+        "rule": {
+            "id": "js/trivial-conditional",
+            "severity": "warning",
+            "security_severity_level": None,
+        },
+        "most_recent_instance": {
+            "ref": "refs/heads/main",
+            "location": {
+                "path": "apps/web/src/components/settings/AdminMCPServersSettings.tsx",
+                "start_line": 78,
+            },
+        },
+    },
+]
+_REDOS = "py/polynomial-redos at apps/api/src/core/validators.py:44"
+_DEAD_CONDITION = (
+    "js/trivial-conditional at apps/web/src/components/settings/AdminMCPServersSettings.tsx:78"
+)
+
+
+def test_the_code_scanning_alerts_left_open_are_read() -> None:
+    web = FakeWeb({_OPEN_ALERTS_URL: OPEN_ALERTS})
+
+    findings, cover = watch.open_code_scanning_alerts("acme/assistant", web, "t0ken")
+
+    assert _keys(findings) == [
+        (watch.OPEN_ALERT, _DEAD_CONDITION, "#1026"),
+        (watch.OPEN_ALERT, _REDOS, "#1028"),
+    ]
+    # A security rule says its own severity, any other the rule's level.
+    assert {finding.ref: finding.detail.split(":")[0] for finding in findings} == {
+        "#1026": "warning",
+        "#1028": "high",
+    }
+    assert (cover.read, cover.total, cover.unread) == (1, 1, [])
+    assert web.asked[0][1].get("Authorization") == "Bearer t0ken"
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_open_alerts_the_token_cannot_read_are_named_unread(status: int) -> None:
+    """Doubt never passes for « nothing open »."""
+    web = FakeWeb({_OPEN_ALERTS_URL: watch.Answer(status, b"{}", {})})
+
+    findings, cover = watch.open_code_scanning_alerts("acme/assistant", web, None)
+
+    assert findings == []
+    assert cover.unread == [f"acme/assistant: LookupError: HTTP {status}"]
+
+
+def test_an_open_alert_of_a_shape_nobody_expected_is_unread_never_a_crash() -> None:
+    web = FakeWeb({_OPEN_ALERTS_URL: [OPEN_ALERTS[0], {"number": 7, "state": "open"}]})
+
+    findings, cover = watch.open_code_scanning_alerts("acme/assistant", web, None)
+
+    assert findings == []
+    assert (cover.read, cover.total) == (0, 1)
+    assert cover.unread[0].startswith("acme/assistant: KeyError")
+
+
+def test_a_repository_nobody_names_has_unread_open_alerts() -> None:
+    findings, cover = watch.open_code_scanning_alerts(None, FakeWeb({}), None)
+
+    assert findings == []
+    assert cover.unread == ["code-scanning alerts: no repository is named"]
+
+
+def test_no_written_acceptance_carries_an_open_alert() -> None:
+    """It is fixed, or dismissed on GitHub with its reason: the register is no third door."""
+    finding = watch.Finding(watch.OPEN_ALERT, _REDOS, "high: fix it", "#1028")
+    written = _acceptance(watch.OPEN_ALERT, _REDOS, "#1028")
+
+    verdict = watch.judge([finding], [written], TODAY)
+
+    assert verdict.unaccepted == [finding]
+    assert verdict.accepted == []
+    assert verdict.stale == [written]
+    assert not verdict.clean
+
+
+def test_an_open_alert_is_told_with_what_to_do_about_it() -> None:
+    web = FakeWeb({_OPEN_ALERTS_URL: OPEN_ALERTS[:1]})
+    findings, cover = watch.open_code_scanning_alerts("acme/assistant", web, None)
+    report = watch.Report(findings, [cover], [])
+
+    text = watch.render(report, watch.judge(findings, [], TODAY), TODAY)
+
+    assert "**1 to decide**, 0 item(s) not read" in text
+    assert f"| {watch.OPEN_ALERT} | {_REDOS} | #1028 | high: " in text
+    assert "dismiss it on GitHub with its written reason" in text
+    assert "- open code-scanning alerts: 1 of 1 read" in text
+
+
 DEBIAN_TRIXIE = {"result": {"releases": [{"name": "13", "codename": "Trixie"}]}}
 
 
@@ -1801,6 +1916,8 @@ def _engine_web(answers: Mapping[str, Any]) -> FakeWeb:
         {
             "https://endoflife.date/api/v1/products/debian/": DEBIAN_TRIXIE,
             "https://endoflife.date/api/v1/products/chrome/": CHROME_EOL,
+            # No code-scanning alert is open, unless a test says otherwise.
+            _OPEN_ALERTS_URL: [],
             _EXTENDED_URL: [],
             "https://deb.debian.org/debian-security/pool/updates/main/c/chromium/": watch.Answer(
                 200, pool.encode(), {}
@@ -1840,6 +1957,36 @@ def test_a_scan_whose_alerts_cannot_be_read_is_not_complete() -> None:
 
     assert not report.complete
     assert "dismissed Dependabot alerts: 0 of 1 read" in watch.render_coverage(report.coverage)
+
+
+def test_the_scan_reads_the_code_scanning_alerts_left_open() -> None:
+    """The wiring: a reader nothing calls reads nothing."""
+    web = _engine_web({_ALERTS_URL: [], _OPEN_ALERTS_URL: OPEN_ALERTS[:1]})
+
+    report = watch.scan(_served(), web, TODAY, None, [])
+
+    assert _keys(report.findings) == [(watch.OPEN_ALERT, _REDOS, "#1028")]
+    assert report.complete
+    assert "open code-scanning alerts: 1 of 1 read" in watch.render_coverage(report.coverage)
+
+
+def test_a_scan_whose_open_alerts_cannot_be_read_is_not_complete() -> None:
+    web = _engine_web({_ALERTS_URL: [], _OPEN_ALERTS_URL: watch.Answer(403, b"{}", {})})
+
+    report = watch.scan(_served(), web, TODAY, None, [])
+
+    assert not report.complete
+    assert "open code-scanning alerts: 0 of 1 read" in watch.render_coverage(report.coverage)
+
+
+def test_an_open_alert_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Everything read and nothing else to decide: one alert nobody triaged is enough."""
+    open_one = _engine_web({_ALERTS_URL: [], _OPEN_ALERTS_URL: OPEN_ALERTS[:1]})
+
+    assert _run(monkeypatch, tmp_path, open_one, _served(), []) == 1
+    assert "**1 to decide**, 0 item(s) not read" in capsys.readouterr().out
 
 
 def _run(

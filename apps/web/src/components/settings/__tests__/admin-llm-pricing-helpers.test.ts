@@ -20,6 +20,7 @@ import {
   validateTimeSlotRows,
   buildAudioPricesPayload,
   buildCachedPriceUpdate,
+  buildVideoPricePayload,
   validateAudioPair,
   type ModelPricingFormData,
   type TimeSlotFormRow,
@@ -49,6 +50,7 @@ const baseFormData: ModelPricingFormData = {
   output_unit_price: '3.0',
   audio_input_unit_price: '',
   audio_output_unit_price: '',
+  video_input_unit_price: '',
   time_slots_enabled: false,
   time_slots: [],
 };
@@ -453,6 +455,27 @@ describe('buildAudioPricesPayload', () => {
     const minute = { ...paired, pricing_unit: 'per_audio_minute' as const };
     expect(buildAudioPricesPayload(minute, 'create')).toEqual({});
     expect(buildAudioPricesPayload(minute, 'update')).toEqual({ clear_audio_prices: true });
+  });
+});
+
+describe('buildVideoPricePayload', () => {
+  const seeing = { ...baseFormData, video_input_unit_price: '1' };
+
+  it('sends the image rate typed, in both modes', () => {
+    expect(buildVideoPricePayload(seeing, 'create')).toEqual({ video_input_unit_price: '1' });
+    expect(buildVideoPricePayload(seeing, 'update')).toEqual({ video_input_unit_price: '1' });
+  });
+
+  it('sends nothing on create and the explicit clearing on update when emptied', () => {
+    // An omitted rate would INHERIT the current row's: the emptied cell must say clear.
+    expect(buildVideoPricePayload(baseFormData, 'create')).toEqual({});
+    expect(buildVideoPricePayload(baseFormData, 'update')).toEqual({ clear_video_price: true });
+  });
+
+  it('never sends a rate on a unit that counts no token', () => {
+    const minute = { ...seeing, pricing_unit: 'per_audio_minute' as const };
+    expect(buildVideoPricePayload(minute, 'create')).toEqual({});
+    expect(buildVideoPricePayload(minute, 'update')).toEqual({ clear_video_price: true });
   });
 });
 

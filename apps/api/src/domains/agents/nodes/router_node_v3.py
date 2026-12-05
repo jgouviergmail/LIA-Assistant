@@ -468,7 +468,7 @@ async def router_node_v3(
         # Store intelligence for planner (as serializable dict for LangGraph checkpointing)
         # Also store the object for in-memory access by streaming service
         STATE_KEY_QUERY_INTELLIGENCE: intelligence.to_serializable_dict(),
-        # Keep the object reference for nodes that need methods (to_debug_metrics, etc.)
+        # Keep the object reference for nodes that need the typed analysis
         "_query_intelligence_obj": intelligence,
         # Store tool selection result for debug panel (semantic similarity of domain tools)
         "tool_selection_result": tool_scores_dict,

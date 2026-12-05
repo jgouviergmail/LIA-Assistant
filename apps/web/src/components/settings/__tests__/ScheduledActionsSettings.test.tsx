@@ -958,6 +958,216 @@ describe('ScheduledActionsSettings — one clock per routine (ADR-322)', () => {
     });
   });
 
+  describe('what LIA keeps itself (ADR-322 amendment 2026-12-04)', () => {
+    const TYPE = 'scheduled_actions.studio.condition_type';
+    const PUBLISHED = {
+      conditionCheckMinutes: {
+        task_overdue: 10,
+        mail_match: 10,
+        news_match: 10,
+        sms_received: 10,
+        health_threshold: 10,
+        ticket_needs_me: 10,
+        birthday_upcoming: 360,
+      },
+      conditionMaxFiresPerDay: 12,
+      healthConditionMetrics: { steps: ['above'], heart_rate: ['above', 'below'] },
+      birthdayConditionMaxDays: 30,
+    } satisfies Partial<ScheduledHook>;
+    const hint = () => screen.queryByTestId('condition-source-hint');
+
+    async function choose(user: User, type: string) {
+      await chooseCondition(user);
+      await user.click(screen.getByRole('combobox', { name: TYPE }));
+      await user.click(
+        await screen.findByRole('option', { name: `scheduled_actions.studio.condition.${type}` })
+      );
+    }
+
+    async function created(createAction: ReturnType<typeof vi.fn>) {
+      await waitFor(() => expect(createAction).toHaveBeenCalledTimes(1));
+      return createAction.mock.calls[0][0].condition_config;
+    }
+
+    it('offers only the conditions this server can check', async () => {
+      // A server that predates a condition publishes no check interval for it.
+      useScheduledActions.mockReturnValue(
+        hook({ conditionCheckMinutes: { task_overdue: 10, news_match: 10 } })
+      );
+      const { user } = render();
+      await openCreate(user);
+      await chooseCondition(user);
+
+      await user.click(screen.getByRole('combobox', { name: TYPE }));
+
+      const offered = (await screen.findAllByRole('option')).map(option => option.textContent);
+      expect(offered).toEqual([
+        'scheduled_actions.studio.condition.task_overdue',
+        'scheduled_actions.studio.condition.news_match',
+      ]);
+    });
+
+    it('needs a filter to watch the News, and says what it reads', async () => {
+      const createAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ ...PUBLISHED, createAction }));
+      const { user } = render();
+      await openCreate(user);
+      await choose(user, 'news_match');
+
+      expect(hint()).toHaveTextContent('scheduled_actions.studio.source_hint.news_match');
+      expect(saveButton()).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'scheduled_actions.studio.query_required'
+      );
+      await user.type(
+        screen.getByLabelText('scheduled_actions.studio.query_label.news_match'),
+        '  climat '
+      );
+      await user.click(saveButton());
+
+      expect(await created(createAction)).toEqual({ type: 'news_match', query: 'climat' });
+    });
+
+    it('watches every SMS received when no filter is given', async () => {
+      const createAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ ...PUBLISHED, createAction }));
+      const { user } = render();
+      await openCreate(user);
+      await choose(user, 'sms_received');
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(saveButton());
+
+      expect(await created(createAction)).toEqual({ type: 'sms_received' });
+    });
+
+    it('asks a ticket watch nothing but itself', async () => {
+      const createAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ ...PUBLISHED, createAction }));
+      const { user } = render();
+      await openCreate(user);
+      await choose(user, 'ticket_needs_me');
+
+      expect(
+        screen.queryByLabelText('scheduled_actions.studio.query_label.ticket_needs_me')
+      ).not.toBeInTheDocument();
+      await user.click(saveButton());
+
+      expect(await created(createAction)).toEqual({ type: 'ticket_needs_me' });
+    });
+
+    it('sets a health level with the ways its measure admits, and no other', async () => {
+      const createAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ ...PUBLISHED, createAction }));
+      const { user } = render();
+      await openCreate(user);
+      await choose(user, 'health_threshold');
+      const direction = () =>
+        screen.getByRole('combobox', { name: 'scheduled_actions.studio.health_direction' });
+      const option = (name: string) =>
+        screen.queryByRole('option', {
+          name: `scheduled_actions.studio.health_direction_option.${name}`,
+        });
+
+      // No level yet: nothing can be saved, and the form says what is missing.
+      expect(saveButton()).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'scheduled_actions.studio.value_required'
+      );
+      // A day's total only grows: steps cannot be watched from below.
+      await user.click(direction());
+      expect(option('above')).toBeInTheDocument();
+      expect(option('below')).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+
+      // An average can: the other measure offers both ways.
+      await user.click(
+        screen.getByRole('combobox', { name: 'scheduled_actions.studio.health_metric' })
+      );
+      await user.click(
+        await screen.findByRole('option', {
+          name: 'scheduled_actions.studio.health_metric_option.heart_rate',
+        })
+      );
+      await user.click(direction());
+      await user.click(option('below')!);
+      await user.type(screen.getByLabelText('scheduled_actions.studio.health_value'), '55');
+      await user.click(saveButton());
+
+      expect(await created(createAction)).toEqual({
+        type: 'health_threshold',
+        metric: 'heart_rate',
+        direction: 'below',
+        value: 55,
+      });
+    });
+
+    it('falls back to a way the new measure admits when the measure changes', async () => {
+      const stored = makeConditionRoutine({
+        id: 'c1',
+        condition_config: {
+          type: 'health_threshold',
+          metric: 'heart_rate',
+          direction: 'below',
+          value: 55,
+        },
+      });
+      const updateAction = vi.fn().mockResolvedValue(stored);
+      useScheduledActions.mockReturnValue(
+        hook({ ...PUBLISHED, actions: [stored], total: 1, updateAction })
+      );
+      const { user } = render();
+      await user.click(screen.getByRole('button', { name: EDIT }));
+      await screen.findByLabelText(FIELD_TITLE);
+      // The stored level is shown as it was set.
+      expect(screen.getByLabelText('scheduled_actions.studio.health_value')).toHaveValue(55);
+
+      await user.click(
+        screen.getByRole('combobox', { name: 'scheduled_actions.studio.health_metric' })
+      );
+      await user.click(
+        await screen.findByRole('option', {
+          name: 'scheduled_actions.studio.health_metric_option.steps',
+        })
+      );
+      await user.click(saveButton());
+
+      await waitFor(() => expect(updateAction).toHaveBeenCalledTimes(1));
+      // « below » is no way to watch steps: the form never sends it.
+      expect(updateAction.mock.calls[0][1].condition_config).toEqual({
+        type: 'health_threshold',
+        metric: 'steps',
+        direction: 'above',
+        value: 55,
+      });
+    });
+
+    it('announces a birthday on the day by default, and refuses a window past the bound', async () => {
+      const createAction = vi.fn().mockResolvedValue(action());
+      useScheduledActions.mockReturnValue(hook({ ...PUBLISHED, createAction }));
+      const { user } = render();
+      await openCreate(user);
+      await choose(user, 'birthday_upcoming');
+      const days = screen.getByLabelText('scheduled_actions.studio.birthday_days');
+      expect(days).toHaveValue(0);
+      // A book read every six hours is said in hours, never as « every 360 min ».
+      expect(
+        screen.getByText('scheduled_actions.studio.condition_cadence_hours')
+      ).toBeInTheDocument();
+
+      await user.clear(days);
+      await user.type(days, '31');
+      expect(saveButton()).toBeDisabled();
+      expect(screen.getByRole('alert')).toHaveTextContent('scheduled_actions.studio.days_invalid');
+
+      await user.clear(days);
+      await user.type(days, '2');
+      await user.click(saveButton());
+
+      expect(await created(createAction)).toEqual({ type: 'birthday_upcoming', within_days: 2 });
+    });
+  });
+
   describe('a watched page (ADR-387)', () => {
     const PAGE = 'https://shop.example.org/chair';
     const URL_FIELD = 'scheduled_actions.studio.page_url';

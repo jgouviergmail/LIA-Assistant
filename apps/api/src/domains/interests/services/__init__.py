@@ -16,13 +16,11 @@ Architecture:
 """
 
 from src.domains.interests.services.extraction_service import (
-    analyze_interests_for_debug,
     extract_interests_background,
-    get_user_interests_for_debug,
+    get_user_interest_profile,
 )
 
 __all__ = [
-    "analyze_interests_for_debug",
     "extract_interests_background",
-    "get_user_interests_for_debug",
+    "get_user_interest_profile",
 ]

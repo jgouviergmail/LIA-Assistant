@@ -1,57 +1,72 @@
 {
-  "title": "18 - RAG Spaces / Knowledge Documents",
-  "uid": "18-rag-spaces",
-  "description": "Monitoring des RAG Spaces : upload, processing, retrieval, embedding costs. Requiert RAG_SPACES_ENABLED=true.",
-  "tags": [
-    "lia",
-    "rag",
-    "spaces",
-    "embeddings"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
+      }
+    ]
   },
+  "description": "The knowledge spaces: uploads, document processing, retrieval, embedding spend, reindexing, the Drive and Gmail sources. Empty while RAG_SPACES_ENABLED is off.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
   "links": [
     {
-      "title": "LIA dashboards",
-      "type": "dashboards",
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
       "tags": [
         "lia"
       ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
       "targetBlank": false,
-      "icon": "external link",
+      "title": "LIA dashboards",
       "tooltip": "",
+      "type": "dashboards",
       "url": ""
     }
   ],
-  "templating": {
-    "list": [
-      {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0
-      }
-    ]
-  },
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "id": 100,
-      "title": "Overview",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -59,15 +74,35 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "id": 100,
+      "panels": [],
+      "title": "Overview",
+      "type": "row"
     },
     {
-      "id": 1,
-      "type": "stat",
-      "title": "Active Spaces",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Knowledge spaces owned by an account and switched on by their owner; the built-in system space is not one of them. Counted in the database by the periodic sync (every 30 s), so the figure survives a restart.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
@@ -75,49 +110,57 @@
         "x": 0,
         "y": 1
       },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "rag_spaces_active_count",
+          "instant": true,
           "legendFormat": "Active",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Active Spaces",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Knowledge spaces owned by an account, switched on or not; the built-in system space is not one of them. Counted in the database by the periodic sync (every 30 s), so the figure survives a restart.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "color": "text",
                 "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
               }
             ]
-          }
-        }
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Current number of active RAG spaces (across all users)."
-    },
-    {
-      "id": 2,
-      "type": "stat",
-      "title": "Total Spaces",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
@@ -125,62 +168,47 @@
         "x": 4,
         "y": 1
       },
-      "targets": [
-        {
-          "expr": "rag_spaces_total_count",
-          "legendFormat": "Total",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        }
-      },
+      "id": 2,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total number of RAG spaces (across all users)."
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Documents Processed (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 1
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(rag_documents_processed_total[24h]))",
-          "legendFormat": "Processed",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rag_spaces_total_count",
+          "instant": true,
+          "legendFormat": "Total",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Total Spaces",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total RAG documents processed (chunking + embedding).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -193,45 +221,71 @@
                 "value": 1
               }
             ]
-          }
-        }
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total RAG documents processed (chunking + embedding)."
-    },
-    {
-      "id": 4,
-      "type": "stat",
-      "title": "Processing Success Rate (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 8,
         "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(rag_documents_processed_total{status=\"success\"}[24h])) / sum(increase(rag_documents_processed_total[24h])) * 100",
-          "legendFormat": "Success %",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rag_documents_processed_total[24h]))",
+          "instant": true,
+          "legendFormat": "Processed",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Documents Processed (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total RAG documents processed (chunking + embedding).",
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
           "decimals": 1,
+          "mappings": [
+            {
+              "options": {
+                "match": "null",
+                "result": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "n/a"
+                }
+              },
+              "type": "special"
+            }
+          ],
+          "noValue": "n/a",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -248,44 +302,58 @@
                 "value": 99
               }
             ]
-          }
-        }
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total RAG documents processed (chunking + embedding)."
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "Retrieval Requests (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "percent"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 12,
         "y": 1
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(rag_retrieval_requests_total[24h]))",
-          "legendFormat": "Requests",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rag_documents_processed_total{status=\"success\"}[24h])) / sum(increase(rag_documents_processed_total[24h])) * 100",
+          "instant": true,
+          "legendFormat": "Success %",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Processing Success Rate (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total RAG retrieval requests.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -298,44 +366,58 @@
                 "value": 1
               }
             ]
-          }
-        }
-      },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Total RAG retrieval requests."
-    },
-    {
-      "id": 6,
-      "type": "stat",
-      "title": "Embedding Tokens (24h)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 20,
+        "x": 16,
         "y": 1
+      },
+      "id": 5,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(rag_embedding_tokens_total[24h]))",
-          "legendFormat": "Tokens",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rag_retrieval_requests_total[24h]))",
+          "instant": true,
+          "legendFormat": "Requests",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Retrieval Requests (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Total tokens consumed by RAG embedding operations.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "decimals": 0,
+          "noValue": "0",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -344,24 +426,49 @@
                 "value": null
               }
             ]
-          }
-        }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "id": 6,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
-        }
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
-      "description": "Total tokens consumed by RAG embedding operations."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(rag_embedding_tokens_total[24h]))",
+          "instant": true,
+          "legendFormat": "Tokens",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Embedding Tokens (24h)",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "id": 200,
-      "title": "Document Processing Pipeline",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -369,39 +476,27 @@
         "x": 0,
         "y": 5
       },
-      "panels": []
+      "id": 200,
+      "panels": [],
+      "title": "Document Processing Pipeline",
+      "type": "row"
     },
     {
-      "id": 7,
-      "type": "timeseries",
-      "title": "Documents Processed / hour",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 6
-      },
-      "targets": [
-        {
-          "expr": "sum by (status) (rate(rag_documents_processed_total[$__rate_interval]) * 3600)",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Total RAG documents processed (chunking + embedding).",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60,
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "unit": "short"
         },
         "overrides": [
           {
@@ -436,15 +531,56 @@
           }
         ]
       },
-      "description": "Total RAG documents processed (chunking + embedding)."
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "id": 7,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status) (rate(rag_documents_processed_total[$__rate_interval]) * 3600)",
+          "instant": false,
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Documents Processed / hour",
+      "type": "timeseries"
     },
     {
-      "id": 8,
-      "type": "timeseries",
-      "title": "Processing Duration (P50 / P95 / P99)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "RAG document processing pipeline duration (extract → chunk → embed → persist). Shown: p50/p95/p99 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -452,41 +588,72 @@
         "x": 12,
         "y": 6
       },
+      "id": 8,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(rag_document_processing_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_document_processing_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P95",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.99, sum by (le) (rate(rag_document_processing_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P99",
+          "range": true,
           "refId": "C"
         }
       ],
+      "title": "Processing Duration (P50 / P95 / P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of chunks produced per document. Shown: p50/p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 10
-          }
-        }
-      },
-      "description": "RAG document processing pipeline duration (extract → chunk → embed → persist). Shown: p50/p95/p99 percentile."
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Chunks per Document Distribution",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -494,36 +661,61 @@
         "x": 0,
         "y": 14
       },
+      "id": 9,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(rag_document_chunks_total_bucket[1h])))",
+          "instant": false,
           "legendFormat": "Median chunks",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_document_chunks_total_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P95 chunks",
+          "range": true,
           "refId": "B"
         }
       ],
+      "title": "Chunks per Document Distribution",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Size of uploaded RAG documents in bytes. Shown: p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 10
-          }
-        }
-      },
-      "description": "Number of chunks produced per document. Shown: p50/p95 percentile."
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Upload Size by Content Type",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -531,28 +723,36 @@
         "x": 12,
         "y": 14
       },
+      "id": 10,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le, content_type) (rate(rag_document_upload_size_bytes_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P95 {{content_type}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 10
-          }
-        }
-      },
-      "description": "Size of uploaded RAG documents in bytes. Shown: p95 percentile."
+      "title": "Upload Size by Content Type",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 300,
-      "title": "Retrieval Performance",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -560,39 +760,27 @@
         "x": 0,
         "y": 22
       },
-      "panels": []
+      "id": 300,
+      "panels": [],
+      "title": "Retrieval Performance",
+      "type": "row"
     },
     {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Retrieval Requests / min",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 23
-      },
-      "targets": [
-        {
-          "expr": "sum by (has_results) (rate(rag_retrieval_requests_total[$__rate_interval]) * 60)",
-          "legendFormat": "has_results={{has_results}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Total RAG retrieval requests.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60,
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "unit": "short"
         },
         "overrides": [
           {
@@ -627,15 +815,56 @@
           }
         ]
       },
-      "description": "Total RAG retrieval requests."
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 23
+      },
+      "id": 11,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (has_results) (rate(rag_retrieval_requests_total[$__rate_interval]) * 60)",
+          "instant": false,
+          "legendFormat": "has_results={{has_results}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Retrieval Requests / min",
+      "type": "timeseries"
     },
     {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Retrieval Latency (P50 / P95 / P99)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "RAG retrieval duration (embed query + semantic search + BM25 + fusion). Shown: p50/p95/p99 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -643,41 +872,72 @@
         "x": 8,
         "y": 23
       },
+      "id": 12,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(rag_retrieval_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P50",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_retrieval_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P95",
+          "range": true,
           "refId": "B"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.99, sum by (le) (rate(rag_retrieval_duration_seconds_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P99",
+          "range": true,
           "refId": "C"
         }
       ],
+      "title": "Retrieval Latency (P50 / P95 / P99)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Number of chunks returned per retrieval request. Shown: p50/p95 percentile.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
           "custom": {
             "drawStyle": "line",
             "fillOpacity": 10
-          }
-        }
-      },
-      "description": "RAG retrieval duration (embed query + semantic search + BM25 + fusion). Shown: p50/p95/p99 percentile."
-    },
-    {
-      "id": 13,
-      "type": "timeseries",
-      "title": "Chunks Returned per Query",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "$datasource"
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -685,36 +945,64 @@
         "x": 16,
         "y": 23
       },
+      "id": 13,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le) (rate(rag_retrieval_chunks_returned_bucket[1h])))",
+          "instant": false,
           "legendFormat": "Median",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_retrieval_chunks_returned_bucket[1h])))",
+          "instant": false,
           "legendFormat": "P95",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 10
-          }
-        }
-      },
-      "description": "Number of chunks returned per retrieval request. Shown: p50/p95 percentile."
+      "title": "Chunks Returned per Query",
+      "type": "timeseries"
     },
     {
-      "id": 14,
-      "type": "timeseries",
-      "title": "Retrieval Skipped (reasons)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total RAG retrieval requests skipped (no active spaces or reindexing). Empty panel = zero events in the window (healthy).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "short"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -722,48 +1010,41 @@
         "x": 0,
         "y": 31
       },
+      "id": 14,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (reason) (rate(rag_retrieval_skipped_total[$__rate_interval]) * 60)",
+          "instant": false,
           "legendFormat": "{{reason}}",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        }
-      },
-      "description": "Total RAG retrieval requests skipped (no active spaces or reindexing). Empty panel = zero events in the window (healthy)."
+      "title": "Retrieval Skipped (reasons)",
+      "type": "timeseries"
     },
     {
-      "id": 15,
-      "type": "piechart",
-      "title": "Documents by Status",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 31
-      },
-      "targets": [
-        {
-          "expr": "rag_documents_total_count",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Documents held by the accounts' spaces, by status (pending, processing, ready, error, reindexing). A share of `error` or of `pending` that grows is the pipeline falling behind. Counted in the database by the periodic sync (every 30 s), so the figure survives a restart.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -831,24 +1112,49 @@
           }
         ]
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 31
+      },
+      "id": 15,
       "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true
+        },
+        "pieType": "donut",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
         },
-        "legend": {
-          "displayMode": "table",
-          "placement": "right"
-        },
-        "pieType": "donut"
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
       },
-      "description": "Total number of RAG documents (across all users)."
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "rag_documents_total_count",
+          "instant": true,
+          "legendFormat": "{{status}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Documents by Status",
+      "type": "piechart"
     },
     {
-      "type": "row",
-      "id": 400,
-      "title": "Embedding Costs",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -856,39 +1162,27 @@
         "x": 0,
         "y": 39
       },
-      "panels": []
+      "id": 400,
+      "panels": [],
+      "title": "Embedding Costs",
+      "type": "row"
     },
     {
-      "id": 16,
-      "type": "timeseries",
-      "title": "Embedding Tokens by Operation",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 40
-      },
-      "targets": [
-        {
-          "expr": "sum by (operation) (rate(rag_embedding_tokens_total[$__rate_interval]) * 3600)",
-          "legendFormat": "{{operation}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Total tokens consumed by RAG embedding operations.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60,
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "unit": "short"
         },
         "overrides": [
           {
@@ -923,15 +1217,56 @@
           }
         ]
       },
-      "description": "Total tokens consumed by RAG embedding operations."
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "id": 16,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (operation) (rate(rag_embedding_tokens_total[$__rate_interval]) * 3600)",
+          "instant": false,
+          "legendFormat": "{{operation}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Embedding Tokens by Operation",
+      "type": "timeseries"
     },
     {
-      "id": 17,
-      "type": "timeseries",
-      "title": "Embedding API Latency (from tracked_embeddings)",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Embedding API call latency in seconds. Shown: p50/p95 percentile.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          },
+          "unit": "s"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -939,36 +1274,62 @@
         "x": 12,
         "y": 40
       },
+      "id": 17,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.50, sum by (le, model) (rate(embedding_api_latency_seconds_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P50 {{model}}",
+          "range": true,
           "refId": "A"
         },
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "histogram_quantile(0.95, sum by (le, model) (rate(embedding_api_latency_seconds_bucket[$__rate_interval])))",
+          "instant": false,
           "legendFormat": "P95 {{model}}",
+          "range": true,
           "refId": "B"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 10
-          }
-        }
-      },
-      "description": "Embedding API call latency in seconds. Shown: p50/p95 percentile."
+      "title": "Embedding API Latency (from tracked_embeddings)",
+      "type": "timeseries"
     },
     {
-      "id": 18,
-      "type": "timeseries",
-      "title": "Embedding Cost (USD) — cumulative from tracked_embeddings",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
+      },
+      "description": "Total cost of embedding operations.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 20
+          },
+          "decimals": 4,
+          "unit": "currencyUSD"
+        },
+        "overrides": []
       },
       "gridPos": {
         "h": 8,
@@ -976,56 +1337,51 @@
         "x": 0,
         "y": 48
       },
+      "id": 18,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
       "targets": [
         {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
           "expr": "sum by (model) (increase(embedding_cost_total{currency=\"USD\"}[24h]))",
+          "instant": false,
           "legendFormat": "{{model}} (24h)",
+          "range": true,
           "refId": "A"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "decimals": 4,
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 20
-          }
-        }
-      },
-      "description": "Total cost of embedding operations."
+      "title": "Embedding Cost (USD) — cumulative from tracked_embeddings",
+      "type": "timeseries"
     },
     {
-      "id": 19,
-      "type": "timeseries",
-      "title": "Embedding API Calls",
       "datasource": {
         "type": "prometheus",
-        "uid": "$datasource"
+        "uid": "${datasource}"
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 48
-      },
-      "targets": [
-        {
-          "expr": "sum by (status) (rate(embedding_api_calls_total[$__rate_interval]) * 60)",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
+      "description": "Total embedding API calls.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60,
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "unit": "short"
         },
         "overrides": [
           {
@@ -1060,12 +1416,42 @@
           }
         ]
       },
-      "description": "Total embedding API calls."
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "id": 19,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status) (rate(embedding_api_calls_total[$__rate_interval]) * 60)",
+          "instant": false,
+          "legendFormat": "{{status}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Embedding API Calls",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "id": 500,
-      "title": "Reindexation",
       "collapsed": true,
       "gridPos": {
         "h": 1,
@@ -1073,14 +1459,23 @@
         "x": 0,
         "y": 56
       },
+      "id": 500,
       "panels": [
         {
-          "id": 20,
-          "type": "timeseries",
-          "title": "Reindex Runs",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total reindexation runs triggered.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "unit": "short"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
@@ -1088,55 +1483,51 @@
             "x": 0,
             "y": 57
           },
+          "id": 20,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (increase(rag_reindex_runs_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "custom": {
-                "drawStyle": "bars",
-                "fillOpacity": 60
-              }
-            }
-          },
-          "description": "Total reindexation runs triggered."
+          "title": "Reindex Runs",
+          "type": "timeseries"
         },
         {
-          "id": 21,
-          "type": "timeseries",
-          "title": "Reindex Documents Processed",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 12,
-            "x": 12,
-            "y": 57
-          },
-          "targets": [
-            {
-              "expr": "sum by (status) (increase(rag_reindex_documents_total[$__rate_interval]))",
-              "legendFormat": "{{status}}",
-              "refId": "A"
-            }
-          ],
+          "description": "Total documents processed during reindexation.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "custom": {
                 "drawStyle": "bars",
                 "fillOpacity": 60,
                 "stacking": {
                   "mode": "normal"
                 }
-              }
+              },
+              "unit": "short"
             },
             "overrides": [
               {
@@ -1171,46 +1562,195 @@
               }
             ]
           },
-          "description": "Total documents processed during reindexation."
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 57
+          },
+          "id": 21,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (status) (increase(rag_reindex_documents_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{status}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Reindex Documents Processed",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Switches of a space to its newly built index generation per interval, by outcome. The active generation keeps serving until its replacement is validated.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60,
+                "lineInterpolation": "linear",
+                "showPoints": "never"
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 65
+          },
+          "id": 520,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(rag_reindex_space_flips_total[$__rate_interval])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Reindex generation switches, by outcome",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "Reindexation",
+      "type": "row"
     },
     {
-      "id": 501,
-      "type": "row",
-      "title": "RAG — Drive Sync",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 65
+        "y": 73
       },
+      "id": 501,
       "panels": [
         {
-          "id": 502,
-          "type": "timeseries",
-          "title": "Drive Sync Runs (by status)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "Total Drive folder sync runs by status.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "ops"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 66
+            "y": 74
+          },
+          "id": 502,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (status) (rate(rag_drive_sync_runs_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{status}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Drive Sync Runs (by status)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Duration of Drive folder sync operations. Shown: p95 percentile.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1223,45 +1763,54 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "s"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total Drive folder sync runs by status."
-        },
-        {
-          "id": 503,
-          "type": "timeseries",
-          "title": "Drive Sync Duration P95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 66
+            "y": 74
+          },
+          "id": 503,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_drive_sync_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Drive Sync Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total files processed during Drive sync by result.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1274,49 +1823,54 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Duration of Drive folder sync operations. Shown: p95 percentile."
-        },
-        {
-          "id": 504,
-          "type": "timeseries",
-          "title": "Drive Sync Files (by result)",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 12,
-            "y": 66
+            "y": 74
+          },
+          "id": 504,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (result) (rate(rag_drive_sync_files_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "{{result}}",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "Drive Sync Files (by result)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Drive folders linked to a space. Counted in the database by the periodic sync (every 30 s), so the figure survives a restart.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
               "thresholds": {
                 "mode": "absolute",
                 "steps": [
@@ -1325,107 +1879,70 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total files processed during Drive sync by result."
-        },
-        {
-          "id": 505,
-          "type": "stat",
-          "title": "Linked Drive Sources",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 4,
             "w": 6,
             "x": 18,
-            "y": 66
+            "y": 74
           },
-          "targets": [
-            {
-              "expr": "rag_drive_sources_total_count",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
+          "id": 505,
           "options": {
-            "graphMode": "area",
-            "textMode": "auto",
             "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
-          "description": "Total number of linked Drive folder sources."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rag_drive_sources_total_count",
+              "instant": false,
+              "legendFormat": " ",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Linked Drive Sources",
+          "type": "stat"
         }
-      ]
+      ],
+      "title": "RAG — Drive Sync",
+      "type": "row"
     },
     {
-      "id": 506,
-      "type": "row",
-      "title": "RAG — System Spaces",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 74
+        "y": 82
       },
+      "id": 506,
       "panels": [
         {
-          "id": 507,
-          "type": "timeseries",
-          "title": "System RAG Space Indexations (by space)",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
           },
-          "gridPos": {
-            "h": 8,
-            "w": 6,
-            "x": 0,
-            "y": 75
-          },
-          "targets": [
-            {
-              "expr": "sum by (space_name, status) (rate(rag_system_indexation_total[$__rate_interval]))",
-              "legendFormat": "{{space_name}} ({{status}})",
-              "refId": "A"
-            }
-          ],
+          "description": "Total system RAG space indexations triggered.",
           "fieldConfig": {
             "defaults": {
-              "unit": "ops",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1438,45 +1955,114 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 83
+          },
+          "id": 507,
           "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
             }
           },
-          "description": "Total system RAG space indexations triggered."
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (space_name, status) (rate(rag_system_indexation_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{space_name}} ({{status}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "System RAG Space Indexations (by space)",
+          "type": "timeseries"
         },
         {
-          "id": 508,
-          "type": "timeseries",
-          "title": "System Indexation Duration P95",
           "datasource": {
             "type": "prometheus",
-            "uid": "$datasource"
+            "uid": "${datasource}"
+          },
+          "description": "System RAG space indexation duration. Shown: p95 percentile.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "fillOpacity": 10,
+                "lineWidth": 1
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "s"
+            },
+            "overrides": []
           },
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 6,
-            "y": 75
+            "y": 83
+          },
+          "id": 508,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_system_indexation_duration_seconds_bucket[1h])))",
+              "instant": false,
               "legendFormat": "P95",
+              "range": true,
               "refId": "A"
             }
           ],
+          "title": "System Indexation Duration P95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Total system RAG context retrievals.",
           "fieldConfig": {
             "defaults": {
-              "unit": "s",
               "custom": {
                 "fillOpacity": 10,
                 "lineWidth": 1
@@ -1489,108 +2075,68 @@
                     "value": null
                   }
                 ]
-              }
+              },
+              "unit": "ops"
             },
             "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "System RAG space indexation duration. Shown: p95 percentile."
-        },
-        {
-          "id": 509,
-          "type": "timeseries",
-          "title": "System RAG Context Retrievals",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "$datasource"
           },
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 75
+            "y": 83
+          },
+          "id": 509,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
           },
           "targets": [
             {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
               "expr": "sum by (has_results) (rate(rag_system_retrieval_total[$__rate_interval]))",
+              "instant": false,
               "legendFormat": "has_results={{has_results}}",
+              "range": true,
               "refId": "A"
             }
           ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "ops",
-              "custom": {
-                "fillOpacity": 10,
-                "lineWidth": 1
-              },
-              "thresholds": {
-                "mode": "absolute",
-                "steps": [
-                  {
-                    "color": "green",
-                    "value": null
-                  }
-                ]
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "tooltip": {
-              "mode": "multi"
-            },
-            "legend": {
-              "displayMode": "list",
-              "placement": "bottom"
-            }
-          },
-          "description": "Total system RAG context retrievals."
+          "title": "System RAG Context Retrievals",
+          "type": "timeseries"
         }
-      ]
+      ],
+      "title": "RAG — System Spaces",
+      "type": "row"
     },
     {
-      "type": "row",
-      "id": 510,
-      "title": "Job Recovery",
       "collapsed": true,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 83
+        "y": 91
       },
+      "id": 510,
       "panels": [
         {
-          "id": 511,
-          "title": "Jobs recovered (24h)",
-          "type": "stat",
-          "datasource": "$datasource",
-          "description": "RAG jobs re-queued by the reaper after a lease expired (crashed or wedged worker). Zero is nominal.",
-          "gridPos": {
-            "h": 4,
-            "w": 6,
-            "x": 0,
-            "y": 84
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
           },
-          "targets": [
-            {
-              "expr": "sum(increase(rag_jobs_recovered_total[24h]))",
-              "legendFormat": " ",
-              "refId": "A"
-            }
-          ],
+          "description": "RAG jobs re-queued by the reaper after a lease expired (crashed or wedged worker). Zero is nominal.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
               "decimals": 0,
               "noValue": "0",
               "thresholds": {
@@ -1605,343 +2151,608 @@
                     "value": 1
                   }
                 ]
-              }
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 0,
+            "y": 92
+          },
+          "id": 511,
           "options": {
-            "graphMode": "none",
             "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
             "reduceOptions": {
               "calcs": [
                 "lastNotNull"
-              ]
-            }
-          }
-        },
-        {
-          "id": 512,
-          "title": "Recoveries (by job_type / outcome)",
-          "type": "timeseries",
-          "datasource": "$datasource",
-          "description": "RAG job reaper recoveries by job type and outcome. Empty panel = zero events in the window (healthy).",
-          "gridPos": {
-            "h": 8,
-            "w": 18,
-            "x": 6,
-            "y": 84
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
           },
           "targets": [
             {
-              "expr": "sum by (job_type, outcome) (rate(rag_jobs_recovered_total[$__rate_interval]))",
-              "legendFormat": "{{job_type}} · {{outcome}}",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(rag_jobs_recovered_total[24h]))",
+              "instant": true,
+              "legendFormat": " ",
+              "range": false,
               "refId": "A"
             }
           ],
+          "title": "Jobs recovered (24h)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Drive change notifications turned into targeted reindexations of linked folders (ADR-261 P2). 'no_linked_folder' means the change touched nothing a space follows.",
           "fieldConfig": {
             "defaults": {
-              "unit": "short",
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 6,
+            "y": 92
+          },
+          "id": 519,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(rag_drive_push_reindex_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Drive push → targeted reindex (24h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "RAG job reaper recoveries by job type and outcome. Empty panel = zero events in the window (healthy).",
+          "fieldConfig": {
+            "defaults": {
               "custom": {
                 "drawStyle": "line",
-                "lineInterpolation": "smooth",
-                "fillOpacity": 10
-              }
+                "fillOpacity": 10,
+                "lineInterpolation": "smooth"
+              },
+              "unit": "short"
             },
             "overrides": []
           },
+          "gridPos": {
+            "h": 8,
+            "w": 18,
+            "x": 0,
+            "y": 100
+          },
+          "id": 512,
           "options": {
             "legend": {
+              "calcs": [],
               "displayMode": "list",
-              "placement": "bottom"
+              "placement": "bottom",
+              "showLegend": true
             },
             "tooltip": {
-              "mode": "multi"
+              "mode": "multi",
+              "sort": "desc"
             }
-          }
-        }
-      ]
-    },
-    {
-      "id": 519,
-      "title": "Drive push → targeted reindex (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 84
-      },
-      "targets": [
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (job_type, outcome) (rate(rag_jobs_recovered_total[$__rate_interval]))",
+              "instant": false,
+              "legendFormat": "{{job_type}} · {{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Recoveries (by job_type / outcome)",
+          "type": "timeseries"
+        },
         {
-          "expr": "sum by (outcome) (increase(rag_drive_push_reindex_total[24h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "How each bounded drain of a Drive changes feed ended (ADR-304). 'truncated': the feed was longer than one wake reads — it kept its place and continues on the next sweep. 'interrupted': a page Google could not serve after others were read; the pages read were kept and the drain continues like a truncated one (2026-10-26 analysis, lot 2). 'held': a linked tree was still syncing; the token stayed and the window replays. 'rebased': a streak of truncated or interrupted drains; the feed was rebased and the linked trees re-synchronised in full. A sustained 'truncated' share is a Drive busier than the published bounds (RAG_DRIVE_PUSH_MAX_PAGES, RAG_DRIVE_PUSH_DRAIN_DEADLINE_SECONDS).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 108
+          },
+          "id": 518,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (end) (increase(rag_drive_push_drains_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{end}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Drive push — drains of the changes feed (24h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Full syncs of a Gmail label source (ADR-262): started / completed / error. A manual sync or the reaper's re-drive both land here.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 12,
+            "y": 108
+          },
+          "id": 513,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (status) (increase(rag_mail_sync_runs_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{status}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Mail label sources — sync runs (24h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Threads rendered as documents (synced), unchanged (skipped), failed, or removed because the label was taken off (deleted).",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 116
+          },
+          "id": 514,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (result) (increase(rag_mail_sync_threads_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{result}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Mail label sources — threads by result (24h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Gmail push notifications served as incremental indexing of the user's label sources (ADR-262 on ADR-261's wake). 'resynced' means the history id had expired and a full sync ran instead; 'no_source' means the user links no label.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 116
+          },
+          "id": 515,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(rag_mail_push_index_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Gmail push → label index (24h)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Mail labels linked to a space (ADR-262). Counted in the database by the periodic sync (every 30 s), so the figure survives a restart.",
+          "fieldConfig": {
+            "defaults": {
+              "decimals": 0,
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 6,
+            "x": 16,
+            "y": 116
+          },
+          "id": 516,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "rag_mail_sources_total_count",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Linked label sources",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Projections of a kept answer (ADR-282 bookmark) into the per-account « Kept answers » space. 'deferred' means the spend ceiling refused the embedding (retried by the reaper tick); 'disabled' means the RAG_SPACES or BOOKMARKS capability was off; 'contended' means a click and the sweep met on one row (the claim let one through); 'error' is dead-lettered by the pipeline and shown on the bookmark card.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 60
+              },
+              "decimals": 0,
+              "noValue": "0",
+              "unit": "short"
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "/^(Value|\\s*)$/"
+                },
+                "properties": [
+                  {
+                    "id": "custom.hideFrom",
+                    "value": {
+                      "legend": true,
+                      "tooltip": true,
+                      "viz": false
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 120
+          },
+          "id": 517,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (outcome) (increase(bookmark_index_total[24h])) or on() vector(0)",
+              "instant": false,
+              "legendFormat": "{{outcome}}",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Kept answers → knowledge space (24h)",
+          "type": "timeseries"
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Drive change notifications turned into targeted reindexations of linked folders (ADR-261 P2). 'no_linked_folder' means the change touched nothing a space follows."
-    },
-    {
-      "id": 518,
-      "title": "Drive push — drains of the changes feed (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 84
-      },
-      "targets": [
-        {
-          "expr": "sum by (end) (increase(rag_drive_push_drains_total[24h])) or vector(0)",
-          "legendFormat": "{{end}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "How each bounded drain of a Drive changes feed ended (ADR-304). 'truncated': the feed was longer than one wake reads — it kept its place and continues on the next sweep. 'interrupted': a page Google could not serve after others were read; the pages read were kept and the drain continues like a truncated one (2026-10-26 analysis, lot 2). 'held': a linked tree was still syncing; the token stayed and the window replays. 'rebased': a streak of truncated or interrupted drains; the feed was rebased and the linked trees re-synchronised in full. A sustained 'truncated' share is a Drive busier than the published bounds (RAG_DRIVE_PUSH_MAX_PAGES, RAG_DRIVE_PUSH_DRAIN_DEADLINE_SECONDS)."
-    },
-    {
-      "id": 513,
-      "title": "Mail label sources — sync runs (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 0,
-        "y": 92
-      },
-      "targets": [
-        {
-          "expr": "sum by (status) (increase(rag_mail_sync_runs_total[24h])) or vector(0)",
-          "legendFormat": "{{status}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Full syncs of a Gmail label source (ADR-262): started / completed / error. A manual sync or the reaper's re-drive both land here."
-    },
-    {
-      "id": 514,
-      "title": "Mail label sources — threads by result (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 92
-      },
-      "targets": [
-        {
-          "expr": "sum by (result) (increase(rag_mail_sync_threads_total[24h])) or vector(0)",
-          "legendFormat": "{{result}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Threads rendered as documents (synced), unchanged (skipped), failed, or removed because the label was taken off (deleted)."
-    },
-    {
-      "id": 515,
-      "title": "Gmail push → label index (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 92
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(rag_mail_push_index_total[24h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Gmail push notifications served as incremental indexing of the user's label sources (ADR-262 on ADR-261's wake). 'resynced' means the history id had expired and a full sync ran instead; 'no_source' means the user links no label."
-    },
-    {
-      "id": 516,
-      "title": "Linked label sources",
-      "type": "stat",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 100
-      },
-      "targets": [
-        {
-          "expr": "sum(rag_mail_sources_total_count) or vector(0)",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0"
-        },
-        "overrides": []
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      },
-      "description": "Gmail labels currently linked to a space (ADR-262), summed over API processes."
-    },
-    {
-      "id": 517,
-      "title": "Kept answers → knowledge space (24h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 6,
-        "y": 100
-      },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(bookmark_index_total[24h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      },
-      "description": "Projections of a kept answer (ADR-282 bookmark) into the per-account « Kept answers » space. 'deferred' means the spend ceiling refused the embedding (retried by the reaper tick); 'disabled' means the RAG_SPACES or BOOKMARKS capability was off; 'contended' means a click and the sweep met on one row (the claim let one through); 'error' is dead-lettered by the pipeline and shown on the bookmark card."
+      "title": "Job Recovery",
+      "type": "row"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "rag",
+    "spaces",
+    "embeddings"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "18 - RAG Spaces / Knowledge Documents",
+  "uid": "18-rag-spaces",
+  "version": 1,
+  "weekStart": ""
 }

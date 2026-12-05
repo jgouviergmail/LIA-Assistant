@@ -21,8 +21,8 @@ def _cache(monkeypatch: pytest.MonkeyPatch):
     LLMConfigOverrideCache.reset()
     LLMConfigOverrideCache._overrides = {}
     LLMConfigOverrideCache._loaded = True
-    # Pricing cache untouched: unknown price → None, the honest answer.
-    monkeypatch.setattr(eng, "get_cached_cost_audio_usd_eur", lambda model, seconds: (0.0, 0.0))
+    # No tariff knows the model: an unknown price, the honest answer.
+    monkeypatch.setattr(eng, "remote_stt_cost", lambda provider, model, seconds: None)
     yield
     LLMConfigOverrideCache.reset()
 
@@ -165,3 +165,50 @@ class TestFishAudio:
         monkeypatch.setattr(eng.settings, "fishaudio_stt_enabled", False)
 
         assert eng.resolve_engine(MeetingSttEnginePreference.REMOTE) is None
+
+
+class TestOllama:
+    """The instance's own server transcribes a meeting when the slot names it (ADR-267)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_environment_address(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+
+    def _slot(self) -> None:
+        LLMConfigOverrideCache._overrides = {
+            "voice_transcription": {"provider": "ollama", "model": "voxtral"}
+        }
+
+    def test_the_slots_server_transcribes_with_one_voice_at_no_cost(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.undo()  # the real cost door: a free engine has a price, zero
+        monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+        LLMConfigOverrideCache._overrides = {}
+        self._slot()
+        _keys(ollama="http://ollama.test:11434")
+
+        resolved = eng.resolve_engine(MeetingSttEnginePreference.AUTO)
+
+        assert resolved is not None
+        assert (resolved.provider, resolved.model) == (MeetingSttProvider.OLLAMA, "voxtral")
+        assert resolved.api_key == "http://ollama.test:11434"
+        # The server names no speaker, and bills nothing: zero, never « unknown ».
+        assert resolved.diarized is False
+        assert resolved.cost_per_hour_eur == 0.0
+
+    def test_an_address_alone_never_makes_it_a_fallback(self) -> None:
+        # Ollama is configured (for chat), the slot names ElevenLabs, which has no key:
+        # its address says nothing of whether one of its models listens.
+        _keys(ollama="http://ollama.test:11434", openai="sk-y")
+        resolved = eng.resolve_engine(MeetingSttEnginePreference.AUTO)
+        assert resolved is not None and resolved.provider is MeetingSttProvider.OPENAI
+
+        _keys(ollama="http://ollama.test:11434")
+        assert eng.resolve_engine(MeetingSttEnginePreference.REMOTE) is None
+
+    def test_a_slot_naming_a_server_nobody_configured_moves_on(self) -> None:
+        self._slot()
+        _keys(openai="sk-y")
+        resolved = eng.resolve_engine(MeetingSttEnginePreference.AUTO)
+        assert resolved is not None and resolved.provider is MeetingSttProvider.OPENAI

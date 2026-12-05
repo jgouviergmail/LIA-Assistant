@@ -217,9 +217,9 @@
     },
     "f.skills": {
       "name": "Habilidades y plugins",
-      "role": "Agent Skills y Agent Plugins portátiles, creados en LIA, importados o elegidos en una biblioteca. Las skills externas ordinarias se ejecutan aparte; una copia recibida llega desactivada y, al activarla, sigue la política de las skills creadas por el destinatario.",
+      "role": "Agent Skills y Agent Plugins portátiles, creados en LIA, importados o elegidos en una biblioteca. Las skills externas ordinarias se ejecutan aparte; una copia recibida llega desactivada y, al activarla, sigue la política de las skills creadas por el destinatario. Una competencia puede guardar sus propias claves de API, cada una enviada a un solo host.",
       "goal": "Dotar a LIA de conocimientos prácticos portables.",
-      "src": "541ca8de6b3e"
+      "src": "12e981ac2a94"
     },
     "f.rag": {
       "name": "Espacios de conocimiento",
@@ -235,9 +235,9 @@
     },
     "f.writing": {
       "name": "Espacio de redacción",
-      "role": "Redactar documentos con ayuda opcional de LIA y revisar cada propuesta.",
+      "role": "Redactar documentos con ayuda opcional de LIA y revisar cada propuesta. En un documento Word, LIA también coloca una imagen o un gráfico de las cifras seleccionadas.",
       "goal": "Controlar el texto guardado y elegir el destino de una copia.",
-      "src": "d98c2bbb56fc"
+      "src": "85f6e31f681d"
     },
     "f.images": {
       "name": "Imágenes generadas",
@@ -283,9 +283,9 @@
     },
     "f.routines": {
       "name": "Rutinas",
-      "role": "Acciones programadas recurrentes o condicionales — entre ellas la vigilancia de un correo esperado —, con el historial de la semana.",
+      "role": "Acciones programadas recurrentes o condicionales — entre ellas la vigilancia de un correo esperado —, con el historial de la semana. Una condición también puede esperar lo que LIA guarda por sí misma (News, SMS, salud, tickets) o el cumpleaños de un contacto.",
       "goal": "Delegar lo que se repite, sin pensar en ello.",
-      "src": "1049f8e8af13"
+      "src": "c8cc1f851da9"
     },
     "f.reminders": {
       "name": "Recordatorios",
@@ -319,9 +319,9 @@
     },
     "f.live": {
       "name": "Modo Live",
-      "role": "Voz en tiempo real con tu propia clave: el modo directo lee tus datos sin actuar; el delegado envía cada petición al motor del chat y sus confirmaciones. La espera cierra la conexión con el proveedor.",
+      "role": "Voz en tiempo real con tu propia clave: el modo directo lee tus datos sin actuar; el delegado envía cada petición al motor del chat y sus confirmaciones. La espera cierra la conexión con el proveedor. Un modelo que ve también puede mirar por tu cámara cuando la enciendes.",
       "goal": "Hablar con naturalidad, sin perder la validación ni la trazabilidad.",
-      "src": "30523d5b1ff6"
+      "src": "94c48c7ea456"
     },
     "f.telephony": {
       "name": "Teléfono",
@@ -367,9 +367,9 @@
     },
     "f.admin": {
       "name": "Ajustes y administración",
-      "role": "Ajustes personales y accesos directos fijados; para el administrador, un interruptor por capacidad, la carta de capacidades y la búsqueda de ajustes.",
+      "role": "Ajustes personales y accesos directos fijados; para el administrador, un interruptor por capacidad, la carta de capacidades y la búsqueda de ajustes. La agenda de las tareas en segundo plano dice cuándo se ejecuta cada una.",
       "goal": "Ajustarlo todo desde un solo lugar.",
-      "src": "86812bccc672"
+      "src": "785a40715ee5"
     },
     "f.diagnostics": {
       "name": "Autodiagnóstico",

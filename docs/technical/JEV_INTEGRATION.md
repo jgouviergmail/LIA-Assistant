@@ -298,8 +298,10 @@ explicitement en attente. « Traitement existant sollicité » décrit le repli 
 pas la réussite ultérieure de la synthèse. Une même tentative garde le même
 identifiant lorsque le traitement appelant renseigne son action.
 
-Les observateurs montrent séparément leur décision native et la proposition du
-générateur d'extraction, avant validation métier. Un tableau vide de l'observateur
+Le traitement appelant indique l'origine du résultat. Pour un classement, le
+panneau montre les catégories retenues après validation. Pour une extraction, il
+montre la proposition du générateur avant validation métier. Une ancienne trace
+dont l'origine est indéterminée porte un libellé générique. Un tableau vide de l'observateur
 mémoire ne décrit pas une recherche de souvenirs : il indique l'absence de
 nouvelles écritures proposées. Une trace écrite par une version antérieure et
 devenue illisible (champ retiré, clé changée) est ignorée à la lecture ; elle ne
@@ -308,10 +310,29 @@ fait jamais échouer le reste du flux.
 La collecte exige l'accès debug effectif du titulaire : drapeau administrateur,
 ou autorisation opérateur et préférence personnelle pour les autres comptes.
 `GET /api/v1/debug/jev` réévalue cette permission et ne renvoie que les appels
-du compte authentifié. Une erreur ou un refus retire les données affichées.
-La section se rafraîchit uniquement lorsqu'elle est ouverte et l'onglet visible ;
-la fermer annule sa requête et efface son état local. Aucune trace n'est écrite
+du compte authentifié. Un refus d'accès retire les données affichées. Pendant une
+indisponibilité temporaire de l'historique, le panneau signale la panne, conserve
+les appels déjà autorisés et continue d'afficher ceux reçus en direct.
+Les appels de tous les usages sont captés tant que le panneau debug est affiché,
+quel que soit son onglet sélectionné. À l'ouverture, l'historique apporte les appels
+récents. Le flux du compte livre ensuite chaque tentative et ses mises à jour, y
+compris pendant que **Synthèse** est affichée. Le panneau les réunit par identifiant.
+Une rafale peut dépasser la taille de l'historique. Si le lecteur prend du retard au
+point de perdre des éléments, la vue le signale. Fermer le panneau annule les requêtes
+et efface son état local. Aucune trace JEV détaillée n'est écrite
 dans le stockage du navigateur. La réponse HTTP est `no-store`.
+
+Chaque appel conserve son propre identifiant, même lorsque son usage et son tour
+sont identiques à ceux d'un autre appel. Les compteurs distinguent les appels réseau,
+les questions envoyées et les réponses du lot ; durée, tokens et euros appartiennent
+à l'appel entier. Les résultats de catégorisation déjà présents dans le cache sont
+montrés séparément avec leurs entrées et annotations, sans nouvel appel ni coût.
+À la réouverture, chaque lecture de cache conservée dans l'archive de session
+reste comptée. Seuls son origine technique et son horodatage y sont conservés
+avec les mesures disponibles. Les titres des rendez-vous et leurs catégories
+restent privés.
+Le contrat frontend est comparé au registre serveur et les tests de capture et de
+concurrence parcourent tous ses usages, sans liste de tests indépendante.
 
 Le contenu est chiffré dans Redis, limité en nombre et en âge par appel ; une
 mise à jour ne prolonge pas l'âge autorisé de la tentative. La famille `debug:jev`
@@ -633,8 +654,11 @@ un plafond ou en panne, l'usage ne juge rien : les catégories et la curation ne
 plus proposées (`/news/limits`), ce qui est déjà classé reste lisible.
 
 La passe (`labels/automatic.py`) est hors tour : elle sert les comptes dont la collecte
-est due, dans deux bornes par compte (`NEWS_LABELLING_BATCH` par passe,
-`NEWS_LABELLING_DAILY_MAX` par jour UTC), sous les deux plafonds de la porte. Chaque
+est due. Chaque jugement est payé sur le budget quotidien de News du compte, comme travail
+automatique : la passe lit une fois ce qu'il reste (`budget.news_room`) et s'arrête quand
+c'est dépensé (ADR-402, amendement (n)). Deux comptes gardent contre un emballement
+(`NEWS_LABELLING_BATCH` par passe, `NEWS_LABELLING_DAILY_MAX` par jour UTC), sous les deux
+plafonds de la porte. Chaque
 passe facturée est UNE exécution, déposée une fois au registre des décisions.
 
 Qualification du 2 décembre 2026, sur `jev-1.14.0`, deux corpus inventés dans les six

@@ -4,7 +4,7 @@
 
 **Version**: 7.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v6.1.0
+**Anwendung**: LIA v6.2.0
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -51,7 +51,7 @@ Ohne etwas einzurichten, hast du Wikipedia, das Lesen von Webseiten, Orte in der
 
 Du hältst das Mikrofon gedrückt oder sagst „Dis LIA“, um freihändig zu sprechen. Dieses Aktivierungswort wird auf deinem Gerät erkannt, und nichts wird gesendet, bevor es gehört wurde; es gibt es vorerst nur auf Französisch, in der Beta. „LIA, stop“ unterbricht ihre Stimme. Dein Diktat wird auf deinem Server oder von einer entfernten Engine transkribiert, je nach deiner Einstellung.
 
-Der **Live-Modus** öffnet ein Sprachgespräch in Echtzeit mit deinem eigenen Schlüssel für Gemini Live, GPT-Live oder ElevenLabs. Die Stimme führt das Gespräch und übergibt jede Bitte an LIA, die sie wie eine gewöhnliche Nachricht behandelt; in Live direkt liest sie deine Daten, ohne zu handeln, und in beiden spricht sie mit der Persönlichkeit, die du gewählt hast. Eine Stille versetzt die Sitzung in den Ruhezustand, ohne dass etwas berechnet wird, und beenden tust du sie selbst. Ein experimenteller sprechender Avatar kann die Stimme begleiten, mit deinem eigenen Simli-Schlüssel; solange seine Verbindung offen bleibt, wird auch die Stille berechnet. Was auf deinen eigenen Schlüsseln läuft, wird dir gezeigt, aber LIA speichert und zählt es nicht ([die Stimme](/de/faq#faq-voice_mode)).
+Der **Live-Modus** öffnet ein Sprachgespräch in Echtzeit mit deinem eigenen Schlüssel für Gemini Live, GPT-Live oder ElevenLabs. Die Stimme führt das Gespräch, kann deine Kamera sehen, wenn du sie zeigst, und übergibt jede Bitte an LIA, die sie wie eine gewöhnliche Nachricht behandelt; in Live direkt liest sie deine Daten, ohne zu handeln, und in beiden spricht sie mit der Persönlichkeit, die du gewählt hast. Eine Stille versetzt die Sitzung in den Ruhezustand, ohne dass etwas berechnet wird, und beenden tust du sie selbst. Ein experimenteller sprechender Avatar kann die Stimme begleiten, mit deinem eigenen Simli-Schlüssel; solange seine Verbindung offen bleibt, wird auch die Stille berechnet. Was auf deinen eigenen Schlüsseln läuft, wird dir gezeigt, aber LIA speichert und zählt es nicht ([die Stimme](/de/faq#faq-voice_mode)).
 
 ### Erstellen und behalten
 

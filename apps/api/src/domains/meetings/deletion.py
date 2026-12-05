@@ -18,9 +18,6 @@ from src.infrastructure.observability.metrics_meetings import (
     meeting_imports_total,
     meetings_total,
 )
-from src.infrastructure.observability.metrics_rag_spaces import (
-    rag_documents_total_count,
-)
 
 if TYPE_CHECKING:
     from src.domains.meetings.models import Meeting
@@ -31,7 +28,6 @@ logger = get_logger(__name__)
 
 @dataclass(frozen=True)
 class ProjectionRemoval:
-    status: str
     retirement_id: UUID
 
 
@@ -50,7 +46,7 @@ async def remove_projection_rows(
     retirement = await RAGSpaceService(service.db).delete_document(
         document.space_id, document.id, meeting.user_id, commit=False
     )
-    return ProjectionRemoval(status=document.status, retirement_id=retirement)
+    return ProjectionRemoval(retirement_id=retirement)
 
 
 async def delete_meeting(
@@ -94,7 +90,6 @@ async def delete_meeting(
     projection_cleaned = True
     if projection is not None:
         projection_cleaned = await cleanup_retired_files(only_ids=(projection.retirement_id,))
-        rag_documents_total_count.labels(status=projection.status).dec()
     audio_cleaned = await service.store.purge_meeting(actor_id, meeting_id)
     if confirmation is not None:
         confirmation.receipt.values = {

@@ -12,6 +12,8 @@
  * elsewhere runs isolated (ADR-327) and a library skill offers its update.
  * Its life (lot 14): how often it was used since counting began, and — when
  * its last replacement kept the version it replaced — the way back to it.
+ * Its keys (ADR-327 amendment 2026-12-04): what a command of the skill needs to
+ * call a service, typed here and never shown again.
  * Actions (download, per-user toggle, delete for user skills) live here.
  */
 
@@ -29,6 +31,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { SkillKeysPanel } from '@/components/settings/skill-keys/SkillKeysPanel';
 import { isThirdPartySkill, skillPreviewUrl, type Skill } from '@/hooks/useSkills';
 import type { Language } from '@/i18n/settings';
 import { skillLifeDay, skillUsageLine, type SkillLifeTranslator } from '@/lib/skill-life';
@@ -78,6 +81,44 @@ function SkillLife({
   );
 }
 
+/**
+ * What a skill may do here, by where it came from — and, for a library skill,
+ * the way to its updates. Every non-admin skill says it.
+ */
+function SkillOrigin({
+  skill,
+  t,
+  onOpenLibrary,
+}: {
+  skill: Skill;
+  t: SkillsTranslator;
+  onOpenLibrary?: () => void;
+}) {
+  const thirdParty = isThirdPartySkill(skill);
+  return (
+    <>
+      {skill.scope !== 'admin' && !thirdParty && (
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />
+          <p>{t('settings.skills.gallery.provenance_warning')}</p>
+        </div>
+      )}
+      {thirdParty && (
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning" aria-hidden />
+          <p>{t('settings.skills.library.preview.third_party')}</p>
+        </div>
+      )}
+      {skill.provenance === 'library' && onOpenLibrary && (
+        <Button variant="outline" size="sm" className="gap-1.5 self-start" onClick={onOpenLibrary}>
+          <Library className="h-4 w-4" aria-hidden />
+          {t('settings.skills.library.check_update')}
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** Channels shown in the modal: declared list, or the undeclared default. */
 export function displayedChannels(skill: Pick<Skill, 'outputs'>): {
   channels: string[];
@@ -100,6 +141,7 @@ export function SkillDetailModal({
   toggling,
   onOpenLibrary,
   onRestore,
+  keysOffered,
 }: {
   skill: Skill | null;
   lng: Language;
@@ -114,6 +156,8 @@ export function SkillDetailModal({
   onOpenLibrary?: () => void;
   /** Asks to restore the previous version (lot 14) — offered when one was kept. */
   onRestore?: (skill: Skill) => void;
+  /** Whether the instance offers the skills now: keeping a key is their act (ADR-280). */
+  keysOffered: boolean;
 }) {
   // Per-skill image failure — a name mismatch means a NEW skill was opened,
   // so the image retries naturally (no state-sync effect needed).
@@ -131,7 +175,8 @@ export function SkillDetailModal({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      {/* Bounded and scrolling: with its keys the sheet outgrows a phone's screen. */}
+      <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 flex-wrap">
             <span className="truncate">{skill.name}</span>
@@ -180,29 +225,16 @@ export function SkillDetailModal({
 
         <SkillLife skill={skill} lng={lng} t={t} onRestore={onRestore} />
 
-        {/* Provenance — every non-admin skill says what it may do here. */}
-        {!isAdmin && !isThirdPartySkill(skill) && (
-          <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden />
-            <p>{t('settings.skills.gallery.provenance_warning')}</p>
-          </div>
-        )}
-        {isThirdPartySkill(skill) && (
-          <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
-            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5 text-warning" aria-hidden />
-            <p>{t('settings.skills.library.preview.third_party')}</p>
-          </div>
-        )}
-        {skill.provenance === 'library' && onOpenLibrary && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 self-start"
-            onClick={onOpenLibrary}
-          >
-            <Library className="h-4 w-4" aria-hidden />
-            {t('settings.skills.library.check_update')}
-          </Button>
+        <SkillOrigin skill={skill} t={t} onOpenLibrary={onOpenLibrary} />
+
+        {/* The keys a command of this skill reads — the person's own, also for a
+            system skill everybody shares. */}
+        {skill.skill_id && (
+          <SkillKeysPanel
+            scope={{ kind: 'skill', id: skill.skill_id }}
+            t={t}
+            offered={keysOffered}
+          />
         )}
 
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">

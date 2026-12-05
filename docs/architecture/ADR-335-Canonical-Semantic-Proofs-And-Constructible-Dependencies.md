@@ -235,3 +235,22 @@ identity is checked once per admission, without refreshing credentials or openin
 a provider client. This checks current stored authority, not remote introspection
 of an unreported provider-side revocation. External mutation drafts additionally
 bind their provider/account/container/item through their source-target contract.
+
+## Amendment 2026-12-04: a parallel batch leaves its latest effect's revision
+
+ReAct runs the calls of one batch concurrently, each under its own proof clock
+seeded from the same state. An effect's clock moves to a new revision and cutoff;
+a read beside it reports the revision it started from. The batch merge copied
+each call's update in the order the model listed the calls, so a read listed
+after an effect wrote the pre-effect revision back into the state. Every proof
+filed before the act, the concurrent read's included, then matched the state
+again: a value read before an act became admissible as a current argument.
+
+The batch now writes the pair its latest effect left, revision and cutoff
+together, taken from the effect whose cutoff falls last, whatever the order of
+the calls. A batch without an effect keeps the revision its reads ran under.
+Proofs filed during the batch carry the seed revision and stop matching, which
+is the 2026-11-29 rule: a window overlapping an effect cannot supply proof. The
+pipeline runs one plan clock per execution and is unchanged. Implementation:
+`react_execution._batch_source_epoch`; proof: `test_react_batch_source_epoch.py`
+(both orders, two effects, and the consequence through `read_proof_matches`).

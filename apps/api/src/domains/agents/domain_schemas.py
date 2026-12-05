@@ -62,8 +62,8 @@ class RouterOutput(BaseModel):
         description=(
             "Phase 3 - Multi-Domain Architecture: Detected domains relevant to user query. "
             "Examples: ['contacts'], ['contacts', 'email'], [] for conversational queries. "
-            "Used by Planner node to load filtered catalogue (export_for_prompt_filtered). "
-            "Enables 80-90% token reduction for single/dual-domain queries."
+            "Used by the planner to load only the detected domains' tools "
+            "(SmartCatalogueService)."
         ),
     )
     reasoning: str | None = Field(

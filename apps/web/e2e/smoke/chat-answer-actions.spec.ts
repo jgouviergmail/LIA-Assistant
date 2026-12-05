@@ -17,8 +17,16 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { test, expect, waitForHydration, type MockRoute } from '../fixtures';
+import {
+  test,
+  expect,
+  waitForHydration,
+  idleNotificationStream,
+  type MockRoute,
+} from '../fixtures';
 import { scanPage } from '../a11y/scan';
+import { discussionFixture } from '../fixtures/discussions';
+import { debugObservationFixture } from '../fixtures/debug-observation';
 
 const CONNECTION_ID = '11111111-2222-4333-8444-555555555555';
 
@@ -74,7 +82,7 @@ const HTML_ANSWER = {
     '<hr class="lia-response-separator">',
 };
 
-function routes(options: { debugPanel?: boolean; answer?: typeof ANSWER } = {}): MockRoute[] {
+function routes(options: { answer?: typeof ANSWER } = {}): MockRoute[] {
   return [
     CONFIG,
     { url: '**/api/v1/conversations/me/totals', json: {} },
@@ -84,7 +92,7 @@ function routes(options: { debugPanel?: boolean; answer?: typeof ANSWER } = {}):
     { url: '**/api/v1/usage/**', json: {} },
     {
       url: '**/api/v1/system-settings/debug-panel-status',
-      json: { enabled: options.debugPanel ?? false, user_access_available: false },
+      json: { enabled: false, user_access_available: false },
     },
     {
       url: '**/api/v1/conversations/me/messages*',
@@ -263,13 +271,22 @@ test.describe('the debug panel width', () => {
     page,
     authenticate,
     mockApi,
+    apiNetworkGuard,
   }) => {
-    await authenticate();
-    await mockApi(routes({ debugPanel: true }));
+    const account = await authenticate({ is_superuser: true });
+    const debug = debugObservationFixture(page, apiNetworkGuard);
+    await mockApi([
+      ...discussionFixture(account.id).routes,
+      idleNotificationStream,
+      ...debug.routes,
+    ]);
     await page.goto('/en/dashboard/chat');
     await waitForHydration(page, 'textarea');
 
     const handle = page.getByRole('separator', { name: 'Resize the debug panel' });
+    await expect(handle).toHaveCount(0);
+    expect(debug.counts().created).toBe(0);
+    await page.getByRole('button', { name: 'Execution diagnostics', exact: true }).click();
     await expect(handle).toBeVisible();
     // The panel sizes itself from its row once mounted: WebKit lays it out at
     // the floor (320) first and at the width it announces later (measured: 400

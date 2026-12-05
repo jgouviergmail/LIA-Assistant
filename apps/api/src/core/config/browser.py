@@ -97,13 +97,6 @@ class BrowserSettings(BaseSettings):
         description="Idle timeout before a browser session is automatically closed.",
     )
 
-    browser_max_pages_per_session: int = Field(
-        default=5,
-        ge=1,
-        le=20,
-        description="Maximum pages per browser session.",
-    )
-
     browser_max_navigations_per_session: int = Field(
         default=30,
         ge=5,
@@ -258,20 +251,6 @@ class BrowserSettings(BaseSettings):
         ge=10,
         le=300,
         description="Rate limit window (seconds) for write tools.",
-    )
-
-    browser_rate_limit_expensive_calls: int = Field(
-        default=2,
-        ge=1,
-        le=10,
-        description="Max expensive tool calls (screenshot) per window.",
-    )
-
-    browser_rate_limit_expensive_window: int = Field(
-        default=300,
-        ge=60,
-        le=1800,
-        description="Rate limit window (seconds) for expensive tools.",
     )
 
     @field_validator("browser_chromium_executable", mode="before")

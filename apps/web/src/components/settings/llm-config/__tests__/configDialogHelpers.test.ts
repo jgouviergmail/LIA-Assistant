@@ -21,17 +21,22 @@ import {
   formFromConfig,
   isAnthropicThinkingActive,
   isFieldModified,
+  modelIsOfKind,
   modelMatchesRequirements,
+  offeredProviders,
   parseProviderConfig,
   resolveTtsProvider,
   samplingVisibility,
   stableStringify,
   structuredErrorDetail,
+  ttsConfigAfterModelChange,
+  voiceCatalogueRequest,
 } from '../configDialogHelpers';
 import type {
   LLMAgentConfig,
   LLMTypeConfig,
   ModelCapabilities,
+  ProviderModelsMetadata,
   ReasoningIntentValue,
 } from '@/types/llm-config';
 
@@ -203,7 +208,7 @@ describe('stableStringify', () => {
 describe('resolveTtsProvider', () => {
   it('returns null for non-TTS types and unsupported providers', () => {
     expect(resolveTtsProvider(false, 'edge')).toBeNull();
-    expect(resolveTtsProvider(true, 'ollama')).toBeNull();
+    expect(resolveTtsProvider(true, 'anthropic')).toBeNull();
     expect(resolveTtsProvider(true, null)).toBeNull();
   });
 
@@ -214,6 +219,46 @@ describe('resolveTtsProvider', () => {
     // Gemini's static voices and Fish Audio's live ones had no picker (ADR-345).
     expect(resolveTtsProvider(true, 'gemini')).toBe('gemini');
     expect(resolveTtsProvider(true, 'fishaudio')).toBe('fishaudio');
+    // The instance's own Ollama server reads aloud too (ADR-267 amendment 2026-12-04).
+    expect(resolveTtsProvider(true, 'ollama')).toBe('ollama');
+  });
+});
+
+describe('voiceCatalogueRequest', () => {
+  it('asks a provider for its voices, and Ollama for those of the chosen model', () => {
+    expect(voiceCatalogueRequest('openai', 'tts-1', [])).toEqual({ provider: 'openai' });
+    // An Ollama voice list is the MODEL's: the model travels with the request.
+    expect(voiceCatalogueRequest('ollama', 'phonon', ['phonon', 'other'])).toEqual({
+      provider: 'ollama',
+      model: 'phonon',
+    });
+  });
+
+  it('lists nothing while there is nothing to list', () => {
+    expect(voiceCatalogueRequest(null, 'tts-1', [])).toBeNull();
+    // No model chosen yet: no server could say whose voices are meant.
+    expect(voiceCatalogueRequest('ollama', null, ['phonon'])).toBeNull();
+  });
+
+  it('never asks the server about a name being typed', () => {
+    // The server lists no speech model, so the model field is free text: every
+    // prefix of « phonon » would be a refused request and a warning in the log.
+    for (const typed of ['p', 'pho', 'phonon']) {
+      expect(voiceCatalogueRequest('ollama', typed, [])).toBeNull();
+    }
+    // Listed under another name: still not the server's.
+    expect(voiceCatalogueRequest('ollama', 'phonon', ['phonon:latest'])).toBeNull();
+  });
+});
+
+describe('ttsConfigAfterModelChange', () => {
+  it('forgets the voices of the former model on Ollama, and nothing elsewhere', () => {
+    const tuned = { voice_male: 'Zoey', voice_female: 'Freya', speed: 1.2 };
+    // The pickers list the NEW model's voices: a kept name would be saved unseen.
+    expect(ttsConfigAfterModelChange('ollama', tuned)).toEqual({ speed: 1.2 });
+    // Every other provider's models share their voices: the choice survives.
+    expect(ttsConfigAfterModelChange('openai', tuned)).toBe(tuned);
+    expect(ttsConfigAfterModelChange(null, tuned)).toBe(tuned);
   });
 });
 
@@ -431,6 +476,38 @@ describe('model gating', () => {
       ])
     ).toBe(false);
     expect(modelMatchesRequirements(caps(), 'chat', ['vision', 'tools'])).toBe(true);
+  });
+
+  it('lets a chat model that takes audio fill a transcription slot, and no other', () => {
+    const listens = caps({ kind: 'chat', supports_audio_input: true });
+    expect(modelIsOfKind(listens, 'audio')).toBe(true);
+    expect(modelIsOfKind(listens, 'chat')).toBe(true);
+    // Taking audio in never makes a model speak, and a deaf chat model never transcribes.
+    expect(modelIsOfKind(listens, 'tts')).toBe(false);
+    expect(modelIsOfKind(caps({ kind: 'chat' }), 'audio')).toBe(false);
+    expect(modelMatchesRequirements(listens, 'audio', [])).toBe(true);
+    expect(
+      computeAvailableModels('ollama', {}, [listens, caps({ model_id: 'deaf' })], 'audio', [])
+    ).toEqual(['m1']);
+  });
+
+  it('offers a provider that lists a model of the kind, then a configured server that could', () => {
+    const providers = {
+      elevenlabs: [caps({ model_id: 'eleven', kind: 'tts' })],
+      openai: [caps({ model_id: 'gpt', kind: 'chat' })],
+      ollama: [caps({ model_id: 'qwen', kind: 'chat' })],
+    };
+    const configured: ProviderModelsMetadata = {
+      providers,
+      live_catalogues: { ollama: ['audio', 'chat', 'tts'] },
+    };
+    // Nothing discovered the server's speech models yet: it is offered all the same.
+    expect(offeredProviders(configured, 'tts')).toEqual(['elevenlabs', 'ollama']);
+    // Already listed for the kind: offered once.
+    expect(offeredProviders(configured, 'chat')).toEqual(['openai', 'ollama']);
+    // A kind the server could never hold, or a server nobody configured.
+    expect(offeredProviders(configured, 'image')).toEqual([]);
+    expect(offeredProviders({ providers }, 'tts')).toEqual(['elevenlabs']);
   });
 
   it('computeAvailableModels: empty without a provider, prefers the live Ollama catalogue', () => {

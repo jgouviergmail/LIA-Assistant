@@ -47,6 +47,7 @@ DECISION_FILERS: Final[dict[str, tuple[str, ...]]] = {
     "domains/training/runner.py": ("domains/training/decision.py",),
     "domains/focus/runner.py": ("domains/focus/coach_register.py",),
     "domains/writing/assist_runner.py": ("domains/writing/assist_runner.py",),
+    "domains/writing/figure_runner.py": ("domains/writing/figure_runner.py",),
     # The chat turn: ``decision_recorder`` wraps the stream it accounts for.
     "domains/agents/api/service.py": (_CHAT_TURN,),
     "domains/agents/services/conversation_orchestrator.py": (_CHAT_TURN,),

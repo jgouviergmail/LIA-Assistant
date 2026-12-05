@@ -3,7 +3,16 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.models import BaseModel
@@ -107,15 +116,28 @@ class WritingAssistJob(BaseModel):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cost_micros: Mapped[int] = mapped_column(BigInteger)
     error_code: Mapped[str | None] = mapped_column(String(48))
+    # What the job produces: a proposal (``assist``), or a figure (``image``, ``chart``).
+    kind: Mapped[str] = mapped_column(String(8), default="assist", server_default="assist")
+    # The picture of a finished figure: a generated file, whose removal leaves the receipt.
+    figure_attachment_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL")
+    )
 
     __table_args__ = (
         CheckConstraint(
             "state IN ('running', 'ready', 'failed', 'cancelled', 'unknown')",
             name="ck_writing_assist_state",
         ),
+        CheckConstraint("kind IN ('assist', 'image', 'chart')", name="ck_writing_assist_kind"),
         CheckConstraint("cost_micros >= 0", name="ck_writing_assist_cost"),
         Index("uq_writing_assist_owner_command", "user_id", "command_id", unique=True),
         Index("ix_writing_assist_jobs_created_at", "created_at"),
+        # A deleted file looks up the job that names it: the few figure rows, never the table.
+        Index(
+            "ix_writing_assist_jobs_figure",
+            "figure_attachment_id",
+            postgresql_where=text("figure_attachment_id IS NOT NULL"),
+        ),
     )
 
 

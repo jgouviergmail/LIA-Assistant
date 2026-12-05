@@ -23,7 +23,7 @@ Usage:
 """
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 from langchain_core.language_models.chat_models import BaseChatModel
 
@@ -105,6 +105,37 @@ class ModelProfile:
     #: column defaults nobody curated, and must not beat MODEL_CONTEXT_WINDOWS.
     capability_provenance: str = CAPABILITY_PROVENANCE_DECLARED
     metadata: dict[str, Any] = field(default_factory=dict)
+
+
+#: The metadata key under which a DISCOVERED profile says its model takes audio
+#: in (Ollama's ``audio`` capability, ADR-267 amendment 2026-12-04). Writer and
+#: readers share this constant: the discovery writes it, :func:`serves_kind` reads it.
+PROFILE_AUDIO_INPUT: Final = "audio_input"
+
+
+def takes_audio_input(profile: ModelProfile) -> bool:
+    """Whether the model's own server says it accepts audio as an input."""
+    return bool(profile.metadata.get(PROFILE_AUDIO_INPUT))
+
+
+def serves_kind(profile: ModelProfile, required_kind: str) -> bool:
+    """Whether a model of ``profile`` may fill a slot of ``required_kind``.
+
+    Its own kind — or, for a transcription slot (``audio``), a chat model whose
+    server says it takes audio in: Ollama transcribes with the models that
+    accept audio, most of them chat models, and their kind stays ``chat``
+    because that is what every chat slot reads.
+
+    Args:
+        profile: The model's profile.
+        required_kind: The slot's ``required_kind``.
+
+    Returns:
+        Whether the model is of a kind the slot runs.
+    """
+    return profile.kind == required_kind or (
+        required_kind == "audio" and takes_audio_input(profile)
+    )
 
 
 # NOTE: The legacy ``FALLBACK_PROFILES`` in-code catalogue (~30+ models)

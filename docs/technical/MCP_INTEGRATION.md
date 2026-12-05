@@ -47,7 +47,7 @@ Shutdown: MCPClientManager.shutdown() → closes sessions + exit_stacks
 ```
 apps/api/src/infrastructure/mcp/
 ├── __init__.py           # Package exports
-├── schemas.py            # MCPServerConfig, MCPDiscoveredTool, MCPServerStatus
+├── schemas.py            # MCPServerConfig, MCPDiscoveredTool
 ├── security.py           # Server validation, SSRF prevention, HITL resolution
 ├── tool_adapter.py       # MCPToolAdapter (admin MCP → LangChain BaseTool)
 ├── client_manager.py     # MCPClientManager (lifecycle, connections, health)
@@ -113,7 +113,6 @@ will keep it unchanged. See
 | `MCP_HITL_REQUIRED` | Source: `MCPSettings.mcp_hitl_required` | The instance's DEFAULT (ADR-368): the confirmation of every account that never chose a strategy, and the rule of the administrator's servers |
 | `MCP_RATE_LIMIT_CALLS` | Source: `MCPSettings.mcp_rate_limit_calls` | Max calls per server per window |
 | `MCP_RATE_LIMIT_WINDOW` | Source: `MCPSettings.mcp_rate_limit_window` | Rate limit window (seconds) |
-| `MCP_HEALTH_CHECK_INTERVAL_SECONDS` | Source: `MCPSettings.mcp_health_check_interval_seconds` | Health check interval |
 | `MCP_CONNECTION_RETRY_MAX` | Source: `MCPSettings.mcp_connection_retry_max` | Connection retry attempts |
 
 The current defaults and accepted ranges live in
@@ -437,7 +436,7 @@ A: Text content is returned as-is. Image content shows `[Binary data]`. Multiple
 A: The OAuth token was granted without sufficient scopes. `list_tools` is metadata-only (no scope required), but `call_tool` needs actual API permissions. Edit the server, add the required OAuth scopes (e.g., `repo project read:org` for GitHub) and save — the token is withdrawn and the server awaits a new authorization — then re-authorize via "Connect via OAuth". See the "OAuth 2.1 Scopes" section above.
 
 **Q: How does domain description auto-generation work?**
-A: When you test a connection (`POST /mcp/servers/{id}/test`) and the server has no manual `domain_description`, an LLM (configurable via `MCP_DESCRIPTION_LLM_*` env vars) analyzes the discovered tools and generates a description optimized for query routing. The prompt is in `domains/agents/prompts/v1/mcp_description_prompt.txt`. You can force-(re)generate a description at any time via `POST /mcp/servers/{id}/generate-description` or the "Generate description" button in the UI. If the LLM call fails, an algorithmic fallback produces a basic concatenation.
+A: When you test a connection (`POST /mcp/servers/{id}/test`) and the server has no manual `domain_description`, the `mcp_description` LLM slot (configured in the administration's LLM settings) analyzes the discovered tools and generates a description optimized for query routing. The prompt is in `domains/agents/prompts/v1/mcp_description_prompt.txt`. You can force-(re)generate a description at any time via `POST /mcp/servers/{id}/generate-description` or the "Generate description" button in the UI. If the LLM call fails, an algorithmic fallback produces a basic concatenation.
 
 ---
 
@@ -801,16 +800,6 @@ MCP_USER_POOL_MAX_TOTAL=50                # Global pool connection limit
 MCP_USER_POOL_EVICTION_INTERVAL=60        # Eviction check interval (seconds)
 # MCP_USER_OAUTH_CALLBACK_BASE_URL=https://app.example.com
 
-# Domain description auto-generation (LLM-based)
-MCP_DESCRIPTION_LLM_PROVIDER=openai               # LLM provider (openai, anthropic, deepseek, perplexity, ollama, gemini)
-MCP_DESCRIPTION_LLM_PROVIDER_CONFIG={}             # Advanced provider-specific config (JSON)
-MCP_DESCRIPTION_LLM_MODEL=gpt-4.1-mini            # Cheap/fast model for description generation
-MCP_DESCRIPTION_LLM_TEMPERATURE=0.3                # Low temperature for consistent results
-MCP_DESCRIPTION_LLM_TOP_P=1.0                      # Nucleus sampling (1.0 = disabled)
-MCP_DESCRIPTION_LLM_FREQUENCY_PENALTY=0.0          # Frequency penalty
-MCP_DESCRIPTION_LLM_PRESENCE_PENALTY=0.0           # Presence penalty
-MCP_DESCRIPTION_LLM_MAX_TOKENS=300                 # Max output tokens
-# MCP_DESCRIPTION_LLM_REASONING_EFFORT=             # OpenAI o-series/GPT-5 only
 ```
 
 #### Domain Description Auto-Generation

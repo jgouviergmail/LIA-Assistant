@@ -433,9 +433,6 @@ MEDIA_TONIGHT_KEPT_SHOWN = 3
 MEDIA_AI_TASK_TYPE: Final = "media_ai"
 MEDIA_CURATOR_LLM_TYPE: Final = "media_curator"
 MEDIA_TRANSLATION_LLM_TYPE: Final = "media_translation"
-#: Each slot's output cap (room left for a model that thinks even when asked not to).
-MEDIA_CURATOR_MAX_OUTPUT_TOKENS: Final = 4000
-MEDIA_TRANSLATION_MAX_OUTPUT_TOKENS: Final = 4000
 #: What the page shows of an answer, bounded where it is asked and where it is checked.
 MEDIA_AI_REASON_MAX_CHARS = 160
 MEDIA_AI_BRIEF_MAX_CHARS = 360
@@ -721,7 +718,11 @@ NEWS_IMAGE_QUALITY: Final = 80
 NEWS_IMAGE_CACHE_TTL_SECONDS: Final = 3600
 NEWS_IMAGE_MISS_TTL_SECONDS: Final = 60
 REDIS_KEY_NEWS_IMAGE_PREFIX: Final = "news:image"
-RATE_LIMIT_NEWS_IMAGES_PER_MINUTE: Final = 120
+# Pictures one account may ask the image door for in a minute: two and a half of the longest
+# page (`NEWS_PAGE_SIZE_MAX`, 100 illustrated articles), still under the per-address flood
+# backstop (`RATE_LIMIT_GLOBAL_PER_MINUTE_DEFAULT`, 300) with the page's own reads. At 120, a
+# reader scrolling one page refused 96 pictures in a minute (production, 2026-12-03).
+RATE_LIMIT_NEWS_IMAGES_PER_MINUTE: Final = 250
 NEWS_LANGUAGE_TAG_MAX_CHARS: Final = 63
 NEWS_USER_AGENT: Final = "LIA-News/1.0 (+https://github.com/jgouviergmail/LIA)"
 NEWS_DISCOVERY_MAX_CANDIDATES_DEFAULT: Final = 10
@@ -798,7 +799,6 @@ NEWS_QUOTE_FOLDS: Final[dict[str, str]] = {
 NEWS_AI_TITLE_MAX_CHARS: Final = 160
 NEWS_AI_MATCHES_MAX: Final = 48
 NEWS_AI_ANSWER_MAX_BYTES: Final = 32768
-NEWS_AI_OUTPUT_TOKENS: Final = 4096
 NEWS_AI_FRAMING_TOKENS: Final = 512
 # Fact-checking an article (owner's method, 2026-12-02), in two acts of one model call each:
 # the article's testable claims are listed, then researched in the reference sources and
@@ -850,7 +850,6 @@ NEWS_DISCOVERY_RECEIPT_MAX_CHARS: Final = 16384
 RATE_LIMIT_NEWS_READS_PER_MINUTE: Final = 120
 RATE_LIMIT_NEWS_WRITES_PER_MINUTE: Final = 30
 RATE_LIMIT_NEWS_DISCOVERY_PER_MINUTE: Final = 6
-NEWS_TRANSLATION_OUTPUT_TOKENS: Final = 4096
 NEWS_TRANSLATION_POLICY: Final = "local_words_v2"
 NEWS_TRANSLATION_FRAMING_TOKENS: Final = 512
 NEWS_TRANSLATION_OUTPUT_EXPANSION: Final = 3
@@ -870,9 +869,14 @@ NEWS_SWEEP_SECONDS_MIN: Final = 5
 NEWS_SWEEP_SECONDS_MAX: Final = NEWS_REFRESH_MINUTES_MIN * 60
 NEWS_COLLECTION_BATCH_DEFAULT: Final = 8
 # How many unprepared articles one pass examines per account. Showing words already in the
-# reader's language calls no model, so the bound is local work alone; a paid translation
-# stays one at a time per account, whatever this number.
+# reader's language calls no model; each foreign title it meets is admitted as paid work
+# while the allowance has room and the account's queue below is not full.
 NEWS_METADATA_SCAN_ARTICLES: Final = 20
+# How many automatic title translations one account may have waiting at once. Before
+# 2026-12-04 it was one: a pass every minute translated one title a minute, and a new
+# source's foreign backlog took more than a day to read (production). Their calls still
+# leave one at a time per account, the person's own requests first.
+NEWS_TRANSLATION_QUEUE_MAX: Final = 20
 # The most articles one pass shows as they arrive, where their words need no model: what is
 # left waits for its account's sweep.
 NEWS_ARRIVAL_ORIGINALS_MAX: Final = 200
@@ -886,7 +890,11 @@ NEWS_LABEL_POLICY: Final = "conditions_2026_12_02"
 NEWS_CATEGORY_MAX_CHARS: Final = 16
 NEWS_FAVOURITE_CATEGORIES_MAX: Final = 14
 NEWS_LABELLING_BATCH_DEFAULT: Final = 20
-NEWS_LABELLING_DAILY_MAX_DEFAULT: Final = 1000
+# The account's allowance bounds what judgements cost (ADR-402 amendment (n)); this count
+# only guards against a runaway (a tariff read as nothing, a feed rewriting every item).
+# At 1000 it was the bound of a real day: reached two days running in production, the
+# owner's budget left unspent (2026-12-03/04).
+NEWS_LABELLING_DAILY_MAX_DEFAULT: Final = 10000
 # A request the provider billed and that answered nothing usable is tried this many times.
 NEWS_LABELLING_ATTEMPTS_MAX: Final = 3
 # A pass stops taking articles after this long; the request in flight still ends.
@@ -947,6 +955,31 @@ PROVIDERS_WITHOUT_OUTPUT_CAP: frozenset[str] = frozenset({"ollama"})
 # memory, and there is none to protect on somebody else's (ADR-278). An
 # operator raises or lowers either one per slot, where they can see the model.
 OLLAMA_NUM_CTX_DEFAULT_CAP = 32768
+
+# --- Ollama speech and transcription (ADR-267 amendment 2026-12-04) ---
+OLLAMA_PROVIDER_NAME = "ollama"
+# Where the server answers a speech and a transcription request: under its
+# OpenAI-compatible root, the ONLY spelling it documents for them (no ``/api``
+# twin exists), spoken to directly — never through another vendor's client.
+OLLAMA_SPEECH_PATH = "/v1/audio/speech"
+OLLAMA_TRANSCRIPTIONS_PATH = "/v1/audio/transcriptions"
+# What the server says a model does (``/api/tags``, ``/api/show``): read a text
+# aloud, or take audio in. A speech model does nothing else: it is no chat model.
+OLLAMA_CAPABILITY_SPEECH = "speech"
+OLLAMA_CAPABILITY_AUDIO = "audio"
+# The vendor's bound on one speech request (documented, 0.40.8): a longer text is
+# cut at sentence ends and spoken piece by piece, never refused whole.
+OLLAMA_TTS_MAX_INPUT_CHARS = 4096
+# The samples a speech model returns: mono signed 16-bit little-endian, at this rate.
+OLLAMA_TTS_SAMPLE_RATE = 24000
+# The voice of the checkpoint itself — the one voice every speech model has.
+OLLAMA_TTS_DEFAULT_VOICE = "default"
+# How long a model's voices are kept (``/api/show``): they change when a model is pulled.
+REDIS_KEY_OLLAMA_VOICES_PREFIX = "ollama:voices:"
+OLLAMA_VOICES_CACHE_TTL_SECONDS = 600
+# Seconds of a recording one transcription request carries: the server takes a WAV
+# file, and ten minutes of 16 kHz mono PCM is 19 MB — what a worker holds at once.
+OLLAMA_STT_BLOCK_SECONDS = 600
 
 # ============================================================================
 # CONVERSATION COMPACTION (ADR-086)
@@ -1177,6 +1210,10 @@ GOOGLE_CONTACTS_SEARCH_FIELDS = [
     "birthdays",  # Birth dates (day/month/year format)
 ]
 
+# Required fields a contact search or listing always reads (its card is drawn by
+# name); a details read takes exactly the fields asked for.
+GOOGLE_CONTACTS_REQUIRED_FIELDS = ["names"]
+
 # People API "other contacts" (interacted-with but never saved). The API only
 # supports these three read-mask fields on /otherContacts — anything else 400s.
 GOOGLE_OTHER_CONTACTS_FIELDS = [
@@ -1319,13 +1356,6 @@ REDIS_KEY_EMAIL_DIGEST_PREFIX: str = "email:digest:"
 # 2: one-sentence key points; 3: the body a digest reads is the words the layout shows
 # (ADR-287 amendment 2026-11-15).
 EMAIL_DIGEST_SCHEMA_VERSION: int = 3
-# The DEFAULT output cap of the `email_digest` slot (LLM_DEFAULTS and the seed);
-# the live value is the slot's max_tokens in llm_config_overrides, edited by the
-# administrator — never a .env key, model configuration lives in the database
-# (ADR-244). Measured 2026-09-15 on 34 real digests: a dense newsletter runs to
-# 550-600 output tokens in French and one of twenty was cut at 600 — a refusal
-# (ADR-275) paid in full. A ceiling the model rarely reaches, never a target.
-EMAIL_DIGEST_MAX_OUTPUT_TOKENS: int = 1_000
 EMAIL_DIGEST_GIST_MAX_CHARS: int = 300
 EMAIL_DIGEST_MAX_KEY_POINTS: int = 5
 EMAIL_DIGEST_MAX_ACTIONS: int = 3
@@ -1751,6 +1781,24 @@ PAGE_WATCH_NOTE_MAX_CHARS: Final = 6_000
 #: How a page watch introduces itself to the sites it reads.
 PAGE_WATCH_USER_AGENT: Final = "LIA-PageWatch/1.0 (+https://github.com/jgouviergmail/LIA)"
 
+# --- What a routine watches in the person's other records (ADR-322 amendment 2026-12-04) ---
+#: How often the system reads the contact book for a birthday routine. A birthday
+#: changes with the day, never with the hour: four readings a day announce it within
+#: six hours of the person's midnight, and spare the provider a reading every ten minutes.
+SCHEDULED_ACTIONS_BIRTHDAY_CHECK_MINUTES_DEFAULT = 360
+#: Most days ahead a birthday routine announces — published in the condition's schema.
+ROUTINE_BIRTHDAY_MAX_DAYS: Final = 30
+#: Most articles or SMS one check reads, the newest first: a stream is polled, and what a
+#: check does not reach was within reach of an earlier one. Far under the ledger's own
+#: bound (``CONDITION_LEDGER_MAX_KEYS``): a fact still present is never evicted from it.
+ROUTINE_WATCH_MAX_ITEMS: Final = 20
+#: Most tickets a board watch reads, those waiting on the person first. Not a tunable: it
+#: only has to exceed what a board holds waiting or late at once — its ledger is a
+#: snapshot, and a ticket pushed past the bound would read as new once back under it.
+ROUTINE_BOARD_WATCH_MAX_TICKETS: Final = 200
+#: Largest level a health routine may be set at, in the measure's own unit.
+ROUTINE_HEALTH_LEVEL_MAX: Final = 1_000_000
+
 # ============================================================================
 # TELEPHONY (agentic outbound calls)
 # ============================================================================
@@ -2070,6 +2118,45 @@ DATABASE_SESSION_CLOSE_CANCELLATION_GRACE_ATTEMPTS: Final = 3
 TRACKER_COMMIT_CANCELLATION_GRACE_ATTEMPTS: Final = 3
 # How long a cancelled turn waits for its stream to close, spend written included.
 STREAM_TEARDOWN_WAIT_SECONDS: Final = 5.0
+# Shutdown (ADR-117 amendment 2026-12-04): how long an execution the drain STOPPED is
+# given to unwind — its writers' own teardown wait, then as long again for the SQL and
+# Redis settlement of its close. Added AFTER BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS, which
+# stays whole for the runs that end on their own: uvicorn kills the worker as soon as
+# the lifespan returns, so a close that has not run by then never runs (uvicorn 0.48).
+EXECUTION_STOP_JOIN_SECONDS: Final = 2 * STREAM_TEARDOWN_WAIT_SECONDS
+# Shutdown: the longest the last read of what a worker leaves open may take. A healthy
+# database answers in milliseconds; the bound only keeps a sick one from holding the
+# stop past its budget (summed by test_graceful_shutdown_budget_guard.py).
+EXECUTION_REPORT_TIMEOUT_SECONDS: Final = 5.0
+# Worker liveness (ADR-378 amendment 2026-12-04): each worker boot holds, for its whole
+# life, a PostgreSQL SESSION advisory lock keyed (space, hashtext(boot id)) — two int4,
+# a key space no bigint key of the application's other advisory locks can overlap — so
+# that its end is attested by the server, never inferred from a delay.
+WORKER_LIVENESS_LOCK_SPACE: Final = 0x4C494156  # "LIAV", within int4
+# How often the server is asked whether the liveness session still holds its lock, and
+# a lost lock taken again; each step of the holder (asking, connecting, taking) is
+# bounded by one such period.
+WORKER_LIVENESS_CHECK_SECONDS: Final = 5.0
+# How long, in periods, a worker must have held its own lock without a loss before it
+# may attest another boot's death. A living holder takes its lock back at most four
+# periods after the server answers again (one to notice, one to connect, one to take,
+# one for an asking that went unanswered): after a server restart, every boot's lock is
+# free at once, and none may be read dead before each living holder had that time.
+WORKER_LIVENESS_SETTLE_PERIODS: Final = 5
+# Server-side TCP keepalives of the liveness session: a host that vanished without
+# closing its socket releases its lock after about idle + interval x count seconds,
+# instead of the kernel's two hours.
+WORKER_LIVENESS_KEEPALIVE_IDLE_SECONDS: Final = 60
+WORKER_LIVENESS_KEEPALIVE_INTERVAL_SECONDS: Final = 10
+WORKER_LIVENESS_KEEPALIVE_COUNT: Final = 6
+# PostgreSQL connections a worker's liveness holds: one, and a second while one it gave
+# up on — a take that timed out mid-connection — is not yet ended by the server (counted
+# by the connection budget). Its question each period borrows the application's pool.
+WORKER_LIVENESS_CONNECTIONS: Final = 1
+WORKER_LIVENESS_CONNECTIONS_PEAK: Final = 2
+# How often the shutdown drain looks again at what this worker holds: an owner may give
+# its execution back and keep running, which no task completion announces.
+HELD_EXECUTION_POLL_SECONDS: Final = 0.5
 # Inline SSE backpressure is bounded in memory; disconnect abandons this queue.
 CHAT_INLINE_QUEUE_MAX_CHUNKS: Final = 16
 
@@ -2103,7 +2190,8 @@ LANGGRAPH_STORE_POOL_MAX_SIZE_DEFAULT = 4  # Store batches are sequential (Async
 # must fit under PostgreSQL max_connections, else peak load exhausts the server
 # and refuses connections. Enforced at startup by enforce_connection_budget():
 # fail-fast in production, warn in development. The shipped prod profile fits
-# (4 workers -> burst 168 <= 195 usable, right-sized in .env.prod.example).
+# (4 workers -> burst 176 <= 195 usable, liveness sessions included, right-sized in
+# .env.prod.example).
 DATABASE_MAX_CONNECTIONS_DEFAULT = 200  # PostgreSQL server max_connections (prod RPi5)
 DATABASE_RESERVED_CONNECTIONS_DEFAULT = 5  # superuser (3) + postgres-exporter (~2)
 WEB_CONCURRENCY_DEFAULT = 4  # uvicorn worker processes; prod sets 4 (env WEB_CONCURRENCY)
@@ -2134,8 +2222,6 @@ BRAVE_SEARCH_ENRICHMENT_TIMEOUT = 8.0  # Service-level timeout (cache + API call
 # defined below in HTTP CLIENT TIMEOUTS) to avoid the cascade inversion bug
 # where the job-level wrapper fired before the underlying HTTP request had a
 # chance to complete (was 3.0s with HTTP at 5.0s — see TIMEOUT_REGISTRY G2).
-AGENT_REGISTRY_CACHE_TTL = 3600  # 1 hour - full tool catalog
-AGENT_REGISTRY_FILTERED_CACHE_TTL = 300  # 5 minutes - filtered catalog
 TOKEN_SUMMARY_CACHE_TTL = 3600  # 1 hour - streaming token summaries
 
 # ============================================================================
@@ -2592,6 +2678,16 @@ SCHEDULER_LEADER_RENEW_INTERVAL_SECONDS = 30  # Renewal frequency
 SCHEDULER_LEADER_RE_ELECTION_INTERVAL_SECONDS = 5  # Background re-election check interval
 SCHEDULER_JOB_LEADER_LOCK_RENEWAL = "scheduler_leader_lock_renewal"  # Leader lock renewal job ID
 
+# The jobs' agenda (ADR-046 amendment 2026-12-04): only the LEADER's running
+# scheduler knows when each job runs next (an interval counts from ITS start,
+# with the jitter it drew), so the leader publishes the agenda where any worker
+# reads it, and the administration shows it.
+SCHEDULER_JOB_AGENDA_PUBLISH = "scheduler_agenda_publish"
+SCHEDULER_AGENDA_KEY = "scheduler:agenda"
+SCHEDULER_AGENDA_PUBLISH_INTERVAL_SECONDS_DEFAULT = 60
+#: Publications a snapshot outlives: past them no leader writes, and none is shown.
+SCHEDULER_AGENDA_TTL_PUBLICATIONS = 3
+
 # ============================================================================
 # FUZZY MATCHING (Reference Validator)
 # ============================================================================
@@ -2635,6 +2731,13 @@ OAUTH_TOKEN_REFRESH_RETRY_MAX_WAIT = 10  # seconds
 # browser cannot decode it as an image and quietly falls back to a generic
 # bell, so the notification merely loses its branding.
 FCM_WEBPUSH_ICON_PATH = "/icon-192.png"
+
+# How long Firebase keeps a push for a device that is offline. With no lifetime set,
+# FCM keeps it four weeks, its maximum, and a phone switched on after a weekend shows
+# reminders of moments already past. Past a day Firebase drops the push; what LIA
+# archived in the app (the thread, the broadcasts) stays there.
+FCM_MESSAGE_TTL_SECONDS_DEFAULT: Final = 86400
+FCM_MESSAGE_TTL_SECONDS_MAX: Final = 2_419_200
 
 # A delivery outbox waits out a remote server's ``Retry-After`` between these two
 # bounds (``infrastructure/utils/retry_after.py``): the default when the server
@@ -2904,14 +3007,16 @@ DEFAULT_BACKGROUND_RUNS_STREAM_TTL_SECONDS = 1800
 # XREAD block window. MUST stay well below REDIS_SOCKET_TIMEOUT (POC-2 2026-07:
 # a block >= socket_timeout raises TimeoutError on redis-py 8).
 DEFAULT_BACKGROUND_RUNS_XREAD_BLOCK_MS = 2000
-# Lifespan shutdown: max wait for in-flight chat producers (POC-4b) then for
-# generic fire-and-forget tasks. Their sum, after uvicorn's connection wait,
-# must fit the compose stop_grace_period with margin
+# Lifespan shutdown: how long the executions a worker holds are left to end on their
+# own (POC-4b) — those still running are then stopped and joined within a further
+# EXECUTION_STOP_JOIN_SECONDS —, then the wait for generic fire-and-forget tasks. Their sum, after uvicorn's connection
+# wait, must fit the compose stop_grace_period with margin
 # (summed by test_graceful_shutdown_budget_guard.py).
 DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS = 60
 DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS = 15
-# Lot 2 — active-run lock: TTL kept alive by the producer heartbeat; a killed
-# producer frees the conversation in at most ACTIVE_TTL seconds (POC-L2-1).
+# Lot 2 — how old a RUNNING execution's heartbeat may be before a subscriber stops
+# reading it as alive, and the TTL of its Redis write grant. It frees nothing: an
+# account is released by its owner's close or by the recovery runbook (ADR-378).
 DEFAULT_BACKGROUND_RUNS_ACTIVE_TTL_SECONDS = 30
 DEFAULT_BACKGROUND_RUNS_HEARTBEAT_SECONDS = 10
 # Lot 2 — subscriber presence TTL (voice synthesis is skipped with no listeners)
@@ -3133,21 +3238,10 @@ TRAINING_RESEARCH_SLOT: Final = "theatre_research"
 TRAINING_LIVE_ROUTE_SUFFIX: Final = "_live"
 #: How many broken fields a refused training answer logs (names and types, never words).
 TRAINING_INVALID_ANSWER_LOGGED_ERRORS_MAX: Final = 10
-TRAINING_RESEARCH_MAX_OUTPUT_TOKENS = 512
-TRAINING_RESEARCH_TIMEOUT_SECONDS = 30.0
 TRAINING_RESEARCH_NETWORK_MARGIN_SECONDS = 5.0
 TRAINING_RESEARCH_SOURCES_MAX = 5
 TRAINING_RESEARCH_TITLE_MAX_CHARS = 300
 TRAINING_RESEARCH_EXCERPT_MAX_CHARS = 1600
-# The DEFAULT output caps of the training slots (LLM_DEFAULTS; the live value is the slot's,
-# edited by the administrator): a ceiling sized to what each answer's schema holds, a model's
-# thinking counted inside, never a target. A cut answer is a refusal paid in full (ADR-275).
-TRAINING_ACTOR_MAX_OUTPUT_TOKENS = 4000
-TRAINING_FEEDBACK_MAX_OUTPUT_TOKENS = 6000
-# A language debrief holds up to eight corrections and twelve notebook entries with examples,
-# written within the slot's time (TRAINING_MODEL_TIMEOUT_SECONDS).
-LANGUAGE_COACH_MAX_OUTPUT_TOKENS = 8000
-TRAINING_MODEL_TIMEOUT_SECONDS = 60.0
 TRAINING_CANCEL_POLL_SECONDS = 0.5
 TRAINING_PROMPT_OVERHEAD_TOKENS = 512
 # The written context guard counts the reference encoding (``count_external_tokens``); another
@@ -3245,6 +3339,31 @@ WRITING_RESEARCH_TIMEOUT_SECONDS: Final = 15
 WRITING_RESEARCH_EXCERPT_CHARS: Final = 1500
 WRITING_EXPORT_LEASE_SECONDS = 90
 WRITING_MAX_EXPORTS = 2048
+# A figure a Word document receives at the caret: an image the configured image model draws
+# from the person's description, or a chart drawn from the data they selected. Each is one
+# job of the workspace (the assists' quotas, reservation and usage), and its picture is a
+# generated file of the account.
+WRITING_FIGURE_KIND_ASSIST: Final = "assist"
+WRITING_FIGURE_KIND_IMAGE: Final = "image"
+WRITING_FIGURE_KIND_CHART: Final = "chart"
+WRITING_FIGURE_KINDS: Final = (WRITING_FIGURE_KIND_IMAGE, WRITING_FIGURE_KIND_CHART)
+# What the decision register files each figure under.
+WRITING_FIGURE_IMAGE_ROUTE: Final = "writing_image"
+WRITING_FIGURE_CHART_ROUTE: Final = "writing_chart"
+# The description of an image, and what the person adds about a chart (its title, its form).
+WRITING_FIGURE_DESCRIPTION_MAX_CHARS: Final = 2000
+# The data a chart reads: the selected cells, or the selected words.
+WRITING_CHART_MAX_ROWS: Final = 200
+WRITING_CHART_MAX_COLUMNS: Final = 24
+WRITING_CHART_CELL_MAX_CHARS: Final = 200
+WRITING_CHART_TEXT_MAX_CHARS: Final = 12_000
+# What a chart may hold, as the model is told and its answer is held to.
+WRITING_CHART_MAX_POINTS: Final = 60
+WRITING_CHART_LABEL_MAX_CHARS: Final = 80
+WRITING_CHART_TITLE_MAX_CHARS: Final = 120
+WRITING_CHART_UNIT_MAX_CHARS: Final = 12
+# The width a chart is laid out at: the text width of an A4 page with Word's own margins.
+WRITING_CHART_WIDTH_PT: Final = 451.0
 FOCUS_DURATION_MIN_SECONDS = 300
 FOCUS_DURATION_MAX_SECONDS = 5400
 FOCUS_DURATION_DEFAULT_SECONDS = 1500
@@ -3272,7 +3391,6 @@ FOCUS_PRODUCERS_MAX = 2
 FOCUS_COACH_SLOT: Final = "focus_coach"
 FOCUS_COACH_HTTP_ALLOWANCE_SECONDS = 20
 FOCUS_COACH_HTTP_CEILING_SECONDS = 85
-FOCUS_COACH_MAX_OUTPUT_TOKENS = 1200
 FOCUS_PRODUCER_LOCK_SCOPE = "focus_instance_producers"
 FOCUS_CANCEL_POLL_SECONDS = 1
 FOCUS_CLEANUP_BATCH = 100
@@ -3499,20 +3617,7 @@ VOICE_MODE_MAX_RECORDING_SECONDS_DEFAULT = 60
 # PLANNER (Phase 5 - Multi-Agent Orchestration)
 # ============================================================================
 
-# Plan limits (security & cost control)
-PLANNER_MAX_STEPS_DEFAULT = 20  # Maximum steps allowed in a plan
-PLANNER_MAX_STEPS_HARD_LIMIT = 25  # Hard limit (cannot be exceeded)
-PLANNER_MAX_COST_USD_DEFAULT = 2.0  # Default budget limit per plan
 PLANNER_MAX_REPLANS_DEFAULT = 2  # Automatic replans of a rejected plan, before it runs
-
-# Token Overflow Fallback Thresholds (Phase B)
-# Progressive thresholds for catalogue reduction when token count exceeds limits.
-# GPT-4.1-mini supports 128k context - thresholds set to preserve quality.
-# Quality degradation is NOT acceptable - only trigger fallback in extreme cases.
-TOKEN_THRESHOLD_SAFE_DEFAULT = 50000  # Safe zone (Aligned from .env.prod)
-TOKEN_THRESHOLD_WARNING_DEFAULT = 65000  # Warning (Aligned from .env.prod)
-TOKEN_THRESHOLD_CRITICAL_DEFAULT = 85000  # Critical (Aligned from .env.prod)
-TOKEN_THRESHOLD_MAX_DEFAULT = 100000  # Maximum (Aligned from .env.prod)
 
 # Planner prompt version
 PLANNER_PROMPT_VERSION_DEFAULT = "v1"
@@ -3686,9 +3791,6 @@ INTEREST_GLOBAL_COOLDOWN_HOURS = 2  # Minimum between any two notifications
 INTEREST_PER_TOPIC_COOLDOWN_HOURS = 24  # Minimum before re-notifying same interest
 INTEREST_ACTIVITY_COOLDOWN_MINUTES = 5  # Don't notify if user sent message within N minutes
 
-# Content generation limits
-INTEREST_CONTENT_MAX_LENGTH = 500  # Characters for notification content
-
 # Weight evolution
 INTEREST_DECAY_RATE_PER_DAY = 0.01  # -1% weight per day without mention
 INTEREST_DORMANT_THRESHOLD_DAYS = 30  # Days below 0.5 weight before dormant
@@ -3828,7 +3930,6 @@ HABITS_ABSENCE_MIN_DAYS_DEFAULT = 3
 # Reading presence (ADR-214 amendment 2026-09-03): an app opening or a thumb
 # on a notification is a presence hour; a notification being SENT never is.
 # One banked hour per local hour per user; the client throttles its pings.
-HABITS_PRESENCE_CLIENT_THROTTLE_MINUTES_DEFAULT = 15
 HABITS_PRESENCE_LAST_TTL_DAYS_DEFAULT = 30
 HABITS_PRESENCE_HOUR_LOCK_SECONDS = 7200
 HABITS_PRESENCE_RATE_LIMIT_PER_MINUTE = 6  # per user; the client throttles at minutes
@@ -4200,11 +4301,6 @@ SEMANTIC_VALIDATOR_PROMPT_VERSION_DEFAULT = "v1"
 BRIEFING_GREETING_PROMPT_VERSION_DEFAULT = "v1"
 BRIEFING_SYNTHESIS_PROMPT_VERSION_DEFAULT = "v1"
 
-# HITL rejection inference threshold (Issue #60)
-# When inferring rejection type, if classifier confidence < this threshold
-# the rejection is categorized as "low_confidence" (requires clarification)
-HITL_LOW_CONFIDENCE_THRESHOLD_DEFAULT = 0.5
-
 # Semantic fallback threshold (below this confidence, fallback to perplexity/wikipedia)
 SEMANTIC_FALLBACK_THRESHOLD_DEFAULT = 0.75
 
@@ -4216,9 +4312,6 @@ HITL_DEMOTION_CONFIDENCE_DEFAULT = 0.5
 
 # Semantic validation fallback confidence (when validation uses fallback mode)
 SEMANTIC_VALIDATION_FALLBACK_CONFIDENCE_DEFAULT = 0.5
-
-# Default item confidence when items lack explicit score
-DEFAULT_ITEM_CONFIDENCE = 0.5
 
 # Context reference thresholds
 CONTEXT_DEMONSTRATIVE_CONFIDENCE_DEFAULT = 0.8
@@ -4239,7 +4332,6 @@ MAX_ROUTING_HISTORY_DEFAULT = 30
 # ceilings (MCP react / browser / sub-agent go up to 600 s) — a 120 s soft
 # plan budget silently stopped scheduling waves after any long legitimate step.
 TASK_ORCHESTRATOR_EXECUTION_TIMEOUT_SECONDS_DEFAULT = 600.0
-HITL_MAX_WAIT_SECONDS_DEFAULT = 900
 RETRY_MAX_ATTEMPTS_DEFAULT = 3
 RETRY_BACKOFF_FACTOR_DEFAULT = 2.0
 # The history summarizer names no model here: it writes with the ``compaction``
@@ -4276,7 +4368,6 @@ TOOL_CALL_RUN_LIMITS_DEFAULT = (
 # exists in langchain v1.
 CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS_DEFAULT = 100000  # langchain ClearToolUsesEdit default
 CONTEXT_EDIT_CLEAR_KEEP_TOOL_RESULTS_DEFAULT = 3  # langchain ClearToolUsesEdit default
-TOOL_APPROVAL_CLEANUP_DAYS_DEFAULT = 1  # Aligned from .env.prod (was 7)
 SEMANTIC_VALIDATION_CONFIDENCE_THRESHOLD_DEFAULT = 0.70  # Aligned from .env.prod (was 0.7)
 PLAN_PATTERN_PRIOR_ALPHA_DEFAULT = 2
 PLAN_PATTERN_PRIOR_BETA_DEFAULT = 1
@@ -4299,11 +4390,7 @@ SEMANTIC_EXPANSION_EVIDENCE_DRIVEN_ENABLED_DEFAULT = True
 # domain grows the planner catalogue and prompt).
 SEMANTIC_EXPANSION_MAX_ADDED_DOMAINS_DEFAULT = 3
 SEMANTIC_LINKING_MAX_SUGGESTIONS_DEFAULT = 5
-APPROVAL_COST_THRESHOLD_USD_DEFAULT = 5.00
-APPROVAL_AUTO_APPROVE_ROLES_DEFAULT: list[str] = ["admin", "power_user"]
-APPROVAL_SENSITIVE_CLASSIFICATIONS_DEFAULT: list[str] = ["CONFIDENTIAL", "RESTRICTED"]
 HITL_CLASSIFIER_CONFIDENCE_THRESHOLD_DEFAULT = 0.7
-HITL_AMBIGUOUS_CONFIDENCE_THRESHOLD_DEFAULT = 0.7
 HITL_FUZZY_MATCH_AMBIGUITY_THRESHOLD_DEFAULT = 0.05
 ROUTER_DEBUG_LOG_PATH_DEFAULT = "/var/log/lia/router_debug.log"
 ROUTER_CONFIDENCE_HIGH_DEFAULT = 0.8
@@ -4325,11 +4412,7 @@ MEMORY_USAGE_NUANCE_MAX_CHARS = 300  # The column's width: moving it takes a mig
 MEMORY_IMPORT_MAX_MEMORIES_DEFAULT = 500
 MEMORY_IMPORT_MAX_FILE_KB_DEFAULT = 2048
 MEMORY_IMPORT_EMBEDDING_BATCH_SIZE = 50
-MEMORY_EXTRACTION_MAX_TOKENS_DEFAULT = 1000
 MEMORY_EXTRACTION_MESSAGE_MAX_CHARS_DEFAULT = 3000
-MEMORY_EXTRACTION_TOP_P_DEFAULT = 1.0
-MEMORY_EXTRACTION_FREQUENCY_PENALTY_DEFAULT = 0.0
-MEMORY_EXTRACTION_PRESENCE_PENALTY_DEFAULT = 0.0
 MEMORY_EMBEDDING_MODEL_DEFAULT = "models/gemini-embedding-001"
 MEMORY_EMBEDDING_DIMENSIONS_DEFAULT = 1536
 INTEREST_EMBEDDING_MODEL_DEFAULT = "models/gemini-embedding-001"
@@ -4375,6 +4458,12 @@ MEMORY_CONSOLIDATION_EMOTIONAL_DIFF_SKIP_DEFAULT = 5  # Skip pair if |weight_a -
 SEMANTIC_TOOL_SELECTOR_MAX_TOOLS_DEFAULT = 8
 V3_TOOL_SELECTOR_HYBRID_ALPHA_DEFAULT = 0.6
 V3_TOOL_SELECTOR_HYBRID_MODE_DEFAULT = "first_line"
+# The local query engine's SIMILARITY operation compares two strings by difflib's
+# SequenceMatcher ratio (query_engine/executor.py). Measured 2026-12-04 on the corpus of
+# scripts/test_similarity_thresholds.py (19 pairs, the engine's own computation): 0.85
+# finds 13 of the 14 duplicates and typos the corpus says to detect and none of its 5
+# unrelated pairs; 0.93, a former calibration that counted typos as noise, finds 10.
+LOCAL_QUERY_SIMILARITY_THRESHOLD_DEFAULT = 0.85
 TOOL_EMBEDDINGS_CACHE_FILENAME = "tool_embeddings_cache.json"
 # Relative to the API application root (apps/api), never to the working
 # directory. In production this resolves to /app/data/tool_cache, which
@@ -4409,12 +4498,9 @@ SEMANTIC_TOOL_SELECTOR_RETRY_MAX_SECONDS_DEFAULT = 900.0
 # Each wait is scaled by a factor drawn in [1 - this, 1 + this]: workers that failed
 # together then retry apart, and one builds the cache the others read.
 SEMANTIC_TOOL_SELECTOR_RETRY_JITTER = 0.5
-SEMANTIC_DOMAIN_HARD_THRESHOLD_DEFAULT = 0.75
-SEMANTIC_DOMAIN_SOFT_THRESHOLD_DEFAULT = 0.65
 SEMANTIC_DOMAIN_MAX_DOMAINS_DEFAULT = 3  # Aligned from .env.prod (was 5)
 SEMANTIC_INTENT_FALLBACK_THRESHOLD_DEFAULT = 0.7  # Aligned from .env.prod (was 0.50)
 SEMANTIC_INTENT_HIGH_THRESHOLD_DEFAULT = 0.85  # Aligned from .env.prod (was 0.75)
-QUERY_ENGINE_SIMILARITY_THRESHOLD_DEFAULT = 0.93  # Calibrated 2026-04-09 (SequenceMatcher)
 INTEREST_NOTIFICATION_BATCH_SIZE_DEFAULT = 50
 INTEREST_TOP_PERCENT_DEFAULT = 1.0  # Aligned from .env.prod (was 0.2)
 INTEREST_GLOBAL_COOLDOWN_HOURS_DEFAULT = 1  # Aligned from .env.prod (was 2)
@@ -4447,7 +4533,6 @@ PROVENANCE_MAX_REFERENCES_PER_SUBJECT = 5
 # it. Extracted from `calculate_effective_weight`, where it was a bare literal,
 # so the explanation shown to the reader quotes the value the code applies.
 INTEREST_DECAY_FLOOR = 0.1
-INTEREST_CONTENT_MAX_LENGTH_DEFAULT = 500
 INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT = 7  # Aligned from .env.prod (was 30)
 INTEREST_DEDUP_SEARCH_LIMIT_DEFAULT = 20
 # Deduplication scan window, deliberately larger than the prompt window above.
@@ -4556,9 +4641,6 @@ APPLE_IMAP_HOST_DEFAULT = "imap.mail.me.com"
 APPLE_IMAP_PORT_DEFAULT = 993
 APPLE_SMTP_HOST_DEFAULT = "smtp.mail.me.com"
 APPLE_SMTP_PORT_DEFAULT = 587
-APPLE_SMTP_DAILY_LIMIT_DEFAULT = 1000
-APPLE_SMTP_MAX_RECIPIENTS_DEFAULT = 500
-APPLE_SMTP_MAX_SIZE_MB_DEFAULT = 20
 APPLE_CALDAV_URL_DEFAULT = "https://caldav.icloud.com"
 APPLE_CARDDAV_URL_DEFAULT = "https://contacts.icloud.com"
 APPLE_CONNECTION_TIMEOUT_DEFAULT = 30.0
@@ -4592,7 +4674,6 @@ ENTITY_RESOLUTION_SHOWN_ITEMS_MAX_DEFAULT = 15
 # What the analyzer reads of each earlier turn: its text, cut here, after the
 # moment it was written (lot 17: the moment never takes the text's room).
 QUERY_ANALYZER_HISTORY_TURN_MAX_CHARS: Final = 200
-FORMAT_TRUNCATE_SUBJECT_LENGTH_DEFAULT = 70  # Aligned from .env.prod (was 55)
 REDIS_SCAN_COUNT_DEFAULT = 100
 CURRENCY_CACHE_TTL_HOURS_DEFAULT = 24
 HITL_PENDING_DATA_TTL_SECONDS_DEFAULT = 3600
@@ -4607,12 +4688,6 @@ JINJA_MAX_RECURSION_DEPTH_DEFAULT = 20  # Aligned from .env.prod (was 10)
 PROMETHEUS_METRICS_PORT_DEFAULT = 9091
 LANGFUSE_SAMPLE_RATE_DEFAULT = 1.0
 LANGFUSE_FLUSH_INTERVAL_DEFAULT = 600  # Aligned from .env.prod (was 5)
-EVALUATOR_RELEVANCE_MAX_TOKENS_DEFAULT = 500
-EVALUATOR_HALLUCINATION_MAX_TOKENS_DEFAULT = 1000
-EVALUATOR_LATENCY_EXCELLENT_THRESHOLD_MS_DEFAULT = 500.0
-EVALUATOR_LATENCY_GOOD_THRESHOLD_MS_DEFAULT = 1000.0
-EVALUATOR_LATENCY_ACCEPTABLE_THRESHOLD_MS_DEFAULT = 2000.0
-EVALUATOR_LATENCY_SLOW_THRESHOLD_MS_DEFAULT = 5000.0
 LIFETIME_METRICS_UPDATE_INTERVAL_SECONDS_DEFAULT = 30  # DB->Prometheus gauge sync period
 # Per-worker resident memory gauge (lia_worker_memory_bytes): one /proc read
 # per period per worker. 15 s matches the Prometheus scrape interval so every
@@ -4660,16 +4735,6 @@ VOICE_STT_VAD_MODEL_PATH_DEFAULT = "/models/silero-vad/silero_vad.onnx"
 # :func:`stream_voice_comment` path and the progressive sentence streamer.
 VOICE_TTS_MS_PER_CHAR_HEURISTIC = 80
 
-# --- MCP config defaults ---
-MCP_DESCRIPTION_LLM_PROVIDER_CONFIG_DEFAULT = "{}"
-MCP_DESCRIPTION_LLM_MODEL_DEFAULT = "gpt-5-mini"
-MCP_DESCRIPTION_LLM_TEMPERATURE_DEFAULT = 0.3
-MCP_DESCRIPTION_LLM_TOP_P_DEFAULT = 1.0
-MCP_DESCRIPTION_LLM_FREQUENCY_PENALTY_DEFAULT = 0.0
-MCP_DESCRIPTION_LLM_PRESENCE_PENALTY_DEFAULT = 0.0
-MCP_DESCRIPTION_LLM_MAX_TOKENS_DEFAULT = 500
-
-
 # --- LLM instance cache (TTFT optimization) ---
 # Bounded FIFO cache of LLM client instances keyed by fully resolved config.
 # Config space is small in practice (few llm_types × occasional admin edits).
@@ -4711,9 +4776,6 @@ DYNAMIC_CONTEXT_MARKER = "--- DYNAMIC CONTEXT"
 REASONING_MODELS_PATTERN = r"^(o[0-9](-.*)?|gpt-[56]([.-].*)?)"
 # Note: REASONING_EFFORT_* constants removed (dead code - never imported)
 
-# Note: EVALUATOR_* constants moved to src/core/config/observability.py
-# See ObservabilitySettings.evaluator_* fields (Phase 3.1.3)
-
 # ============================================================================
 # MCP (Model Context Protocol) — evolution F2
 # ============================================================================
@@ -4729,7 +4791,6 @@ MCP_MAX_SERVERS_DEFAULT = 20
 MCP_MAX_TOOLS_PER_SERVER_DEFAULT = 40
 # The longest raw tool name a person's per-tool confirmation choice is stored for.
 MCP_TOOL_CHOICE_NAME_MAX_LENGTH = 255
-MCP_HEALTH_CHECK_INTERVAL_DEFAULT = 300
 MCP_CONNECTION_RETRY_MAX_DEFAULT = 3
 MCP_MAX_STRUCTURED_ITEMS_PER_CALL = 25  # Cap structured items parsed from a single MCP call
 MCP_APP_MAX_HTML_SIZE_DEFAULT = 2 * 1024 * 1024  # 2MB max HTML from read_resource (MCP Apps F2.6)
@@ -5327,23 +5388,6 @@ V3_ROUTING_CROSS_DOMAIN_THRESHOLD = 0.5
 # Reference: services/semantic_domain_selector.py
 # Controls domain filtering to reduce false-positive multi-domain detection
 
-# Minimum score delta between top domain and others to consider them distinct
-# Domains with score < (top_score - delta) are filtered out
-# Example: top=0.87, delta=0.05 → only domains with score >= 0.82 are kept
-# This prevents detecting "emails" (0.856) when "contacts" (0.87) is clearly primary
-V3_DOMAIN_SCORE_DELTA_MIN = 0.05
-
-# Absolute minimum score for secondary domains (2nd, 3rd, etc.)
-# 1st domain: accepted if score >= soft_threshold (0.65)
-# 2nd+ domains: must have score >= THIS threshold AND pass delta check
-# This prevents low-relevance domains from being included just because
-# their score is within delta of the top domain.
-# Example: top=0.85, secondary_threshold=0.80
-#   - calendar: 0.85 → accepted (1st)
-#   - tasks: 0.82 → accepted (>= 0.80 and within delta)
-#   - places: 0.78 → rejected (< 0.80 even if within delta)
-V3_DOMAIN_SECONDARY_THRESHOLD = 0.80
-
 # -----------------------------------------------------------------------------
 # V3 SOFTMAX TEMPERATURE CALIBRATION - Score Discrimination Amplification
 # -----------------------------------------------------------------------------
@@ -5365,13 +5409,6 @@ V3_DOMAIN_SECONDARY_THRESHOLD = 0.80
 #   T=0.05: Very aggressive (winner takes most)
 
 V3_DOMAIN_SOFTMAX_TEMPERATURE = 0.8  # Aligned from .env.prod
-
-# Minimum raw score range for meaningful discrimination
-# If all scores are within this range, they're considered "equally relevant"
-# and stretching/softmax won't artificially create a winner
-# Example: range < 0.03 means scores like [0.87, 0.86, 0.85] are treated equally
-# This prevents the "winner-takes-all" effect when domains are semantically equivalent
-V3_DOMAIN_MIN_RANGE_FOR_DISCRIMINATION = 0.03
 
 # Calibrated score thresholds (applied AFTER softmax transformation)
 # These replace raw cosine thresholds for final selection decisions
@@ -5978,7 +6015,6 @@ CHANNEL_OTP_LENGTH_DEFAULT = 6
 CHANNEL_OTP_MAX_ATTEMPTS_DEFAULT = 5  # Brute-force protection per chat_id
 CHANNEL_OTP_BLOCK_TTL_SECONDS_DEFAULT = 900  # 15 min block after max attempts
 CHANNEL_RATE_LIMIT_PER_USER_PER_MINUTE_DEFAULT = 10
-CHANNEL_RATE_LIMIT_GLOBAL_PER_SECOND_DEFAULT = 25
 # How much of a held message a channel's notice quotes (Telegram lot 34).
 CHANNEL_HELD_QUOTE_MAX_CHARS = 300
 # How much of the message a reply answers travels with it (Telegram lot 8): the
@@ -6420,8 +6456,6 @@ TOOL_ASSIST_LLM_TYPE: Final = "tool_assist"
 TOOL_ASSIST_VISION_LLM_TYPE: Final = "vision_analysis"
 #: What an assist's spend and decision are filed under, and the surface of what it reads.
 TOOL_ASSIST_TASK_TYPE: Final = "tool_assist"
-#: The DEFAULT output cap of the slot: a rewrite is as long as the text it rewrites.
-TOOL_ASSIST_MAX_OUTPUT_TOKENS: Final = 4000
 TOOL_ASSIST_RATE_LIMIT_CALLS_DEFAULT = 30
 TOOL_ASSIST_RATE_LIMIT_WINDOW_SECONDS_DEFAULT = 60
 #: The longest words of the person's own a helper takes, and the longest instruction.
@@ -6519,13 +6553,6 @@ WORKBENCH_DRIVE_DETAIL_FIELDS: Final = (
 MAIL_ANALYSIS_SORT_LLM_TYPE: Final = "mail_analysis_sort"
 #: The slot of the brief: a mail worth reading, read with what is known around it.
 MAIL_ANALYSIS_BRIEF_LLM_TYPE: Final = "mail_analysis_brief"
-#: The DEFAULT output cap of each slot (LLM_DEFAULTS, and the floor of the migration that starts
-#: them on the e-mail digest's row); the live value is the slot's max_tokens, edited by the
-#: administrator. Measured 2026-11-24 on every answer the bench kept: a sort 142 tokens on
-#: average (p95 251, longest 326), a brief 101 (p95 154, longest 184). A ceiling the model
-#: rarely reaches, never a target: a cut answer is a refusal paid in full (ADR-275).
-MAIL_ANALYSIS_SORT_MAX_OUTPUT_TOKENS: Final = 1_000
-MAIL_ANALYSIS_BRIEF_MAX_OUTPUT_TOKENS: Final = 1_000
 #: The longest error CODE a row or the mailbox read keeps: a code, never a message.
 MAIL_ANALYSIS_ERROR_CODE_MAX_LENGTH: Final = 64
 #: The newest mails of the inbox the analysis covers (``MAIL_ANALYSIS_TRACKED_MAX``): what
@@ -7077,6 +7104,21 @@ SKILL_COMMAND_RATE_LIMIT_WINDOW_SECONDS_DEFAULT = 60
 # proxy (ADR-298), under the same permissions as a script. The proxy and its
 # capability are the Python sandbox's; this is the skills' own switch on top.
 SKILL_COMMAND_NETWORK_ENABLED_DEFAULT = True
+# ADR-327 amendment 2026-12-04: a key a person types for ONE skill (or for a
+# plugin's skills) — an environment variable a command reads, bound to one host.
+# The key never enters the sandbox: the command holds a per-run token the egress
+# proxy swaps on that host alone. How many a skill or a plugin keeps (0 switches
+# the feature off: nothing is stored, nothing travels), and how long a value is.
+SKILL_KEYS_MAX_PER_SCOPE_DEFAULT = 10
+SKILL_KEY_VALUE_MAX_CHARS_DEFAULT = 4096
+# The columns' own widths (a migration, not a setting, changes them): a
+# variable's name and the header a key may travel in.
+SKILL_KEY_NAME_MAX_CHARS: Final = 64
+SKILL_KEY_HEADER_MAX_CHARS: Final = 64
+# Where most services read a key: `Authorization: Bearer <key>`.
+SKILL_KEY_DEFAULT_HEADER: Final = "Authorization"
+# The per-account lock a write counts and inserts under (owner_lock).
+SKILL_KEYS_LOCK_SCOPE: Final = "skill_keys"
 
 # ============================================================================
 # SKILL PROPOSALS (ADR-327) — a skill written in the chat waits for a click
@@ -7658,9 +7700,6 @@ PSYCHE_APPRAISAL_SENSITIVITY_DEFAULT: float = 0.7  # Appraisal → emotion multi
 # Relationship parameters
 PSYCHE_RELATIONSHIP_WARMTH_DECAY_DEFAULT: float = 0.02  # Per hour of absence
 
-# Self-efficacy
-PSYCHE_SELF_EFFICACY_PRIOR_WEIGHT_DEFAULT: float = 5.0  # Bayesian prior weight
-
 # History retention (N-201). psyche_history grows by one snapshot per message
 # (plus reset markers); without a bound an active user accrues ~10k+ rows/year.
 # Rolling time-window retention, enforced on write (per user): snapshots older
@@ -7791,9 +7830,6 @@ USAGE_LIMIT_WS_IDLE_TIMEOUT_SECONDS: int = 120
 # Feature flag
 IMAGE_GENERATION_ENABLED_DEFAULT: bool = True
 
-# Generation constraints
-IMAGE_GENERATION_MAX_IMAGES_DEFAULT: int = 1
-
 # Tool-level rate limiting (per-user sliding window, @rate_limit decorator).
 # Anti-runaway ceiling for a paid external API: complements the usage_limits
 # cost caps, which are per billing cycle and Redis-cached (~30s TTL) — a burst
@@ -7863,8 +7899,6 @@ IMAGE_PROMPT_ENHANCEMENT_ENABLED_DEFAULT: bool = True
 IMAGE_PROMPT_ENHANCEMENT_MAX_CHARS_DEFAULT: int = 1200
 IMAGE_PROMPT_ENHANCEMENT_MAX_CHARS_CEILING: int = 4000
 IMAGE_GENERATION_PROMPT_ENHANCEMENT_DEFAULT: bool = False  # the person's opt-in
-# The slot's default output cap: a JSON object holding at most the ceiling above.
-IMAGE_PROMPT_ENHANCEMENT_MAX_OUTPUT_TOKENS: int = 1_500
 
 # Cross-worker cache invalidation (ADR-063)
 CACHE_NAME_IMAGE_GENERATION_PRICING: str = "image_generation_pricing"
@@ -8449,7 +8483,6 @@ WORKBOARD_CONTRACT_ACTS_MAX = 40
 WORKBOARD_CONTRACT_EARLIER_ANSWERS_MAX = 4
 # The slot the check asks: one short structured call per run that ran to its end.
 WORKBOARD_CONTRACT_JUDGE_LLM_TYPE: Final = "workboard_contract_judge"
-WORKBOARD_CONTRACT_JUDGE_MAX_OUTPUT_TOKENS = 1500
 # Categories one account may define: each is a LANE of its board, so the cap
 # bounds how tall a board can grow, not a storage cost. Twenty lanes is already
 # more than one screen reads at a glance.
@@ -8670,7 +8703,6 @@ DIAGNOSTICS_INCIDENT_SILENCE_CLOSE_SECONDS_DEFAULT = 3600
 # than a setting: it is a property of Alertmanager's restart, not an operator's
 # choice (held to at least three resend periods by test_incident_reconciliation).
 ALERTMANAGER_WARMUP_SECONDS = 300
-DIAGNOSTICS_FAILURE_CONTEXT_MAX_ENTRIES_DEFAULT = 10
 DIAGNOSTICS_ADVISOR_CACHE_TTL_SECONDS_DEFAULT = 30
 
 # LLM diagnosis budget: 0 disables the LLM step entirely (incidents still
@@ -9280,6 +9312,21 @@ REDIS_KEY_VOICE_DELEGATION_NEWEST_PREFIX: str = "voice_delegation:newest:"
 LIVE_CONTEXT_TRIGGER_TOKENS_DEFAULT: int = 25_000
 LIVE_CONTEXT_TARGET_TOKENS_DEFAULT: int = 8_000
 LIVE_PROBE_TIMEOUT_SECONDS_DEFAULT: int = 15
+#: The camera of a live session (ADR-299 amendment 2026-12-04). The Live API
+#: reads one image a second at most (live-guide « Sending video », read
+#: 2026-12-04): the interval's floor IS that bound. 768 px is room enough for
+#: the « high » detail to read text, and costs nothing more at the others — the
+#: provider counts an image's tokens by its resolution level, not its pixels.
+LIVE_VIDEO_FRAME_INTERVAL_MS_DEFAULT: int = 1000
+LIVE_VIDEO_FRAME_INTERVAL_MS_MIN: int = 1000
+LIVE_VIDEO_MAX_EDGE_PX_DEFAULT: int = 768
+LIVE_VIDEO_JPEG_QUALITY_DEFAULT: float = 0.7
+#: How much detail the model reads in an image, in tokens per image. MEASURED on a
+#: real gemini-3.8-live session (2026-12-04, the image tokens of its usage report):
+#: 266 at low and medium alike, 540 at high, the same at 640×480 and 768×576 — the
+#: guide's 70 and 280 do not hold for the Live API. Medium gives the earlier models
+#: their better detail at the same price.
+LIVE_VIDEO_RESOLUTION_DEFAULT: Final = "medium"
 #: A DIRECT session keeps its exchanges in its record until its end, when they
 #: become the message the person would have typed (ADR-301): bounded in rows,
 #: the relay projection cutting under its own token budget anyway.
@@ -9598,3 +9645,30 @@ WRITING_STYLE_SENT_PAGES_MAX: Final = 10
 #: subject, the JSON around them and the thinking that counts inside the cap (ADR-285). A
 #: longer text is kept as the agent wrote it rather than cut by a rewrite.
 EMAIL_REWRITE_MAX_SHARE: Final = 0.5
+
+# Optional debug observation budgets (ADR-209). No viewer means no diagnostic client.
+REDIS_KEY_DEBUG_OBSERVATION_PREFIX: Final = "debug:observation"
+DEBUG_OBSERVATION_LEASE_MS_DEFAULT: Final = 15_000
+DEBUG_OBSERVATION_RENEW_MS_DEFAULT: Final = 5_000
+DEBUG_OBSERVATION_MAX_VIEWERS_DEFAULT: Final = 32
+DEBUG_OBSERVATION_MAX_PER_ACCOUNT_DEFAULT: Final = 4
+#: One observed fact, encoded. Sized on the inputs the panel must show whole: measured on the
+#: dev stack over 30 days (2026-12-04), a response call reads 13 k tokens at the median and
+#: 25 k at p90 (~100 KB of text), an analysis 13 k; 32 KB cut every one of them. A longer
+#: input is cut in its middle, fairly and with the cut written into the fact (debug_projection).
+DEBUG_OBSERVATION_EVENT_BYTES: Final = 262_144
+#: A viewer's feed and a worker's pending queue: about thirty full facts of a burst.
+DEBUG_OBSERVATION_BUFFER_BYTES: Final = 8_388_608
+DEBUG_OBSERVATION_BUFFER_EVENTS: Final = 1_000
+DEBUG_OBSERVATION_QUEUE_EVENTS: Final = 256
+DEBUG_OBSERVATION_PRODUCERS: Final = 64
+DEBUG_OBSERVATION_PROJECTION_NODES: Final = 4_096
+DEBUG_OBSERVATION_PROJECTION_DEPTH: Final = 12
+DEBUG_OBSERVATION_IO_SECONDS: Final = 0.5
+DEBUG_OBSERVATION_STREAM_BLOCK_MS: Final = 1_000
+DEBUG_OBSERVATION_STREAM_TIMEOUT_SECONDS: Final = 1.5
+DEBUG_OBSERVATION_COMMAND_CONNECTIONS: Final = 4
+DEBUG_OBSERVATION_CREATE_PER_ACCOUNT: Final = 2
+DEBUG_OBSERVATION_CREATE_GLOBAL: Final = 8
+DEBUG_OBSERVATION_TOKEN_HEADER: Final = "X-LIA-Debug-Observation"
+DEBUG_OBSERVATION_HISTORY_ROWS: Final = 100

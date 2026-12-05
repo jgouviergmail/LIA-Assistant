@@ -13,7 +13,6 @@ import pytest
 from src.infrastructure.mcp.schemas import (
     MCPDiscoveredTool,
     MCPServerConfig,
-    MCPServerStatus,
     MCPTransportType,
 )
 
@@ -136,30 +135,6 @@ class TestMCPDiscoveredTool:
             description="Tool with no arguments",
         )
         assert tool.input_schema == {}
-
-
-class TestMCPServerStatus:
-    """Test MCPServerStatus model."""
-
-    def test_healthy(self):
-        status = MCPServerStatus(
-            server_name="fs",
-            connected=True,
-            tool_count=5,
-            last_health_check="2026-02-28T12:00:00Z",
-        )
-        assert status.connected is True
-        assert status.tool_count == 5
-        assert status.error is None
-
-    def test_unhealthy(self):
-        status = MCPServerStatus(
-            server_name="fs",
-            connected=False,
-            error="Connection refused",
-        )
-        assert status.connected is False
-        assert status.error == "Connection refused"
 
 
 class TestMCPSettingsJsonValidator:

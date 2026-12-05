@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.core.config import get_settings
+from src.domains.agents.orchestration.step_timeouts import compute_step_timeout
 from src.domains.agents.services.smart_planner_service import (
     SmartPlannerService,
     exclude_sub_agents_from_prompt,
@@ -59,7 +60,11 @@ class TestEveryNumberIsTheSetting:
         assert f"at most {model_calls_for(limit)} model calls" in section
         assert f"at most {limit} model calls" not in section
         assert f"capped at {settings.subagent_instruction_max_tokens_resolved} tokens" in section
-        assert f"at least {int(settings.subagent_tool_timeout_seconds)} s" in section
+        # The floor the executor enforces: the setting, lifted to a whole call of the
+        # sub-agent's slot (ADR-221 amendment 2026-11-05) — the prompt states that bound.
+        enforced = int(compute_step_timeout("delegate_to_sub_agent_tool", None))
+        assert enforced >= settings.subagent_tool_timeout_seconds
+        assert f"at least {enforced} s" in section
         for tool_name in settings.subagent_research_tools_whitelist_parsed:
             assert tool_name in section
 

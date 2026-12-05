@@ -22,6 +22,7 @@ from src.domains.voice.stt.factory import (
     get_stt_service_for_mode,
 )
 from src.domains.voice.stt.fishaudio_stt import FishAudioSttService
+from src.domains.voice.stt.ollama_stt import OllamaSttService
 from src.domains.voice.stt.openai_stt import OpenAISttService
 
 
@@ -158,6 +159,34 @@ def test_the_missing_key_named_is_the_slots_providers() -> None:
         get_stt_service_for_mode("remote")
 
     assert exc.value.code == "fishaudio_api_key_missing"
+
+
+def test_the_instances_own_server_is_reached_by_its_address_not_a_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR-267 amendment 2026-12-04: what the provider keys hold for Ollama is an address."""
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    slot = {"provider": "ollama", "model": "voxtral"}
+    _seed_cache("http://ollama.test:11434/v1", slot, provider="ollama")
+
+    service = get_stt_service_for_mode("remote")
+
+    assert isinstance(service, OllamaSttService)
+    assert service._url == "http://ollama.test:11434/v1/audio/transcriptions"
+    assert service._model == "voxtral"
+
+    # No administrator's value: the environment's, as every reader of that address.
+    _seed_cache(None, slot, provider="ollama")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://from-env:11434")
+    assert get_stt_service_for_mode("remote")._url == (
+        "http://from-env:11434/v1/audio/transcriptions"
+    )
+
+    # Neither: named for what is missing — an address, never « a key ».
+    monkeypatch.delenv("OLLAMA_BASE_URL")
+    with pytest.raises(STTProviderError) as exc:
+        get_stt_service_for_mode("remote")
+    assert exc.value.code == "ollama_address_missing"
 
 
 def test_a_slot_naming_no_remote_engine_is_a_classified_defect() -> None:

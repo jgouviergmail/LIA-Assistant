@@ -25,6 +25,7 @@ from src.infrastructure.llm.typesafe_client import (
     TypeSafeClient,
     TypeSafeError,
 )
+from tests.helpers.billing_records import pending_calls
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 USER = UUID("00000000-0000-0000-0000-000000000029")
@@ -167,7 +168,7 @@ async def test_runtime_off_or_paid_failure_keeps_baseline_and_accounting(
     token = current_tracker.set(tracker)
     try:
         result = await classifier.classify("No thanks.", ACTIONS)
-        calls = tracker.get_llm_calls_breakdown()
+        calls = pending_calls(tracker)
     finally:
         current_tracker.reset(token)
     assert result.reasoning == "baseline"

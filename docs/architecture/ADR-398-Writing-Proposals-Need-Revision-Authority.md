@@ -108,3 +108,175 @@ Guards: `tests/integration/domains/writing/test_writing_imports.py` (both doors 
 on the web `WritingLibrary.test.tsx`, `WritingImportPickers.test.tsx`, `useOpenInWriting.test.tsx`,
 `availability.test.ts`, `WordLinkDialog.test.tsx`, `native-formatting.test.ts`,
 `DocumentRow.test.tsx`, the space page and `FilesTool.test.tsx`.
+
+## Figures LIA produces for a Word document amendment — 2026-12-04
+
+Owner request: in Writing, ask for an image at the caret from a description (the configured
+image model), and select a table or a series of figures and ask for a chart of them.
+
+- **A figure is a job of the assists' own table, never a proposal.** `writing_assist_jobs.kind`
+  says what a job produces (`assist`, `image`, `chart`) and `figure_attachment_id` names the
+  picture of a finished figure (`SET NULL`, served by a partial index: the file follows the
+  generated files' lifetime, the receipt outlives it). One admission for both products: the
+  account's one awaited request, the day's requests and reserved euros, the instance's
+  concurrent calls, the same usage history. An image reserves its exact price
+  (`ImageGenerationPricingService`; a key nobody prices is refused), a chart the slot's
+  envelope. The assists' receipt and listing never show a figure (`proposal_id` is a
+  proposal's alone).
+- **Admitted at once, produced out of the request.** `POST /writing/{id}/figures` answers 202;
+  an image takes minutes, longer than a request through a reverse proxy lasts. The editor reads
+  the receipt until it names the picture. A request whose answer never came is asked again as
+  the SAME command (`useWritingFigure`): the server replays the receipt it has, and nothing is
+  produced or billed twice.
+- **Every refusal that costs nothing is given before anything is reserved**: Word authoring
+  off, image generation not offered or switched off by the person, a selection that states no
+  number at all (`figure_chart.require_figures`; the editor does not even offer the command).
+- **The picture is kept before the job is asked whether it may still publish.** It is a
+  generated file of the account (ADR-279): an image paid for is never lost to a request that
+  timed out or was withdrawn, and one the editor cannot place where it was asked for stays on
+  hand and is inserted at the caret on request. The wall clock bounds the vendor's calls alone
+  (the image tool's own rule, ADR-221: the image family's time, lifted by the slots called);
+  the image the vendor delivered is then written in the person's format and stored under no
+  clock.
+- **The image is the image domain's** (ADR-305, ADR-315): the configured model and its offer,
+  the person's quality, size and format mapped by the one resolver, their prompt-enhancement
+  opt-in, the one billed call. Writing adds the door's own gates: the capability's effective
+  state, the person's own switch, both usage ceilings before the vendor is asked
+  (`enforce_usage_limit`), the image tools' rate limit.
+- **A chart is drawn by the renderer, never by the image model, and states only what the
+  selection holds** (ADR-185, ADR-274). The `writing_assist` slot reads the selection and says
+  what it IS (labels, series, kind and unit, what the chart shows); it supplies no number. Three
+  structural rules decide a refusal of the WHOLE chart (`writing/figure_chart.py`): every value
+  is a plain number the selection states under a plausible reading; in a selection of table
+  cells the values of one point stand in one row or one column (a figure moved is as wrong as a
+  figure invented); every word of a label is a word of the selection. The chart engine picks
+  the form (`charts.chart_form`) and draws the title in the picture
+  (`draw_chart(headed=True)`), since no caption accompanies a picture in a text.
+- **What a written number may mean is read once** (`writing/figure_numbers.py`). The
+  document's language is not known, so `1,234` reads both ways. A table CELL stands apart from
+  its neighbours: `12 345` or `1,234,567` there is one figure. Selected WORDS may be a
+  sentence, a list or a row copied as text: a space or a comma between digits may group one
+  figure or separate two, and both readings stand (`12,15,18` is three values, never one). A
+  dash opens a number after a space or a separator and joins two things after a figure, a unit
+  or a Latin word (`2020-2021`, `5%-10%`); after a word of a script that writes no space both
+  readings stand. A figure glued after a Latin letter is a code (`A4`, `v2`).
+- **A cut is said, never made in silence.** A selection holding more measures or more items
+  than a chart takes is refused (`writing_selection_too_long`): the model is told to choose
+  none, and says so (`ModelChartReading.overflow`). The one repair is mechanical: a cell of
+  prose longer than a cell's bound is cut between two words (a figure is never read from half
+  of its digits) instead of refusing its whole table.
+- **Selected cells are read live, cell by cell** (`lib/writing/native-table-data.ts`, from the
+  editor's own table node): a selection of whole cells is no text range, and the saved text
+  would not hold what was typed since. Neighbouring runs continue each other (a number may be
+  split across two); what the page shows apart — a tab, a line break, the paragraphs of a cell,
+  the items of a list, a nested table — is read apart, so that no figure nobody wrote is ever
+  glued together. A field is read as what it shows (a computed total). Any other selection
+  travels as its words.
+- **Registers** (ADR-263): the run opens its own accounting on the job's run (the usage history
+  reads it), files its act once (routes `writing_image`, `writing_chart`, the person's
+  authorship) and, for a chart, the document it read (`writing:document`). An image reads
+  nothing of the person's: its description is their request.
+- **Word documents only.** Text and Markdown carry no picture; the commands continue the Word
+  formatting bar's insertions.
+
+Left, and said: a figure asked for while the editor is replaced (an accepted proposal, a
+restored version, a reload) is not inserted — its picture stays among the generated files; a
+figure under way cannot be withdrawn, its wall clock is the bound; a figure glued after a Latin
+letter (`CHF100`) is read as a code, so a chart of such values is refused rather than guessed;
+the legacy projection editor offers neither command.
+
+Guards: `tests/unit/domains/writing/test_figure_numbers.py`, `test_figure_chart.py`,
+`test_figure_jobs.py`, `test_figure_register.py`,
+`tests/integration/domains/writing/test_figure_jobs.py` (PostgreSQL: admission, the foreign
+key, and the whole road of a paid image to the document's usage), the bounds guard
+(`test_model_output_bounds_guard.py`); on the web `native-table-data.test.ts`,
+`useWritingFigure.test.tsx`, `WordFigureTools.test.tsx`, and the real engine in
+`e2e/smoke/writing-native.spec.ts` (an image where the caret stood when it was asked for, a
+chart of the selected cells after their table, a refusal closed from the keyboard).
+
+## One formatted page, its changes always marked, shown as it opens amendment — 2026-12-04 (b)
+
+Owner request: the history sometimes showed a Word version twice, as raw words and as its
+formatted page; it must only ever show the formatted page with what changed, even when only the
+formatting changed. And the workspace, editing as well as reading the history, was neither fluid
+nor reactive: find the causes and remove them, degrading nothing.
+
+**Why the words appeared, measured on the engine.** Amendment (c) showed the saved page "as it
+is", with the changes told in words beside it, whenever the engine could not mark them. Probed
+change by change on the engine's own exports (pinned SuperDoc and DOCX engine, production
+bundle): text, bold, italic, underline, colour, highlight, size, alignment, line spacing and
+indentation are written as revisions; a heading (a paragraph style), a list (numbering
+definitions), a picture, a table and a link make `applyEligibility.tracked` `blocked`
+(`family-apply-lane-unavailable`, `definition-replay-tracked-unsupported`); a page orientation is
+applied with no revision to list. Each of those versions showed its words beside its page — the
+same words twice over when only the formatting had changed.
+
+**What replaces them.** The page alone, always. Where the engine writes revisions, the page of
+the version before carries them, as before. Where it cannot, the saved page outlines the
+paragraphs that changed or were added with render-only decorations (`ui.decorations.highlight`,
+`scope: 'block'`: never written in the document, never exported): an orange bar and tint for a
+changed paragraph, green for an added one (`native-word.css`); the walk steps through them. The
+engine's own formatting revisions take that orange, in the history and in a proposal's reader
+alike (`.writing-review-palette`, beside `REVIEW_COLOURS`, which has no formatting colour; its
+default gold barely reads on the paper), so one legend holds for both: green added, red struck
+removed, orange changed. The engine reads it from `--sd-tracked-changes-format-border`, which its
+sheet resolves at `:root` from `--sd-track-format-border`: overriding the latter below `:root`
+left the underline gold (measured), the former is what a page sets. What a page cannot show is
+said beside it: how many paragraphs were removed, that the page layout or the
+styles changed, or that no paragraph changed, in its words or its formatting. A version whose page cannot
+open says so, with a retry; a Word version is never told in words, nor shown as an earlier
+preview of its paragraphs (`WordPreview` is gone with that fallback). A page is announced once:
+the engine writes, inside every page and in every mode, an unnamed semantic copy of the document
+(`data-v2-print-semantics`, for assistive reading and print), which `nameNativeSurfaces` named
+like the page until a read-only page read as two documents « Version 2 » (measured); it now
+stays unnamed.
+
+**Which paragraphs changed** is read from the two packages the history already holds
+(`lib/writing/version-outline.ts`): the main part's paragraphs, followed from one version to the
+next by their `w14:paraId`, which the editor keeps, each printed so that what an exporter
+rewrites without changing what is read prints the same — revision-save identifiers, `w14:textId`,
+attribute order, proofing marks, renumbered bookmark, revision and drawing ids, a run split
+inside one formatting. Measured on the engine's exports: not one paragraph of an unchanged
+document told as changed (the fixture, a 550-paragraph document, one written by python-docx as
+LIA creates them, one written by Word), and every probed change told on its own paragraph, the
+orientation on the section, the link's new style on `styles.xml`. The engine's structured read
+(`doc.get`) was measured first and rejected: it carries neither run formatting nor links. The
+archive is read by the browser's `DecompressionStream`, with no new dependency; where it cannot
+be, the engine is asked anyway and a page it cannot mark says that its changes could not be told.
+The outline's cut is stated, never hidden: it reads the main part's paragraphs, the page layout
+and the styles part; headers, footers, notes and a table's own geometry (its widths, borders,
+shading) lie outside it, so a version that changed only those says that no paragraph changed,
+never that nothing did.
+
+**Shown as it opens.** The saved page is handed over once laid out, and marked behind it; a
+version that changed no paragraph never opens the page of the version before. The engine writes
+about one revision every 70 to 90 ms, and no setting changes it (a hidden host, a narrower page
+virtualization, the editor closed: measured). On a 550-paragraph document, a version of 131
+revisions showed nothing for 15.1 s; its page now shows in 3.1 to 4.6 s on the same machine. When
+the revisions are not written within `PROVISIONAL_OUTLINE_MS` (`lib/writing/native-version.ts`),
+the changed paragraphs are outlined meanwhile, and the revisions replace the outline once
+written: a version that changed little is marked precisely before the delay and never flickers.
+The last versions opened (`KEPT_VIEWS`, `WritingHistory.tsx`) stay laid out, hidden: going back to
+one shows it at once, where its walk stood (54 to 110 ms, where it took 14.6 s).
+
+**Editing.** Measured per keystroke before the change: the whole workspace rendered again, in two
+passes — 168 components in a Word document, 230 in a text one; in a 69 000-character Markdown note,
+31 keystrokes out of 39 took more than 16 ms to handle, and 48 to 80 ms with the processor slowed
+four times. Now the native draft renders when it becomes unsaved, not on each change, and the
+autosave's idle delay listens to the changes rather than to the renders (same quiet delay and same
+ceiling, `useWritingDraft.ts`); a selection told again sets nothing (`useWritingSelection`); a text
+keystroke tells its words and its caret in one render; the editor's state is not published again
+when nothing in it changed; the header with its menus, the tabs, the closed confirmations
+(`useConfirm`, for every screen), the text formatting bar and the usage panel no longer render with
+the words typed. Measured after, for the same 39 keystrokes: 39 renders instead of 88 in Word, 40
+instead of 79 in the note, and 2 slow keystrokes instead of 31.
+
+Guards: `version-outline.test.ts` (a real Word package, the prints, the archive),
+`native-version.test.ts` (each phase, the provisional outline, failures, a version closed while it
+is marked), `NativeWordVersion.test.tsx` (what each phase says, the walk, a page the person took
+over, a retry), `WritingHistory.test.tsx` (a Word version never in words, the kept views, let go
+with their page), `useWritingNativeDraft.test.tsx` and `useWritingDraft.test.tsx` (no render per
+change, the idle delay without renders), `useWritingSelection.test.tsx`, `WritingEditorContent.test.tsx` (one
+render per keystroke), `native-editor.test.ts`, `native-open.test.ts` (the semantic copy unnamed);
+in the browser, `e2e/smoke/writing-proposal.spec.ts` (revisions on the page) and
+`e2e/smoke/writing-native.spec.ts` (a heading outlined, never words, one document named).

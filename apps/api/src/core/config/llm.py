@@ -156,8 +156,12 @@ MODEL_CONTEXT_WINDOWS: dict[str, int] = {
     # reference seed inserts stays ``declared``, so on a fresh install its
     # window is read HERE — a Qwen name missing from this table runs at the
     # 128K default against a 1M window.
+    "qwen4-max": 1_000_000,
+    "qwen4-35b-a3b": 1_000_000,
+    "qwen3.8-max": 1_000_000,
     "qwen3.8-flash": 1_000_000,
     "qwen3.7-max": 1_000_000,
+    "qwen3.7-plus": 1_000_000,
     "qwen3.7-flash": 1_000_000,
     "qwen3.6-flash": 1_000_000,
     "qwen3.6-plus": 1_000_000,

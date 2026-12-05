@@ -24,6 +24,7 @@ from src.core.constants import (
     OLLAMA_NUM_CTX_DEFAULT_CAP,
 )
 from src.infrastructure.llm.model_capabilities_cache import ModelCapabilitiesCache
+from src.infrastructure.llm.model_profiles import serves_kind, takes_audio_input
 from src.infrastructure.llm.providers.ollama_discovery import (
     OllamaModelInfo,
     _fetch_model_capabilities,
@@ -219,3 +220,36 @@ class TestRefreshOllamaCapabilities:
         ):
             assert await refresh_ollama_capabilities() == []
         assert ModelCapabilitiesCache.get("stale") is None
+
+
+class TestWhatAModelIsFor:
+    """A model reads aloud, listens, or talks — as its own server says (ADR-267 amendment)."""
+
+    def test_a_speech_model_is_a_tts_model_and_nothing_else(self) -> None:
+        # It answers 400 to a chat, a completion or an embedding request.
+        profile = _profile("phonon", ["speech"])
+        assert profile.kind == "tts"
+        assert not profile.supports_structured_output and not profile.supports_tool_calling
+        assert not takes_audio_input(profile)
+        assert serves_kind(profile, "tts") and not serves_kind(profile, "chat")
+
+    def test_a_chat_model_that_takes_audio_stays_a_chat_model_and_may_transcribe(self) -> None:
+        profile = _profile("voxtral", ["completion", "audio", "tools"])
+        # Every chat slot reads its kind; a transcription slot reads what it takes in.
+        assert profile.kind == "chat" and profile.supports_structured_output
+        assert takes_audio_input(profile)
+        assert serves_kind(profile, "chat") and serves_kind(profile, "audio")
+        assert not serves_kind(profile, "tts")
+
+    def test_a_model_that_only_listens_is_a_transcription_model(self) -> None:
+        profile = _profile("whisper", ["audio"])
+        assert profile.kind == "audio" and serves_kind(profile, "audio")
+        assert not serves_kind(profile, "chat")
+
+    def test_a_chat_model_that_takes_no_audio_never_fills_a_transcription_slot(self) -> None:
+        profile = _profile("qwen", ["completion", "vision", "tools", "thinking"])
+        assert profile.kind == "chat" and not takes_audio_input(profile)
+        assert not serves_kind(profile, "audio")
+
+    def test_an_embedding_model_keeps_its_kind(self) -> None:
+        assert _profile("nomic-embed", ["embedding"]).kind == "embedding"

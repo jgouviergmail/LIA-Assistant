@@ -22,6 +22,7 @@ import httpx
 import structlog
 
 from src.core.constants import OPENAI_STT_DIARIZE_MODEL_DEFAULT
+from src.core.i18n_types import iso_639_1_hint
 from src.domains.voice.stt.audio_file import open_audio_file
 from src.domains.voice.stt.exceptions import STTProviderError
 from src.domains.voice.stt.protocol import STTFileResult, STTResult, TranscriptWord
@@ -38,7 +39,6 @@ from src.infrastructure.multipart_upload import FormFile, multipart_upload
 logger = structlog.get_logger(__name__)
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
-_VALID_ISO_639_1: frozenset[str] = frozenset({"en", "fr", "de", "es", "it", "zh"})
 
 
 class OpenAISttService:
@@ -149,8 +149,9 @@ class OpenAISttService:
             data["chunking_strategy"] = "auto"
         else:
             data["response_format"] = "json"
-        if language and language.lower() in _VALID_ISO_639_1:
-            data["language"] = language.lower()
+        hint = iso_639_1_hint(language)
+        if hint:
+            data["language"] = hint
         return data
 
     async def _send(

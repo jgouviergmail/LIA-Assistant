@@ -504,10 +504,10 @@ watch -n 60 'echo "Error Rate:" && curl -s "http://localhost:9090/api/v1/query?q
 ## 📈 Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **API Overview**: `http://localhost:3000/d/api-overview`
+- **API Overview**: `http://localhost:3000/d/04-http-api`
   - Panel: "Error Rate by Endpoint"
   - Panel: "HTTP Status Codes Distribution"
-- **Database Monitoring**: `http://localhost:3000/d/postgresql`
+- **Database Monitoring**: `http://localhost:3000/d/03-infra-resources`
   - Panel: "Active Connections"
   - Panel: "Slow Queries"
 
@@ -626,7 +626,7 @@ Root Cause: [Suspected cause or "Unknown - investigating"]
 Need: [Immediate assistance / Architectural decision / Business approval for rollback]
 
 Dashboards:
-- Grafana: http://localhost:3000/d/api-overview
+- Grafana: http://localhost:3000/d/04-http-api
 - Prometheus: http://localhost:9090/alerts
 
 Next Steps: [What you plan to do next]
@@ -755,7 +755,7 @@ Database connection pool (size: 10) was exhausted due to:
 
 ## ✅ Runbook Validation Checklist
 
-- [x] Alert definition verified against alerts.yml.template
+- [x] Alert definition verified against `alerts-core.yml.template`
 - [ ] All bash commands tested and functional (**TODO**: Test in real environment)
 - [ ] Links to dashboards validated (**TODO**: Create actual dashboards)
 - [ ] Escalation path confirmed with team (**TODO**: Get real contacts)

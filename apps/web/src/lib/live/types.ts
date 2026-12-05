@@ -68,6 +68,11 @@ export interface LiveModelCapabilities {
    */
   portal_voice: boolean;
   /**
+   * The model reads images sent while it listens: the session may offer the
+   * person's camera (ADR-299 amendment 2026-12-04). Absent on an older server.
+   */
+  video_input?: boolean;
+  /**
    * The platform prices nothing of a session on this model: the meter shows
    * the clock alone, no spend ceiling can be set, and the vendor's own bill
    * comes with the end (ElevenLabs Agents, on the person's key).
@@ -119,7 +124,31 @@ export interface LiveRates {
   output_unit_price: number;
   audio_input_unit_price: number | null;
   audio_output_unit_price: number | null;
+  /**
+   * USD per 1M image/video input tokens, when the tariff declares one: what the
+   * camera's frames are billed at. Absent on an older server.
+   */
+  video_input_unit_price?: number | null;
   usd_eur_rate: number;
+}
+
+/** How much detail the model reads in a camera image: tokens per image, priced. */
+export type LiveVideoResolution = 'low' | 'medium' | 'high';
+
+/**
+ * How the camera's frames are sent on THIS session — published only when the
+ * person's camera may be offered: the model sees, the instance allows it and
+ * the tariff can price what it sends (ADR-299 amendment 2026-12-04).
+ */
+export interface LiveVideoInput {
+  /** Milliseconds between two frames — the provider's own bound at least. */
+  frame_interval_ms: number;
+  /** The longest edge of a frame, in pixels. */
+  max_edge_px: number;
+  /** JPEG quality, 0..1. */
+  jpeg_quality: number;
+  /** The detail asked of the provider with each frame. */
+  resolution: LiveVideoResolution;
 }
 
 /**
@@ -310,6 +339,8 @@ export interface LiveConnectionStart extends LiveCredential {
   rates: LiveRates | null;
   /** The connector's spend ceiling for this session (euros), if the person set one. */
   session_budget_eur: number | null;
+  /** The camera's frame policy, where the camera may be offered; null or absent otherwise. */
+  video?: LiveVideoInput | null;
 }
 
 /** Ordinary sessions alone carry a discussion. Old servers omit the purpose. */
@@ -498,6 +529,8 @@ export interface LiveUsageReport {
   tokens?: {
     textIn: number;
     audioIn: number;
+    /** Image and video input tokens — the camera's frames, billed at a rate of their own. */
+    videoIn: number;
     textOut: number;
     audioOut: number;
     /** Thinking tokens, billed at the text output rate. */

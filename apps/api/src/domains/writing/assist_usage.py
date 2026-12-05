@@ -24,11 +24,15 @@ def _usage_item(
         if tokens is not None and cost is not None
         else None
     )
-    return AssistUsageItem(
-        **assist_receipt(job, now).model_dump(),
-        created_at=job.created_at,
-        usage=usage,
-        accounting_pending=job.finished_at is None and job.deadline_at > now,
+    # Validated, not constructed: the stored kind is a string the schema holds to its vocabulary.
+    return AssistUsageItem.model_validate(
+        {
+            **assist_receipt(job, now).model_dump(),
+            "kind": job.kind,
+            "created_at": job.created_at,
+            "usage": usage,
+            "accounting_pending": job.finished_at is None and job.deadline_at > now,
+        }
     )
 
 

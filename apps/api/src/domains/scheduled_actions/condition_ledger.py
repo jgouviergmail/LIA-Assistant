@@ -18,7 +18,9 @@ this module decides novelty and writes the ledger, which lives in
 A watched page is not a stream of facts but ONE thing seen at once (ADR-387):
 its ledger is a SNAPSHOT (``SNAPSHOT_CONDITION_TYPES``) — what left the page is
 forgotten, so a line that comes back is news again (« in stock », sold out,
-« in stock » once more), where a mail seen once stays seen.
+« in stock » once more), where a mail seen once stays seen. A watched board is
+read the same way (ADR-322 amendment 2026-12-04): a ticket that waits on the
+person, is answered, and waits on them again has a need they were never told of.
 
 Three rules, none of them stylistic:
 
@@ -42,11 +44,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, Literal, get_args
 
-from src.domains.scheduled_actions.models import CONDITION_TYPE_PAGE_CHANGE
+from src.domains.scheduled_actions.models import (
+    CONDITION_TYPE_PAGE_CHANGE,
+    CONDITION_TYPE_TICKET_NEEDS_ME,
+)
 
 #: The condition types whose facts are a snapshot of one thing, read whole at
 #: every check: what left it is forgotten, so what comes back is new again.
-SNAPSHOT_CONDITION_TYPES: Final[frozenset[str]] = frozenset({CONDITION_TYPE_PAGE_CHANGE})
+SNAPSHOT_CONDITION_TYPES: Final[frozenset[str]] = frozenset(
+    {CONDITION_TYPE_PAGE_CHANGE, CONDITION_TYPE_TICKET_NEEDS_ME}
+)
 
 #: How many fact keys a ledger keeps. Not a tunable: it only has to exceed
 #: what one check can return (every source is capped by its own briefing
@@ -90,8 +97,8 @@ class ConditionLedger:
         last_check_error: Why the last check read nothing.
         last_fired_at: The stored instant of the last served check, carried
             as written; ``None`` while nothing was ever served.
-        snapshot: Whether the facts are a snapshot of one thing (a page):
-            what left it is forgotten.
+        snapshot: Whether the facts are a snapshot of one thing (a page, a
+            board): what left it is forgotten.
     """
 
     seen: tuple[str, ...]
@@ -172,8 +179,8 @@ class ConditionLedger:
         known = set(self.seen)
         kept = list(dict.fromkeys(present if fired else [k for k in present if k in known]))
         if self.snapshot:
-            # What the page shows now, and nothing that left it; a reading that
-            # failed saw nothing, so it forgets nothing.
+            # What the page or the board shows now, and nothing that left it; a
+            # reading that failed saw nothing, so it forgets nothing.
             seen = list(self.seen) if error is not None else kept
         else:
             kept_set = set(kept)

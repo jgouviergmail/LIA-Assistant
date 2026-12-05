@@ -779,6 +779,47 @@ Gardes : `TestALostLeaseStopsTheJobs` et `TestAShutdownStartsNothing`
 Prouvé sur le Redis de dev : élu, bail volé (pause, aucun tick, réélection), réélu (reprise),
 `pause_jobs` (aucun tick), `shutdown` (arrêté, bail rendu).
 
+## Amendment 2026-12-04 — the jobs' agenda: what runs, how often, and when next
+
+Owner request, 2026-12-04: the administrators see the crons and internal jobs, their intervals
+and schedules, so they know when and how often each one runs.
+
+- **Only the leader knows when a job runs next.** Every worker registers every job, but only the
+  leader's scheduler STARTS: a job on any other worker is « pending » and carries no next run,
+  and an interval counts from the moment the leader's scheduler started, with the jitter it
+  drew. Asking whichever worker answers the request would show the schedule one time in four
+  (production runs four workers) and nothing the rest.
+- **So the leader publishes the agenda** (`infrastructure/scheduler/agenda.py`, job
+  `scheduler_agenda_publish` registered by `infrastructure/startup/scheduler_agenda.py`): every
+  job's cadence as its trigger declares it (period and jitter, cron fields in the scheduler's
+  timezone, a one-off's instant) and its next run, into ONE Redis key (`scheduler:agenda`, the
+  GLOBAL `scheduler` family), at once when its scheduler starts (a first run due at
+  registration, no misfire window: a newly elected leader replaces the last agenda within
+  seconds) and then every `SCHEDULER_AGENDA_PUBLISH_INTERVAL_SECONDS` (60).
+- **A snapshot outlives three publications** (`SCHEDULER_AGENDA_TTL_PUBLICATIONS`): past them
+  nobody writes, which means no worker holds the lease and no job runs, and the screen says
+  so rather than showing a schedule that no longer holds. A snapshot in a shape the release
+  cannot read is no agenda.
+- **The read** is `GET /admin/scheduler/agenda` (superuser, read-only), in the HTTP layer
+  (`src/api/v1/admin_scheduler.py`) since no domain owns the process's scheduler: the agenda,
+  or null, with the publication interval.
+- **The screen** (Settings › Administration › Job agenda, `AdminSchedulerAgendaSection`) lists
+  every job soonest first, by its label in six languages; its cadence in words (an interval in
+  its largest whole unit, a daily or weekly cron at its time in the scheduler's zone, any other
+  cron by its own expression, never an approximate sentence); its next run in the reader's
+  zone. A paused job comes last, said paused. Read-only: a schedule is the code's and the
+  settings', never a click.
+- **A job is labelled where it is registered**: `test_scheduler_agenda_labels_guard.py` reads
+  every `add_job(..., id=...)` of the API (constants resolved, feature-gated jobs included) and
+  holds them equal to `settings.admin.scheduler.jobs.*`. A new job without its label, or a
+  label left behind by a removed job, fails the build.
+- The job summary table above dates from 2025 and drifts; the agenda is the living list.
+
+Measured (2026-12-04, dev API, the leader of its one worker): 50 jobs published every minute
+(41 interval, 9 cron), each with its next run, scheduler timezone `Etc/UTC`. In a browser
+(`apps/web/e2e/smoke/admin-scheduler-agenda.spec.ts`, mocked API): the order, the words, a
+paused job, no horizontal scroll at 390 px, axe clean, and the « nothing published » state.
+
 ---
 
 ## Related Decisions

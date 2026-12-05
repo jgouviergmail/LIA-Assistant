@@ -242,9 +242,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # (Dockerfile.sandbox) by test_one_value_one_owner_guard.py: the pull request
 # Dependabot opens for that image cannot merge until this follows — the version
 # and both lines of https://nodejs.org/dist/v<version>/SHASUMS256.txt.
-ARG NODE_VERSION=26.10.0
-ARG NODE_SHA256_AMD64=ca70e9e349de048b9522abb3adc05b3bd6f43c5ffd3ec57916c7da292f59f022
-ARG NODE_SHA256_ARM64=7a6353f63eb3d04765004b4adf172616243e4522434635cb1d26288658b04ab5
+ARG NODE_VERSION=26.13.1
+ARG NODE_SHA256_AMD64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_SHA256_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \

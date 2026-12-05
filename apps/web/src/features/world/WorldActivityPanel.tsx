@@ -12,6 +12,7 @@ import {
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { DebugSurfaceVisibility } from '@/components/debug/surface';
 import { WorldPrivateActivity } from './WorldAccountGuard';
 import { returnWorldFocus } from './useWorldConversationDock';
 import { WorldActingStatus } from './WorldActingStatus';
@@ -107,7 +108,7 @@ export function WorldActivityPanel({
             </Button>
           )}
           <div className="min-h-0 flex-1" aria-busy={suspended} data-world-panel-content>
-            {children}
+            <DebugSurfaceVisibility value={visible && !suspended}>{children}</DebugSurfaceVisibility>
           </div>
         </DialogContent>
       </Dialog>

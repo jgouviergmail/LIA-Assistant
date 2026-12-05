@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { WRITING_API, WRITING_PRIVATE, writingFileUrl } from '@/hooks/useWriting';
@@ -15,7 +15,6 @@ import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Added, Removed, WritingComparison } from './WritingComparison';
-import { WordPreview } from './WordPreview';
 
 // The Word engine, loaded with the first Word version opened in the history.
 const NativeWordVersion = dynamic(() => import('./NativeWordVersion'), { ssr: false });
@@ -31,6 +30,20 @@ interface Restore {
  * Word version is held with its whole package, so fewer of them are kept.
  */
 const KEPT_VERSIONS = { words: 8, pages: 3 } as const;
+
+/**
+ * How many opened versions stay laid out, hidden, while another one is read: going back to one
+ * of them shows it at once, its page already open and its changes already marked (a Word page
+ * takes seconds to open and mark, measured 2026-12-04: 5.7 s to 15 s on a long document).
+ */
+const KEPT_VIEWS = 3;
+
+/** An opened version, with what its reading needs: kept while it is among the last opened. */
+interface OpenedVersion {
+  revision: WritingRevision;
+  base: WritingSnapshot;
+  before?: WritingSnapshot;
+}
 
 /**
  * The versions already read, by their own number: a saved version never changes, so the one
@@ -115,6 +128,20 @@ export function WritingHistory({
   });
   const pair = useVersionPair(endpoint, selected?.number ?? null, head.document.format === 'docx');
   const { base, before } = pair;
+  // The last versions opened stay laid out: the one read now first.
+  const [opened, setOpened] = useState<readonly OpenedVersion[]>([]);
+  if (
+    selected !== null &&
+    base !== undefined &&
+    (pair.first || before !== undefined) &&
+    opened[0]?.revision.number !== selected.number
+  )
+    setOpened(previous =>
+      [
+        { revision: selected, base, before },
+        ...previous.filter(item => item.revision.number !== selected.number),
+      ].slice(0, KEPT_VIEWS)
+    );
   const restore = useApiMutation<Restore, WritingSnapshot>({
     method: 'POST',
     componentName: 'WritingRestore',
@@ -156,52 +183,64 @@ export function WritingHistory({
       {history.error && <p role="alert">{t('writing.loadError')}</p>}
       {history.data && (
         <ul className="divide-y">
-          {history.data.revisions.map(revision => (
-            <li key={revision.number}>
-              <Button
-                className="h-auto min-h-11 w-full flex-wrap justify-start text-start whitespace-normal"
-                variant="ghost"
-                aria-current={selected?.number === revision.number}
-                aria-expanded={selected?.number === revision.number}
-                onClick={() => {
-                  if (restore.loading) return;
-                  setFailed(false);
-                  setSelected(selected?.number === revision.number ? null : revision);
-                }}
-              >
-                <span>
-                  {t('writing.version', { number: revision.number })} ·{' '}
-                  {t(`writing.revisionKind.${revision.kind}`)}
-                </span>
-                <time
-                  dateTime={revision.created_at}
-                  className="ms-auto text-end text-xs font-normal tabular-nums text-muted-foreground"
+          {history.data.revisions.map(revision => {
+            const current = selected?.number === revision.number;
+            const view = opened.find(item => item.revision.number === revision.number);
+            return (
+              <li key={revision.number}>
+                <Button
+                  className="h-auto min-h-11 w-full flex-wrap justify-start text-start whitespace-normal"
+                  variant="ghost"
+                  aria-current={current}
+                  aria-expanded={current}
+                  onClick={() => {
+                    if (restore.loading) return;
+                    setFailed(false);
+                    setSelected(current ? null : revision);
+                  }}
                 >
-                  {formatDate(revision.created_at, lng, { dateStyle: 'short', timeStyle: 'short' })}
-                </time>
-              </Button>
-              {selected?.number === revision.number && (
-                <div className="pb-4" aria-busy={pair.loading}>
-                  {pair.failed && <p role="alert">{t('writing.loadError')}</p>}
-                  {base && (pair.first || before) ? (
+                  <span>
+                    {t('writing.version', { number: revision.number })} ·{' '}
+                    {t(`writing.revisionKind.${revision.kind}`)}
+                  </span>
+                  <time
+                    dateTime={revision.created_at}
+                    className="ms-auto text-end text-xs font-normal tabular-nums text-muted-foreground"
+                  >
+                    {formatDate(revision.created_at, lng, {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </time>
+                </Button>
+                {current && !view && (
+                  <div className="pb-4" aria-busy={pair.loading}>
+                    {pair.failed ? (
+                      <p role="alert">{t('writing.loadError')}</p>
+                    ) : (
+                      <Skeleton className="h-28" />
+                    )}
+                  </div>
+                )}
+                {view && (
+                  // Kept laid out while another version is read: back on it, it shows at once.
+                  <div className="pb-4" hidden={!current}>
                     <RevisionComparison
                       lng={lng}
-                      base={base}
+                      base={view.base}
                       head={head}
-                      before={before}
+                      before={view.before}
                       reviewed={revision.kind === 'review'}
                       ready={ready}
-                      loading={restore.loading}
-                      failed={failed}
+                      loading={current && restore.loading}
+                      failed={current && failed}
                       onRestore={() => void restoreSelected()}
                     />
-                  ) : (
-                    <Skeleton className="h-28" />
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {history.data && history.data.total > pageSize && (
@@ -211,6 +250,8 @@ export function WritingHistory({
           onPageChange={next => {
             if (restore.loading) return;
             setSelected(null);
+            // The rows of another page are not this page's: none is opened again unseen.
+            setOpened([]);
             setPage(next);
           }}
         />
@@ -242,37 +283,36 @@ function RevisionComparison({
 }) {
   const { t } = useTranslation(lng);
   const { id, revision, format } = base.document;
-  const words = (details?: ReactNode) => (
-    <WritingComparison
-      before={before ? before.text : null}
-      after={base.text}
-      lng={lng}
-      details={details}
-    />
-  );
+  const details = before && <RevisionDetails lng={lng} snapshot={base} previous={before} />;
   const saved = base.native_editor?.file_base64;
-  const former = before?.native_editor?.file_base64;
-  // The page needs the version's package, and the one before it when there is a version before.
-  const paged = saved !== undefined && (before === undefined || former !== undefined);
-  const details = before && (
-    <RevisionDetails lng={lng} snapshot={base} previous={before} paged={paged} />
-  );
   return (
     <div className="space-y-3">
-      {paged ? (
+      {format !== 'docx' ? (
+        <WritingComparison
+          before={before ? before.text : null}
+          after={base.text}
+          lng={lng}
+          details={details}
+        />
+      ) : saved === undefined ? (
+        // A Word version is read on its page alone (owner request 2026-12-04): never told in
+        // its words instead.
+        <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">
+          {t('writing.versionPage.missing')}
+        </p>
+      ) : (
         <>
           <NativeWordVersion
             key={revision}
             lng={lng}
             number={revision}
             saved={saved}
-            before={former ?? null}
-            fallback={words()}
+            // The first version has none before it (null); one whose package cannot be read
+            // leaves the page shown as it is (undefined).
+            before={before === undefined ? null : before.native_editor?.file_base64}
           />
           {details}
         </>
-      ) : (
-        words(details)
       )}
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
@@ -303,29 +343,25 @@ function RevisionComparison({
   );
 }
 
-/** What a version changed besides its words: its title, its protected passages, its formatting. */
+/**
+ * What a version changed besides its words: its title, its protected passages. A Word
+ * version's formatting is marked on its page.
+ */
 function RevisionDetails({
   lng,
   snapshot,
   previous,
-  paged,
 }: {
   lng: Language;
   snapshot: WritingSnapshot;
   previous: WritingSnapshot;
-  /** The version stands on its page above: its formatting is already shown there. */
-  paged: boolean;
 }) {
   const { t } = useTranslation(lng);
   const titleChanged = snapshot.document.title !== previous.document.title;
   const phrases = snapshot.protected_phrases ?? [];
   const formerPhrases = previous.protected_phrases ?? [];
   const protectedChanged = JSON.stringify(phrases) !== JSON.stringify(formerPhrases);
-  const styleChanged =
-    snapshot.document.format === 'docx' &&
-    snapshot.text === previous.text &&
-    JSON.stringify(snapshot.word_blocks) !== JSON.stringify(previous.word_blocks);
-  if (!titleChanged && !protectedChanged && !styleChanged) return null;
+  if (!titleChanged && !protectedChanged) return null;
   return (
     <div className="space-y-2 border-t pt-3 text-sm">
       {titleChanged && (
@@ -352,12 +388,6 @@ function RevisionDetails({
                 </li>
               ))}
           </ul>
-        </div>
-      )}
-      {styleChanged && (
-        <div className="space-y-2">
-          <p>{t('writing.formatChanged')}</p>
-          {!paged && <WordPreview blocks={snapshot.word_blocks ?? []} />}
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { useTranslation } from '@/i18n/client';
@@ -54,19 +55,22 @@ const ICONS: Readonly<Record<TextFormat, LucideIcon>> = {
 };
 const INSERTIONS = new Set<TextFormat>(['image', 'table', 'link', 'rule']);
 
-export function WritingFormatBar({
+/** Memoized: given a stable act, it renders with its format, never with the words typed. */
+export const WritingFormatBar = memo(function WritingFormatBar({
   lng,
   disabled,
-  controls,
+  format,
+  onFormat,
 }: {
   lng: Language;
   disabled: boolean;
-  controls: { format: 'md' | 'txt'; onFormat: (command: TextFormat) => void };
+  format: 'md' | 'txt';
+  onFormat: (command: TextFormat) => void;
 }) {
   const { t } = useTranslation(lng);
   const { mobile } = useWritingToolPresentation();
-  const commands = TEXT_FORMATS[controls.format].filter(command => command !== 'heading');
-  const groups = controls.format === 'md' ? (['format', 'insert'] as const) : (['format'] as const);
+  const commands = TEXT_FORMATS[format].filter(command => command !== 'heading');
+  const groups = format === 'md' ? (['format', 'insert'] as const) : (['format'] as const);
   return (
     <div className="space-y-2 lg:sticky lg:top-[var(--writing-header-bottom,0px)] lg:z-20 lg:rounded-lg lg:bg-card lg:pb-2">
       {groups.map(group => (
@@ -100,7 +104,7 @@ export function WritingFormatBar({
                       title={label}
                       disabled={disabled}
                       onMouseDown={event => event.preventDefault()}
-                      onClick={() => controls.onFormat(command)}
+                      onClick={() => onFormat(command)}
                     >
                       <Icon aria-hidden="true" />
                     </Button>
@@ -112,4 +116,4 @@ export function WritingFormatBar({
       ))}
     </div>
   );
-}
+});

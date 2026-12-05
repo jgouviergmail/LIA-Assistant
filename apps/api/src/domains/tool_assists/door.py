@@ -39,7 +39,14 @@ from src.core.llm_usage import LLMUsage
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.shared.consultation_surfaces import record_surface_consultations
 from src.domains.tool_assists.catalogue import ASSISTS, AssistSpec, ToolAssist
-from src.domains.workbench.errors import ASSIST_FAILED, ASSIST_PAUSED, ASSIST_QUOTA, refuse
+from src.domains.workbench.errors import (
+    ASSIST_FAILED,
+    ASSIST_PAUSED,
+    ASSIST_QUOTA,
+    REFUSALS_THAT_ANSWER,
+    refusal_code_of,
+    refuse,
+)
 from src.infrastructure.llm.token_capture import TokenCaptureHandler, captured_usage
 from src.infrastructure.llm.usage_guard import enforce_usage_limit
 from src.infrastructure.observability.metrics_tool_assists import (
@@ -228,7 +235,12 @@ async def _accounted[T](
         try:
             try:
                 value = await work(run)
-            except BaseException:
+            except BaseException as stopped:
+                if refusal_code_of(stopped) in REFUSALS_THAT_ANSWER:
+                    # « Nothing of the kind » is the run's answer, delivered: its spend is
+                    # filed answered, never failed (ADR-263 amendment 2026-12-04).
+                    await bill_captured_usage(capture, **bill())
+                    raise
                 # Entered only now: the slot that answered is not known before the work.
                 async with capture_spend_on_failure(capture, **bill()):
                     raise

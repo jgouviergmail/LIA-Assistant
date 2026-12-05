@@ -40,7 +40,7 @@ EXPORTER_FAMILIES: dict[str, tuple[str, ...]] = {
     "cadvisor": ("container_", "machine_"),
     "postgresql": ("pg_",),
 }
-RULE_FILES = ("alerts-core.yml", "alerts.yml", "recording_rules.yml")
+RULE_FILES = ("alerts-core.yml", "recording_rules.yml")
 _SELECTOR = re.compile(
     r'([a-zA-Z_:][a-zA-Z0-9_:]*)\{[^}]*\bjob="(' + "|".join(PIPELINE_JOBS) + r')"'
 )

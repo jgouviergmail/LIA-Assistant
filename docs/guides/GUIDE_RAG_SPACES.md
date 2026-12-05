@@ -679,9 +679,9 @@ Defined in `src/infrastructure/observability/metrics_rag_spaces.py`:
 | `rag_retrieval_chunks_returned` | Histogram | — | Chunks returned per query |
 | `rag_retrieval_skipped_total` | Counter | reason | Skipped retrievals |
 | `rag_embedding_tokens_total` | Counter | operation | RAG embedding tokens |
-| `rag_spaces_active_count` | Gauge | — | Current active spaces |
-| `rag_spaces_total_count` | Gauge | — | Total spaces |
-| `rag_documents_total_count` | Gauge | status | Total documents by status |
+| `rag_spaces_active_count` | Gauge | — | Account-owned spaces switched on, counted in the database every 30 s |
+| `rag_spaces_total_count` | Gauge | — | Account-owned spaces, counted in the database |
+| `rag_documents_total_count` | Gauge | status | Documents held by those spaces, by status, counted in the database |
 | `rag_reindex_runs_total` | Counter | status | Reindex runs |
 | `rag_reindex_documents_total` | Counter | status | Documents reindexed |
 

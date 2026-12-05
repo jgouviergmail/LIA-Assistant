@@ -1,7 +1,7 @@
 """Provider inspection precedes the final owned, rollback-capable source-link write."""
 
 from contextlib import asynccontextmanager
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -97,35 +97,26 @@ async def test_inspected_source_link_can_be_deferred_and_rechecks_current_constr
         space.user_id = None
         await async_session.commit()
     link = service.link_folder if kind == "drive" else service.link_label
-    metric = (
-        "src.domains.rag_spaces.drive_sync.rag_drive_sources_total_count"
-        if kind == "drive"
-        else "src.domains.rag_spaces.mail_source_service.rag_mail_sources_total_count"
-    )
-    with patch(metric) as gauge:
-        if scenario == "rollback":
-            linked = await link(
-                space_id, owner, identifier, observation.name, observation=observation, commit=False
+    if scenario == "rollback":
+        linked = await link(
+            space_id, owner, identifier, observation.name, observation=observation, commit=False
+        )
+        linked_id = linked.id
+        assert (
+            await async_session.scalar(select(model.id).where(model.id == linked_id)) == linked_id
+        )
+        await async_session.rollback()
+        assert await async_session.scalar(select(model.id).where(model.id == linked_id)) is None
+    else:
+        with pytest.raises((ValueError, BaseAPIException)):
+            await link(
+                uuid4() if scenario == "wrong_scope" else space_id,
+                owner,
+                identifier,
+                observation.name,
+                observation=observation,
+                commit=False,
             )
-            linked_id = linked.id
-            assert (
-                await async_session.scalar(select(model.id).where(model.id == linked_id))
-                == linked_id
-            )
-            gauge.inc.assert_not_called()
-            await async_session.rollback()
-            assert await async_session.scalar(select(model.id).where(model.id == linked_id)) is None
-        else:
-            with pytest.raises((ValueError, BaseAPIException)):
-                await link(
-                    uuid4() if scenario == "wrong_scope" else space_id,
-                    owner,
-                    identifier,
-                    observation.name,
-                    observation=observation,
-                    commit=False,
-                )
-            gauge.inc.assert_not_called()
     assert client.get_file_metadata.await_count + client.get_label.await_count == 1
 
 

@@ -42,6 +42,7 @@ from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
     runtime_user_id_str,
 )
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.prompts.prompt_loader import load_prompt
 from src.domains.agents.python_sandbox.egress.settlement import outside_settlement
 from src.domains.agents.tools.common import ToolErrorCode
@@ -307,7 +308,7 @@ def _default_registry_collector(tools: list[BaseTool]) -> dict[str, Any]:
     for tool in tools:
         accumulated = getattr(tool, "_accumulated_registry", None)
         if accumulated and isinstance(accumulated, dict):
-            registry.update(accumulated)
+            merge_registry_items_into(registry, accumulated)
     return registry
 
 

@@ -585,6 +585,13 @@ TABLE_RULES: dict[str, TableRule] = {
         export=ExportPolicy.EXCLUDED,
         reason="Rows carry encrypted MCP auth material (tokens, headers).",
     ),
+    "skill_keys": TableRule(
+        data_class=TableDataClass.USER_PURGED,
+        export=ExportPolicy.EXCLUDED,
+        reason="Rows carry the Fernet-encrypted keys a person typed for a skill or a "
+        "plugin (ADR-327 amendment 2026-12-04); a variable's name and host have no "
+        "portability value without the key.",
+    ),
     "user_mcp_tool_choices": TableRule(
         data_class=TableDataClass.USER_CASCADE,
         export=ExportPolicy.EXCLUDED,

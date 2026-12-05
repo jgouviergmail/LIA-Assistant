@@ -226,7 +226,37 @@ export interface WritingAssistAmounts {
   cost_eur: string;
 }
 
+/** What a request of the workspace produces: a proposal, or a figure of a Word document. */
+export type WritingJobKind = 'assist' | 'image' | 'chart';
+export type WritingFigureKind = Exclude<WritingJobKind, 'assist'>;
+
+/** The data a chart is drawn from: the selected cells row by row, or the selected words. */
+export type WritingFigureSelection = { rows: string[][] } | { text: string };
+
+export interface WritingFigureCommand {
+  command_id: string;
+  kind: WritingFigureKind;
+  description: string;
+  selection?: WritingFigureSelection;
+}
+
+/** The picture of a finished figure: a generated file of the account. */
+export interface WritingFigureFile {
+  attachment_id: string;
+  mime_type: string;
+  alt: string;
+}
+
+export interface WritingFigureReceipt {
+  id: string;
+  kind: WritingFigureKind;
+  state: WritingAssistReceipt['state'];
+  figure: WritingFigureFile | null;
+  error_code: string | null;
+}
+
 export interface WritingAssistUsageItem extends WritingAssistReceipt {
+  kind: WritingJobKind;
   created_at: string;
   usage: WritingAssistAmounts | null;
   accounting_pending: boolean;

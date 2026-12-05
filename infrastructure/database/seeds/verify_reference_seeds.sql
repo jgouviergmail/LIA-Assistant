@@ -8,7 +8,10 @@
 --
 -- Counts are the audited reference-content contract (re-verified 2026-08-06):
 -- exact where the content is closed (personalities), floors where the
--- catalogue can only grow (pricing/models/overrides).
+-- catalogue can only grow (pricing/models). The configuration seed writes no
+-- slot row since 2026-12-05 (the code defaults are production's configuration),
+-- so llm_config_overrides has no floor; the referential check below still holds
+-- any row a later bundle would write.
 
 DO $$
 DECLARE
@@ -56,15 +59,6 @@ BEGIN
     SELECT COUNT(*) INTO c FROM llm_model_pricing;
     IF c < 139 THEN
         RAISE EXCEPTION 'seed verification: llm_model_pricing expected >= 139, got %', c;
-    END IF;
-
-    -- Floor lowered from 42 to 39 by ADR-244: three rows were deliberately
-    -- removed, not lost -- the 'router' and 'context_resolver' slots (no
-    -- get_llm() caller anywhere) and the 'mcp_excalidraw' orphan (a row for a
-    -- slot that never existed in LLM_TYPES_REGISTRY).
-    SELECT COUNT(*) INTO c FROM llm_config_overrides;
-    IF c < 39 THEN
-        RAISE EXCEPTION 'seed verification: llm_config_overrides expected >= 39, got %', c;
     END IF;
 
     SELECT COUNT(*) INTO c FROM llm_models;

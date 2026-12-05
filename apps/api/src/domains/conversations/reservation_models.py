@@ -8,7 +8,7 @@ from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.core.conversation_execution import ReservationPurpose, ReservationWorkPhase
-from src.infrastructure.database.models import BaseModel
+from src.infrastructure.database.models import BaseModel, liveness_attested_column
 
 
 class ConversationReservationWork(BaseModel):
@@ -35,6 +35,7 @@ class ConversationReservationWork(BaseModel):
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     standby_relay_settled: Mapped[bool] = mapped_column(server_default=false(), nullable=False)
+    liveness_attested: Mapped[bool] = liveness_attested_column()
 
     __table_args__ = (
         ForeignKeyConstraint(

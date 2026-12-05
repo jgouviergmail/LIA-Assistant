@@ -131,6 +131,23 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             prom_queries=("db_bounds_reached", "dependency_up"),
             logs=LogRecipe(events=("database_bound_reached",)),
         ),
+        # Who holds the connections, against the limit they approach; a bound
+        # reached beside it names a caller pinning one.
+        EvidenceRecipe(
+            "PostgresConnectionsNearLimit",
+            prom_queries=(
+                "postgres_connections_by_database",
+                "postgres_max_connections",
+                "db_bounds_reached",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "db_connection_budget_overcommit",
+                    "database_bound_reached",
+                    "health_check_database_failed",
+                )
+            ),
+        ),
         EvidenceRecipe("RedisDown", prom_queries=("dependency_up",), logs=_REDIS_LOGS),
         EvidenceRecipe(
             "RedisConnectionPoolExhaustion", prom_queries=("dependency_up",), logs=_REDIS_LOGS
@@ -148,11 +165,26 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
         ),
         # ---- host & containers ------------------------------------------
         EvidenceRecipe("DiskSpaceCritical", prom_queries=("disk_usage_percent",)),
-        EvidenceRecipe("ContainerMemoryNearLimit", prom_queries=("memory_usage_percent",)),
-        EvidenceRecipe("HighMemoryUsage", prom_queries=("memory_usage_percent",)),
+        # Memory runs short in one container or in their sum: what each one holds
+        # says which grew, the host's share whether the others felt it.
+        EvidenceRecipe(
+            "ContainerMemoryNearLimit",
+            prom_queries=("container_memory_by_container", "memory_usage_percent"),
+        ),
+        EvidenceRecipe(
+            "HighMemoryUsage",
+            prom_queries=(
+                "memory_usage_percent",
+                "container_memory_by_container",
+                "api_worker_heap_mb",
+            ),
+        ),
         # The kernel counts the kill and names no victim: the memory of every
         # container is the first thing to read beside it.
-        EvidenceRecipe("OOMKillDetected", prom_queries=("memory_usage_percent",)),
+        EvidenceRecipe(
+            "OOMKillDetected",
+            prom_queries=("container_memory_by_container", "memory_usage_percent"),
+        ),
         EvidenceRecipe(
             "ApiWorkerMemoryHigh",
             prom_queries=("api_worker_heap_mb", "stt_recognizers_by_worker"),
@@ -177,6 +209,78 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             "api_latency_p95",
             prom_queries=("api_latency_p95", "http_request_rate", "llm_errors_by_kind"),
             logs=LogRecipe(events=("sse_stream_error", "llm_api_call_failed")),
+        ),
+        # Turns end on an error: the register says in which mode and how many,
+        # the model errors and the checkpoint failures whether the provider or
+        # the conversation's state is the cause; the log names each exception.
+        EvidenceRecipe(
+            "ChatTurnsFailing",
+            prom_queries=(
+                "turn_outcomes_by_mode",
+                "llm_errors_by_kind",
+                "checkpoint_errors_by_type",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "new_service_architecture_error",
+                    "chat_run_producer_error",
+                    "graph_stream_error",
+                    "checkpoint_save_failed",
+                    "checkpoint_load_failed",
+                )
+            ),
+        ),
+        # A surface outside the graph fails: the register says which one and how
+        # often, the model errors whether its provider is the cause; each surface
+        # logs why it refused an answer it paid for (a code, never the words).
+        EvidenceRecipe(
+            "OutOfTurnRunsFailing",
+            prom_queries=("out_of_turn_runs_by_surface", "llm_errors_by_kind"),
+            logs=LogRecipe(
+                events=(
+                    "structured_output_retry",
+                    "structured_output_all_retries_failed",
+                    "tool_assist_failed",
+                    "world_call_failed",
+                    "journal_consolidation_invalid_output",
+                    "journal_consolidation_failed",
+                    "telephony_synthesis_failed",
+                    "training_answer_invalid",
+                )
+            ),
+        ),
+        # The store failed a conversation's state: which operation and why, the
+        # fences apart; the connections and the bounds whether PostgreSQL is
+        # saturated or held; the failure lines carry SQLSTATE and table.
+        EvidenceRecipe(
+            "CheckpointOperationsFailing",
+            prom_queries=(
+                "checkpoint_errors_by_type",
+                "postgres_connections_by_database",
+                "db_bounds_reached",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "checkpoint_save_failed",
+                    "checkpoint_load_failed",
+                    "database_bound_reached",
+                )
+            ),
+        ),
+        # ---- spend ------------------------------------------------------
+        # The verdicts say whether the INSTANCE refuses or one person reached
+        # their own limit; the events say whether money or an unreadable ledger
+        # paused it (`instance_budget_unavailable`).
+        EvidenceRecipe(
+            "InstanceSpendCeilingReached",
+            prom_queries=("usage_limit_checks_by_result", "dependency_up"),
+            logs=LogRecipe(
+                events=(
+                    "instance_daily_budget_blocked",
+                    "instance_budget_check_failed",
+                    "instance_spend_blocked",
+                )
+            ),
         ),
         # ---- LLM & embeddings -------------------------------------------
         EvidenceRecipe(
@@ -353,6 +457,21 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             ),
         ),
         EvidenceRecipe(
+            "OrphanWorkRecovered",
+            prom_queries=(
+                "orphan_work_recovered",
+                "conversation_executions_in_recovery",
+            ),
+            logs=LogRecipe(
+                events=(
+                    "orphan_work_recovered",
+                    "conversation_execution_orphan_detected",
+                    "worker_liveness_lost",
+                    "held_executions_left_open",
+                ),
+            ),
+        ),
+        EvidenceRecipe(
             "ConversationCleanupSnapshotStale",
             prom_queries=("conversation_cleanup_snapshot_age", "background_job_errors"),
             logs=LogRecipe(
@@ -408,6 +527,22 @@ EVIDENCE_RECIPES: dict[str, EvidenceRecipe] = {
             "RegistrationBurst",
             prom_queries=("account_registrations",),
             logs=LogRecipe(events=("user_registered", "new_user_created_via_oauth")),
+        ),
+        # Callbacks refused before any token was exchanged: which provider and
+        # which check (a state the API does not hold, a verifier missing); Redis
+        # down loses every state at once. The lines carry a fingerprint, never
+        # the state itself.
+        EvidenceRecipe(
+            "OAuthCallbacksRefused",
+            prom_queries=("oauth_callback_validations", "dependency_up"),
+            logs=LogRecipe(
+                events=(
+                    "oauth_invalid_state",
+                    "oauth_provider_mismatch",
+                    "oauth_missing_code_verifier",
+                    "google_oauth_callback_failed",
+                )
+            ),
         ),
         # ---- sandbox egress (ADR-298) -----------------------------------
         # The proxy is the only door a network sandbox run has: down, every

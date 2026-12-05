@@ -39,6 +39,7 @@ from src.domains.llm_config.constants import LLM_DEFAULTS
 
 
 @pytest.mark.unit
+@pytest.mark.usefixtures("short_slots")
 class TestComputeStepTimeoutSubAgent:
     """`delegate_to_sub_agent_tool` uses Settings-tunable floor/ceiling."""
 
@@ -73,6 +74,7 @@ class TestComputeStepTimeoutSubAgent:
 
 
 @pytest.mark.unit
+@pytest.mark.usefixtures("short_slots")
 class TestComputeStepTimeoutSkillActivation:
     """`activate_skill_tool` hosts the ISOLATED runner of a third-party skill
     (ADR-327): a whole nested loop, killed at the generic 30 s three times in
@@ -92,6 +94,7 @@ class TestComputeStepTimeoutSkillActivation:
 
 
 @pytest.mark.unit
+@pytest.mark.usefixtures("short_slots")
 class TestComputeStepTimeoutBrowser:
     """`browser_task_tool` uses the highest dedicated floor/ceiling."""
 
@@ -165,6 +168,7 @@ class TestComputeStepTimeoutDevops:
 
 
 @pytest.mark.unit
+@pytest.mark.usefixtures("short_slots")
 class TestComputeStepTimeoutMcpReactTask:
     """MCP iterative task tools (`{server}_task`) use their own Settings pair (audit D1)."""
 
@@ -324,6 +328,18 @@ def slots() -> Iterator[dict[str, dict[str, Any]]]:
         side_effect=rows.get,
     ):
         yield rows
+
+
+@pytest.fixture
+def short_slots(slots: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Every slot answers within a second: the family's own bound is the one under test.
+
+    A slot's timeout lifts a family's floor (``TestTheSlotOutranksTheFamily``); the family
+    tests isolate themselves from whatever the shipped defaults hold.
+    """
+    for slot in LLM_DEFAULTS:
+        slots[slot] = {"timeout_seconds": 1}
+    return slots
 
 
 @pytest.mark.unit

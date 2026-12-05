@@ -1169,7 +1169,7 @@ async def node_function(state: MessagesState) -> dict:
 ### Progressive Execution Step Display (v1.16.2)
 
 The graph uses `stream_mode=["values", "messages", "updates"]`:
-- **"values"**: Full state snapshot after each node (router_decision extraction, debug data caching)
+- **"values"**: Full state snapshot after each node (including router decision extraction)
 - **"messages"**: Token-by-token streaming from response node only
 - **"updates"**: Node completion events `{node_name: state_delta}` — enables execution_step SSE emission for ALL nodes
 
@@ -1180,6 +1180,11 @@ The "updates" mode solved a fundamental visibility gap: pipeline nodes (planner,
 **ReAct tool visibility**: When react_call_model produces an AIMessage with tool_calls, per-tool execution_step events are emitted using the catalogue's DisplayMetadata. Reasoning content is extracted and included as a `detail` field.
 
 ### Detached transport (ADR-117)
+
+Optional [execution diagnostics](technical/DEBUG_PANEL_ARCHITECTURE.md) have a separate
+visibility-owned SSE feed. Their producers observe actual updates through a lazy core
+port and do not add diagnostic checkpoint fields, provider calls or end-of-stream waits.
+Closing diagnostics never cancels the independently owned conversation execution.
 
 With `BACKGROUND_RUNS_ENABLED=true`, the `ChatStreamChunk` flow above no longer terminates in the HTTP response generator: a detached producer consumes `stream_chat_response` and publishes each chunk to a per-run Redis Stream, and the SSE endpoint merely subscribes to that stream. Generation therefore survives client disconnects, reattaches live on return (full replay + live tail), and can be cancelled cross-worker. The chunk contract is unchanged — the broker envelope is transport-level only. See [ADR-117](architecture/ADR-117-Background-Chat-Runs.md) and [BACKGROUND_RUNS.md](technical/BACKGROUND_RUNS.md).
 
@@ -1203,8 +1208,6 @@ Le modèle d'un nœud n'est pas un réglage : chaque nœud lit son poste LLM (`L
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `planner_max_retries` | 2 | Retries validation échec |
-| `planner_max_cost_usd` | 5.0 | Budget exécution |
-| `planner_max_steps` | 20 | Max steps dans plan |
 | `planner_max_replans` | 2 | Max itérations clarification |
 
 ### HITL

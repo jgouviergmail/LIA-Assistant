@@ -58,6 +58,7 @@ from uuid import UUID
 
 from src.core.context import current_tracker
 from src.domains.usage_limits.instance_spend import record_instance_llm_spend
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 from src.infrastructure.proactive.tracking import settle_known_billing
 
@@ -175,6 +176,7 @@ async def persist_embedding_tokens(
     operation: str,
     duration_ms: float = 0.0,
     started_at: float | None = None,
+    provider: str | None = None,
 ) -> None:
     """
     Record embedding tokens for tracking and billing.
@@ -200,6 +202,7 @@ async def persist_embedding_tokens(
         operation: Operation type (embed_query, embed_documents)
         duration_ms: Embedding API call duration in milliseconds
         started_at: Provider call's Unix start instant, for its UTC billing day.
+        provider: The adapter that sent this model name, for visible diagnostics.
     """
     # Skip zero-token operations
     if token_count == 0:
@@ -223,6 +226,7 @@ async def persist_embedding_tokens(
                         cache_write_tokens=0,
                         duration_ms=duration_ms,
                         call_type="embedding",
+                        observed_model=ObservedModel.from_embedding(provider, model_name),
                         started_at=started_at,
                     )
                 )
@@ -321,6 +325,7 @@ async def persist_embedding_tokens(
                     cached_tokens=0,  # No caching for embeddings
                     cache_write_tokens=0,
                     call_type="embedding",
+                    observed_model=ObservedModel.from_embedding(provider, model_name),
                     duration_ms=duration_ms,
                     started_at=started_at,
                 )

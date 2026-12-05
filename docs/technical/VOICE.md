@@ -24,7 +24,7 @@ in the row's `provider_config` JSONB blob.
 - **LLM-catalogue-driven**: provider, model, voice IDs, and provider-
   specific tuning come from a single override row (`llm_config_overrides
   .voice_tts`) merged with `LLM_DEFAULTS`.
-- **Provider families**: Edge, OpenAI, ElevenLabs, Gemini and Fish Audio are declared in
+- **Provider families**: Edge, OpenAI, ElevenLabs, Gemini, Fish Audio and Ollama (the instance's own server) are declared in
   [families.py](../../apps/api/src/domains/voice/families.py). Available models
   come from the LLM catalogue. Gemini is token-billed: its reported usage is
   recorded by the one synthesis door every caller goes through (`speak()`,
@@ -427,6 +427,43 @@ client.provider_name  # "openai"
 client.audio_format   # "audio/mpeg"
 ```
 
+### Ollama speech client (the instance's own server)
+
+Served by [ollama_tts_client.py](../../apps/api/src/domains/voice/ollama_tts_client.py) on the
+door Ollama documents for speech, `POST /v1/audio/speech` (ADR-267 amendment 2026-12-04):
+
+```python
+from src.domains.voice.ollama_tts_client import OllamaTTSClient
+
+client = OllamaTTSClient(model="phonon")
+samples = await client.synthesize("Hello from LIA.", voice_name="Zoey")
+
+client.provider_name   # "ollama"
+client.audio_format    # "pcm" — raw samples; raw_audio_spec says their rate
+```
+
+- **Free, and found by its address.** The family bills nothing and declares
+  `TtsAccess.ADDRESS`: the server's address is kept where a provider's key would be (the
+  administrator's value, else `OLLAMA_BASE_URL`). With none, a strict caller is refused
+  `address_missing` and a lenient one keeps speaking through Edge.
+- **Raw PCM, wrapped by LIA.** The server answers `wav` or `pcm` only; its streamed WAV is
+  headed before its length is known, so the client asks for PCM (mono, 16-bit, 24 kHz) and
+  the existing wrapping writes the container.
+- **No delivery control.** The server answers 400 to an option it does not support, so the
+  family declares none and nothing but `model`, `input` and an optional `voice` is sent.
+- **Long texts.** One request takes 4,096 characters: a longer text is cut at sentence ends
+  and spoken piece by piece.
+- **Its own pace.** A request is bounded by the slot's timeout, the field the admin form
+  shows beside the model: a server the instance runs is as fast as its hardware.
+- **Voices are the model's.** `GET /admin/voice/voices?provider=ollama&model=<model>` asks the
+  server (`/api/show`): the checkpoint's own voice (`default`) first, then the names it
+  lists. A voice names no language — a speech model speaks well the language it was trained
+  on. The server refuses a voice its model does not name, so the client never sends one: a
+  name kept from another model is spoken with the checkpoint's own voice.
+- **Measured where it can run.** `apps/api/scripts/llm/ollama_speech_probe.py` plays voices,
+  speech and transcription against a real server through these clients (the first speech
+  model needs a runtime the development machine lacks).
+
 ### Voice Comment Service
 
 ```python
@@ -536,7 +573,7 @@ Four guarantees:
 |---|---|
 | A number, a price or a URL is never split across two audio chunks | `[délims]+(?=\s)` — the boundary needs a following whitespace |
 | In-order delivery (sentence #1 before #2 even when #2's TTS is faster) | `_pending` map + `_next_emit_idx` counter under `_drain_lock` |
-| One sentence failure does NOT block the rest | `_failed: set[int]` skipped during drain |
+| One sentence failure does NOT block the stream; once the engine is down — a sentence sent after a known failure failed too — no new one is sent (ADR-082 amendment 2026-12-04) | `_failed: set[int]` skipped during drain; `EngineFailureWatch` (`engine_down`) stops dispatching |
 | End-of-stream sentinel pushed exactly once | `_sentinel_pushed: bool` idempotence flag |
 
 The boundary rule is shared with the one-shot path
@@ -963,6 +1000,7 @@ apps/api/src/domains/voice/
 ├── openai_tts_client.py       # OpenAITTSClient
 ├── elevenlabs_tts_client.py   # ElevenLabsTTSClient (ADR-081)
 ├── gemini_tts_client.py       # Token-billed GeminiTTSClient
+├── ollama_tts_client.py       # OllamaTTSClient: the instance's own server (ADR-267)
 ├── fishaudio/                 # Fish Audio (ADR-345): formats, wire, tts_client, live,
 │                              # dialogue, voices, library, design_store, library_* modules
 ├── families.py                # Provider billing units and delivery controls
@@ -972,7 +1010,7 @@ apps/api/src/domains/voice/
 ├── expressive_cues.py         # The cue vocabulary and one dialect per engine
 ├── cue_prompt.py              # The cue block of a spoken comment's prompt
 ├── egress.py                  # The outbound proxy a socket honours
-├── voices_catalog.py          # Curated lists + ElevenLabs live API
+├── voices_catalog.py          # Curated lists + ElevenLabs live API + an Ollama model's voices
 ├── admin_router.py            # GET /admin/voice/voices, /admin/voice/fishaudio/voices/{id}
 ├── library_router.py          # /admin/voice/fishaudio/library
 └── service.py                 # VoiceCommentService

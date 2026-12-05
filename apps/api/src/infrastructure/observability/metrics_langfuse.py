@@ -3,19 +3,18 @@ Prometheus metrics for Langfuse advanced LLM observability - Phase 3.1.
 
 Implements comprehensive Langfuse-specific metrics for Dashboard 14:
 - Prompt versioning tracking (Phase 3.1.2)
-- Evaluation scores distribution (Phase 3.1.3)
-- A/B testing variant performance (Phase 3.1.4)
 - Hierarchical trace depth (Phase 3.1.5.1)
 - Tool call success/failure (Phase 3.1.5.2)
 - Multi-agent handoff flow (Phase 3.1.5.3)
 
+The evaluation score histogram (Phase 3.1.3) left on 2026-12-04 with the only module that
+observed it, an LLM-as-judge pipeline nothing called (ADR-107 amendment 2026-12-04 (b)).
+
 These metrics enable:
 1. Prompt performance optimization (latency, success rate by version)
-2. LLM output quality tracking (relevance, hallucination, correctness scores)
-3. Data-driven A/B test decisions (variant comparison)
-4. Conversation flow debugging (trace depth, agent transitions)
-5. Tool integration reliability monitoring
-6. Multi-agent orchestration optimization
+2. Conversation flow debugging (trace depth, agent transitions)
+3. Tool integration reliability monitoring
+4. Multi-agent orchestration optimization
 
 Architecture:
 - Prometheus Counter/Histogram/Gauge metrics
@@ -43,44 +42,6 @@ langfuse_prompt_version_usage = Counter(
     #   prompt_id: router_system_prompt, planner_system_prompt, response_system_prompt
     #   version: v1, v2, v3
     # Cardinality: ~15 prompts × 3 versions = 45 series (manageable)
-)
-
-# ============================================================================
-# PHASE 3.1.3 - EVALUATION SCORES METRICS
-# ============================================================================
-
-langfuse_evaluation_score = Histogram(
-    "langfuse_evaluation_score",
-    "LLM output evaluation scores (relevance, hallucination, correctness)",
-    ["metric_name"],
-    buckets=[0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
-    # Track evaluation score distribution (0.0-1.0 range)
-    # Integration: src/domains/agents/evaluation/pipeline.py::evaluate()
-    # Dashboard: Panel 7 (Evaluation Scores Trends), Panel 8 (Score Distribution Heatmap)
-    # Example labels:
-    #   metric_name: relevance, hallucination, correctness, coherence, factuality
-    # Cardinality: ~5 metric types = 5 series
-    # Histogram generates 3 metrics:
-    #   - langfuse_evaluation_score_bucket{metric_name, le}
-    #   - langfuse_evaluation_score_sum{metric_name}
-    #   - langfuse_evaluation_score_count{metric_name}
-)
-
-# ============================================================================
-# PHASE 3.1.4 - A/B TESTING METRICS
-# ============================================================================
-
-langfuse_ab_test_variant = Counter(
-    "langfuse_ab_test_variant",
-    "A/B test variant assignments",
-    ["experiment", "variant"],
-    # Track variant distribution and assignment rate
-    # Integration: src/domains/agents/ab_testing/variant_manager.py::assign_variant()
-    # Dashboard: Panel 9 (Variant Distribution), Panel 10 (Variant Performance), Panel 11 (Variant Trends)
-    # Example labels:
-    #   experiment: prompt_optimization_001, model_comparison_gpt4_vs_claude
-    #   variant: control, variant_a, variant_b
-    # Cardinality: ~5 active experiments × 2-3 variants = 15 series
 )
 
 # ============================================================================
@@ -163,20 +124,17 @@ langfuse_handoff_duration_seconds = Histogram(
 # METRICS SUMMARY
 # ============================================================================
 
-# Total Metrics: 7
-# - 5 Counters: prompt_version_usage, ab_test_variant, subgraph_invocations, tool_calls, agent_handoffs
-# - 2 Histograms: evaluation_score, trace_depth, handoff_duration_seconds
+# Total Metrics: 5
+# - 3 Counters: prompt_version_usage, subgraph_invocations, agent_handoffs
+# - 2 Histograms: trace_depth, handoff_duration_seconds
 #
 # Total Time Series (approx):
 # - prompt_version_usage: 30
-# - evaluation_score: 5 × 3 (histogram) = 15
-# - ab_test_variant: 15
 # - trace_depth: 6 × 3 (histogram) = 18
 # - subgraph_invocations: 10
-# - tool_calls: 20
 # - agent_handoffs: 15
 # - handoff_duration_seconds: 15 × 3 (histogram) = 45
-# Total: ~173 time series (acceptable for Prometheus)
+# Total: ~118 time series (acceptable for Prometheus)
 #
 # Grafana Dashboard 14 Coverage:
 # - 24 panels total
@@ -188,8 +146,9 @@ langfuse_handoff_duration_seconds = Histogram(
 #
 # Future integration points (not yet implemented):
 # - langfuse_prompt_version_usage: prompt version tracking
-# - langfuse_evaluation_score: LLM output evaluation
-# - langfuse_ab_test_variant: A/B testing variants
+#
+# The A/B variant counter this module declared was removed on 2026-12-03: nothing
+# assigned a variant, so nothing ever wrote it (no `ab_testing` package exists).
 #
 # Best Practices 2025:
 # ✅ Low cardinality labels (no session_id, conversation_id, user_id as labels)

@@ -20,3 +20,6 @@ host_with_key|`{host}` (put "${env}" in {carrier})
 no_hosts|none pre-permitted
 carrier_header|the header `{name}: {prefix}<value>`
 carrier_query|the query parameter `{name}=<value>`
+# A key the person typed for THIS skill: the proxy swaps it in that header, or
+# in the address's query (ADR-327 amendment 2026-12-04).
+carrier_header_or_query|the header `{name}: <value>`, after any prefix the service expects such as `Bearer `, or a query parameter

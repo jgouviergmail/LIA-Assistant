@@ -13,6 +13,7 @@ from langchain_core.messages import AIMessage
 from src.core.llm_usage import LLMBillingRecord
 from src.infrastructure.llm.token_capture import TokenCaptureHandler
 from src.infrastructure.llm.usage_metadata import UsageTokens, sum_usage, tokens_from_response
+from src.infrastructure.observability.debug_model import ObservedModel
 from src.infrastructure.observability.logging import get_logger
 
 if TYPE_CHECKING:
@@ -57,6 +58,7 @@ async def _record_journal_attempts(
     duration_ms: float,
     requested_model: str | None,
     failed: bool,
+    observed_model: ObservedModel | None,
 ) -> None:
     """Preserve each captured attempt's price, timestamp and failure evidence."""
     for record in records:
@@ -74,6 +76,7 @@ async def _record_journal_attempts(
             duration_ms=duration_ms if len(records) == 1 else 0.0,
             requested_model=requested_model,
             llm_type=node_name,
+            observed_model=observed_model,
             status="error" if failed else record.status,
             failure_kind=record.failure_kind,
         )
@@ -92,6 +95,7 @@ async def _persist_journal_tokens(
     requested_model: str | None = None,
     capture: TokenCaptureHandler | None = None,
     failed: bool = False,
+    observed_model: ObservedModel | None = None,
 ) -> None:
     """Persist token usage from journal LLM call to database.
 
@@ -136,6 +140,7 @@ async def _persist_journal_tokens(
                     duration_ms=duration_ms,
                     requested_model=requested_model,
                     failed=failed,
+                    observed_model=observed_model,
                 )
             else:
                 await tracker.record_node_tokens(
@@ -148,6 +153,7 @@ async def _persist_journal_tokens(
                     duration_ms=duration_ms,
                     started_at=started_at,
                     requested_model=requested_model,
+                    observed_model=observed_model,
                 )
             await tracker.commit()
 

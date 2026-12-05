@@ -17,7 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.config import settings
 from src.core.constants import DELIVERY_RETRY_AFTER_DEFAULT_SECONDS, PUSH_RELAY_HANDLE_PREFIX
 from src.core.notification_privacy import PRIVATE_NOTIFICATION_MARKER, NotificationPrivacy
-from src.domains.notifications.delivery_payload import build_message, classify_failure
+from src.domains.notifications.delivery_payload import (
+    build_broadcast_message,
+    build_message,
+    classify_failure,
+)
 from src.domains.notifications.device_commands import (
     NotificationDeviceSnapshot,
     delete_notification_device,
@@ -537,23 +541,6 @@ class FCMNotificationService:
     # Token Cleanup
     # =========================================================================
 
-    async def cleanup_inactive_tokens(self, older_than_days: int = 30) -> int:
-        """
-        Clean up old inactive tokens.
-
-        Args:
-            older_than_days: Remove inactive tokens older than this
-
-        Returns:
-            Number of tokens removed
-        """
-        count = await self.repository.cleanup_inactive_tokens(older_than_days)
-
-        if count > 0:
-            logger.info("fcm_tokens_cleaned", count=count)
-
-        return count
-
     # =========================================================================
     # Multicast (Batch) Sending
     # =========================================================================
@@ -612,13 +599,8 @@ class FCMNotificationService:
 
         for token in tokens:
             try:
-                message = messaging.Message(
-                    notification=messaging.Notification(
-                        title=title,
-                        body=body,
-                    ),
-                    data=data or {},
-                    token=token,
+                message = build_broadcast_message(
+                    token=token, title=title, body=body, data=data or {}
                 )
 
                 await asyncio.to_thread(messaging.send, message)

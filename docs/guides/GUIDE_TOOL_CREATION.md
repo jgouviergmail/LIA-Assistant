@@ -1237,6 +1237,21 @@ class MyTool(ConnectorTool):
 > instance — declares `pipeline_data_channel="message"` on its manifest with a
 > `pipeline_data_channel_reason`; the boot refuses a declaration without one.
 
+> **A read that projects its fields declares its `coverage` (ADR-022 amendment
+> 2026-12-04).** Two readings of one item land on one registry id, and the newest
+> becomes the item. When a read can fetch a narrower projection than another read
+> of the same item (a `lite` tier, a caller's `fields`), pass the projection its
+> request SENT — from the very constant or `field_projection.projected_fields`
+> call the request reads — as `coverage=` to the `build_*_output` builder
+> (`create_registry_item`), plus any enrichment the reading attached. The card
+> then keeps a richer reading of the same turn instead of losing its photo or its
+> hours to the order of two calls. A cache serving a projection is keyed by it
+> (the contacts listing: `ContactsCache.get_list(..., request=...)` names the
+> fields and the page size); a reading that still cannot say what it carries
+> declares nothing. Never merge two registries yourself — `data_registry/merge.py`
+> is the one door, and an AST guard refuses `{**a, **b}` or `.update()` on a
+> registry.
+
 **Error Response** :
 
 ```python

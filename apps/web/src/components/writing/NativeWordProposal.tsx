@@ -125,7 +125,7 @@ export default function NativeWordProposal({
         !session && <LoadingAnnouncement />
       )}
       {/* Read, never edited in place: the browser's own pinch zooms it on a phone. */}
-      <div className="min-w-0 max-w-full overflow-x-auto rounded-lg bg-muted/40">
+      <div className="writing-review-palette min-w-0 max-w-full overflow-x-auto rounded-lg bg-muted/40">
         <div
           ref={host}
           className="writing-native-host min-h-[55svh]"

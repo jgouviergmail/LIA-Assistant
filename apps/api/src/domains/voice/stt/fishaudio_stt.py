@@ -43,6 +43,7 @@ from src.core.constants import (
     FISHAUDIO_PROVIDER_NAME,
     FISHAUDIO_STT_MODEL_DEFAULT,
 )
+from src.core.i18n_types import iso_639_1_hint
 from src.domains.voice.fishaudio.wire import auth_headers, refusal_of
 from src.domains.voice.provider_capacity import ProviderCapacityUnavailable, provider_slot
 from src.domains.voice.stt.audio_file import open_audio_file
@@ -56,8 +57,6 @@ logger = structlog.get_logger(__name__)
 
 #: The model that marks speakers and takes the pro-only fields.
 _PRO: Final[str] = "transcribe-1-pro"
-#: The ISO-639-1 hints worth sending (the vendor may refuse any other form).
-_VALID_ISO_639_1: Final[frozenset[str]] = frozenset({"en", "fr", "de", "es", "it", "zh"})
 #: A speaker marker the pro model writes inside its text.
 _SPEAKER_MARKER: Final[re.Pattern[str]] = re.compile(r"<\|speaker:\d{1,3}\|>")
 _BLANKS: Final[re.Pattern[str]] = re.compile(r"\s+")
@@ -180,8 +179,11 @@ class FishAudioSttService:
     def _fields(self, *, timestamps: bool, diarize: bool, language: str | None) -> dict[str, str]:
         """The form fields: the pro model alone is sent its own."""
         data = {"ignore_timestamps": "false" if timestamps else "true"}
-        if language and language.lower() in _VALID_ISO_639_1:
-            data["language"] = language.lower()
+        # Two letters of one of LIA's six languages (the vendor may refuse any
+        # other form); any other language is left to its detection.
+        hint = iso_639_1_hint(language)
+        if hint:
+            data["language"] = hint
         if self._model == _PRO:
             data["tag_audio_events"] = "false"
             data["diarize"] = "true" if diarize else "false"

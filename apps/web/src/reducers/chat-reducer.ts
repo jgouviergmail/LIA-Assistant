@@ -17,8 +17,7 @@
  * dispatch and each transition is independently testable. The mapped-type
  * table also enforces exhaustiveness at compile time (a new ChatAction member
  * without a handler is a type error), which replaced the former switch's
- * suppressed never-check in the default branch. Behavior is pinned by the 97
- * tests under __tests__/.
+ * suppressed never-check in the default branch. Behavior is covered by the tests under __tests__/.
  */
 
 import { ChatState, ChatAction, initialChatState } from '@/types/chat-state';
@@ -30,7 +29,6 @@ import { Message } from '@/types/chat';
 import { mergeServerPage } from '@/lib/chat-merge';
 import { syncPendingHitl } from './chat-reducer-hitl';
 import { generateUUID } from '@/lib/utils';
-import { DEBUG_METRICS_HISTORY_KEY } from '@/lib/constants';
 
 /** Non-optional shape of the STREAM_DONE metadata payload. */
 type StreamDoneMetadata = NonNullable<
@@ -326,8 +324,6 @@ const ACTION_HANDLERS: ChatActionHandlers = {
       ...state.streaming,
       sseStatus: 'connecting',
     },
-    // Clear debug metrics to avoid showing stale data from previous request
-    currentDebugMetrics: null,
     // Clear browser screenshot overlay from previous request
     browserScreenshot: null,
     // Clear any previous compaction banner — a new turn starts fresh.
@@ -358,8 +354,6 @@ const ACTION_HANDLERS: ChatActionHandlers = {
     },
     registry: {}, // LARS: Clear registry when clearing messages
 
-    currentDebugMetrics: null, // Debug Panel: Clear current metrics when clearing messages
-    debugMetricsHistory: [], // Debug Panel: Clear history when clearing messages
     browserScreenshot: null, // Browser Screenshots: Clear overlay when clearing messages
     compaction: null, // Compaction v2: clear banner when clearing messages
     contextUsage: null, // Context pill: stale once messages are wiped
@@ -761,55 +755,6 @@ const ACTION_HANDLERS: ChatActionHandlers = {
     registry: {},
   }),
 
-  // ------------------------------------------------------------------ Debug Panel
-  DEBUG_METRICS_SET: (state, action) => ({
-    ...state,
-    currentDebugMetrics: action.payload.metrics,
-  }),
-
-  DEBUG_METRICS_ADD_TO_HISTORY: (state, action) => {
-    // Add completed request metrics to cumulative history
-    // Keep max 20 entries to prevent memory issues
-    const MAX_HISTORY_ENTRIES = 20;
-    const newHistory = [action.payload.entry, ...state.debugMetricsHistory].slice(
-      0,
-      MAX_HISTORY_ENTRIES
-    );
-    return {
-      ...state,
-      debugMetricsHistory: newHistory,
-    };
-  },
-
-  DEBUG_METRICS_UPDATE: (state, action) => {
-    // Merge supplementary metrics (e.g., journal extraction) into current + latest history
-    const update = action.payload.metrics;
-    const updatedCurrent = state.currentDebugMetrics
-      ? { ...state.currentDebugMetrics, ...update }
-      : null;
-    const updatedHistory =
-      state.debugMetricsHistory.length > 0
-        ? [
-            {
-              ...state.debugMetricsHistory[0],
-              metrics: { ...state.debugMetricsHistory[0].metrics, ...update },
-            },
-            ...state.debugMetricsHistory.slice(1),
-          ]
-        : [];
-    return {
-      ...state,
-      currentDebugMetrics: updatedCurrent,
-      debugMetricsHistory: updatedHistory,
-    };
-  },
-
-  DEBUG_METRICS_CLEAR: state => ({
-    ...state,
-    currentDebugMetrics: null,
-    debugMetricsHistory: [],
-  }),
-
   // ------------------------------------------------------------------ Browser Screenshots
   BROWSER_SCREENSHOT: (state, action) => ({ ...state, browserScreenshot: action.payload }),
 
@@ -878,50 +823,7 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   return handler ? handler(state, action) : state;
 }
 
-// SEC-035: the key lives in lib/constants so the logout purge registry
-// (client-storage-purge.ts) and this reducer can never drift apart.
-const DEBUG_HISTORY_STORAGE_KEY = DEBUG_METRICS_HISTORY_KEY;
-/** Keep only the N most recent entries to avoid filling sessionStorage (5 MB limit). */
-const DEBUG_HISTORY_MAX_ENTRIES = 50;
-
-/**
- * Helper to create initial state, hydrating debug metrics history from sessionStorage.
- */
-export function createInitialState(scope?: string): ChatState {
-  let debugMetricsHistory: ChatState['debugMetricsHistory'] = [];
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = sessionStorage.getItem(
-        scope ? `${DEBUG_HISTORY_STORAGE_KEY}.${scope}` : DEBUG_HISTORY_STORAGE_KEY
-      );
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        debugMetricsHistory = Array.isArray(parsed) ? parsed.slice(-DEBUG_HISTORY_MAX_ENTRIES) : [];
-      }
-    } catch {
-      // Ignore parse errors — start fresh
-    }
-  }
-  return { ...initialChatState, debugMetricsHistory };
-}
-
-/**
- * Persist debug metrics history to sessionStorage.
- * Called from useChat via useEffect to keep reducer pure.
- * Truncates to the most recent DEBUG_HISTORY_MAX_ENTRIES entries.
- */
-export function persistDebugMetricsHistory(
-  history: ChatState['debugMetricsHistory'],
-  scope?: string
-): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const trimmed = history.slice(-DEBUG_HISTORY_MAX_ENTRIES);
-    sessionStorage.setItem(
-      scope ? `${DEBUG_HISTORY_STORAGE_KEY}.${scope}` : DEBUG_HISTORY_STORAGE_KEY,
-      JSON.stringify(trimmed)
-    );
-  } catch {
-    // sessionStorage full or unavailable — ignore
-  }
+/** Chat initialization is pure; diagnostic history belongs to its visible owner. */
+export function createInitialState(): ChatState {
+  return { ...initialChatState };
 }

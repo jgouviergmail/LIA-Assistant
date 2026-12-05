@@ -11,8 +11,9 @@ captured INSIDE `treatment_recorder` and `decision_recorder`, both of which writ
 on exit: a read of those tables at that instant returns an earlier segment, or
 nothing for a new turn. Neither describes this segment's work. Both
 registers publish their in-flight object precisely so a reader inside the turn
-can see what is about to be written. The captured payload then crosses the scope
-exit explicitly; its delayed emission never re-reads the expired contexts.
+can see what is about to be written. The visible-only observer freezes this
+snapshot before the scope exits; its asynchronous drain never re-reads expired
+contexts. Durable records are read separately on explicit panel request.
 
 Two consequences the payload states rather than hides:
 
@@ -27,13 +28,7 @@ Two consequences the payload states rather than hides:
 
 from __future__ import annotations
 
-from typing import Any
-
-from src.core.turn_verdicts import (
-    collected_verdicts,
-    dropped_verdicts,
-    is_collecting_verdicts,
-)
+from src.core.constants import DEBUG_OBSERVATION_PROJECTION_NODES
 from src.domains.agents.effects.decisions import current_turn
 from src.domains.agents.effects.treatments import (
     Treatment,
@@ -44,7 +39,7 @@ from src.domains.agents.effects.treatments import (
 __all__ = ["registers_debug"]
 
 
-def _treatment_entry(row: Treatment) -> dict[str, Any]:
+def _treatment_entry(row: Treatment) -> dict[str, object]:
     """One consultation, as the panel shows it.
 
     Args:
@@ -62,7 +57,7 @@ def _treatment_entry(row: Treatment) -> dict[str, Any]:
     }
 
 
-def _decision_block() -> dict[str, Any] | None:
+def _decision_block() -> dict[str, object] | None:
     """The turn's own record, or None outside a turn.
 
     Returns:
@@ -88,7 +83,7 @@ def _decision_block() -> dict[str, Any] | None:
     }
 
 
-def registers_debug() -> dict[str, Any] | None:
+def registers_debug() -> dict[str, object] | None:
     """What the two deferred registers hold for the turn in flight.
 
     Returns:
@@ -100,25 +95,15 @@ def registers_debug() -> dict[str, Any] | None:
     decision = _decision_block()
     # « Consulted nothing » is a fact about a turn; « no turn » is not, and
     # `collected_treatments` answers `()` for both — hence the predicate.
-    if decision is None and not is_collecting() and not is_collecting_verdicts():
+    if decision is None and not is_collecting():
         return None
     rows = collected_treatments()
-    verdicts = collected_verdicts()
     return {
         "decision": decision,
         "treatments": {
-            "entries": [_treatment_entry(row) for row in rows],
+            "entries": [_treatment_entry(row) for row in rows[:DEBUG_OBSERVATION_PROJECTION_NODES]],
             "count": len(rows),
+            "truncated": len(rows) > DEBUG_OBSERVATION_PROJECTION_NODES,
             "failed_count": sum(1 for row in rows if row.outcome != "ok"),
-        },
-        # The silent corrections the turn made to itself (B8). Counted in
-        # Prometheus, where an operator reads a RATE; here a person reads
-        # « did it happen in THIS exchange ».
-        "verdicts": {
-            "entries": [{"kind": row.kind, "detail": row.detail} for row in verdicts],
-            "count": len(verdicts),
-            # A capped list that does not say it is capped reads as an exact
-            # count (ADR-185).
-            "dropped": dropped_verdicts(),
         },
     }

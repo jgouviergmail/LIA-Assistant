@@ -1,84 +1,92 @@
 {
-  "id": null,
-  "uid": "29-workboard",
-  "title": "29 - Workboard",
-  "tags": [
-    "lia",
-    "workboard",
-    "adr-276"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 38,
-  "version": 1,
-  "refresh": "5m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
-  },
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
-  "links": [
-    {
-      "title": "LIA dashboards",
-      "type": "dashboards",
-      "tags": [
-        "lia"
-      ],
-      "asDropdown": true,
-      "includeVars": false,
-      "keepTime": false,
-      "targetBlank": false,
-      "icon": "external link",
-      "tooltip": "",
-      "url": ""
-    }
-  ],
-  "templating": {
+  "annotations": {
     "list": [
       {
-        "name": "datasource",
-        "type": "datasource",
-        "query": "prometheus",
-        "current": {},
-        "hide": 0,
-        "refresh": 1
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "expr": "container_start_time_seconds{name=~\"lia-api-(dev|prod)\"} * 1000",
+        "hide": false,
+        "iconColor": "rgba(110, 159, 255, 0.35)",
+        "name": "API restarts",
+        "step": "5m",
+        "titleFormat": "API restarted",
+        "useValueForTime": true
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": false,
+        "expr": "ALERTS{alertstate=\"firing\"}",
+        "hide": false,
+        "iconColor": "red",
+        "name": "Firing alerts",
+        "step": "5m",
+        "tagKeys": "severity",
+        "titleFormat": "{{alertname}}"
       }
     ]
   },
+  "description": "The ticket board (ADR-276): what the assistant does with the tickets it holds, what the board says in the chat, what the hidden transcripts of its runs weigh, and what the « done when… » contract verifies.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [
+    {
+      "asDropdown": true,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": false,
+      "tags": [
+        "lia"
+      ],
+      "targetBlank": false,
+      "title": "LIA dashboards",
+      "tooltip": "",
+      "type": "dashboards",
+      "url": ""
+    }
+  ],
+  "liveNow": false,
   "panels": [
     {
-      "type": "row",
-      "title": "Ce que LIA fait du tableau",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 0
-      }
+      },
+      "id": 17,
+      "panels": [],
+      "title": "What LIA does with the board",
+      "type": "row"
     },
     {
-      "id": 1,
-      "title": "Tickets aboutis (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Runs settled with an answer. A labelled counter that never fired exposes no series at all, hence `or vector(0)` and noValue 0 — an operator must read a green zero, not « No data ».",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 1
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "targets": [
-        {
-          "expr": "sum(increase(workboard_runs_total{outcome=\"success\"}[24h])) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "Runs settled with an answer. A labelled counter that never fired exposes no series at all, hence `or vector(0)` and noValue 0 — an operator must read a green zero, not « No data ».",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -89,42 +97,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 2,
-      "title": "Rendus à la personne (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Runs that stopped on a question the person answers on the ticket: a capability nobody could allow, a clarification, or a draft to confirm (« à confirmer », lot 7). Not failures — the ticket moved.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 4,
+        "x": 0,
         "y": 1
+      },
+      "id": 1,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_runs_total{outcome=~\"waiting|confirming\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_runs_total{outcome=\"success\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Tickets completed (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Runs that stopped on a question the person answers on the ticket: a capability nobody could allow, a clarification, or a draft to confirm (« to confirm », lot 7). Not failures — the ticket moved.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -135,42 +157,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 3,
-      "title": "Échecs (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Runs that produced nothing usable. The ticket stays « en cours » with a typed code and waits for the person: nothing retries it on its own.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
+        "x": 4,
         "y": 1
+      },
+      "id": 2,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_runs_total{outcome=\"failed\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_runs_total{outcome=~\"waiting|confirming\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Handed back to the person (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Runs that produced nothing usable. The ticket stays « in progress » with a typed code and waits for the person: nothing retries it on its own.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -185,42 +221,56 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 4,
-      "title": "Écartés faute de quota (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "A quota refusal is not a generation failure (ADR-272). A wall of these reads as a ceiling reached, and the tickets kept their lifetime budget.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 12,
+        "x": 8,
         "y": 1
+      },
+      "id": 3,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_runs_total{outcome=\"skipped_quota\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_runs_total{outcome=\"failed\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Failures (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "A quota refusal is not a generation failure (ADR-272). A wall of these reads as a ceiling reached, and the tickets kept their lifetime budget.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -235,42 +285,56 @@
                 "value": 10
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 5,
-      "title": "Écartés, conversation occupée (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "The person was talking to LIA, so the ticket stepped aside. Sustained values mean the sweep and the chat compete for the same threads.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 12,
         "y": 1
+      },
+      "id": 4,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_runs_total{outcome=\"skipped_busy\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_runs_total{outcome=\"skipped_quota\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Set aside for want of quota (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The person was talking to LIA, so the ticket stepped aside. Sustained values mean the sweep and the chat compete for the same threads.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -281,191 +345,281 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "id": 5,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_runs_total{outcome=\"skipped_busy\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Set aside, conversation busy (24h)",
+      "type": "stat"
     },
     {
-      "id": 6,
-      "title": "Durée d'un run (p50 / p95)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "From claim to settle. The last buckets straddle WORKBOARD_RUN_TIMEOUT_SECONDS: a p95 approaching it means runs the reaper is about to take back.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 5,
+            "lineWidth": 2
+          },
+          "noValue": "0",
+          "unit": "s"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 5
       },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(workboard_run_duration_seconds_bucket[1h]))) or vector(0)",
-          "legendFormat": "p50",
-          "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(workboard_run_duration_seconds_bucket[1h]))) or vector(0)",
-          "legendFormat": "p95",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 5
-          }
-        },
-        "overrides": []
-      },
+      "id": 6,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(workboard_run_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "p50",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(workboard_run_duration_seconds_bucket[1h])))",
+          "instant": false,
+          "legendFormat": "p95",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "title": "Run duration (p50 / p95)",
+      "type": "timeseries"
     },
     {
-      "id": 7,
-      "title": "Issues des runs (par heure)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Every outcome side by side: a board that stops advancing shows here before anybody notices a ticket standing still.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 5
       },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(workboard_runs_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
+      "id": 7,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(workboard_runs_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Run outcomes (per hour)",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "title": "Ce que le tableau dit dans le chat",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 13
-      }
+      },
+      "id": 18,
+      "panels": [],
+      "title": "What the board says in the chat",
+      "type": "row"
     },
     {
-      "id": 8,
-      "title": "Notifications envoyées (par événement, 24 h)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Following a ticket is OFF by default (D6): a board must not become a source of noise. A rising curve here is the first sign it has.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 14
       },
-      "targets": [
-        {
-          "expr": "sum by (event) (increase(workboard_notifications_total{delivered=\"true\"}[1h])) or vector(0)",
-          "legendFormat": "{{event}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
+      "id": 8,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
-    },
-    {
-      "id": 9,
-      "title": "Notifications non délivrées (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Settled from the dispatch RESULT, never from the absence of an exception (ADR-263). A « waiting » notification nobody received is a ticket that never moves again.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 14
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_notifications_total{delivered=\"false\"}[24h])) or vector(0)",
-          "legendFormat": " ",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (event) (increase(workboard_notifications_total{delivered=\"true\"}[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{event}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Notifications sent (by event, 24h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Settled from the dispatch RESULT, never from the absence of an exception (ADR-263). A « waiting » notification nobody received is a ticket that never moves again.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -480,47 +634,56 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 13,
-      "title": "Rejeux d'une action approuvée (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "A run replaying what the person approved on the ticket is let through only when the rebuilt draft is IDENTICAL to what they were shown (ADR-092, ADR-276 lot 7). A mismatch asks again with the new preview and runs nothing; sustained mismatches mean the brief's citation is not enough for the model to reproduce the draft.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 12,
         "y": 14
+      },
+      "id": 9,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_replays_total{result=\"matched\"}[24h])) or vector(0)",
-          "legendFormat": "conformes",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_notifications_total{delivered=\"false\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
           "refId": "A"
-        },
-        {
-          "expr": "sum(increase(workboard_replays_total{result=\"mismatched\"}[24h])) or vector(0)",
-          "legendFormat": "non conformes",
-          "refId": "B"
         }
       ],
+      "title": "Notifications not delivered (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "A run replaying what the person approved on the ticket is let through only when the rebuilt draft is IDENTICAL to what they were shown (ADR-092, ADR-276 lot 7). A mismatch asks again with the new preview and runs nothing; sustained mismatches mean the brief's citation is not enough for the model to reproduce the draft.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -531,7 +694,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": [
           {
@@ -560,49 +724,75 @@
           }
         ]
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 14
+      },
+      "id": 13,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
-        "textMode": "value_and_name",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_replays_total{result=\"matched\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "identical",
+          "range": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_replays_total{result=\"mismatched\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": "different",
+          "range": false,
+          "refId": "B"
         }
-      }
+      ],
+      "title": "Replays of an approved action (24h)",
+      "type": "stat"
     },
     {
-      "type": "row",
-      "title": "Ce que les transcriptions cachées coûtent",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 22
-      }
+      },
+      "id": 19,
+      "panels": [],
+      "title": "What the hidden transcripts cost",
+      "type": "row"
     },
     {
-      "id": 10,
-      "title": "Lignes cachées",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "A run archives its question and its answer, hidden from the chat but kept in the record (D3). The owner accepted that on ONE condition: that the growth be watched rather than assumed. Two bounds hold it — ten runs per ticket, and the retention window.",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 23
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
       },
-      "targets": [
-        {
-          "expr": "max(lia_hidden_run_rows) or vector(0)",
-          "legendFormat": " ",
-          "refId": "A"
-        }
-      ],
+      "description": "A run archives its question and its answer, hidden from the chat but kept in the record (D3). The owner accepted that on ONE condition: that the growth be watched rather than assumed. Two bounds hold it — ten runs per ticket, and the retention window.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -613,42 +803,56 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "area",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 11,
-      "title": "Poids des lignes cachées",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "The same measurement in bytes: content and stamp. Read it beside the row count — a size climbing while the count does not means longer runs, not more of them.",
       "gridPos": {
         "h": 4,
         "w": 6,
-        "x": 6,
+        "x": 0,
         "y": 23
+      },
+      "id": 10,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "max(lia_hidden_run_bytes) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_hidden_run_rows) or on() vector(0)",
+          "instant": false,
           "legendFormat": " ",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Hidden rows",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "The same measurement in bytes: content and stamp. Read it beside the row count — a size climbing while the count does not means longer runs, not more of them.",
       "fieldConfig": {
         "defaults": {
-          "unit": "bytes",
           "decimals": 1,
           "noValue": "0",
           "thresholds": {
@@ -659,141 +863,197 @@
                 "value": null
               }
             ]
-          }
+          },
+          "unit": "bytes"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 23
+      },
+      "id": 11,
       "options": {
-        "graphMode": "area",
         "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_hidden_run_bytes) or on() vector(0)",
+          "instant": false,
+          "legendFormat": " ",
+          "range": true,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Weight of the hidden rows",
+      "type": "stat"
     },
     {
-      "id": 12,
-      "title": "Croissance des transcriptions cachées",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "The curve the retention sweep is supposed to flatten. A monotonic climb means the purge is not running, or the window is too wide.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": []
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 23
       },
-      "targets": [
-        {
-          "expr": "max(lia_hidden_run_rows) or vector(0)",
-          "legendFormat": "lignes",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 2,
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
+      "id": 12,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "single"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(lia_hidden_run_rows) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "rows",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Growth of the hidden transcripts",
+      "type": "timeseries"
     },
     {
-      "type": "row",
-      "title": "Ce que vérifie « Terminé quand… »",
+      "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
         "y": 31
-      }
+      },
+      "id": 20,
+      "panels": [],
+      "title": "What « done when… » verifies",
+      "type": "row"
     },
     {
-      "id": 14,
-      "title": "Vérifications du contrat (par décision, par heure)",
-      "type": "timeseries",
-      "datasource": "$datasource",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
       "description": "Every check of a ticket's contract after a run that ran to its end (lot 29b), by decision: met, retry (an automatic pass), unmet, blocked (waits for the person) and unverified (the check could not judge).",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^(Value|\\s*)$/"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
         "y": 32
       },
-      "targets": [
-        {
-          "expr": "sum by (outcome) (increase(workboard_contract_checks_total[1h])) or vector(0)",
-          "legendFormat": "{{outcome}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "decimals": 0,
-          "noValue": "0",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 1,
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
+      "id": 14,
       "options": {
         "legend": {
+          "calcs": [],
           "displayMode": "list",
           "placement": "bottom",
           "showLegend": true
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
-      }
-    },
-    {
-      "id": 15,
-      "title": "Contrats non vérifiés (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Checks that could not judge — the register unreadable, a ceiling, the slot failing or timing out. Said on the ticket as « not verified », never guessed; a wall of them points at the check, not at the work. Read the reason label.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 32
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_contract_checks_total{outcome=\"unverified\"}[24h])) or vector(0)",
-          "legendFormat": " ",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (increase(workboard_contract_checks_total[1h])) or on() vector(0)",
+          "instant": false,
+          "legendFormat": "{{outcome}}",
+          "range": true,
           "refId": "A"
         }
       ],
+      "title": "Contract checks (by decision, per hour)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Checks that could not judge — the register unreadable, a ceiling, the slot failing or timing out. Said on the ticket as « not verified », never guessed; a wall of them points at the check, not at the work. Read the reason label.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -808,42 +1068,56 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        }
-      }
-    },
-    {
-      "id": 16,
-      "title": "Passes automatiques (24 h)",
-      "type": "stat",
-      "datasource": "$datasource",
-      "description": "Runs sent back to work because a point was still missing, bounded by WORKBOARD_CONTRACT_MAX_PASSES per cycle and by the run cap of every ticket.",
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 16,
+        "x": 12,
         "y": 32
+      },
+      "id": 15,
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
       },
       "targets": [
         {
-          "expr": "sum(increase(workboard_contract_checks_total{outcome=\"retry\"}[24h])) or vector(0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_contract_checks_total{outcome=\"unverified\"}[24h])) or on() vector(0)",
+          "instant": true,
           "legendFormat": " ",
+          "range": false,
           "refId": "A"
         }
       ],
+      "title": "Contracts not verified (24h)",
+      "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Runs sent back to work because a point was still missing, bounded by WORKBOARD_CONTRACT_MAX_PASSES per cycle and by the run cap of every ticket.",
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "decimals": 0,
           "noValue": "0",
           "thresholds": {
@@ -858,19 +1132,82 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "unit": "short"
         },
         "overrides": []
       },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 32
+      },
+      "id": 16,
       "options": {
-        "graphMode": "none",
         "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(workboard_contract_checks_total{outcome=\"retry\"}[24h])) or on() vector(0)",
+          "instant": true,
+          "legendFormat": " ",
+          "range": false,
+          "refId": "A"
         }
-      }
+      ],
+      "title": "Automatic passes (24h)",
+      "type": "stat"
     }
-  ]
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "tags": [
+    "lia",
+    "workboard",
+    "adr-276"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "hide": 2,
+        "includeAll": false,
+        "label": "Data source",
+        "multi": false,
+        "name": "datasource",
+        "options": [],
+        "query": "prometheus",
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "type": "datasource"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "29 - Workboard",
+  "uid": "29-workboard",
+  "version": 1,
+  "weekStart": ""
 }

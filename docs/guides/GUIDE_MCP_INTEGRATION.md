@@ -49,7 +49,7 @@ MCP (Model Context Protocol) permet a LIA de connecter des serveurs d'outils ext
 ```
 apps/api/src/infrastructure/mcp/
   __init__.py
-  schemas.py              # MCPServerConfig, MCPDiscoveredTool, MCPServerStatus
+  schemas.py              # MCPServerConfig, MCPDiscoveredTool
   security.py             # Validation serveur, prevention SSRF, resolution HITL
   client_manager.py       # MCPClientManager (admin, connexions persistantes)
   json_schema.py          # Autorité unique sur ce qu'une déclaration JSON Schema dit
@@ -139,7 +139,6 @@ Toutes les variables sont definies dans `MCPSettings` (`apps/api/src/core/config
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `MCP_HEALTH_CHECK_INTERVAL_SECONDS` | `int` | `300` | Intervalle health checks |
 | `MCP_CONNECTION_RETRY_MAX` | `int` | `3` | Tentatives de reconnexion au demarrage |
 
 #### Per-User Pool
@@ -170,12 +169,7 @@ Toutes les variables sont definies dans `MCPSettings` (`apps/api/src/core/config
 
 #### Description LLM (auto-generation)
 
-| Variable | Type | Default | Description |
-|----------|------|---------|-------------|
-| `MCP_DESCRIPTION_LLM_PROVIDER` | `str` | `openai` | Provider LLM (modele bon marche) |
-| `MCP_DESCRIPTION_LLM_MODEL` | `str` | `gpt-4.1-mini` | Modele LLM (rapide/bon marche) |
-| `MCP_DESCRIPTION_LLM_TEMPERATURE` | `float` | `0.3` | Temperature |
-| `MCP_DESCRIPTION_LLM_MAX_TOKENS` | `int` | `300` | Tokens max |
+La description est générée par le créneau LLM `mcp_description` : son modèle, sa température, son budget et son délai se règlent dans la configuration LLM de l'administration. Aucune variable d'environnement ne la règle.
 
 ---
 
@@ -270,7 +264,7 @@ Shutdown:
 
 ### Auto-generation de description de domaine
 
-Lorsqu'un serveur MCP admin n'a pas de `description` manuelle, une description est auto-generee via un LLM bon marche (`MCP_DESCRIPTION_LLM_*`). Cette description est optimisee pour le query routing (le `QueryAnalyzerService` l'utilise pour detecter le domaine pertinent).
+Lorsqu'un serveur MCP admin n'a pas de `description` manuelle, une description est auto-generee par le créneau LLM `mcp_description`. Cette description est optimisee pour le query routing (le `QueryAnalyzerService` l'utilise pour detecter le domaine pertinent).
 
 Le prompt est defini dans `apps/api/src/domains/agents/prompts/v1/mcp_description_prompt.txt`.
 

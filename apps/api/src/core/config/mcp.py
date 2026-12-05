@@ -16,7 +16,7 @@ Reference: docs/technical/MCP_INTEGRATION.md
 from __future__ import annotations
 
 import json
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
@@ -28,14 +28,6 @@ from src.core.constants import (
     MCP_DEFAULT_RATE_LIMIT_CALLS,
     MCP_DEFAULT_RATE_LIMIT_WINDOW,
     MCP_DEFAULT_TIMEOUT_SECONDS,
-    MCP_DESCRIPTION_LLM_FREQUENCY_PENALTY_DEFAULT,
-    MCP_DESCRIPTION_LLM_MAX_TOKENS_DEFAULT,
-    MCP_DESCRIPTION_LLM_MODEL_DEFAULT,
-    MCP_DESCRIPTION_LLM_PRESENCE_PENALTY_DEFAULT,
-    MCP_DESCRIPTION_LLM_PROVIDER_CONFIG_DEFAULT,
-    MCP_DESCRIPTION_LLM_TEMPERATURE_DEFAULT,
-    MCP_DESCRIPTION_LLM_TOP_P_DEFAULT,
-    MCP_HEALTH_CHECK_INTERVAL_DEFAULT,
     MCP_MAX_SERVERS_DEFAULT,
     MCP_MAX_STRUCTURED_ITEMS_PER_CALL,
     MCP_MAX_TOOLS_PER_SERVER_DEFAULT,
@@ -224,12 +216,6 @@ class MCPSettings(BaseSettings):
     # Connection Resilience
     # ========================================================================
 
-    mcp_health_check_interval_seconds: int = Field(
-        default=MCP_HEALTH_CHECK_INTERVAL_DEFAULT,
-        ge=60,
-        description="Interval between MCP server health checks (seconds).",
-    )
-
     mcp_connection_retry_max: int = Field(
         default=MCP_CONNECTION_RETRY_MAX_DEFAULT,
         ge=0,
@@ -393,73 +379,5 @@ class MCPSettings(BaseSettings):
             "(authorization-server discovery, token exchange, refresh). "
             "Default 10s — these endpoints are normally fast; raise only if "
             "an external authorization server is consistently slow."
-        ),
-    )
-
-    # ========================================================================
-    # Domain Description LLM Generation
-    # ========================================================================
-    # Uses a cheap/fast model to analyze discovered MCP tools and generate
-    # a domain description optimized for LLM-based query routing.
-    # Prompt: domains/agents/prompts/v1/mcp_description_prompt.txt
-
-    mcp_description_llm_provider: Literal[
-        "openai", "anthropic", "deepseek", "perplexity", "ollama", "gemini", "qwen"
-    ] = Field(
-        default="openai",
-        description="LLM provider for MCP domain description generation.",
-    )
-
-    mcp_description_llm_provider_config: str = Field(
-        default=MCP_DESCRIPTION_LLM_PROVIDER_CONFIG_DEFAULT,
-        description="Advanced provider-specific config for MCP description LLM (JSON string).",
-    )
-
-    mcp_description_llm_model: str = Field(
-        default=MCP_DESCRIPTION_LLM_MODEL_DEFAULT,
-        description="LLM model for MCP domain description generation (cheap/fast).",
-    )
-
-    mcp_description_llm_temperature: float = Field(
-        default=MCP_DESCRIPTION_LLM_TEMPERATURE_DEFAULT,
-        ge=0.0,
-        le=2.0,
-        description="Temperature for MCP description LLM (low for consistent results).",
-    )
-
-    mcp_description_llm_top_p: float = Field(
-        default=MCP_DESCRIPTION_LLM_TOP_P_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description="Nucleus sampling for MCP description LLM (1.0 = disabled).",
-    )
-
-    mcp_description_llm_frequency_penalty: float = Field(
-        default=MCP_DESCRIPTION_LLM_FREQUENCY_PENALTY_DEFAULT,
-        ge=-2.0,
-        le=2.0,
-        description="Frequency penalty for MCP description LLM (0.0 = no penalty).",
-    )
-
-    mcp_description_llm_presence_penalty: float = Field(
-        default=MCP_DESCRIPTION_LLM_PRESENCE_PENALTY_DEFAULT,
-        ge=-2.0,
-        le=2.0,
-        description="Presence penalty for MCP description LLM (0.0 = no penalty).",
-    )
-
-    mcp_description_llm_max_tokens: int = Field(
-        default=MCP_DESCRIPTION_LLM_MAX_TOKENS_DEFAULT,
-        gt=0,
-        description="Max tokens for MCP description LLM output.",
-    )
-
-    mcp_description_llm_reasoning_effort: (
-        Literal["none", "minimal", "low", "medium", "high"] | None
-    ) = Field(
-        default=None,
-        description=(
-            "Reasoning effort for MCP description LLM (OpenAI o-series/GPT-5 only). "
-            "None = not applicable for non-reasoning models."
         ),
     )

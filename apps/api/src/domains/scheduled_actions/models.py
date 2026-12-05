@@ -90,6 +90,15 @@ CONDITION_TYPE_CALENDAR_EVENT = "calendar_event"
 # ADR-387: a public page a person watches — read by the system, no model,
 # and a run only for the lines that were not on it at the last reading.
 CONDITION_TYPE_PAGE_CHANGE = "page_change"
+# ADR-322 amendment 2026-12-04: what the person's other records and cards hold —
+# an article of their News, a received SMS, a health measure reaching a level, a
+# workboard ticket waiting on them, a contact's birthday coming. Each is read
+# with no model, through the door its own feature already reads it by.
+CONDITION_TYPE_NEWS_MATCH = "news_match"
+CONDITION_TYPE_SMS_RECEIVED = "sms_received"
+CONDITION_TYPE_HEALTH_THRESHOLD = "health_threshold"
+CONDITION_TYPE_TICKET_NEEDS_ME = "ticket_needs_me"
+CONDITION_TYPE_BIRTHDAY_UPCOMING = "birthday_upcoming"
 
 CONDITION_TYPES: frozenset[str] = frozenset(
     {
@@ -99,6 +108,11 @@ CONDITION_TYPES: frozenset[str] = frozenset(
         CONDITION_TYPE_DOCUMENT_ADDED,
         CONDITION_TYPE_CALENDAR_EVENT,
         CONDITION_TYPE_PAGE_CHANGE,
+        CONDITION_TYPE_NEWS_MATCH,
+        CONDITION_TYPE_SMS_RECEIVED,
+        CONDITION_TYPE_HEALTH_THRESHOLD,
+        CONDITION_TYPE_TICKET_NEEDS_ME,
+        CONDITION_TYPE_BIRTHDAY_UPCOMING,
     }
 )
 

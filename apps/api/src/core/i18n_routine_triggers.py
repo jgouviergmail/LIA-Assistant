@@ -29,6 +29,17 @@ CONDITION_CADENCE: dict[Language, str] = {
     "zh-CN": "约每 {minutes} 分钟检查一次",
 }
 
+#: The same sentence for a check made every few whole hours: « every 360 min » is a
+#: sum left to the reader (ADR-322 amendment 2026-12-04). ``{hours}`` is the interval.
+CONDITION_CADENCE_HOURS: dict[Language, str] = {
+    "en": "Checked about every {hours} h",
+    "fr": "Vérifiée environ toutes les {hours} h",
+    "de": "Etwa alle {hours} Std. geprüft",
+    "es": "Se comprueba cada {hours} h aprox.",
+    "it": "Verificata circa ogni {hours} h",
+    "zh-CN": "约每 {hours} 小时检查一次",
+}
+
 
 #: What starts a webhook routine (ADR-386): no schedule, no check — a call.
 WEBHOOK_TRIGGER: dict[Language, str] = {
@@ -61,6 +72,10 @@ def condition_cadence(language: str, *, minutes: int) -> str:
         minutes: The effective check interval.
 
     Returns:
-        The translated sentence, the interval in it.
+        The translated sentence, the interval in it — in hours when it is a
+        whole number of them, two at least.
     """
+    hours, rest = divmod(minutes, 60)
+    if hours >= 2 and not rest:
+        return CONDITION_CADENCE_HOURS[normalize_language(language)].format(hours=hours)
     return CONDITION_CADENCE[normalize_language(language)].format(minutes=minutes)

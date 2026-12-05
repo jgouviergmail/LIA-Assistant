@@ -265,8 +265,11 @@ The per-account feed also exposes background meeting operations independently
 of a chat turn. Access is checked on every read against the existing debug
 capability and account preference. Data belongs only to the authenticated owner.
 Revocation clears the frontend state; responses use `no-store`, the UI does not
-persist the feed in browser storage, and polling runs only while the section and
-page are visible.
+persist the feed in browser storage, and polling runs only while the debug panel and
+page are visible, independently of the selected tab. A native call can contain several
+questions: its submitted count and individually named answers share one measured charge.
+Classification cache reads are explained separately through the discussion observation
+stream; they never create a native call or a second charge.
 
 [jev_debug_store.py](../../apps/api/src/infrastructure/llm/jev_debug_store.py)
 stores encrypted, bounded records in Redis with expiry per record. Updating an

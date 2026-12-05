@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 
 from src.domains.chat.service import TokenUsageRecord, TrackingContext
+from tests.helpers.billing_records import pending_calls
 
 
 def _ctx(run_id: str) -> TrackingContext:
@@ -65,7 +66,7 @@ async def test_explicit_started_at_measured_from_run_start() -> None:
         await _record(ctx, started_at=1001.5, duration_ms=200.0)
 
     try:
-        breakdown = ctx.get_llm_calls_breakdown()
+        breakdown = pending_calls(ctx)
         assert breakdown[0]["started_offset_ms"] == pytest.approx(1500.0)
     finally:
         TrackingContext.cleanup_run_records(run_id)
@@ -81,7 +82,7 @@ async def test_missing_started_at_derives_offset_from_now_minus_duration() -> No
         await _record(ctx, duration_ms=200.0)
 
     try:
-        breakdown = ctx.get_llm_calls_breakdown()
+        breakdown = pending_calls(ctx)
         # (1002.0 - 1000.0) * 1000 - 200 = 1800.0
         assert breakdown[0]["started_offset_ms"] == pytest.approx(1800.0)
     finally:
@@ -96,7 +97,7 @@ async def test_started_at_before_run_t0_clamps_to_zero() -> None:
         await _record(ctx, started_at=999.0, duration_ms=50.0)
 
     try:
-        assert ctx.get_llm_calls_breakdown()[0]["started_offset_ms"] == 0.0
+        assert pending_calls(ctx)[0]["started_offset_ms"] == 0.0
     finally:
         TrackingContext.cleanup_run_records(run_id)
 
@@ -113,7 +114,7 @@ async def test_second_context_shares_the_run_anchor() -> None:
         await _record(background, started_at=1005.0, duration_ms=10.0)
 
     try:
-        breakdown = background.get_llm_calls_breakdown()
+        breakdown = pending_calls(background)
         assert breakdown[0]["started_offset_ms"] == pytest.approx(5000.0)
     finally:
         TrackingContext.cleanup_run_records(run_id)
@@ -132,6 +133,6 @@ async def test_cleanup_releases_the_run_anchor() -> None:
         await _record(ctx, started_at=2001.0, duration_ms=10.0)
 
     try:
-        assert ctx.get_llm_calls_breakdown()[0]["started_offset_ms"] == pytest.approx(1000.0)
+        assert pending_calls(ctx)[0]["started_offset_ms"] == pytest.approx(1000.0)
     finally:
         TrackingContext.cleanup_run_records(run_id)

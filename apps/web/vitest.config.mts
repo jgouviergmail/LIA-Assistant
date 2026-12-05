@@ -859,11 +859,17 @@ export default defineConfig({
           functions: 98,
           lines: 91,
         },
-        // Native diagnostics: measured 100 / 97.05 / 100 / 100 and a fully
-        // covered polling hook. Lock the gains with a two-point margin.
+        // Native diagnostics: measured 100 / 98.73 / 100 / 100, cache details
+        // and polling hook fully covered. Keep a two-point margin per axis.
         'src/components/debug/components/sections/JevDebugSection.tsx': {
           statements: 98,
-          branches: 95,
+          branches: 96,
+          functions: 98,
+          lines: 98,
+        },
+        'src/components/debug/components/sections/JevCachedResults.tsx': {
+          statements: 98,
+          branches: 98,
           functions: 98,
           lines: 98,
         },
@@ -873,6 +879,36 @@ export default defineConfig({
           functions: 98,
           lines: 98,
         },
+        // Authorization classification and private result provenance are fully covered.
+        'src/components/debug/{access.ts,components/sections/JevObservedResult.tsx}': {
+          statements: 98,
+          branches: 98,
+          functions: 98,
+          lines: 98,
+        },
+        // Comparison filters, client identities and live updates: 97.92/90.53/94.74/98.80.
+        'src/components/debug/{ExecutionMeasures,ExecutionOverview}.tsx': {
+          statements: 95,
+          branches: 88,
+          functions: 92,
+          lines: 96,
+        },
+        // Replay of 35 native calls, delayed stages and both retention limits covers every axis.
+        'src/components/debug/jev-live.ts': {
+          statements: 98,
+          branches: 98,
+          functions: 98,
+          lines: 98,
+        },
+        // Passive diagnostics core, including operation attribution and usage measures.
+        // Partial receipts and per-task attribution: 94.55 / 89.50 / 95.79 / 97.24.
+        'src/components/debug/{archive,contract,frames,journey,measurements,operations,outcomes,state,transport}.ts':
+          {
+            statements: 92,
+            branches: 87,
+            functions: 94,
+            lines: 95,
+          },
         // Chat state machine — fully covered, keep it that way (2026-07).
         'src/reducers/**/*.ts': {
           statements: 100,

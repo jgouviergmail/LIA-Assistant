@@ -201,7 +201,7 @@ async def _run_remote(
         patch.object(UsageLimitService, "check_user_allowed", AsyncMock(return_value=allowed)),
         patch("src.domains.voice.router.StatisticsService.record_remote_stt", statistics),
         patch(
-            "src.domains.voice.router.get_cached_cost_audio_usd_eur",
+            "src.domains.voice.router.remote_stt_cost",
             MagicMock(return_value=(0.0002, 0.00018)),
         ),
         patch("src.domains.voice.router.websocket_connections_active"),

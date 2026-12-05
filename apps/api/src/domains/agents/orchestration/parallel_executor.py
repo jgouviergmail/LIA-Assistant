@@ -101,6 +101,7 @@ from src.domains.agents.context.runtime_context import (
     runtime_context_if_running,
     runtime_user_id_str,
 )
+from src.domains.agents.data_registry.merge import merge_registry_items_into
 from src.domains.agents.effects.label_targets import publishing_label_items
 from src.domains.agents.effects.scope import effect_scope, scope_from_config, step_effect_key
 from src.domains.agents.orchestration.condition_evaluator import (
@@ -150,9 +151,9 @@ from src.domains.agents.semantic.plan_proof_scope import (
     effective_registry_proofs,
     effective_source_cutoff,
     effective_source_revision,
+    file_readings,
     plan_proof_config,
     plan_proof_scope,
-    record_registry_proofs,
 )
 from src.domains.agents.semantic.reference_bindings import parameters_before_interpolation
 from src.domains.agents.services.connector_error_notice import (
@@ -1242,7 +1243,7 @@ async def execute_plan_parallel(
     # This preserves parent items (e.g., events from get_events_tool) when child steps
     # (e.g., routes) fail due to invalid destinations
     if pre_executed_registry:
-        accumulated_registry.update(pre_executed_registry)
+        merge_registry_items_into(accumulated_registry, pre_executed_registry)
         current_turn_touched_ids.update(pre_executed_registry.keys())
         logger.info(
             "pre_executed_registry_propagated",
@@ -2562,12 +2563,13 @@ async def _execute_tool(
                 manifest=manifest,
                 data_share=data_share,
             )
-            record_registry_proofs(
+            # Each reading's proof, then its epoch (ADR-022 amendment 2026-12-04).
+            projected.registry_updates = file_readings(
                 proof_window,
-                projected.registry_updates or {},
+                projected.registry_updates,
                 result=result,
                 source_ids=projected.registry_source_ids,
-            )
+            ).registry
             return projected
 
         # Legacy tool: Parse tool result (Session 22 - Helper #5)
@@ -2725,7 +2727,7 @@ def _merge_single_step_result(
     # BugFix 2025-12-01 v2: Track ALL IDs from this step's registry_updates
     # This includes both NEW items and UPDATED items (e.g., get_contact_details enriching search results)
     if accumulated_registry is not None and step_result.registry_updates:
-        accumulated_registry.update(step_result.registry_updates)
+        merge_registry_items_into(accumulated_registry, step_result.registry_updates)
         # Track all IDs from this step (new or updated)
         if current_turn_touched_ids is not None:
             current_turn_touched_ids.update(step_result.registry_updates.keys())

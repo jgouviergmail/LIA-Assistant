@@ -27,10 +27,14 @@ from src.domains.news.consultations import NEWS_ARTICLE_SECTION, news_read_surfa
 from src.domains.news.factcheck.schemas import NewsClaimsAnswer, NewsFactCheckAnswer
 from src.domains.news.factcheck.settlement import admit_claims, settle_fact_check
 from src.domains.news.job_state import NewsCallPermit, NewsUnit
-from src.domains.news.retries import NewsCallNotSent, NewsProviderBackpressure
+from src.domains.news.retries import (
+    NewsCallCancelledBeforeStart,
+    NewsCallNotSent,
+    NewsProviderBackpressure,
+)
 from src.domains.news.runner import NewsCallResult
 from src.domains.news.translation.schemas import TranslatedUnit
-from src.domains.news.translation.validation import validate_unit
+from src.domains.news.translation.validation import NewsTranslationRefused, validate_unit
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.shared.consultation_surfaces import record_surface_consultations
 from src.infrastructure.llm.factory import get_llm
@@ -145,7 +149,13 @@ def _retry_after(error: BaseException) -> str | None:
 
 
 def _without_invoice(failure: BaseException | None, *, started: bool) -> NoReturn:
-    """Only a proved refusal releases the reservation; a retry hint is not such proof."""
+    """Only a proved refusal releases the reservation; a retry hint is not such proof.
+
+    A cancellation that lands before the call started proves as much (nothing left), but it
+    is no refusal: it is named, so the runner gives the work back and stays cancelled.
+    """
+    if not started and isinstance(failure, asyncio.CancelledError):
+        raise NewsCallCancelledBeforeStart from failure
     if not started and failure is not None:
         raise NewsCallNotSent("news_local_preflight_refused") from failure
     status = provider_status(failure) if failure is not None else None
@@ -213,7 +223,11 @@ async def invoke_news_model(
                 slot=slot,
                 job_id=str(permit.job_id),
                 error_type=type(failure).__name__,
-                refusal=failure.code if isinstance(failure, NewsAnswerRefused) else None,
+                refusal=(
+                    failure.code
+                    if isinstance(failure, NewsAnswerRefused | NewsTranslationRefused)
+                    else None
+                ),
             )
         return NewsCallResult(
             batch,

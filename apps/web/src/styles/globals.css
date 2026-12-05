@@ -1261,6 +1261,21 @@
   /* ============================================
      Chat Scrollbar - Thin & Modern
      ============================================ */
+  /* At enlarged text sizes or in a short World pane, two sticky bars can
+     cover each other's controls. Use the actual chat height (and its font
+     size), not a device breakpoint: below this reading space the whole
+     conversation scrolls naturally, including its heading and composer. */
+  .lia-chat-viewport {
+    container: chat-viewport / size;
+  }
+
+  @container chat-viewport (height < 24rem) {
+    .lia-chat-heading,
+    .lia-chat-footer {
+      position: static;
+    }
+  }
+
   .chat-scrollbar {
     scrollbar-width: thin;
     scrollbar-color: var(--color-border) transparent;

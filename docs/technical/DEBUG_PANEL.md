@@ -1,208 +1,212 @@
-# Debug Panel — architecture et contrat
+# Execution diagnostics
 
-> Panneau latéral du chat (desktop ≥ 1024 px), activable par l'admin (et ouvrable aux utilisateurs via « user access »). Il trace **chaque étape d'un tour de conversation dans l'ordre où elle s'exécute**, pour comprendre, analyser et identifier les problèmes sans lire les logs serveur. Refondu en 2026-08 (ADR-209).
+The optional chat panel explains execution from facts observed while it is visible.
+It uses its own transport and never drives a model, tool, confirmation or extraction.
+Qualification and material limits live in the [lot journal](../superpowers/plans/2026-12-03-debug-panel-implementation-evidence.md).
 
-## Vue d'ensemble
+## Opening and reading
 
-```mermaid
-flowchart LR
-    subgraph Backend
-        QI[QueryIntelligence<br/>to_debug_metrics] --> B[DebugMetricsBuilder<br/>+ debug_metrics_stages]
-        T[TrackingContext<br/>run_records t0 + offsets] --> B
-        B -->|chunk debug_metrics| SSE
-        X[Extractions arrière-plan<br/>journals · open loops · voice] -->|debug_metrics_update| SSE
-    end
-    subgraph Frontend
-        SSE --> R[chat-reducer<br/>historique 20 entrées, sessionStorage]
-        R --> P[DebugPanel v2<br/>7 phases · presence · anomalies]
-    end
-```
+Open **Execution diagnostics** from the chat toolbar. The operator controls administrator
+access and whether ordinary accounts can opt in; an account preference grants no
+administrator privilege. Permission alone never opens the panel.
 
-## Flux de données
+Desktop uses a resizable side panel. Narrow viewports use the application's dialog,
+with Escape and focus returned to the opener. The interface follows the selected theme,
+language and account timezone. The chat continues while the panel is closed.
 
-1. **Émission principale** : un unique chunk SSE `debug_metrics` en fin de stream (`streaming/service.py::_emit_debug_metrics`), après `await_run_id_tasks` (les LLM d'extraction mémoire/intérêts sont donc inclus dans `llm_calls`). Base : `query_intelligence.to_debug_metrics()` ; sections assemblées par `DebugMetricsBuilder` (une garde try/except **par section** — une section qui échoue n'emporte jamais les autres) et `debug_metrics_stages.py` (execution_mode, semantic_validation, react_execution, hitl, compaction, détections intérêts/mémoire).
-2. **Émissions différées** : `debug_metrics_update` (un chunk par famille, `extraction_debug._families`) pour `journal_extraction`, `open_loop_extraction` et `voice` — la voix arrive après le backfill TTS pass 2, donc après le chunk principal. Le front fusionne dans l'entrée d'historique la plus récente.
-3. **Historique** : reducer `DEBUG_METRICS_SET/ADD_TO_HISTORY/UPDATE`, 20 entrées en mémoire, persistées en sessionStorage (purge au logout, SEC-035).
+The **Execution** tab shows:
 
-## Chronologie ancrée au run (v3.4)
+- Connection and coverage status. Opening partway through a turn provides a partial
+  observation, not a reconstruction of everything that happened before opening.
+- A run selector naming each execution by its start time, captured events, observed
+  cost and outcome; an explicitly selected past run stays selected during new work.
+- A summary of the selected run, each figure on its label's line: observed model work,
+  observed cost, input, output, cache read and cache written tokens, steps and events.
+- Five views: **Steps**, **Durations**, **Tokens**, **Euros** and **Events**. A step card
+  names its step, its technical node, tool or call name, its kind, time and outcome; a
+  model call names its provider, configured model and reported revision. Its measures
+  stand one per line (short name, value, bar on the run's scale). Opened, its details
+  read as a property sheet grouped into inputs and context, choices, outputs, model and
+  settings, other facts and technical markers. A short value stands on its label's
+  line; a long text, a model conversation, a list or a nested record stands under its
+  own heading. Labels read in the interface language (a unit guard holds every key of
+  the agents' state to one); a field nobody labelled reads as its own key, in code
+  type, never as English invented from it. A model conversation reads as messages (role, first words, size); the
+  last one opens on arrival, the others on demand. Reasoning, tool calls and the
+  provider's stop reason are shown with the message; an answer cut at its output
+  budget is marked. **Durations**, **Tokens** and **Euros** rank the captured
+  operations. **Events** exposes every captured fact with its coordinates. The views
+  derive only from captured facts, without another request or model. Invocation wall
+  time keeps its value, never a bar competing with individual operations.
+- A chronology grouped by invocation, with local filters and progressive disclosure.
+  Repeated tool attempts remain separate. A waiting confirmation, cancellation,
+  failed act and clean transport closure are different facts.
+- Details on demand: routing and requested/resolved engine, catalogue and planning
+  facts, validation, execution, effective ReAct budgets, context sources, extraction
+  outcomes and recorded model work, when their producers supplied them.
+- **Read recorded facts**, an explicit server read of the selected run's invocations,
+  model calls, decisions, effects, consultations and billing. Each family states its
+  exact total and any cut; a refresh preserves the displayed result while loading.
 
-- `chat/run_records.py` détient le **t0 du run** (ancré par le premier TrackingContext, partagé pipeline + arrière-plan, nettoyé par `cleanup_run`, borné par la même éviction que les collecteurs).
-- Chaque `TokenUsageRecord` porte `started_offset_ms` (start réel du callback quand disponible, sinon `now − durée`). `ImageGenerationRecord` aussi.
-- `request_lifecycle` = nœuds ordonnés par **première apparition chronologique** ; `llm_pipeline` = appels triés par `(started_offset_ms, sequence)`. `sequence` reste un compteur par contexte : il départage, il n'ordonne plus seul (collision inter-contextes documentée dans ADR-209).
+Each duration, token and euro comparison has an independent **All / Nodes / Models**
+filter. Its selection survives switching comparison tabs while the overview remains
+open. Filtering precedes ranking and pagination, and the bars use the largest
+displayed value as their scale. Execution totals and captured measurements stay
+unchanged. This is a local presentation control: it creates no read, subscription
+or stored preference. Closing the panel discards the selection with the view.
 
-## Ordre de lecture : 7 phases
+Each model row names the provider and the model requested for that invocation.
+When the provider reports a different revision, it appears underneath. A node lists
+each model reached through its captured parent links, including nested tool calls.
+When a callback loses its parent, the same LangGraph task UUID can still identify
+the node. Repeated and concurrent visits have separate identities. An ambiguous
+task or a call outside the graph contributes to the run total alone.
+A missing link or model identifier is shown explicitly. Reopening uses the recorded
+identifiers, so changing a slot later cannot rewrite a past execution.
 
-| Phase | Sections |
-|---|---|
-| 1 · Request | Query (badges langue + moteur) |
-| 2 · Analysis (router) | Intent, Domain, Context Resolution, FOR_EACH, Intelligent Mechanisms, Routing Decision |
-| 3 · Planning | Token Budget (stratégie catalogue), Tool Selection, Skills, Planner, Semantic Validator |
-| 4 · Execution | Execution Waves (prévu), Execution Timeline (réel), ReAct Loop, Human in the Loop, Google API, Image Generation |
-| 5 · Response context | Memory Injection, RAG Knowledge Spaces, Knowledge Enrichment, Personal Journals (sous-blocs Planner → Response) |
-| 6 · Background extraction | Memory / Journal / Open Loop / Interest Extraction |
-| 7 · Totals & pipeline | Execution Times, LLM Pipeline (+ **waterfall**), LLM Calls, Voice Synthesis, Context Compaction, Performed Effects, **Registers** (B8) |
+The visible panel owns both discussion and account-wide native leases, and follows
+both feeds whichever tab is selected. Switching tabs neither closes capture nor
+clears the in-memory discussion trace. The **JEV calls** view shows bounded native
+decision traces, including context limitations and omitted batch items. On attachment the
+panel reads recent history and receives each native attempt and its updates over the live
+feed. It merges both by call ID. A temporary history failure keeps the authorized
+calls on screen and the live feed can still add calls. Revoking access clears the
+private results. Bursts can exceed the history page size while **Execution** is open.
+Separate notices count missed delivery and local history eviction. Closing the whole panel
+stops both owners; native business decisions, accounting and statistics continue normally.
+The two leases share the existing account/instance capacity limits. A denied native
+lease is indicated on its tab and exposes a retry; it is never reported as an empty feed.
 
-- **Repli des sections vides** : `sectionPresence` (`utils/presence.ts`) décide où une section vide s'affiche — derrière un disclosure « N idle sections » par phase. Les sections restent l'autorité sur *comment* leur état vide se rend (messages contextuels).
-- **Anomalies** : `collectAnomalies` (`utils/anomalies.ts`) — règles pures (planner échoué/panic, étapes en échec, verdict rejeté, zone critical/emergency, plafond ReAct, erreurs d'extraction) **+ Zod en détecteur** (`SECTION_SCHEMAS`, `validateSectionSchemas`) : un payload dévié devient une anomalie « Payload mismatch », jamais une section masquée. Compteur sur l'en-tête d'entrée + point rouge sur les sections concernées.
-- **Bandeau de synthèse** (`RequestEntryHeader`) : horloge (`formatClockTime`, 24 h déterministe), route, moteur, durée totale, tokens, coût total (somme LLM + Google + images + voix), compteur d'anomalies — comparaison inter-requêtes sans dépliage. `PipelineStrip` en tête d'entrée dépliée.
+## What the chronology proves
 
-## Ce que le panneau dit d'un échange (B8, 2026-09-10)
+An event names its conversation, revision, run, invocation, producer and local sequence.
+Arrival order is explicit. Producers do not share a global sequence or a monotonic
+clock. An unavailable start time remains unavailable. Parallel call durations describe
+model work; adding them does not measure total wall time. A plan describes intended
+work, not proof that its steps ran.
 
-Le panneau montrait le déroulé d'un tour ; il ne montrait pas **ce que ce tour a
-réellement demandé, subi et corrigé**. Cinq ajouts, tous lus depuis des données
-qui existaient déjà — rien de nouveau n'est collecté.
+Missing data is not zero, an empty result or success. Malformed/future events, sequence
+gaps, queue pressure and retention cuts are signalled. A real `null` reads « — »; it is
+never presented as uncaptured.
 
-### 1. Chaque appel modèle dit ce qui a été ENVOYÉ et ce qui est revenu
+Each fact is copied within the event bound declared in `apps/api/src/core/constants.py`.
+Every text receives the same share of it, so a question or an answer stays whole beside a
+long prompt or tool result, which is cut in its middle: its beginning and its end are
+kept, and the number of characters left out is shown exactly where the cut happened.
+Members beyond the traversal budget are counted, a credential is always masked, a script
+is masked from a viewer who is not an administrator, and an object the copy cannot read
+is named by its type. Each loss is marked in place, and the step states one summary of
+them. A step whose detail was not kept after the panel closed says so.
 
-`TokenUsageRecord` porte depuis ADR-263 lot 7 les paramètres réellement transmis
-(fournisseur, échantillonnage, plafond de sortie, intention de raisonnement,
-empreinte) ainsi que le VERDICT de l'appel (`status`, `failure_kind`) et le
-POSTE configuré (`llm_type`). `get_llm_calls_breakdown` n'en publiait aucun :
-la carte montrait un nom de modèle et un prix.
+A node's input is shown as an index of the state it ran with: the message count, the last
+message, every scalar value and the size of each collection. Each of those values is shown
+whole where an earlier step produced it. The analysis, routing decision, plan and its
+validation verdicts (with their issues), registry items and tool outputs read by their
+declared fields. A planning result names its catalogue's tools; their manifests are in the
+planner's prompt.
 
-Trois questions désormais lisibles : **qui a servi cet appel** (un nom de modèle
-ne le dit pas — le même tag tourne en local et dans le cloud), **cet appel
-a-t-il réussi** (un appel échoué et un appel réussi se rendaient à
-l'identique, jetons facturés des deux côtés) et **que lui a-t-on demandé** (un
-tour qui répond autrement qu'hier, c'est presque toujours un paramètre).
+**Completed** describes a closed transport or completed node, not proof of a successful
+business act. **Not used** requires explicit disabled/not-requested evidence. **No results**,
+**Unavailable**, and **Outcome unknown** stay distinct. An unmatched operation still running
+when its invocation closes becomes **End not observed**, never a fabricated success.
+The legacy node execution-step metadata is emitted after completion; the observation
+adapter corrects its diagnostic status without changing that business SSE payload.
 
-Un champ non observé reste `null` : un défaut affiché nomme une valeur que le
-fournisseur n'a jamais vue.
+Live call cost is provisional. The recorded bill comes from the existing
+`MessageTokenSummary.billed_cost_eur` owner, including its modality totals. Failed paid
+calls remain paid; cache reads/writes and extended cache writes are not counted twice.
+No current tariff is applied to an old call. The snapshot's read time does not promise
+that late charges have finished arriving. The panel adds no model call or paid token,
+and changes no prompt, quota, provider routing or billing ledger.
 
-### 2. La borne ReAct affichée est la borne IMPOSÉE
+Input tokens follow the existing accountant: cache reads are excluded, cache writes
+are included. Cache writes must never be added again. Subtotals on parent steps follow
+explicit operation parents or the exact graph task and include their captured children. They are labelled
+and never added a second time to the overall total. Unlinked calls remain unlinked.
+Model work uses one measured duration per operation, even when both its result and
+its accounting event carry a duration. Observed model work sums the measured calls; a
+call without a measured duration is counted apart and never blanks the others. Missing
+measurements remain absent.
 
-La section publiait `react_agent_max_iterations`, le **plafond dur**, alors que
-la boucle s'arrête à `react_iteration_budget(state)` : l'allocation d'ADR-238
-selon l'étendue des domaines, prolongée bloc par bloc tant que la boucle ramène
-des résultats (ADR-248). Un tour ramené à quatre itérations se lisait « 4/25 »,
-c'est-à-dire comme un modèle qui abandonne — le piège d'ADR-184 pointé sur le
-panneau lui-même.
+## Visibility and inactivity
 
-Sont publiés : le budget effectif, le plafond **quand il diffère**, l'allocation
-de départ, les itérations productives qui ont acheté l'extension, la RAISON de
-l'arrêt (`react_exit_reason`, l'unique prédicat, résolu une fois dans
-`react_finalize_node`) et les **appels abandonnés** — les capacités que le tour
-a demandées sans les obtenir, qui n'atteignaient qu'une ligne de journal. C'est
-le signal qui dit si le budget est CALIBRÉ, pas seulement s'il a été atteint.
+Effective visibility requires user intent, permission, the displayed discussion,
+the active application/World surface and a visible browser document. A hidden panel
+has no mounted diagnostic owner: no diagnostic fetch, parsing, timers, storage writes
+or JEV polling. The panel also releases its viewport listener. Closing invalidates callbacks before aborting requests and closes the
+private lease. Late responses cannot update the old scope. Chat SSE is independently owned.
 
-### 3. La place dont le tour disposait vraiment
+Server producers use a cheap local presence check before evaluating any diagnostic
+factory. With no observers they create no diagnostic payload, queue, subscription or
+Redis connection. Existing business metrics, ledgers and background work keep running.
 
-Les quatre seuils de zone sont des réglages d'instance, **indépendants du modèle
-configuré** : un tour pouvait se trouver dans une zone « safe » dont le plafond
-dépassait toute la fenêtre de son modèle. `token_budget` porte maintenant la
-fenêtre EFFECTIVE du poste `response` (ADR-278), **la source qui a répondu**
-(`slot_override` | `catalogue` | `table` — une fenêtre venue de la table est un
-DÉFAUT, pas une mesure : cette table est fausse sur 10 de ses 56 entrées), le
-modèle concerné, la part consommée, et **l'instant où la compaction se
-déclenche** — publié même quand elle ne s'est pas déclenchée, la section
-« Compaction » n'existant qu'après coup.
+Distributed closure cannot be instantaneous through a partition. Normal close purges
+the lease's buffer; if close/control is lost, the server stops at the conservative
+lease deadline and Redis independently fences publication. Cleanup is bounded by the
+configured transport timeouts. Lease and renewal values are declared in
+`apps/api/src/core/config/debug_observation.py`; capacity, projection and transport
+bounds are centralized in `apps/api/src/core/constants.py`. Do not describe a hidden
+browser as proof that an unreachable server has already received its close.
 
-La résolution a UNE implémentation : `resolve_context_window_for_slot` renvoie
-la valeur, `get_effective_context_window_for_slot` renvoie son `.tokens`.
+## Retention and access
 
-### 4. Les deux registres DIFFÉRÉS d'ADR-263
+### JEV calls, batches and cached results
 
-`agent_effects` avait sa section, relue en base après coup. Les deux autres —
-ce que le tour a CONSULTÉ (`agent_treatments`) et le tour lui-même
-(`agent_decisions`, la colonne vertébrale sur laquelle les deux autres se
-raccrochent) — n'apparaissaient nulle part : un tour qui ouvrait neuf sources
-et répondait à partir d'elles ressemblait, à l'écran, à un tour qui n'avait rien
-fait.
+A source item is not a network call. Classification sends uncached observations in
+batches; previously accepted classifications are read from their existing cache.
+The JEV view therefore shows the number of retained native calls separately from
+cached results observed in the current discussion. Each native attempt keeps its
+own identity, even when several concurrent calls have the same usage and run.
 
-**Ils sont lus À CHAUD, jamais en base.** Le bloc est émis DANS
-`treatment_recorder` et `decision_recorder`, qui écrivent à la sortie : une
-lecture des tables à cet instant répondrait « rien » — un faux négatif, pas un
-tour vide. Deux conséquences énoncées plutôt que masquées : le résultat du tour
-est « à cet instant » et non un verdict (`settled: false`), et une consultation
-nomme la CAPACITÉ, jamais l'appel — aucun argument ne franchit cette frontière.
+A call states its exact submitted question count when recorded by the current
+producer. Each retained answer names its source appointment or email when a title
+exists. Duration, tokens and euros belong to the whole call, never to each answer.
+Historical traces without a question count keep that value unknown.
 
-Le bloc du tour dit aussi comment il a choisi son moteur (ADR-390) : « Mode » est le
-MOTEUR qui a tourné ; « Requested » (le mode demandé) et « Engine because » (la raison
-bornée d'`EngineReason`) n'apparaissent que lorsqu'ils disent autre chose — un tour
-en mode automatique, ou un mode choisi que l'instance n'a pas pu exécuter tel quel
-(`loop_disabled`). Un mode qui a tourné comme la personne l'a choisi n'ajoute rien,
-et une charge antérieure au mode automatique ne porte aucun des deux champs.
+Cache reads show the source title, retained category, original classification stamp,
+input and retained result. They incur no new JEV call or tokens; the original call
+is not billed again. A cache read is not proof that its enclosing tool succeeded.
+These facts use the already-owned discussion stream and are captured whichever tab
+is selected. They create no new reader, poller, model call or durable record. Private
+details are excluded from browser archives, hidden on a refused feed read and removed
+with the visible panel. Reopening restores a timestamped receipt for every retained
+cache hit, preserving the count without retaining appointment titles or categories.
 
-### 5. Les corrections silencieuses
+Live buffers, deduplication watermarks and leases are ephemeral, bounded and scoped to
+their owner. The history endpoint authenticates the account and checks conversation,
+revision, runtime and run ownership before reading any bill. It rechecks authority
+after the read. No SQL session is held during streaming or Redis waits.
 
-Six choses arrivent régulièrement en cours de tour et changent ce qui en sort :
-un niveau de raisonnement **contraint** (ADR-245), un paramètre de plan
-**rogné** vers une borne publiée (ADR-184), un historique **réparé** de ses
-appels sans réponse (ADR-248), une sortie structurée tronquée **refusée** plutôt
-que rafistolée (ADR-275), une capacité **refusée** par la porte (ADR-263), un
-quota qui **refuse** un appel (ADR-272 — un refus n'est pas un échec de
-génération).
+Session history contains an allowlisted technical projection keyed by account,
+conversation and revision. It is read/written only by the visible owner. Corrupt,
+oversized or unavailable storage cannot break chat. Old scoped history is labelled
+legacy and is never assigned an invented execution identity. The archive records the
+last displayed batch before a quick close. On reopening, a start with no observed end
+reads **End not observed**. An explicit unused source keeps its verdict. Native inputs
+and answers stay out of this archive. No global legacy key is read.
 
-Chacune était déjà comptée dans Prometheus, où un exploitant lit un TAUX. Une
-personne qui débogue UN échange a besoin de l'inverse : laquelle a eu lieu ICI.
-`core/turn_verdicts.py` tient cette liste vivante — **dans `core` à dessein** :
-les producteurs sont répartis entre `infrastructure/llm`, `domains/agents` et
-`domains/usage_limits`, et un puits situé dans l'un d'eux inverserait une
-frontière de couche pour les autres. Le vocabulaire est CLOS (un genre non
-déclaré est écarté), la liste est PLAFONNÉE et **dit qu'elle l'est**, et
-`note_verdict` est silencieux hors d'un tour : une correction ne doit jamais
-être la raison d'un échec.
+Native JEV trace bodies remain encrypted and expire by call age; their retention
+authority is `apps/api/src/infrastructure/llm/jev_debug_models.py`. Closing stops new
+capture but does not erase already captured historical records. Durable business
+ledgers retain their existing lifecycle; the panel neither writes nor purges them.
 
-### 6. Le poste et le modèle d'un appel sont ceux de la CONFIGURATION (2026-09-24)
+Sandbox source is administrator-only, checked locally and again atomically at
+publication. User/model content is rendered as text, never executable HTML. Technical
+export is explicit, bounded and limited to the already loaded allowlisted snapshot;
+it excludes private contexts, source code and capability tokens, and performs no fetch.
 
-Signalé par le propriétaire : « les noms des modèles ne correspondent pas aux
-modèles définis en base ». Mesuré sur dev, trois écarts de même cause — l'appel
-ne savait pas de quelle configuration il venait :
+## Compatibility and troubleshooting
 
-- **Le poste valait `agent_graph` pour tous les appels d'un tour de chat.** Le
-  service d'orchestration écrit cette valeur dans les métadonnées de la config
-  du GRAPHE, tous les nœuds en héritent, et le callback la lisait comme poste de
-  l'appel. La fabrique (`get_llm`) estampille désormais le poste et le
-  fournisseur SUR le modèle (`FIELD_LLM_TYPE`, `FIELD_LLM_PROVIDER`) : LangChain
-  fusionne les métadonnées propres d'un modèle PAR-DESSUS celles de l'appelant
-  (sondé, y compris à travers `.bind()`), et le cache d'instances est indexé par
-  poste — une instance n'est jamais partagée entre deux.
-- **Le fournisseur était la famille de la CLASSE cliente** : `chat-deepseek`
-  pour DeepSeek, `openai` pour Qwen servi par le client compatible OpenAI. Le
-  fournisseur déclaré par la fabrique l'emporte (`capture_inference_params(…,
-  declared_provider=…)`), et `chat-deepseek` rejoint la table des familles.
-- **Le modèle affiché était celui que le fournisseur RAPPORTE** : un poste
-  configuré sur un alias (`deepseek-v4-flash`) s'affichait sous le nom courant
-  du fournisseur, un modèle que personne n'a configuré. Le callback lit aussi le
-  modèle DEMANDÉ (`requested_model`, dans les paramètres d'invocation — ce que la
-  base configure) ; le panneau l'affiche en tête et le nom servi seulement s'il
-  diffère (`Served as:`, `utils/call-model.ts`). Le registre garde le nom servi,
-  qui est ce qui est facturé. Un appel en ÉCHEC, qui ne rapporte aucun modèle,
-  est enregistré sous le modèle demandé plutôt que `unknown` : ADR-244 juge un
-  modèle sur ses échecs aussi.
+The refactored server no longer emits legacy diagnostic chunks through chat. An old
+client keeps its chat but receives no new legacy panel aggregate. A new client facing
+an older server reports diagnostics unavailable and never enables permanent capture
+as a fallback. The full inactivity contract applies to the refactored client/server pair.
 
-### 7. La largeur se règle à la main (2026-09-24)
+If the panel is unavailable, check access, the current discussion revision and Redis
+availability. Retry explicitly from the panel. A gap means observation was incomplete;
+use the recorded facts for durable outcomes, without treating those records as a replay
+of unseen live events. Resetting/deleting a discussion invalidates old observation scope.
 
-Une poignée sur le bord gauche du panneau, dans l'interstice : glissée, elle
-élargit le panneau DANS la conversation, qui garde toujours
-`DEBUG_PANEL_CHAT_MIN_WIDTH` (`utils/panel-width.ts`, une règle pure pour le
-glisser, le clavier et une fenêtre plus étroite). C'est un séparateur de fenêtre
-focalisable : les flèches déplacent (Maj : pas ×4), Début/Fin atteignent les
-bornes, Entrée ou un double-clic rétablit la largeur par défaut. La largeur est
-une préférence de l'APPAREIL (`debugPanelStore`, hors registre de purge comme
-le dock et les yeux), bornée à l'affichage et conservée telle que choisie. Les
-en-têtes de phase sont passés au-dessus des titres de section qu'ils regroupent
-(encre pleine, 14 px, gras, pastille numérotée) : ils étaient en 10 px estompés
-sous des titres en 14 px.
-
----
-
-## Grammaire de présentation (front)
-
-- **Couleur = `utils/tones.ts`, unique autorité.** Tons sémantiques → tokens du design system (chips via `Badge size="sm"`, donc garde de contraste 5 thèmes × clair/sombre) ; identités de nœuds → familles bi-thèmes (`nodeFamily`/`nodeChipClasses` : analysis, planning, hitl, execution, react, response, media, embedding, background, unknown — chaque teinte brute avec sa variante `dark:`).
-- **Scores** : `ScoreBar` (remplit au ton du tiers, **seuil dessiné sur la barre**) + `ScoreLegend`, seuils par espace dans `SCORE_SPACES` (similarity 0.80/0.60, relevance 0.70/0.50, confidence 0.80/0.50).
-- **Primitives** : `DebugSection` (icône suivant le style du compte, `text-primary` en mode Lucide — doctrine des titres —, badge, point d'anomalie), `EmptySection` (badge **neutre** : une étape absente n'est pas un échec), `DebugChip`, `NodeChip`, `SubSectionHeader`, `MetricRow`/`ThresholdRow`/`InfoRow`, `ActionBadge` (action inconnue → chip neutre, jamais un repli silencieux sur CREATE).
-- **Langue** : anglais uniquement (surface technique, arbitrage propriétaire 2026-08-05).
-
-## Ajouter une donnée au panneau
-
-1. **Backend** : section optionnelle dans `DebugMetricsBuilder` ou `debug_metrics_stages.py` (garde try/except par section ; toute clé d'état nouvelle **déclarée dans `MessagesState`**). Famille différée → une entrée dans `extraction_debug._families`.
-2. **Front** : type dans `types/chat.ts`, schéma dans `SECTION_SCHEMAS`, composant de section sur les primitives partagées, entrée dans la table des phases de `DebugPanel` + prédicat dans `sectionPresence` (+ règle `collectAnomalies` si la donnée porte un signal d'échec).
-3. **Tests** : section (nom accessible, état vide, tons), presence/anomalies, et côté backend un test du builder (`test_debug_metrics_builder_v2.py`).
-
-## Pièges connus
-
-- `AsyncSession`/état : voir Systemic Rules du CLAUDE.md racine (clés d'état non déclarées silencieusement perdues).
-- Les entrées d'historique antérieures à v3.4 n'ont pas `started_offset_ms` : tri de repli par `sequence`, jamais de crash.
-- `sequence: 9999` sur les entrées synthétiques image-gen n'est qu'un départage hérité : la position réelle vient de l'offset.
-- Radix Accordion ne monte le contenu que déplié : tout test d'une section passe par `defaultValue=[value]`.
+See [transport and ownership](DEBUG_PANEL_ARCHITECTURE.md),
+[ADR-209](../architecture/ADR-209-Debug-Panel-Ordre-D-Execution-Et-Chronologie-Ancree.md)
+and [the debugging guide](../guides/GUIDE_DEBUGGING.md).

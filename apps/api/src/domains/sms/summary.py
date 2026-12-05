@@ -20,7 +20,7 @@ from src.domains.sms.constants import SMS_CARD_EXCERPT_CHARS
 from src.domains.sms.facade import SmsFacade
 from src.domains.sms.models import SmsMessage
 from src.domains.sms.read_authority import require_read
-from src.domains.sms.read_schemas import SmsQuery
+from src.domains.sms.read_schemas import SmsQuery, SmsView
 from src.domains.sms.relation_reader import source_stamp
 from src.domains.sms.repository import received_only
 from src.infrastructure.database.session import get_db_context
@@ -189,14 +189,42 @@ async def sms_card_current(card: SmsCardData) -> bool:
         return False
 
 
+def _mentions(item: SmsView, words: str) -> bool:
+    """Whether a message's sender, their name or its WHOLE text holds the words, case folded."""
+    needle = words.casefold()
+    return any(needle in text.casefold() for text in (item.sender, item.display_name, item.body))
+
+
 async def read_sms_signal(
     owner: UUID,
     *,
     include_bodies: bool = True,
     on_read: Callable[[], None] | None = None,
     unmentioned_only: bool = False,
+    limit: int | None = None,
+    matching: str | None = None,
 ) -> SmsSignal:
-    """A model source requires assistant consent, independent of archive visibility."""
+    """A model source requires assistant consent, independent of archive visibility.
+
+    Args:
+        owner: The account.
+        include_bodies: Whether the window's messages are read, or its counts alone.
+        on_read: Called once the source is opened, for the caller's own record.
+        unmentioned_only: Only the messages no proactive act mentioned yet.
+        limit: How many of the window's newest messages are read; the prompts' own
+            bound (``sms_context_max_items``) when left out. A watch reads more: it
+            keeps no body, only whether a message is new (ADR-322).
+        matching: Only the messages whose sender, their name or text holds these
+            words — judged here, where the text is whole, never on the excerpt a
+            caller is handed. The counts stay the window's.
+
+    Returns:
+        The window's counts and its newest messages, stamped.
+
+    Raises:
+        AuthorizationError: The person did not let the assistant read their SMS.
+        ResourceConflictError: The source changed while it was read.
+    """
     async with get_db_context() as db:
         actor = await require_read(db, owner, assistant=True)
         await db.execute(
@@ -216,7 +244,7 @@ async def read_sms_signal(
                 SmsQuery(
                     from_ts=snapshot.window_start,
                     to_ts=snapshot.as_of,
-                    limit=settings.sms_context_max_items,
+                    limit=limit or settings.sms_context_max_items,
                 ),
                 assistant=True,
                 direction="received",
@@ -234,6 +262,7 @@ async def read_sms_signal(
                     body_truncated=len(item.body) > settings.sms_context_excerpt_chars,
                 )
                 for item in page.items
+                if matching is None or _mentions(item, matching)
             ]
         # The facade releases the read fence before directory IO, then reacquires it.
         # Never attach a post-lookup stamp to pre-lookup counts or excerpts.

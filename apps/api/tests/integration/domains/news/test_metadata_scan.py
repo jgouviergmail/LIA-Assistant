@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from src.core.config import settings
 from src.core.constants import NEWS_METADATA_SCAN_ARTICLES, NEWS_SWEEP_SECONDS_MAX
-from src.domains.news import events
+from src.domains.news import admission, events
 from src.domains.news.cadence import take_due_accounts
 from src.domains.news.events import news_hints_per_pass
 from src.domains.news.job_models import NewsJob, NewsJobCall
@@ -249,8 +249,30 @@ async def test_one_pass_shows_every_article_already_in_the_reader_s_language(
     await prepare_news_metadata(now=later)
 
     assert _french(5)[1] in await _ready_titles(async_engine, owner)
-    # Paid work stays one at a time: the second foreign article waits for the first.
-    assert await _paid_jobs(async_engine, owner) == [NewsJobState.QUEUED]
+    # The second foreign article is admitted beside the first: titles wait together, and
+    # their calls leave one at a time per account (`claim_due_jobs`).
+    assert await _paid_jobs(async_engine, owner) == [NewsJobState.QUEUED, NewsJobState.QUEUED]
+
+
+async def test_a_pass_admits_its_foreign_titles_up_to_the_account_s_queue(
+    translation_tariff: None,
+    async_engine: AsyncEngine,
+    committed_user_ids: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bound = 2
+    monkeypatch.setattr(admission, "NEWS_TRANSLATION_QUEUE_MAX", bound)
+    owner = await _reader(async_engine, committed_user_ids)
+    await _collect(async_engine, owner, [*(_english(i) for i in range(1, 5)), _french(1)], NOW)
+
+    await prepare_news_metadata(now=NOW)
+
+    # Measured in production (2026-12-03): one title admitted per pass, a pass a minute,
+    # left a new source's foreign backlog unread for more than a day. A pass now admits
+    # every foreign title of its window, up to the account's queue...
+    assert await _paid_jobs(async_engine, owner) == [NewsJobState.QUEUED] * bound
+    # ...and a full queue never holds back an article that needs no model.
+    assert _french(1)[1] in await _ready_titles(async_engine, owner)
 
 
 async def test_words_nobody_can_pay_for_never_hide_the_reader_s_own_language(

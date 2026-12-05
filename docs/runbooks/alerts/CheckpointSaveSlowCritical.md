@@ -1,5 +1,10 @@
 # CheckpointSaveSlowCritical - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. What it watched is now watched by [CheckpointOperationsFailing](CheckpointOperationsFailing.md):
+> checkpoint saves and loads that fail; a slow save is not alerted.
+
 **Severity**: Warning
 **Component**: Agents
 **Impact**: Slow conversation state persistence, potential data loss if crashes occur

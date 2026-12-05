@@ -16,7 +16,12 @@ import { makeMultiSlotAction, makeScheduledAction } from '@/__tests__/factories'
 import type { ScheduledAction } from '@/hooks/useScheduledActions';
 import {
   PAGE_URL_MAX_CHARS,
+  STUDIO_CONDITION_TYPES,
+  birthdayDaysProblem,
   buildTimelineGrid,
+  cadenceHours,
+  healthLevelProblem,
+  offeredConditionTypes,
   hasNoFutureLeft,
   isConditionRoutine,
   isWebhookRoutine,
@@ -556,5 +561,79 @@ describe('the clock a routine runs on (ADR-322, ADR-386)', () => {
     expect(hasNoFutureLeft({ trigger_kind: 'time', next_trigger_at: '2026-11-14T07:00:00Z' })).toBe(
       false
     );
+  });
+});
+
+describe('the conditions read from the records LIA keeps (ADR-322 amendment 2026-12-04)', () => {
+  it('offers every condition until the server has said which it can check', () => {
+    expect(offeredConditionTypes(undefined)).toEqual(STUDIO_CONDITION_TYPES);
+  });
+
+  it('offers only the conditions the server publishes a check interval for, in the studio order', () => {
+    // A server that predates a condition says nothing of it: it is not offered.
+    expect(offeredConditionTypes({ birthday_upcoming: 360, task_overdue: 10 })).toEqual([
+      'task_overdue',
+      'birthday_upcoming',
+    ]);
+  });
+
+  it.each(['', '  ', '0', '-3', 'abc'])('refuses the health level « %s »', level => {
+    expect(healthLevelProblem(level)).toBe('value_required');
+  });
+
+  it.each(['1', '10000', '55.5'])('takes the health level « %s »', level => {
+    expect(healthLevelProblem(level)).toBeNull();
+  });
+
+  it('says a check interval in hours only when it is a whole number of them, two at least', () => {
+    expect([120, 360, 1440].map(cadenceHours)).toEqual([2, 6, 24]);
+    // One hour, or a part of one: the minutes say it best.
+    expect([10, 45, 60, 90, 150].map(cadenceHours)).toEqual([null, null, null, null, null]);
+  });
+
+  it('holds a birthday window to whole days from zero to the published bound', () => {
+    // No window is the day itself.
+    expect(['', '0', '7', '30'].map(days => birthdayDaysProblem(days, 30))).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(['31', '-1', '1.5', 'x'].map(days => birthdayDaysProblem(days, 30))).toEqual([
+      'days_invalid',
+      'days_invalid',
+      'days_invalid',
+      'days_invalid',
+    ]);
+    // Before the server said its bound, only the server can refuse a long window.
+    expect(birthdayDaysProblem('200', undefined)).toBeNull();
+  });
+
+  it('tells two health levels and two birthday windows apart, and the day itself from no window', () => {
+    const level = {
+      type: 'health_threshold',
+      metric: 'steps',
+      direction: 'above',
+      value: 10000,
+    } as const;
+    expect(sameCondition(level, { ...level })).toBe(true);
+    expect(sameCondition(level, { ...level, value: 12000 })).toBe(false);
+    expect(sameCondition(level, { ...level, metric: 'heart_rate' })).toBe(false);
+    const heart = {
+      type: 'health_threshold',
+      metric: 'heart_rate',
+      direction: 'above',
+      value: 90,
+    } as const;
+    expect(sameCondition(heart, { ...heart, direction: 'below' })).toBe(false);
+    expect(
+      sameCondition({ type: 'birthday_upcoming' }, { type: 'birthday_upcoming', within_days: 0 })
+    ).toBe(true);
+    expect(
+      sameCondition(
+        { type: 'birthday_upcoming', within_days: 2 },
+        { type: 'birthday_upcoming', within_days: 3 }
+      )
+    ).toBe(false);
   });
 });

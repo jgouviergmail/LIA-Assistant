@@ -149,7 +149,7 @@ report names every capability an install leaves without its key:
 | Capability                | Provider   | Without its key                       |
 | ------------------------- | ---------- | ------------------------------------- |
 | Memory recall, search in documents, journals and interests | Gemini | Every search by meaning is unavailable |
-| Image generation and the LLM-as-judge evaluator | OpenAI | No image is generated and no evaluation runs |
+| Image generation | OpenAI | No image is generated |
 | Premium voice output (TTS) and remote dictation | ElevenLabs | ElevenLabs speech and remote dictation are unavailable; Edge TTS and local dictation remain available |
 | Premium voice output, transcription and voice library | Fish Audio | Fish Audio speech, transcription and the voice library are unavailable; Edge TTS remains available |
 | Native bounded decisions | TypeSafe (JEV) | Each JEV use stays off; LIA keeps its existing decision paths |
@@ -884,7 +884,8 @@ data: the dump of step 1 is the way back
   middle of an answer (out of memory, power loss) leaves its account occupied until you close
   that execution by hand, with the commands of the
   [recovery runbook](../runbooks/CONVERSATION_EXECUTION_RECOVERY.md): nothing replays an
-  instruction whose outcome is unknown, and nothing infers a stop from a silence.
+  instruction whose outcome is unknown, and nothing infers a stop from a silence. Since 6.2.0
+  the server attests such a death and the next request frees the account (see below).
 - The reference seeds are not replayed: your slots keep the models you chose, and the new
   installer requirement (an Anthropic and a DeepSeek key) concerns new installations only.
 
@@ -908,6 +909,34 @@ source (an unchanged one only gets its file back; one that changed is re-embedde
 account's cost) and the meeting minutes and kept answers are written again. An uploaded file only comes back when its owner adds it
 again. Do this before any reindex that changes the embedding dimension: that reindex is
 refused while a document has lost its original.
+
+**From a release before 6.2.0:** six migrations run at boot; two of them add a liveness
+column to the conversation executions and to six tables of durable claims, so the first start
+is a little longer on a large database. The dump of step 1 remains the way back.
+
+- **A worker killed outright no longer leaves anything held.** Each API worker keeps one
+  PostgreSQL session for its life, holding a lock in a key space of its own, so the server
+  itself attests a death, and the next request that needs the dead worker's turn, Live session,
+  coaching slot or file write frees it
+  ([ADR-378](../architecture/ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)).
+  That is one more connection per worker, which the shipped pool profiles already count;
+  `DATABASE_URL` must reach PostgreSQL directly or through a pooler in session mode, as the
+  installer's own database does. What the previous release left running was never attested and
+  keeps the [recovery runbook](../runbooks/CONVERSATION_EXECUTION_RECOVERY.md);
+  `ORPHAN_WORK_RECOVERY_ENABLED=false` keeps the operator in every case.
+- **The slots you never configured change model**: the code's defaults are now the
+  configuration the project's production runs, and a slot without a row follows them. A slot you
+  configured keeps your choice, and the reference seed writes no slot row any more
+  ([ADR-215](../architecture/ADR-215-Self-Host-Installer.md)). Open **LLM Configuration**
+  after the upgrade: a card marked « Default » runs the new model.
+- **The pricing workbook is now schema v5** (an image rate for live models): export it again
+  before editing it; a v4 workbook is refused by its version.
+- **Fifty-nine settings that no code read are gone**: their keys in an older `.env` are
+  ignored, and you may delete them — the evaluator's `EVALUATOR_*`, the `TOKEN_THRESHOLD_*`
+  family, `PLANNER_MAX_STEPS`, `PLANNER_MAX_COST_USD` and the others listed in
+  [ADR-107](../architecture/ADR-107-Dead-Code-Remediation-S7.md).
+- **A push notification expires after a day** (`FCM_MESSAGE_TTL_SECONDS`, 24 hours by
+  default), so a phone switched on later no longer shows reminders of moments already past.
 
 #### 1. Back up — before anything else
 

@@ -499,6 +499,82 @@ Proven on a real graph with the in-memory checkpointer
 channel takes no new version. Not measured yet: the save durations on production
 after deployment (`checkpoint_save_duration_seconds`, `checkpoint_size_bytes`).
 
+## Amendment 2026-12-04 — a narrower reading never strips a card
+
+A production turn drew six place cards, two without their photo. Two causes,
+both proven on the turn's checkpoint. The details batch (`place_ids=[…]`) built
+a dict of its own without the photos, the hours or the summary its paid field
+mask had fetched — fixed by ONE details door, `GetPlaceDetailsTool._fetch_details`.
+And the registry merged two readings of one item by « last write wins » at some
+fifteen places: the card was whatever reading came last, in ReAct the order in
+which the MODEL listed parallel calls (`react_execution._collect_updates`), in
+the pipeline the plan's order. Replayed offline with the real producers, reducer
+and renderer: a `lite` search merged after a place's details left its card with
+the photo but without rating, summary or opening status.
+
+**Decision.** Every merge of registry items goes through ONE door,
+`data_registry/merge.py` (`merge_registry_items`, `merge_registry_items_into`,
+`settle_registry_item`): the reducer `merge_registry`, the ReAct batch and its
+`current_turn_registry`, the pipeline accumulators, the initiative, the response
+node, the sub-loop accumulators and `UnifiedToolOutput.merge`.
+
+- The newest reading always becomes the item: payload, metadata and read proof
+  are untouched — what the model reads and what `semantic_registry_proofs`
+  describe stay one reading.
+- Its card keeps drawing a richer reading (`RegistryItemMeta.card_reading`, read
+  by `card_payload` alone, so no model projection sees it) when three facts the
+  producers filed all hold: both readings declare a `coverage` and the newer one's
+  is a STRICT subset; both carry the same `turn_id`; both carry the same
+  `read_epoch`. Equal or incomparable coverages leave the newest standing.
+- `coverage` is the projection the request sent, declared at `create_registry_item`
+  from the constant the request reads (Places masks in `google_places_client`,
+  `field_projection.projected_fields` for Calendar, Drive and Contacts), plus the
+  enrichments a reading attached (`content` for a Drive file's words, `airQuality`
+  for a single place). Under-declaring only forgoes an enrichment; a reading that
+  cannot say what it carries declares nothing (a contacts details batch that fell
+  back to a name search). The contacts listing's cached first page declares its
+  fields like a fresh one: its key names the request (fields read, page size).
+- `read_epoch` is filed beside the read proof by `plan_proof_scope.file_readings`,
+  the one funnel of both engines: the clock's `valid_after` cutoff (`origin`
+  before any effect), and only for a usable proof. ReAct runs parallel calls under
+  separate clocks, so a batch that admitted an effect withdraws its readings'
+  epochs (`react_execution._batch_readings`).
+- Nothing is mixed: the card draws ONE reading whole. An absence keeps its
+  meaning (an omitted `business_status` is « operational ») and fields computed
+  together stay together (a distance and its reference point).
+
+**Rejected.** A field-wise merge `{**old, **new}` keeps stale values the newer
+reading omits on purpose, survives a mutation and pairs a distance with another
+reading's reference. Keeping the richer reading as the ITEM leaves the read proof
+describing another reading, and after any unrelated effect the kept values lose
+their proof. A time window reasons on wall clocks, a rank per tool cannot order
+a model's own `fields` selection.
+
+**Limits.** Across turns the newest reading stands: a new turn shows what it
+read. Accumulations that run before any turn stamp (a sub-agent's own loop) keep
+replacing. Measured cost: a declared coverage serialises to 165 bytes (`lite`
+search) up to 821 bytes (place details), about 18 KB on a registry of 47 places —
+some 5 % of the 350 KB registry measured above; a `card_reading` copies a reading
+only when a narrower one followed it in the same turn. Guards:
+`test_registry_merge.py` (the door), `test_registry_merge_door_guard.py` (AST
+tripwire on raw merges — it reads names, so the reducer is held by its
+behaviour), `test_react_registry_merge.py`, `test_read_epochs.py`,
+`test_registry_coverage_declared.py` (each producer declares what its client
+was asked for), `test_places_batch_details.py` (the production sequence, both
+orders, rendered).
+
+Two defects seen on the way, fixed beside it. `_collect_updates` copied
+`semantic_source_revision` « last write wins » across parallel calls, so a read
+listed after an effect of the same batch carried the state's revision back to
+its pre-effect value: the batch now leaves its latest effect's revision and
+cutoff as one pair (ADR-335 amendment 2026-12-04). The epoch still reads
+`valid_after`, which a read never writes. And the Google contacts listing's first
+page was cached under the account alone, so a page read with the listing's few
+fields, or a few people, answered a request for more; its key now names the
+request (`ContactsCache.get_list(..., request=...)`,
+`test_contacts_list_cache_identity.py`), and every invalidation pattern already
+reaches the variants.
+
 ---
 
 **Fin de ADR-022** - LangGraph State & Checkpointing Decision Record.

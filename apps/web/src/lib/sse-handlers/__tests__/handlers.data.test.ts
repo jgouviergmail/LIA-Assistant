@@ -1,15 +1,11 @@
 /**
- * sse-handlers — side-channel data events: LARS registry updates and debug
- * panel metrics (initial + supplementary merge).
+ * sse-handlers — side-channel data events: LARS registry updates.
+ * Retired diagnostic chunks are covered by debug/chat-isolation.test.ts.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-import {
-  handleRegistryUpdate,
-  handleDebugMetrics,
-  handleDebugMetricsUpdate,
-} from '@/lib/sse-handlers/handlers';
+import { handleRegistryUpdate } from '@/lib/sse-handlers/handlers';
 import { logger } from '@/lib/logger';
 import type { ChatStreamChunk } from '@/types/chat';
 import { buildHandlerContext, dispatchedOfType } from './context-fixture';
@@ -146,80 +142,5 @@ describe('handleRegistryUpdate', () => {
       'chat_registry_items_set_aside',
       expect.objectContaining({ unknown_kinds: ['HOLOGRAM'], malformed: 0 })
     );
-  });
-});
-
-describe('handleDebugMetrics', () => {
-  const metrics = {
-    query_info: { original_query: 'what is the weather?' },
-    routing_decision: { route_to: 'weather_agent' },
-  };
-
-  it('sets current metrics AND appends a history entry with the original query', () => {
-    const { context, dispatch } = buildHandlerContext();
-
-    handleDebugMetrics(
-      { type: 'debug_metrics', content: '', metadata: metrics } as ChatStreamChunk,
-      context
-    );
-
-    expect(dispatchedOfType(dispatch, 'DEBUG_METRICS_SET')).toEqual([{ metrics }]);
-    const historyPayloads = dispatchedOfType(dispatch, 'DEBUG_METRICS_ADD_TO_HISTORY') as Array<{
-      entry: { id: string; query: string; timestamp: Date };
-    }>;
-    expect(historyPayloads).toHaveLength(1);
-    expect(historyPayloads[0].entry.query).toBe('what is the weather?');
-    expect(historyPayloads[0].entry.id).toBeTruthy();
-    expect(historyPayloads[0].entry.timestamp).toBeInstanceOf(Date);
-  });
-
-  it('labels the history entry "Unknown query" when query_info is absent', () => {
-    const { context, dispatch } = buildHandlerContext();
-
-    handleDebugMetrics(
-      { type: 'debug_metrics', content: '', metadata: { routing_decision: {} } } as ChatStreamChunk,
-      context
-    );
-
-    const historyPayloads = dispatchedOfType(dispatch, 'DEBUG_METRICS_ADD_TO_HISTORY') as Array<{
-      entry: { query: string };
-    }>;
-    expect(historyPayloads[0].entry.query).toBe('Unknown query');
-  });
-
-  it('dispatches nothing when the metadata payload is absent', () => {
-    const { context, dispatch } = buildHandlerContext();
-
-    handleDebugMetrics(
-      { type: 'debug_metrics', content: '', metadata: undefined } as ChatStreamChunk,
-      context
-    );
-
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-});
-
-describe('handleDebugMetricsUpdate', () => {
-  it('dispatches the supplementary metrics merge', () => {
-    const { context, dispatch } = buildHandlerContext();
-    const update = { journal_extraction: { entries: 3 } };
-
-    handleDebugMetricsUpdate(
-      { type: 'debug_metrics_update', content: '', metadata: update } as ChatStreamChunk,
-      context
-    );
-
-    expect(dispatchedOfType(dispatch, 'DEBUG_METRICS_UPDATE')).toEqual([{ metrics: update }]);
-  });
-
-  it('dispatches nothing without a payload', () => {
-    const { context, dispatch } = buildHandlerContext();
-
-    handleDebugMetricsUpdate(
-      { type: 'debug_metrics_update', content: '', metadata: undefined } as ChatStreamChunk,
-      context
-    );
-
-    expect(dispatch).not.toHaveBeenCalled();
   });
 });

@@ -43,6 +43,14 @@ updates:
       - dependencies
       - javascript
     groups:
+      # First, so that it wins over the group below: vitest and its `@vitest/*`
+      # companions move as ONE pull request, majors included. A coverage provider
+      # one major away from its runner cannot pass, and each alone was red
+      # (#332 and #334, vitest 5, 2026-11-23).
+      vitest:
+        patterns:
+          - vitest
+          - "@vitest/*"
       minor-and-patch:
         update-types:
           - minor
@@ -93,6 +101,17 @@ updates:
       e2e:
         patterns:
           - "*"
+    # The two holds of the workspace, for the same reasons and under the same
+    # dated acceptances (one compiler and one Node line for the whole repository):
+    # without them the group above proposed TypeScript 7 and @types/node 26 here
+    # while the workspace held them back (#325, 2026-11-10).
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
 
   # Docker images built from a Dockerfile
   - package-ecosystem: docker

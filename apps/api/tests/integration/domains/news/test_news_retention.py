@@ -1,6 +1,7 @@
 """Expiry removes feed words, preserves copies and cannot renew old publisher identities."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from email.utils import format_datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -10,8 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.config import settings
 from src.domains.news.library import NewsLibrary
 from src.domains.news.lifecycle import expire_articles, purge_source_commands, purge_tombstones
-from src.domains.news.models import NewsArticle, NewsArticleRevision, NewsSource, NewsSourceCommand
+from src.domains.news.models import (
+    NewsArticle,
+    NewsArticleRevision,
+    NewsPreferences,
+    NewsSource,
+    NewsSourceCommand,
+)
 from src.domains.news.repository import NewsRepository
+from src.domains.news.sources.discovery import DiscoveryCandidate
+from src.domains.news.sources.parsing import parse_public_feed
 from src.domains.news.sources_service import NewsSourcesService
 from tests.helpers.committed_users import commit_owner
 from tests.integration.domains.news.test_storage import NOW, candidate, person
@@ -88,6 +97,65 @@ async def test_tombstones_need_expiry_absence_and_a_successful_recent_source_rea
     await db_session.flush()
     assert await purge_tombstones(db_session, now=later) == 1
     assert await db_session.scalar(select(func.count()).select_from(NewsArticle)) == 0
+
+
+def _dated_feed(items: list[tuple[str, datetime | None]]) -> DiscoveryCandidate:
+    """A feed whose items carry the publication instants given, or none."""
+    entries = "".join(
+        f"<item><guid>{guid}</guid><title>Report {guid}</title>"
+        "<description>A report the source published.</description>"
+        + (f"<pubDate>{format_datetime(at)}</pubDate>" if at is not None else "")
+        + "</item>"
+        for guid, at in items
+    )
+    body = (
+        '<rss version="2.0"><channel><title>Archive</title><link>https://example.org</link>'
+        f"{entries}</channel></rss>"
+    ).encode()
+    url = "https://example.org/archive"
+    return DiscoveryCandidate(url, parse_public_feed(body, source_url=url, fetched_at=NOW))
+
+
+async def test_an_item_published_before_every_horizon_is_never_created(
+    db_session: AsyncSession,
+) -> None:
+    """A source's archive is no news: never shown, translated nor judged (amendment (n)).
+
+    Measured in production (2026-12-03): one feed listed its 1,442 items back to 2015, and
+    every one of them was translated and judged, 769 published more than a year before.
+    """
+    owner = await person(db_session)
+    horizon = timedelta(days=settings.news_retention_days)
+    feed = _dated_feed(
+        [
+            ("recent", NOW - timedelta(days=1)),
+            ("archive", NOW - horizon - timedelta(days=1)),
+            ("undated", None),
+        ]
+    )
+    source = await NewsSourcesService(db_session).subscribe_source(
+        owner.id, feed, command_id=uuid4()
+    )
+    repo = NewsRepository(db_session)
+    claim = await repo.claim_source(source.source_id, now=NOW)
+    assert claim is not None
+
+    ingested = await repo.apply_article_batch(claim, feed.feed, fetched_at=NOW)
+
+    # The recent item and the one whose source gives no date; never the archive.
+    assert ingested.created == 2
+    assert await db_session.scalar(select(func.count()).select_from(NewsArticle)) == 2
+
+    # A subscriber who keeps articles longer brings the archive within the horizon.
+    db_session.add(
+        NewsPreferences(user_id=owner.id, retention_days=settings.news_retention_days * 2)
+    )
+    later = NOW + timedelta(minutes=1)
+    claim = await repo.claim_source(source.source_id, now=later)
+    assert claim is not None
+    again = await repo.apply_article_batch(claim, feed.feed, fetched_at=later)
+    assert again.created == 1
+    assert await db_session.scalar(select(func.count()).select_from(NewsArticle)) == 3
 
 
 async def test_expiry_skips_a_copy_in_flight_then_erases_only_the_original(

@@ -111,10 +111,11 @@ class TestGetLLMConfigForAgent:
         settings = MagicMock()
         config = get_llm_config_for_agent(settings, "response")
 
+        default = LLM_DEFAULTS["response"]
         assert config.temperature == 0.9
-        assert config.model == "qwen3.5-plus"  # Default preserved
-        assert config.max_tokens == 10000  # Default preserved
-        assert config.provider == "qwen"  # Default preserved
+        assert config.model == default.model  # Default preserved
+        assert config.max_tokens == default.max_tokens  # Default preserved
+        assert config.provider == default.provider  # Default preserved
 
 
 @pytest.mark.unit

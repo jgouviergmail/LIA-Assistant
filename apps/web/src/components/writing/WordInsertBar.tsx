@@ -6,16 +6,19 @@ import { RetryButton } from '@/components/ui/retry-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  BarChart3,
   ImagePlus,
   RectangleHorizontal,
   RectangleVertical,
   Table,
+  WandSparkles,
   type LucideIcon,
 } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { PageOrientation } from '@/lib/writing/native-editor';
-import type { WritingSelection } from '@/types/writing';
+import type { WritingFigureKind, WritingSelection } from '@/types/writing';
+import { WordFigurePanel, type FigureControls } from './WordFigurePanel';
 import { WordInsertionContext, type WordInsertionActions } from './WordInsertionContext';
 import { formatNumber } from '@/lib/format';
 
@@ -114,28 +117,151 @@ export function WordInsertBar({
 }
 
 /**
- * What is placed in a Word document (a picture, a table) and how its pages stand: icons that
- * continue the row of formatting tools they are given to. The table asks its size in a line
- * that opens under that row, and a failed insertion is told there.
+ * Which figure's line is open under the row: the one the person opened, else the one a figure
+ * under way, kept or refused keeps open — what it says is never hidden.
+ */
+function useFigureLine(figures: FigureControls | undefined, onOpen: () => void) {
+  const [asked, setAsked] = useState<WritingFigureKind | null>(null);
+  const moving = figures && figures.state.phase !== 'idle' ? figures.state.kind : null;
+  const shown = asked ?? moving;
+  return {
+    shown,
+    close: () => setAsked(null),
+    toggle: (kind: WritingFigureKind) => {
+      onOpen();
+      setAsked(shown === kind ? null : kind);
+      if (shown === kind) figures?.onDismiss();
+    },
+  };
+}
+
+/** The two figures LIA produces, as commands of the insertion row. */
+function FigureTools({
+  lng,
+  figures,
+  shown,
+  panelId,
+  onToggle,
+}: {
+  lng: Language;
+  figures: FigureControls;
+  shown: WritingFigureKind | null;
+  panelId: string;
+  onToggle: (kind: WritingFigureKind) => void;
+}) {
+  const { t } = useTranslation(lng);
+  const kinds: readonly [WritingFigureKind, LucideIcon][] = [
+    ['image', WandSparkles],
+    ['chart', BarChart3],
+  ];
+  return kinds
+    .filter(([kind]) => kind === 'chart' || figures.imageOffered)
+    .map(([kind, icon]) => (
+      <ToolButton
+        key={kind}
+        icon={icon}
+        label={t(`writing.figure.${kind}.title`)}
+        blocked={figures.locked}
+        aria-expanded={shown === kind}
+        aria-controls={shown === kind ? panelId : undefined}
+        onClick={() => onToggle(kind)}
+      />
+    ));
+}
+
+/** The line asking a table's size, under the row. The size typed lives above: kept folded. */
+function TableSizeLine({
+  lng,
+  id,
+  insertion,
+  hint,
+  size,
+  onSize,
+  onInserted,
+}: {
+  lng: Language;
+  id: string;
+  insertion: Insertion;
+  /** Why the command waits, when it does. */
+  hint: string | undefined;
+  size: { rows: number; columns: number };
+  onSize: (size: { rows: number; columns: number }) => void;
+  onInserted: () => void;
+}) {
+  const { t } = useTranslation(lng);
+  const blocked =
+    insertion.disabled || !validTableSize(size.rows, size.columns, insertion.cellLimit);
+  return (
+    <div
+      id={id}
+      role="group"
+      aria-label={t('writing.insertion.table')}
+      className="basis-full space-y-2 rounded-lg border p-2"
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        {(['rows', 'columns'] as const).map(side => (
+          <div key={side} className="w-24 shrink-0 space-y-3">
+            <Label htmlFor={`${id}-${side}`}>{t(`writing.insertion.${side}`)}</Label>
+            <Input
+              id={`${id}-${side}`}
+              type="number"
+              min={1}
+              value={size[side]}
+              onChange={event => onSize({ ...size, [side]: Number(event.target.value) })}
+            />
+          </div>
+        ))}
+        <Button
+          type="button"
+          aria-disabled={blocked || undefined}
+          title={hint}
+          onClick={() => {
+            if (blocked) return;
+            insertion.table(size.rows, size.columns);
+            onInserted();
+          }}
+        >
+          {t('writing.insertion.insert')}
+        </Button>
+      </div>
+      {insertion.cellLimit > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t('writing.insertion.cellLimit', {
+            cells: formatNumber(insertion.cellLimit, lng),
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What is placed in a Word document (a picture, a table, a figure LIA produces) and how its
+ * pages stand: icons that continue the row of formatting tools they are given to. The table
+ * asks its size, and a figure its request, in a line that opens under that row; a failed
+ * insertion is told there.
  */
 export function WordDocumentTools({
   lng,
   hasCursor,
   insertion,
   page,
+  figures,
 }: {
   lng: Language;
   hasCursor: boolean;
   insertion: Insertion;
   page?: PageSetup;
+  /** The figures LIA produces for the document; absent where the editor offers none. */
+  figures?: FigureControls;
 }) {
   const { t } = useTranslation(lng);
   const file = useRef<HTMLInputElement>(null);
   const [sizing, setSizing] = useState(false);
-  const [rows, setRows] = useState(2);
-  const [columns, setColumns] = useState(2);
+  // One line at a time under the row: opening a figure folds the table's size.
+  const figure = useFigureLine(figures, () => setSizing(false));
+  const [size, setSize] = useState({ rows: 2, columns: 2 });
   const id = useId();
-  const valid = validTableSize(rows, columns, insertion.cellLimit);
   const cursorHint = hasCursor ? undefined : t('writing.insertion.cursor');
   // The groups are told apart by the room the row leaves between them: a line drawn between
   // two of them would be left alone at the end of a row that wraps.
@@ -177,8 +303,20 @@ export function WordDocumentTools({
           blocked={insertion.disabled}
           aria-expanded={sizing}
           aria-controls={sizing ? `${id}-table` : undefined}
-          onClick={() => setSizing(open => !open)}
+          onClick={() => {
+            figure.close();
+            setSizing(open => !open);
+          }}
         />
+        {figures && (
+          <FigureTools
+            lng={lng}
+            figures={figures}
+            shown={figure.shown}
+            panelId={`${id}-figure`}
+            onToggle={figure.toggle}
+          />
+        )}
       </div>
       {page && (
         <div
@@ -203,56 +341,27 @@ export function WordDocumentTools({
           ))}
         </div>
       )}
-      {/* A line of its own under the row. The size typed lives above it: it is kept folded. */}
       {sizing && (
-        <div
+        <TableSizeLine
+          lng={lng}
           id={`${id}-table`}
-          role="group"
-          aria-label={t('writing.insertion.table')}
-          className="basis-full space-y-2 rounded-lg border p-2"
-        >
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="w-24 shrink-0 space-y-3">
-              <Label htmlFor={`${id}-rows`}>{t('writing.insertion.rows')}</Label>
-              <Input
-                id={`${id}-rows`}
-                type="number"
-                min={1}
-                value={rows}
-                onChange={event => setRows(Number(event.target.value))}
-              />
-            </div>
-            <div className="w-24 shrink-0 space-y-3">
-              <Label htmlFor={`${id}-columns`}>{t('writing.insertion.columns')}</Label>
-              <Input
-                id={`${id}-columns`}
-                type="number"
-                min={1}
-                value={columns}
-                onChange={event => setColumns(Number(event.target.value))}
-              />
-            </div>
-            <Button
-              type="button"
-              aria-disabled={insertion.disabled || !valid || undefined}
-              title={cursorHint}
-              onClick={() => {
-                if (insertion.disabled || !valid) return;
-                insertion.table(rows, columns);
-                setSizing(false);
-              }}
-            >
-              {t('writing.insertion.insert')}
-            </Button>
-          </div>
-          {insertion.cellLimit > 0 && (
-            <p className="text-xs text-muted-foreground">
-              {t('writing.insertion.cellLimit', {
-                cells: formatNumber(insertion.cellLimit, lng),
-              })}
-            </p>
-          )}
-        </div>
+          insertion={insertion}
+          hint={cursorHint}
+          size={size}
+          onSize={setSize}
+          onInserted={() => setSizing(false)}
+        />
+      )}
+      {figures && figure.shown && (
+        <WordFigurePanel
+          // One form per figure kind: what was typed for one is not the other's.
+          key={figure.shown}
+          lng={lng}
+          id={`${id}-figure`}
+          kind={figure.shown}
+          hasCursor={hasCursor}
+          controls={figures}
+        />
       )}
       {insertion.failed && (
         <div role="alert" className="flex basis-full items-center gap-2 text-sm text-destructive">

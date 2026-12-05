@@ -132,13 +132,13 @@ def _secret_rule(credential: RunCredential) -> dict[str, Any]:
     rejecting a token-less request protects nothing — and it WOULD refuse a
     second live run on the same host that has no credential of its own.
     """
-    by_header = credential.auth_method == "header"
+    in_header = credential.auth_method != "query"
     return {
         "source": {"type": "file", "path": credential.secret_path},
         "replace": {
             "proxy_value": credential.token,
-            "match_headers": [credential.auth_name] if by_header else [],
-            "match_query": not by_header,
+            "match_headers": [credential.auth_name] if in_header else [],
+            "match_query": credential.auth_method != "header",
             "match_body": False,
             "require": False,
         },

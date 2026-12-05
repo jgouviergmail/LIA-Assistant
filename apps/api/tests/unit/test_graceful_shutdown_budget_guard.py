@@ -28,12 +28,15 @@ precisely how the first de-risking run of this fix measured a false negative.
 Every compose service running that image is summed: production, and the
 demonstrator, which runs it unmodified — and declared no period at all, so
 Docker's 10 s default would have SIGKILLed its drain midway (review 12 of
-the ADR-323 lot).
+the ADR-323 lot). The dev API is summed too, from its own compose command: it
+held 90 s against a 110 s sum until the drain learned to close what it stops
+(ADR-117 amendment 2026-12-04).
 """
 
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -42,6 +45,8 @@ import yaml
 from src.core.constants import (
     DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS,
     DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS,
+    EXECUTION_REPORT_TIMEOUT_SECONDS,
+    EXECUTION_STOP_JOIN_SECONDS,
 )
 from src.domains.radio.constants import LOOP_STOP_TIMEOUT_S
 from src.infrastructure.async_utils import BACKGROUND_TASKS_CANCEL_JOIN_TIMEOUT_S
@@ -54,6 +59,7 @@ API_DOCKERFILE = REPO_ROOT / "apps" / "api" / "Dockerfile.prod"
 API_ENTRYPOINT = REPO_ROOT / "apps" / "api" / "docker-entrypoint.sh"
 COMPOSE_PROD = REPO_ROOT / "docker-compose.prod.yml"
 COMPOSE_DEMO = REPO_ROOT / "docker-compose.demo-instance.yml"
+COMPOSE_DEV = REPO_ROOT / "docker-compose.dev.yml"
 
 # Every compose service that runs the production image — its CMD, hence its
 # connection wait, and its lifespan drains.
@@ -94,6 +100,24 @@ def _service(compose_path: Path, service: str) -> dict[str, object]:
     definition = (compose.get("services") or {}).get(service)
     assert isinstance(definition, dict), f"{compose_path.name} has no {service} service"
     return definition
+
+
+def _lifespan_drain_seconds() -> float:
+    """Every bounded wait of the lifespan shutdown, in the order it runs.
+
+    The drain of the executions a worker holds — the wait for their own end, then
+    the stop and join of those still running (ADR-117 amendment 2026-12-04) —,
+    generic tasks and the join of those it cancelled (A05), the radio's session
+    loops (ADR-324), and the last read of what the worker leaves open.
+    """
+    return (
+        DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS
+        + EXECUTION_STOP_JOIN_SECONDS
+        + DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS
+        + BACKGROUND_TASKS_CANCEL_JOIN_TIMEOUT_S
+        + LOOP_STOP_TIMEOUT_S
+        + EXECUTION_REPORT_TIMEOUT_SECONDS
+    )
 
 
 def _stop_grace_period_seconds(compose_path: Path, service: str) -> int:
@@ -144,15 +168,7 @@ class TestGracefulShutdownBudget:
         assert value is not None  # covered by the test above
         connection_wait = int(value)
 
-        # Every bounded wait of the lifespan shutdown, in the order it runs:
-        # chat producers, generic tasks and the join of those it cancelled (A05),
-        # the radio's session loops (ADR-324).
-        lifespan_drain = (
-            DEFAULT_BACKGROUND_RUNS_DRAIN_TIMEOUT_SECONDS
-            + DEFAULT_SHUTDOWN_BACKGROUND_TASKS_TIMEOUT_SECONDS
-            + BACKGROUND_TASKS_CANCEL_JOIN_TIMEOUT_S
-            + LOOP_STOP_TIMEOUT_S
-        )
+        lifespan_drain = _lifespan_drain_seconds()
         total = connection_wait + lifespan_drain + SIGKILL_SAFETY_MARGIN_SECONDS
         grace = _stop_grace_period_seconds(compose_path, service)
 
@@ -162,6 +178,27 @@ class TestGracefulShutdownBudget:
             f"stop_grace_period {grace}s: the phases are SEQUENTIAL in "
             f"uvicorn.server.Server.shutdown, so raising one means lowering the other "
             f"or raising stop_grace_period."
+        )
+
+    def test_the_dev_service_fits_the_same_budget(self) -> None:
+        """The dev API stops like production; its compose command carries the wait.
+
+        A ``docker compose up`` that recreates the API during a turn is a stop like
+        any other: a grace period shorter than the sum SIGKILLs the drain, and the
+        execution it was about to close stays occupied (ADR-117 amendment 2026-12-04).
+        """
+        command = _service(COMPOSE_DEV, "api").get("command")
+        assert isinstance(command, str), "the dev api service must declare its command"
+        value = _flag_value(shlex.split(command), "--timeout-graceful-shutdown")
+        assert (
+            value is not None and value.isdigit() and int(value) > 0
+        ), "the dev uvicorn must bound its connection wait, or the drain is never reached"
+        total = int(value) + _lifespan_drain_seconds() + SIGKILL_SAFETY_MARGIN_SECONDS
+        grace = _stop_grace_period_seconds(COMPOSE_DEV, "api")
+
+        assert total <= grace, (
+            f"dev api: shutdown budget {total}s exceeds stop_grace_period {grace}s: "
+            f"docker would SIGKILL the drain of the executions the worker holds."
         )
 
 

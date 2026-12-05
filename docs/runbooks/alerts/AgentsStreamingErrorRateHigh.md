@@ -1,5 +1,10 @@
 # AgentsStreamingErrorRateHigh - Runbook
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04. What it watched is now watched by [ChatTurnsFailing](ChatTurnsFailing.md):
+> turns that end on an error instead of an answer.
+
 **Severity**: Warning
 **Component**: Agents
 **Impact**: Degraded streaming UX, users see incomplete/broken responses

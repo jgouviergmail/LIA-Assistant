@@ -25,6 +25,7 @@ from src.core.constants import (
     ROUTINE_WEBHOOK_MAX_PENDING_DEFAULT,
     ROUTINE_WEBHOOK_MAX_PER_RUN_DEFAULT,
     ROUTINE_WEBHOOK_RATE_PER_MINUTE_DEFAULT,
+    SCHEDULED_ACTIONS_BIRTHDAY_CHECK_MINUTES_DEFAULT,
     SCHEDULED_ACTIONS_CATCH_UP_MAX_MINUTES_DEFAULT,
     SCHEDULED_ACTIONS_CATCH_UP_MAX_MINUTES_FLOOR,
     SCHEDULED_ACTIONS_CONDITION_CHECK_MINUTES_DEFAULT,
@@ -43,6 +44,7 @@ from src.core.constants import (
     SCHEDULED_ACTIONS_WEATHER_HORIZON_HOURS_DEFAULT,
     SCHEDULED_ACTIONS_WEATHER_HORIZON_HOURS_MAX,
     SCHEDULED_ACTIONS_WEATHER_MIN_PRECIPITATION_PERCENT_DEFAULT,
+    SCHEDULER_AGENDA_PUBLISH_INTERVAL_SECONDS_DEFAULT,
 )
 
 
@@ -143,7 +145,8 @@ class SchedulerSettings(BaseSettings):
         le=1440,
         description=(
             "How often a condition routine reading the person's mail, tasks, "
-            "calendar or documents is checked, day and night. Each routine is "
+            "calendar or documents — or LIA's own records of their News, SMS, "
+            "health measures and workboard — is checked, day and night. Each routine is "
             "phase-shifted by its own id so checks never align. Never shorter "
             "than the cache its source reads through, when it has one (the "
             "mail search: the effective interval is the larger of the two). "
@@ -164,6 +167,20 @@ class SchedulerSettings(BaseSettings):
             "low: the watched sites see more requests, and a page that changes "
             "constantly reaches the daily cap of runs sooner. Symptom if too high: "
             "a change (a price, a stock) is announced later."
+        ),
+    )
+
+    scheduled_actions_birthday_check_minutes: int = Field(
+        default=SCHEDULED_ACTIONS_BIRTHDAY_CHECK_MINUTES_DEFAULT,
+        ge=60,
+        le=1440,
+        description=(
+            "How often a birthday routine reads the person's contact book "
+            "(ADR-322 amendment 2026-12-04). A birthday changes with the day: "
+            "the book is read a few times a day, never every ten minutes. "
+            "Symptom if too low: one provider read of the whole book per check "
+            "for an answer that cannot have changed. Symptom if too high: a "
+            "birthday is announced later in its day."
         ),
     )
 
@@ -384,6 +401,18 @@ class SchedulerSettings(BaseSettings):
             "wait for the next run, armed at once. Symptom if too low: a burst "
             "takes many runs (and many answers) to drain. Symptom if too high: "
             "one run reads a long context of calls."
+        ),
+    )
+
+    scheduler_agenda_publish_interval_seconds: int = Field(
+        default=SCHEDULER_AGENDA_PUBLISH_INTERVAL_SECONDS_DEFAULT,
+        ge=15,
+        le=600,
+        description=(
+            "How often the scheduler's leader publishes the jobs' agenda for the "
+            "administration (ADR-046 amendment 2026-12-04); a snapshot outlives "
+            "three publications. Symptom if too high: a next run shown already "
+            "past for longer, and a stopped leader said later."
         ),
     )
 

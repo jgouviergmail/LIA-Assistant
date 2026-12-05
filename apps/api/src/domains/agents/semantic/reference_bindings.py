@@ -14,7 +14,9 @@ from src.domains.agents.semantic.schema_paths import SchemaBudget
 _REFERENCE = re.compile(r"\$(steps|context)\.([A-Za-z_][A-Za-z_0-9]*)(\..+)")
 _PATH_PART = re.compile(r"([A-Za-z_][A-Za-z_0-9]*)((?:\[\d+\])*)")
 _FIELD = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
-_REFERENCE_PARSER = Environment()
+# Parses, never renders. Escaping is on all the same: it changes nothing a parse returns,
+# and an environment that could emit raw markup would be one reuse away from doing it.
+_REFERENCE_PARSER = Environment(autoescape=True)
 
 
 def _access_suffix(node: nodes.Getattr | nodes.Getitem) -> str | None:

@@ -2,7 +2,7 @@
 
 Reads a TTS slot's override from :class:`LLMConfigOverrideCache` (merged with
 :data:`LLM_DEFAULTS`) and instantiates the matching client (Edge / OpenAI /
-ElevenLabs / Gemini / Fish Audio). The chat's voice comments read ``voice_tts``; another
+ElevenLabs / Gemini / Fish Audio / Ollama). The chat's voice comments read ``voice_tts``; another
 surface names its own slot. The voice IDs and provider-specific tuning (speed,
 response_format, rate, pitch, volume, voice_settings, …) live in the override's
 ``provider_config`` JSONB blob — see ADR-081.
@@ -30,8 +30,8 @@ Shape of the JSONB blob (all keys optional):
 }
 ```
 
-A provider no client serves or a missing key: a STRICT caller gets a
-:class:`TTSProviderError` and chooses what to do; a lenient caller (the chat's
+A provider no client serves, a missing key or a missing server address: a STRICT
+caller gets a :class:`TTSProviderError` and chooses what to do; a lenient caller (the chat's
 voice comments, which must keep speaking) gets Edge, and the substitution is
 logged. Nothing substitutes an engine for a strict caller. A substituted client
 travels WITH the configuration it was built from (:func:`serve_tts`): the
@@ -47,6 +47,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 import structlog
 
+from src.core.constants import OLLAMA_PROVIDER_NAME, OLLAMA_TTS_DEFAULT_VOICE
 from src.core.llm_agent_config import LLMAgentConfig
 from src.core.llm_config_helper import merge_config
 from src.domains.llm_config.cache import LLMConfigOverrideCache
@@ -54,15 +55,16 @@ from src.domains.llm_config.constants import LLM_DEFAULTS
 from src.domains.voice.client import EdgeTTSClient
 from src.domains.voice.elevenlabs_tts_client import ElevenLabsTTSClient
 from src.domains.voice.exceptions import TTSProviderError
-from src.domains.voice.families import TTS_FAMILIES, TtsBilling, family_of
+from src.domains.voice.families import TTS_FAMILIES, TtsAccess, TtsBilling, family_of
 from src.domains.voice.fishaudio.tts_client import FishAudioTTSClient
 from src.domains.voice.gemini_tts_client import GeminiOutputFormat, GeminiTTSClient
+from src.domains.voice.ollama_tts_client import OllamaTTSClient, ollama_server_root
 from src.domains.voice.openai_tts_client import OpenAITTSClient
 from src.domains.voice.protocol import TTSClient
 
 logger = structlog.get_logger(__name__)
 
-TTSProvider = Literal["edge", "openai", "elevenlabs", "gemini", "fishaudio"]
+TTSProvider = Literal["edge", "openai", "elevenlabs", "gemini", "fishaudio", "ollama"]
 
 #: The chat's voice-comment slot — the default for every legacy caller.
 DEFAULT_TTS_SLOT = "voice_tts"
@@ -113,6 +115,9 @@ class TTSConfig:
     # Fish Audio-specific: the latency/quality trade-off, and how a request travels.
     latency: str | None = None
     transport: str | None = None
+    # The slot's own bound of one request, as the admin form shows it. Read by
+    # the engine the instance runs itself (Ollama): its speed is its hardware's.
+    timeout_seconds: float | None = None
     extras: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -172,6 +177,7 @@ def tts_config_from_effective(effective: LLMAgentConfig) -> TTSConfig:
         voice_settings=_dict_or_empty(extras.get("voice_settings")),
         latency=_str_or_none(extras.get("latency")),
         transport=_str_or_none(extras.get("transport")),
+        timeout_seconds=effective.timeout_seconds,
         extras=extras,
     )
 
@@ -288,15 +294,17 @@ def unservable_reason(cfg: TTSConfig) -> str | None:
         cfg: The effective configuration.
 
     Returns:
-        ``no_client`` or ``api_key_missing``; None when served.
+        ``no_client``, ``api_key_missing`` or ``address_missing``; None when served.
     """
     family = family_of(cfg.provider)
     if family is None:
         return "no_client"
-    if family.billing is not TtsBilling.FREE and not LLMConfigOverrideCache.get_api_key(
-        cfg.provider
-    ):
+    # What reaching the provider takes is DECLARED by its family, never read off
+    # its billing: a server the instance runs bills nothing and must still be found.
+    if family.access is TtsAccess.KEY and not LLMConfigOverrideCache.get_api_key(cfg.provider):
         return "api_key_missing"
+    if family.access is TtsAccess.ADDRESS and not ollama_server_root():
+        return "address_missing"
     return None
 
 
@@ -367,6 +375,10 @@ def _default_voice(provider: str, gender: Literal["male", "female"]) -> str:
             if gender == "male"
             else "eab784f1248946f3a34581aad44ce579"
         )
+    if provider == OLLAMA_PROVIDER_NAME:
+        # The checkpoint's own voice: the one every speech model has, whatever
+        # its gender — a model's named voices are the server's to list.
+        return OLLAMA_TTS_DEFAULT_VOICE
     return ""
 
 
@@ -394,6 +406,8 @@ def _instantiate_client(cfg: TTSConfig, *, gemini_output: GeminiOutputFormat = "
             speed=cfg.speed,
             transport=cfg.transport,
         )
+    if cfg.provider == OLLAMA_PROVIDER_NAME:
+        return OllamaTTSClient(model=cfg.model, timeout_seconds=cfg.timeout_seconds)
     return EdgeTTSClient(  # type: ignore[return-value]
         rate=cfg.rate,
         pitch=cfg.pitch,

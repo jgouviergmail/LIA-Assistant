@@ -14,7 +14,6 @@ import asyncio
 import time
 import uuid
 from collections.abc import AsyncGenerator
-from contextlib import suppress
 from typing import Any
 
 from langchain_core.exceptions import ContextOverflowError
@@ -51,6 +50,7 @@ from src.domains.agents.models import (
     migrate_state_to_current,
     needs_migration,
 )
+from src.domains.agents.observation_values import node_value
 from src.domains.agents.services.orchestration import overflow_replay, turn_input
 from src.domains.agents.services.orchestration.person_message import person_message
 from src.domains.agents.services.orchestration.tracking_commit import commit_tracked_spend
@@ -131,23 +131,6 @@ def _observed_duration(start_time: float) -> float:
     return duration
 
 
-class GraphChunk:
-    """
-    Raw graph execution event.
-
-    Types:
-    - node: Node execution started
-    - edge: Edge traversal
-    - tool_call: Tool invocation
-    - tool_result: Tool result
-    - end: Graph execution finished
-    """
-
-    def __init__(self, event_type: str, data: dict[str, Any]):
-        self.type = event_type
-        self.data = data
-
-
 class OrchestrationService:
     """
     Service for graph execution and state management.
@@ -158,70 +141,6 @@ class OrchestrationService:
     - Create initial state for new conversations
     - Inject tool dependencies into execution context
     """
-
-    async def execute_graph(
-        self,
-        graph: Any,  # CompiledGraph
-        input_state: MessagesState,
-        runnable_config: RunnableConfig,
-    ) -> AsyncGenerator[GraphChunk]:
-        """
-        Execute LangGraph and yield raw events.
-
-        Args:
-            graph: Compiled LangGraph instance
-            input_state: Initial graph state
-            runnable_config: LangGraph configuration (thread_id, checkpointer, etc.)
-
-        Yields:
-            GraphChunk: Raw graph events (node, edge, tool_call, etc.)
-
-        Example:
-            >>> async for chunk in service.execute_graph(graph, state, config):
-            ...     if chunk.type == "tool_call":
-            ...         print(f"Tool called: {chunk.data['tool_name']}")
-        """
-        logger.info(
-            "graph_execution_started",
-            thread_id=runnable_config.get("configurable", {}).get("thread_id"),
-            messages_count=len(input_state.get("messages", [])),
-        )
-
-        try:
-            # Execute graph with streaming
-            async for event in graph.astream_events(input_state, runnable_config, version="v2"):
-                event_type = event.get("event")
-                data = event.get("data", {})
-
-                # Dashboard 15 langgraph_streaming_events metric (non-critical)
-                with suppress(Exception):
-                    from src.infrastructure.observability.metrics_langgraph import (
-                        langgraph_streaming_events_total,
-                    )
-
-                    langgraph_streaming_events_total.labels(
-                        event_name=str(event_type or "unknown")
-                    ).inc()
-
-                # Yield graph event
-                yield GraphChunk(event_type=event_type, data=data)
-
-        except asyncio.CancelledError:
-            # Client disconnected — not an error, just log and re-raise
-            logger.info(
-                "graph_execution_cancelled",
-                thread_id=runnable_config.get("configurable", {}).get("thread_id"),
-            )
-            raise
-
-        except (TimeoutError, RuntimeError, ValueError, OSError) as e:
-            logger.error(
-                "graph_execution_error",
-                exc_info=True,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            raise
 
     async def _parse_approval_decision(
         self,
@@ -761,7 +680,7 @@ class OrchestrationService:
         # including with_structured_output() which doesn't add AIMessage to state.
         conversation_id = target.id
         user_id = target.owner_id
-        token_callback = TokenTrackingCallback(tracker, run_id)
+        token_callback = TokenTrackingCallback(tracker, run_id, observation_projector=node_value)
 
         # === Long-Term Memory: Get store for psychological profile injection ===
         # Phase 4 LangMem: Store is passed via configurable for response_node access

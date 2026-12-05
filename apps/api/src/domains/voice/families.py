@@ -1,10 +1,12 @@
 """What each speech-synthesis provider offers, declared once (the ADR-305 shape).
 
-A TTS provider differs from the next in three ways that matter to a caller:
+A TTS provider differs from the next in four ways that matter to a caller:
 how it BILLS (per character sent, per UTF-8 byte sent, per token produced, or
-not at all — :func:`billed_text_units`), which delivery CONTROLS it accepts per
-call (some only on the models measured to take them — :func:`controls_for`),
-and whether one voice speaks every language. Every reader asks this table,
+not at all — :func:`billed_text_units`), what REACHING it takes (nothing, its
+key, or the address of a server the instance runs — :class:`TtsAccess`), which
+delivery CONTROLS it accepts per call (some only on the models measured to take
+them — :func:`controls_for`), and whether one voice speaks every language.
+Every reader asks this table,
 never the provider's name: the cost recorder (a token-billed engine priced per
 character was under-billed about a hundred times, a byte-billed one priced per
 character under-bills a Chinese line three times), the delivery seam (a control
@@ -37,6 +39,21 @@ class TtsBilling(StrEnum):
     TOKENS = "tokens"
 
 
+class TtsAccess(StrEnum):
+    """What reaching a provider takes.
+
+    Declared, never read off the billing: a server the instance runs itself
+    bills nothing and still has to be found.
+    """
+
+    #: Nothing: a public engine.
+    OPEN = "open"
+    #: The provider's key, kept under the provider keys.
+    KEY = "key"
+    #: The address of a server the instance runs, kept where a key would be.
+    ADDRESS = "address"
+
+
 class TtsControl(StrEnum):
     """A delivery control a provider accepts per call."""
 
@@ -63,6 +80,7 @@ class TtsFamily:
         multilingual_voices: Whether every voice speaks every language (the
             cast then needs one voice per role, not one per role and language).
         native_format: The container the provider returns (``mp3`` or ``wav``).
+        access: What reaching it takes.
         model_controls: Controls only some of its models accept, by model-name
             prefix (a dated release inherits its model's). A control is sent to
             a model that matches and to no other: refused, it fails the WHOLE
@@ -78,6 +96,7 @@ class TtsFamily:
     controls: frozenset[TtsControl]
     multilingual_voices: bool
     native_format: str
+    access: TtsAccess = TtsAccess.KEY
     model_controls: tuple[tuple[str, frozenset[TtsControl]], ...] = ()
     dialogue_models: tuple[str, ...] = ()
     dialogue_max_voices: int | None = None
@@ -90,6 +109,7 @@ TTS_FAMILIES: Final[dict[str, TtsFamily]] = {
         controls=frozenset({TtsControl.RATE, TtsControl.PITCH, TtsControl.VOLUME}),
         multilingual_voices=False,
         native_format="mp3",
+        access=TtsAccess.OPEN,
     ),
     "openai": TtsFamily(
         provider="openai",
@@ -137,6 +157,20 @@ TTS_FAMILIES: Final[dict[str, TtsFamily]] = {
         # 400 « Reference audio too long », before any audio (5 of 5). A radio
         # debate (the anchor and three commentators) was one such take.
         dialogue_max_voices=3,
+    ),
+    # Read in the vendor's documentation and on a 0.40.16 server (2026-12-04): a
+    # speech model returns WAV or raw PCM and nothing else, at one speed, and
+    # refuses — never ignores — a control it does not take. It bills nothing: the
+    # server is the instance's. A voice names no language (``/api/show`` lists
+    # names alone), so a role takes one voice; what is spoken WELL is the
+    # checkpoint's own language (Phonon, the first such model, is English).
+    "ollama": TtsFamily(
+        provider="ollama",
+        billing=TtsBilling.FREE,
+        controls=frozenset(),
+        multilingual_voices=True,
+        native_format="wav",
+        access=TtsAccess.ADDRESS,
     ),
 }
 
@@ -215,6 +249,7 @@ def billed_text_units(provider: str, text: str) -> int | None:
 
 __all__ = [
     "TTS_FAMILIES",
+    "TtsAccess",
     "TtsBilling",
     "TtsControl",
     "TtsFamily",

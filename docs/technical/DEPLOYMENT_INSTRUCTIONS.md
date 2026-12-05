@@ -3,6 +3,12 @@
 > **Version**: 1.0
 > **Date**: 2025-11-23
 > **Updated**: 2025-12-26 (header added)
+>
+> **Status — the record of one deployment (November 2025), not a procedure.** The alert
+> file it names, `alert_rules.yml`, was never loaded once alerting came back (ADR-119) and
+> was removed on 2026-12-04: Prometheus loads `recording_rules.yml` and `alerts-core.yml`
+> and nothing else. For alerting as it runs, read [ALERTING.md](./ALERTING.md); for the
+> dashboards, [GRAFANA_DASHBOARDS.md](./GRAFANA_DASHBOARDS.md).
 
 **Issue**: #31 - Production-Ready Observability Infrastructure
 **Phase**: 3.2 - Business Metrics Deployment
@@ -169,7 +175,7 @@ Expected output for each dashboard:
 ```json
 "success"
 "app-performance"
-"/d/app-performance/01-app-performance"
+"/d/01-app-overview/01-app-performance"
 ```
 
 **Option B: Manual Import via UI**
@@ -201,14 +207,14 @@ Expected UIDs:
 For each dashboard, verify panels are displaying data:
 
 **Dashboard 01 - Application Performance**
-- URL: http://localhost:3000/d/app-performance/01-app-performance
+- URL: http://localhost:3000/d/01-app-overview/01-app-performance
 - ✅ Panel 3: "Conversation Abandonment Rate by Agent" (time series)
 - ✅ Panel 4: "Abandonment Reasons Distribution" (pie chart)
 - **Query**: Both use `business:abandonment_rate:*` recording rules
 - **Expected**: Data appears if `conversation_abandonment_total` has been instrumented
 
 **Dashboard 04 - Agents LangGraph**
-- URL: http://localhost:3000/d/agents-langgraph/04-agents-langgraph
+- URL: http://localhost:3000/d/07-agents-pipeline/04-agents-langgraph
 - ✅ Panel 606: "Top 10 Tools by Usage" (bar chart)
 - ✅ Panel 607: "Tool Success Rate by Agent" (gauge)
 - ✅ Panel 608: "Token Efficiency by Node" (stat panels)
@@ -216,15 +222,15 @@ For each dashboard, verify panels are displaying data:
 - **Expected**: Data appears if tool usage metrics instrumented
 
 **Dashboard 03 - Business Metrics**
-- URL: http://localhost:3000/d/business-metrics/03-business-metrics
+- URL: http://localhost:3000/d/09-conversations-users/03-business-metrics
 - ✅ Panels HITL: "HITL Interaction Breakdown", "HITL Approval Rate by Agent"
 - **Query**: Use `business:hitl_usage:*`, `business:hitl_approval_rate:*`
 - **Expected**: Data appears if HITL metrics instrumented
 
 **Dashboard 05 - LLM Tokens Cost**
-- URL: http://localhost:3000/d/llm-tokens-cost/05-llm-tokens-cost
+- URL: http://localhost:3000/d/05-llm-tokens-cost/05-llm-tokens-cost
 - ✅ Panel 14: "Token Efficiency Heatmap: Node × Agent" (heatmap)
-- **Query**: Use `business:token_efficiency:avg_5m_by_node_agent`
+- **Query**: Use `business:token_efficiency:avg_5m_by_node_agent` (rule removed on 2026-12-03: no panel read it any more)
 - **Expected**: Heatmap shows efficiency ratios per node/agent combination
 
 ---

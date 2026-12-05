@@ -152,6 +152,11 @@ async def test_transcribe_omits_language_code_when_unsupported(mock_async_client
     assert b'name="language_code"' not in body
     assert b'name="model_id"' in body  # sanity: other fields still there
 
+    # An account's language is kept as ``zh-CN``: compared raw to the two-letter
+    # codes, it was never a hint — it reaches the vendor as ``zh``.
+    await service.transcribe_pcm_int16_async(_DUMMY_PCM, language="zh-CN")
+    assert b'name="language_code"\r\n\r\nzh\r\n' in mock_async_client["calls"][-1]["body"]
+
 
 @pytest.mark.asyncio
 async def test_transcribe_passes_language_when_supported(mock_async_client):

@@ -20,7 +20,7 @@ To look before you leap, `./install.sh --check-only` checks the machine without 
 It asks its questions — in English or French — then does the whole job in one pass:
 • generates a private configuration and the folders it needs
 • builds the application, or fetches prebuilt images, and validates the settings before starting anything
-• starts the stack: the database is migrated and the reference data — personalities, model catalogue and prices, default configuration — is loaded in a single transaction, all or nothing
+• starts the stack: the database is migrated and the reference data — personalities, the model catalogue and its prices — is loaded in a single transaction, all or nothing, and the models start from the configuration the project's own production runs
 • creates your administrator account and stores your provider keys encrypted
 • restarts the server so every process uses them, runs a verifier, and prints a report containing no secret
 
@@ -113,12 +113,12 @@ Never set `APPLY_SEEDS=true` for an upgrade: the reference data deletes before i
 
 Partly. Here is exactly where the line is.
 
-**✅ On your own hardware:** every model role — routing, planning, answering, agents — can run on a model served by your own Ollama server, set role by role in **Settings › Administration › LLM Configuration**. Dictation is transcribed on the server itself.
+**✅ On your own hardware:** every model role — routing, planning, answering, agents — can run on a model served by your own Ollama server, set role by role in **Settings › Administration › LLM Configuration**. Dictation is transcribed on the server itself, and your Ollama server can read answers aloud with a speech model.
 
 **☁️ Still online:**
 • the guided installer asks for an Anthropic and a DeepSeek key, because the shipped configuration uses them; you can move every role to Ollama afterwards
 • searches by meaning — memory recall, knowledge spaces, the journal — use Google's embedding service
-• spoken answers come from online voice services, the default one free and without a key
+• spoken answers otherwise come from online voice services, the default one free and without a key
 • web search, weather, maps and the connectors you link are online services by nature
 
 A fully offline installation is therefore not possible; one whose conversations are written by models on your own hardware is.

@@ -172,3 +172,101 @@ Guards: on PostgreSQL `tests/integration/domains/conversations/test_origin_publi
 `tests/unit/infrastructure/scheduler/test_scheduled_action_notices.py`; in the browser
 `useChatServerSync.elsewhere.test.ts`, `notification-discussion.test.ts`,
 `useNotifications.helpers.test.ts` and the journey `e2e/smoke/chat-return-elsewhere.spec.ts`.
+
+## Amendment 2026-12-04 — PostgreSQL attests a dead worker, and whoever needs what it held frees it
+
+**Measured.** A worker that stops cleanly closes what it holds (the ADR-117 amendment of the same
+day). One killed outright — SIGKILL after the stop grace period, the out-of-memory killer, a
+segfault, a power cut — runs no close, and every durable claim it held kept its resource: the
+account's turn (a reset refused with 409, a page that reattached to a dead run), its Live session
+and an instance awake slot, its coaching or training slot, and the file writes an account's erasure
+waits for — each until an operator ran a recovery command a self-hosting person does not know. On
+PostgreSQL 16, a session lock held by a process that is then killed is released by the server
+22 ms after the signal: the kernel closes the process's sockets, the server ends its session.
+That is not a delay read as a death; it is the server stating that the session no longer exists.
+
+**Decision.**
+
+- **Each worker boot holds a session lock for its whole life**
+  (`infrastructure/database/worker_liveness.py`), on a connection of its own, in a key space of
+  its own (two int4, which no bigint key of the application's other advisory locks can overlap).
+  Every acquisition is a TRY: a session waiting on an advisory lock holds a snapshot that
+  `CREATE INDEX CONCURRENTLY` waits for. The connection belongs to no pool (a pool's reset unlocks
+  every advisory lock), runs in autocommit and holds no transaction, sets no idle cut and asks the
+  server for TCP keepalives. Once the lock is taken the connection is never used again: each
+  period the holder asks the SERVER, from the application's pool, whether its key is still held,
+  and takes a lock reported free back at once, under the same boot. A question nobody answered
+  changes nothing, so a frozen event loop or a slow server never ends the session.
+- **The server attests each claim when it is created**, in the creating transaction: whether the
+  creating boot holds its lock at that instant. `conversation_executions.liveness_attested`
+  (migration `e8d1c4a7b902`); `conversation_reservation_work`, `focus_executions`,
+  `training_executions`, `account_file_writers`, `rag_file_intents` and
+  `attachments.io_liveness_attested` (migration `2185e268af17`). Rows written before this release,
+  or by a boot that had lost its session, read false and keep the operator: a rolling deployment
+  never reads an old worker's work as orphaned.
+- **A death is attested at one door** (`worker_liveness.dead_boots`), and only by a worker that
+  cannot itself be the one cut off: never its own boot; only while the server attests its own
+  lock in the same transaction; and only once its holder has held that lock without a loss for
+  `WORKER_LIVENESS_SETTLE_PERIODS` periods. A server restart frees every lock at once; a living
+  holder takes its own back within four periods of the server answering again, so none is read
+  dead before it had that time. The reading takes the key SHARED for its transaction, so two
+  concurrent readings of one dead boot both read it gone. Outside the door, only the code that
+  creates a claim reads a lock (`test_orphan_work_guard.py`).
+- **Whoever needs what a claim holds frees it** — no sweep, no age — with the operator's own
+  transition, for the attested claims of dead boots alone, in a transaction of its own taken
+  before the caller holds any lock, owned through cancellation and never raising
+  (`worker_liveness.recover_or_leave`):
+
+  | Claim | Who needs it | What is done |
+  |---|---|---|
+  | a turn | the account's next admission; a reset or deletion of one of its discussions; its erasure | `orphan_recovery`: quarantined and committed under the owner lock, its Redis writes revoked, closed and settled (`execution_release.close_quarantined`, the operator's door) WITHOUT reading the lock again |
+  | a Live contribution | the next Live start or reset (`prepare_live_retirement`), a training Live start or run, the erasure; a start or wake finding every awake slot taken (`make_room_for_live`) | `live_orphans`: the dead contributions closed; the reservation closed when it was closing, quarantined, or never finished opening — nobody received that session; a running session otherwise keeps its browser and gives back only a slot whose release was requested; its Redis record released after the commit |
+  | a coaching or training slot | the account's next request, before it reserves; any account's when the instance is full | the operator's `close_stopped_worker` transition (`operator_closed` stays false: no operator attested it) |
+  | an upload, a writer of the account's directory, a RAG path | the account's erasure (`AccountCleanupPort.release_orphan_work`, before any lock); a RAG cleanup, within the spaces it waits for (all of them for the maintenance sweep) | `account_cleanup_runtime.release_dead_file_work`, `file_lifecycle.release_dead_file_effects`: an upload becomes a failed one, a writer is released, a path is retired — kept when its document was published |
+
+- **Reading writes nothing**: the account's occupancy reads as none when its turn was left by a
+  dead attested boot (`snapshot_for_owner`), so the interface no longer reattaches to it.
+- **Told**: `lia_orphan_work_recovered_total{work}` (`OrphanWork`, every kind exported at zero and
+  counted somewhere, guarded), the event `orphan_work_recovered`, a panel, and the alert
+  `OrphanWorkRecovered` — each recovery is a worker that died mid-work, whose cause is an
+  operator's question. `ORPHAN_WORK_RECOVERY_ENABLED` (on by default) removes every recovery,
+  never the lock or the attestations, so switching it on later covers the work already under way.
+
+**What does not change.** A death is still never inferred from a delay: this is the end of a
+session, attested by the server. An unknown stop still goes to recovery: a claim nobody attested,
+and a worker alive but blocked (its session exists), keep the operator path — so does a Live
+contribution a LIVING worker quarantined as « unknown ». The proof is that the SESSION is gone,
+not that the process is. Safety rests on the fences already in place: a freed turn refuses every
+guarded write and heartbeat of its former owner; a freed slot its dispatch, publication and close;
+a closed contribution every later act on the session; a freed file claim its publication. A false
+reading interrupts work and never lets two writers share a resource — except for bytes a writer
+puts on disk outside the database: a writer cut from its liveness session alone, past the settle
+time, could still finish a file after its claim was freed. No such cut was ever observed: it needs
+that one connection lost while the process keeps working, longer than its holder's next period.
+
+**Lost.** An operator's chance to look before an attested claim is released. It protected nothing
+more than this: the operator's transitions reconcile no provider outcome either, and the recovery
+records `provider_outcome="unresolved"` as they do.
+
+**Costs and constraints.** One persistent PostgreSQL connection per worker (two while a lost
+session is not yet ended), in the connection budget and its floor, and one short reading per
+period on the pool. Each claim's creation reads one lock in its own transaction. A worker attests
+no death during its first settle time (`WORKER_LIVENESS_SETTLE_PERIODS` periods of
+`WORKER_LIVENESS_CHECK_SECONDS`): a person who asks within that time after a restart meets the
+occupant as before, and the next ask frees it. A transaction-pooling PgBouncer cannot
+carry a session lock: the liveness connection must reach PostgreSQL directly.
+
+Proved on real PostgreSQL and Redis: the door (`test_dead_boots_door.py`: no holder, not settled,
+its own lock reported free, switched off, a lost lock taken back at once and settling anew, an
+unanswered question leaving the lock as it was); each kind — a turn
+(`tests/integration/infrastructure/streaming/test_orphan_recovery.py`, a real process killed
+outright in `test_orphan_recovery_process.py`, and the incident's own route in
+`test_orphan_recovery_reset.py`: the Main's reset answers 200 again, its 409 back with the
+recovery switched off), a Live session (`test_live_orphans.py`), a coaching slot
+(`test_focus_orphans.py`), a training slot (`test_training_orphans.py`), file work
+(`test_file_work_orphans.py`) — each with a living boot untouched, an unattested claim kept, the
+former owner fenced and the switch; every safety condition broken on purpose was caught by its
+test. Guards: `test_worker_liveness_guard.py` (one door, only `pg_try_` acquisitions),
+`test_orphan_work_guard.py`, `test_worker_liveness_lifecycle.py`, `test_shutdown_order.py`,
+`test_connection_budget.py`. Design and measurements:
+[the liveness design](../superpowers/plans/2026-12-04-execution-liveness-proof-design.md).

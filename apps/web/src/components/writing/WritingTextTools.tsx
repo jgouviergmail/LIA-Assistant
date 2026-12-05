@@ -27,7 +27,8 @@ export function WritingTextTools({
   readOnly: boolean;
   selection: string;
   onSelect: (editor: HTMLTextAreaElement) => void;
-  onChange: (value: string) => void;
+  /** The field's words changed: its value and its caret are read from it. */
+  onChange: (editor: HTMLTextAreaElement) => void;
 }) {
   const { t } = useTranslation(lng);
   const [query, setQuery] = useState('');
@@ -61,8 +62,8 @@ export function WritingTextTools({
     const { value, selectionStart, selectionEnd } = field;
     if (value.slice(selectionStart, selectionEnd) !== query) return;
     field.setRangeText(replacement, selectionStart, selectionEnd, 'end');
-    onChange(field.value);
     field.focus();
+    onChange(field);
   }
 
   return (

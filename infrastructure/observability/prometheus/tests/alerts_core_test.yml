@@ -2170,3 +2170,405 @@ tests:
               summary: "The tunnel's traffic is no longer read"
               description: "The host's lia-tunnel-metrics timer has written no readable file for more than 300 seconds, or its file vanished: TunnelServerErrorRate and TunnelOriginOutagesRepeated are blind meanwhile."
               runbook: "docs/runbooks/alerts/TunnelMetricsStale.md"
+
+  # ===== PostgresConnectionsNearLimit: 180 of 200 connections held for 10 minutes =====
+  # Counted over every database: max_connections is the cluster's limit.
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_database_numbackends{datname="lia"}'
+        values: '170x15'
+      - series: 'pg_stat_database_numbackends{datname="postgres"}'
+        values: '10x15'
+      - series: 'pg_settings_max_connections{job="postgresql"}'
+        values: '200x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PostgresConnectionsNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: postgresql
+              tier: core
+            exp_annotations:
+              summary: "PostgreSQL connections near max_connections"
+              description: "90 % of PostgreSQL's max_connections have been in use for 10 minutes (threshold: 85 %). At 100 % every new connection is refused and the API fails widely, while DatabaseDown stays silent. Read which clients hold them before raising the limit."
+              runbook: "docs/runbooks/alerts/PostgresConnectionsNearLimit.md"
+  # ===== …a busy pool under the threshold stays silent =====
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_database_numbackends{datname="lia"}'
+        values: '160x15'
+      - series: 'pg_settings_max_connections{job="postgresql"}'
+        values: '200x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PostgresConnectionsNearLimit
+        exp_alerts: []
+  # ===== …and a burst that does not last stays silent (for: 10m) =====
+  - interval: 1m
+    input_series:
+      - series: 'pg_stat_database_numbackends{datname="lia"}'
+        values: '50x3 190x5 50x10'
+      - series: 'pg_settings_max_connections{job="postgresql"}'
+        values: '200x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PostgresConnectionsNearLimit
+        exp_alerts: []
+
+  # ===== LLMAPIFailureRateHigh: three model calls out of four failing, at real volume =====
+  # Linear over the whole [30m] window: 90 failures out of 120 calls.
+  - interval: 1m
+    input_series:
+      - series: 'llm_api_calls_total{model="m1", node_name="response", status="error"}'
+        values: '0+3x45'
+      - series: 'llm_api_calls_total{model="m1", node_name="response", status="success"}'
+        values: '0+1x45'
+      - series: 'llm_api_errors_total{provider="p1", error_type="api_error"}'
+        values: '0+2x45'
+      - series: 'llm_api_errors_total{provider="p1", error_type="timeout"}'
+        values: '0+1x45'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: LLMAPIFailureRateHigh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: llm
+              tier: core
+            exp_annotations:
+              summary: "Most model calls are failing"
+              description: "75 % of model calls failed over the last 30 minutes (threshold: 50 %, on at least 10 calls). Chat turns, briefings and background writers are answering from fallbacks or not at all. The kind of error says where to look: a refused key, a retired model, a provider outage, a rate limit."
+              runbook: "docs/runbooks/alerts/LLMAPIFailureRateHigh.md"
+  # ===== …every call failing BELOW the floor stays silent — this buys MIN_CALLS =====
+  # Six calls in thirty minutes, all failing: a night's stray job, not an outage.
+  - interval: 1m
+    input_series:
+      - series: 'llm_api_calls_total{model="m1", node_name="response", status="error"}'
+        values: '0+0.2x45'
+      - series: 'llm_api_errors_total{provider="p1", error_type="api_error"}'
+        values: '0+0.2x45'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: LLMAPIFailureRateHigh
+        exp_alerts: []
+  # ===== …and one call in ten failing at volume stays silent — the in-app check degrades there =====
+  - interval: 1m
+    input_series:
+      - series: 'llm_api_calls_total{model="m1", node_name="response", status="error"}'
+        values: '0+1x45'
+      - series: 'llm_api_calls_total{model="m1", node_name="response", status="success"}'
+        values: '0+9x45'
+      - series: 'llm_api_errors_total{provider="p1", error_type="rate_limit"}'
+        values: '0+1x45'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: LLMAPIFailureRateHigh
+        exp_alerts: []
+
+  # ===== InstanceSpendCeilingReached: the instance refuses model calls =====
+  # Any refusal fires (zero is the threshold). Linear over the whole [15m]
+  # window, so increase() is exactly 15.
+  - interval: 1m
+    input_series:
+      - series: 'usage_limit_check_total{result="blocked_instance_budget"}'
+        values: '0+1x20'
+      - series: 'usage_limit_check_total{result="ok"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: InstanceSpendCeilingReached
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: billing
+              tier: core
+            exp_annotations:
+              summary: "The instance's daily spend ceiling is refusing model calls"
+              description: "15 model call(s) were refused in 15 minutes because the instance's daily spend ceiling is reached, or because its ledger could not be read. Every account is paused until the next UTC day or until the ceiling is raised. The log event `instance_daily_budget_blocked` says which of the two it is."
+              runbook: "docs/runbooks/alerts/InstanceSpendCeilingReached.md"
+  # ===== …one person at their own limit is not the instance =====
+  - interval: 1m
+    input_series:
+      - series: 'usage_limit_check_total{result="blocked_instance_budget"}'
+        values: '0x20'
+      - series: 'usage_limit_check_total{result="blocked_limit"}'
+        values: '0+2x20'
+      - series: 'usage_limit_check_total{result="ok"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: InstanceSpendCeilingReached
+        exp_alerts: []
+
+  # ===== HighMemoryUsage: 90 % of a 16 GB host held for a quarter of an hour =====
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{instance="docker-host", job="node"}'
+        values: '16000000000x25'
+      - series: 'node_memory_MemAvailable_bytes{instance="docker-host", job="node"}'
+        values: '1600000000x25'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: HighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              instance: docker-host
+              job: node
+              severity: warning
+              component: host
+              tier: core
+            exp_annotations:
+              summary: "Host memory is 90 % used"
+              description: "The host has had more than 85 % of its memory in use for 15 minutes, page cache not counted (MemAvailable). Past this the kernel swaps, then kills: every container shares this memory, whatever its own limit says. Find which container grew on dashboard 03 (Memory by container) before restarting anything."
+              runbook: "docs/runbooks/alerts/HighMemoryUsage.md"
+  # ===== …the production peak of 2026-12-04 (92 % for a few minutes) stays silent =====
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{instance="docker-host", job="node"}'
+        values: '16000000000x30'
+      - series: 'node_memory_MemAvailable_bytes{instance="docker-host", job="node"}'
+        values: '4800000000x10 1280000000x5 4800000000x15'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HighMemoryUsage
+        exp_alerts: []
+  # ===== …and a busy host under the threshold stays silent however long it lasts =====
+  - interval: 1m
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{instance="docker-host", job="node"}'
+        values: '16000000000x40'
+      - series: 'node_memory_MemAvailable_bytes{instance="docker-host", job="node"}'
+        values: '3200000000x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: HighMemoryUsage
+        exp_alerts: []
+
+  # ===== ChatTurnsFailing: three turns of four fail within the hour (2026-09-14) =====
+  # Every outcome of the graph's modes exists at zero from boot (decision_recorder),
+  # so the first failure counts. Out-of-turn runs are not read.
+  - interval: 1m
+    input_series:
+      - series: 'lia_decisions_total{outcome="failed", execution_mode="react", source="user"}'
+        values: '0 0 1 2 3x30'
+      - series: 'lia_decisions_total{outcome="answered", execution_mode="react", source="user"}'
+        values: '0 0 0 0 1x30'
+      - series: 'lia_decisions_total{outcome="answered", execution_mode="direct", source="scheduled"}'
+        values: '0+10x34'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChatTurnsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: agents
+              tier: core
+            exp_annotations:
+              summary: "3 conversation turns failed in the last hour"
+              description: "3 turns run in the conversation graph ended on an error instead of an answer in the last hour (threshold: 3), more than 50 % of that hour's turns. People read an error message where the answer should be, and routines that run unattended fail with nobody to see it. The API log names the exception of each one (new_service_architecture_error, chat_run_producer_error: error_type); LLMAPIFailureRateHigh firing beside it points at the model provider."
+              runbook: "docs/runbooks/alerts/ChatTurnsFailing.md"
+  # ===== …three failures among twenty turns are noise, not an outage =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_decisions_total{outcome="failed", execution_mode="pipeline", source="user"}'
+        values: '0 0 1 2 3x30'
+      - series: 'lia_decisions_total{outcome="answered", execution_mode="pipeline", source="user"}'
+        values: '0 17x34'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChatTurnsFailing
+        exp_alerts: []
+  # ===== …two failures of two turns stay under the floor (a person retried once) =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_decisions_total{outcome="failed", execution_mode="react", source="user"}'
+        values: '0 0 1 2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChatTurnsFailing
+        exp_alerts: []
+  # ===== …and background runs failing are not conversation turns =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_decisions_total{outcome="failed", execution_mode="direct", source="scheduled"}'
+        values: '0 5 10x30'
+      - series: 'lia_decisions_total{outcome="answered", execution_mode="react", source="user"}'
+        values: '0 1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ChatTurnsFailing
+        exp_alerts: []
+
+  # ===== CheckpointOperationsFailing: one save failed (zero is the threshold) =====
+  # Every (error_type, operation) series exists at zero from boot
+  # (instrumented_checkpointer), so the first failure counts.
+  - interval: 1m
+    input_series:
+      - series: 'checkpoint_errors_total{error_type="db_connection", operation="save"}'
+        values: '0 0 1x20'
+      - series: 'checkpoint_errors_total{error_type="timeout", operation="save"}'
+        values: '0x22'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CheckpointOperationsFailing
+        exp_alerts:
+          - exp_labels:
+              operation: save
+              severity: warning
+              component: conversations
+              tier: core
+            exp_annotations:
+              summary: "Conversation checkpoint save operations are failing"
+              description: "1 checkpoint save operation(s) failed in 15 minutes, a write refused to a reset discussion or a revoked run not counted. A failed save loses what its turn did for the next one (a question it asked, the plan it built); a failed load refuses the turn. Read checkpoint_save_failed and checkpoint_load_failed in the API log: the error type, the SQLSTATE and the table say whether it is the database, a lock or the payload."
+              runbook: "docs/runbooks/alerts/CheckpointOperationsFailing.md"
+  # ===== …the two fences are the store working: a reset discussion, a revoked run =====
+  - interval: 1m
+    input_series:
+      - series: 'checkpoint_errors_total{error_type="retired_runtime", operation="save"}'
+        values: '0 0 3x20'
+      - series: 'checkpoint_errors_total{error_type="execution_revoked", operation="save"}'
+        values: '0 1x21'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: CheckpointOperationsFailing
+        exp_alerts: []
+  # ===== …and a failure older than the window says nothing =====
+  - interval: 1m
+    input_series:
+      - series: 'checkpoint_errors_total{error_type="timeout", operation="load"}'
+        values: '0 1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CheckpointOperationsFailing
+        exp_alerts: []
+
+  # ===== OrphanWorkRecovered: one Live session freed (zero is the threshold) =====
+  # Every kind of work exists at zero from boot, so the first recovery counts, and
+  # each kind is told apart.
+  - interval: 1m
+    input_series:
+      - series: 'lia_orphan_work_recovered_total{work="live_session"}'
+        values: '0 0 1x20'
+      - series: 'lia_orphan_work_recovered_total{work="conversation_graph"}'
+        values: '0x22'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OrphanWorkRecovered
+        exp_alerts:
+          - exp_labels: {work: live_session, severity: warning, component: api, tier: core}
+            exp_annotations:
+              summary: "live_session work left by a dead worker was freed in the last hour"
+              description: "1 live_session claim(s) held by a worker that died outright were freed in the last hour, once PostgreSQL attested the worker's session gone: the resources are usable again, the work was interrupted. Find why the worker died — out-of-memory kill, segfault, SIGKILL after the stop grace period — in the container's events and the API log (orphan_work_recovered names the boot)."
+              runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+  # ===== …a counter that never moved says nothing =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_orphan_work_recovered_total{work="focus_coaching"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: OrphanWorkRecovered
+        exp_alerts: []
+  # ===== …and a recovery older than the hour says nothing =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_orphan_work_recovered_total{work="conversation_graph"}'
+        values: '0 1x90'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: OrphanWorkRecovered
+        exp_alerts: []
+
+  # ===== OAuthCallbacksRefused: three refused states of one provider within the hour =====
+  - interval: 1m
+    input_series:
+      - series: 'oauth_state_validation_total{provider="google", result="failed"}'
+        values: '0 0 1 2 3x20'
+      - series: 'oauth_state_validation_total{provider="google", result="success"}'
+        values: '0+1x24'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OAuthCallbacksRefused
+        exp_alerts:
+          - exp_labels:
+              provider: google
+              severity: warning
+              component: auth
+              tier: core
+            exp_annotations:
+              summary: "3 google OAuth callbacks refused in the last hour"
+              description: "In the last hour, at least 3 google OAuth callbacks carried a state the API does not hold (expired, already spent, forged, or another provider's), or one carried a state stored without its PKCE verifier. No token was exchanged for them. Sign-in and connector authorisations may be failing for everyone, or someone is replaying callbacks: read oauth_invalid_state, oauth_provider_mismatch and oauth_missing_code_verifier in the API log."
+              runbook: "docs/runbooks/alerts/OAuthCallbacksRefused.md"
+  # ===== …ONE state stored without its PKCE verifier is enough =====
+  - interval: 1m
+    input_series:
+      - series: 'oauth_pkce_validation_total{provider="microsoft", result="failed"}'
+        values: '0 0 1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: OAuthCallbacksRefused
+        exp_alerts:
+          - exp_labels:
+              provider: microsoft
+              severity: warning
+              component: auth
+              tier: core
+            exp_annotations:
+              summary: "1 microsoft OAuth callbacks refused in the last hour"
+              description: "In the last hour, at least 3 microsoft OAuth callbacks carried a state the API does not hold (expired, already spent, forged, or another provider's), or one carried a state stored without its PKCE verifier. No token was exchanged for them. Sign-in and connector authorisations may be failing for everyone, or someone is replaying callbacks: read oauth_invalid_state, oauth_provider_mismatch and oauth_missing_code_verifier in the API log."
+              runbook: "docs/runbooks/alerts/OAuthCallbacksRefused.md"
+  # ===== …two refused states (a person who lingered, then again) stay silent =====
+  - interval: 1m
+    input_series:
+      - series: 'oauth_state_validation_total{provider="google", result="failed"}'
+        values: '0 0 1 2x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OAuthCallbacksRefused
+        exp_alerts: []
+
+  # ===== OutOfTurnRunsFailing: a surface failing every run (production, 2026-11-24) =====
+  # Each surface exports its series at zero from its first filed run; another
+  # surface answering at volume does not dilute it: the share is per surface.
+  - interval: 1m
+    input_series:
+      - series: 'lia_out_of_turn_runs_total{surface="language_coach", outcome="failed"}'
+        values: '0 0 2 4 6x30'
+      - series: 'lia_out_of_turn_runs_total{surface="language_coach", outcome="answered"}'
+        values: '0x35'
+      - series: 'lia_out_of_turn_runs_total{surface="briefing", outcome="answered"}'
+        values: '0+10x35'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OutOfTurnRunsFailing
+        exp_alerts:
+          - exp_labels:
+              surface: language_coach
+              severity: warning
+              component: agents
+              tier: core
+            exp_annotations:
+              summary: "6 language_coach runs failed in 6 hours"
+              description: "6 runs of the surface language_coach ended on an error after they started spending, in the last 6 hours (threshold: 3), more than 25 % of its runs. What it does on request or in the background fails for everyone who uses it, and the log lines that say why are kept seven days: read that surface's failure events in the API log (error_type), and its rows in agent_decisions (route = the surface, outcome = failed)."
+              runbook: "docs/runbooks/alerts/OutOfTurnRunsFailing.md"
+  # ===== …a few failures among many runs (News titles, 14 of 341) stay under the share =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_out_of_turn_runs_total{surface="news", outcome="failed"}'
+        values: '0 14x40'
+      - series: 'lia_out_of_turn_runs_total{surface="news", outcome="answered"}'
+        values: '0 327x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OutOfTurnRunsFailing
+        exp_alerts: []
+  # ===== …and two failures of two runs stay under the floor =====
+  - interval: 1m
+    input_series:
+      - series: 'lia_out_of_turn_runs_total{surface="world_remarks", outcome="failed"}'
+        values: '0 1 2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OutOfTurnRunsFailing
+        exp_alerts: []

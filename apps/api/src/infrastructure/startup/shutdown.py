@@ -5,8 +5,10 @@ handling. Order matters:
 
 0. Let no scheduler job START (point 23): one started now would meet the
    dependencies closing under it. Jobs already running go on.
-1. Drain in-flight chat producers (ADR-117) — they need the checkpointer, DB
-   pool and Redis that are torn down below.
+1. Drain the executions this worker holds — chat producers, out-of-turn runs,
+   channel turns (ADR-117) — then stop and join what still runs: they need the
+   checkpointer, DB pool and Redis that are torn down below, and uvicorn kills
+   the worker once the lifespan returns, so a close not run by then never runs.
 2. Generic fire-and-forget background tasks, for the same reason, then the
    World arcade's computer searches that outlived their caller's deadline.
 3. Stop the scheduler (leader lock release), cancelling what still runs,
@@ -16,7 +18,11 @@ handling. Order matters:
 4. Flush/stop emitters (Prometheus multiproc, lifetime metrics, Langfuse)
    before their transports disappear.
 5. Close pools and clients; the DB closes near the end and Redis closes
-   LAST (the drain and the invalidation subscriber both depend on it).
+   LAST (the drain and the invalidation subscriber both depend on it). Just
+   before the DB, once what the worker leaves open is named, its liveness lock
+   is released with its session: PostgreSQL then attests the boot is gone, and
+   the next person who needs one of those accounts frees it (ADR-378 amendment
+   2026-12-04).
 """
 
 import asyncio
@@ -33,11 +39,18 @@ from src.domains.training.runner import drain_training_producers
 from src.infrastructure.async_utils import cancel_and_join
 from src.infrastructure.cache.redis import close_redis
 from src.infrastructure.database.session import close_db
+from src.infrastructure.debug_observation.control import stop_observers
+from src.infrastructure.startup.liveness import stop_worker_liveness
+from src.infrastructure.streaming.run_admission import (
+    drain_held_executions,
+    report_executions_left_open,
+)
 
 if TYPE_CHECKING:
     from telegram import Bot
 
     from src.domains.llm_config.jev_statistics_sink import JevStatisticsFlusher
+    from src.infrastructure.database.worker_liveness import WorkerLiveness
     from src.infrastructure.mcp.client_manager import MCPClientManager
     from src.infrastructure.scheduler.leader_elector import SchedulerLeaderElector
 
@@ -65,6 +78,8 @@ class StartupHandles:
             boot could not make ready, to cancel (None when it was ready).
         jev_statistics_flusher: This worker's JEV statistics writer, stopped after
             its last flush (None if it never started).
+        worker_liveness: This boot's liveness lock holder, released just before the
+            DB closes (None if it never started).
     """
 
     leader_elector: SchedulerLeaderElector
@@ -75,6 +90,7 @@ class StartupHandles:
     worker_memory_task: asyncio.Task[None] | None = None
     jev_statistics_flusher: JevStatisticsFlusher | None = None
     semantic_selector_recovery: asyncio.Task[None] | None = None
+    worker_liveness: WorkerLiveness | None = None
 
 
 async def stop_worker_memory_sampler(task: asyncio.Task[None] | None) -> None:
@@ -185,26 +201,19 @@ async def shutdown_application(handles: StartupHandles) -> None:
     await drain_focus_producers()
     await drain_training_producers()
 
-    # === Drain in-flight background work (ADR-117) ===
-    # Order matters: chat producers need the checkpointer, DB pool and Redis
-    # that are torn down below. Without this drain, uvicorn worker recycling
+    # === Drain the executions this worker holds (ADR-117) ===
+    # Order matters: they need the checkpointer, DB pool and Redis that are torn
+    # down below. Without this drain, uvicorn worker recycling
     # (--limit-max-requests) and docker stop kill in-flight runs (proven by
     # the 2026-07 de-risking POC: 1/30 chunks survived without drain, 30/30
-    # with it). Keep drain + generic-task timeouts below stop_grace_period.
+    # with it). What still runs at the end is stopped and joined HERE: once the
+    # lifespan returns, uvicorn re-raises the signal and nothing runs a close
+    # again (amendment 2026-12-04). Keep drain + generic-task timeouts below
+    # stop_grace_period.
     try:
-        from src.domains.agents.api.background_runner import drain_chat_producers
-
-        drained_done, drained_pending = await drain_chat_producers(
-            timeout=settings.background_runs_drain_timeout_seconds
-        )
-        if drained_pending:
-            logger.warning(
-                "chat_producers_drain_incomplete",
-                done=drained_done,
-                pending=drained_pending,
-            )
+        await drain_held_executions(timeout=settings.background_runs_drain_timeout_seconds)
     except Exception as exc:
-        logger.error("chat_producers_drain_failed", error=str(exc))
+        logger.error("held_executions_drain_failed", error_type=type(exc).__name__)
 
     # Generic fire-and-forget tasks (memory/interest extraction, warmups).
     # wait_all_background_tasks existed but was never wired — latent bug fixed
@@ -458,11 +467,23 @@ async def shutdown_application(handles: StartupHandles) -> None:
     except Exception as exc:
         logger.error("geoip_reader_close_failed", error=str(exc))
 
+    # What this worker leaves occupied, read from SQL once every close had its
+    # chance: the recovery runbook's list (ADR-378), named before the pools go.
+    try:
+        await report_executions_left_open()
+    except Exception as exc:
+        logger.error("held_executions_report_failed", error_type=type(exc).__name__)
+
+    # The boot's liveness lock goes with its session, once what it leaves open is
+    # named: from here on PostgreSQL attests this boot is gone (ADR-378 amendment).
+    await stop_worker_liveness(handles.worker_liveness)
+
     # Close database connections
     await close_db()
     logger.info("database_closed")
 
     # Stop cross-worker cache invalidation subscriber (ADR-063)
+    await stop_observers()
     if handles.cache_invalidation_task:
         try:
             handles.cache_invalidation_task.cancel()

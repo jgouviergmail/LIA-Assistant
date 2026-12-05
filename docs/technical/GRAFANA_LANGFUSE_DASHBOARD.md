@@ -1,5 +1,9 @@
 # Dashboard 14 - Langfuse LLM Observability
 
+> **2026-12-03** — the counter `langfuse_ab_test_variant` named below was removed: no code assigned a variant, so nothing ever wrote it (there is no `ab_testing` package). The A/B passages of this document describe a design that was never wired.
+>
+> **2026-12-04** — the histogram `langfuse_evaluation_score` named below was removed with its only producer, an LLM-as-judge evaluation pipeline nothing called (zero calls ever recorded in production), together with its `evaluator` model slot and the dashboard panel that read it (ADR-107 amendment 2026-12-04 (b)). The « Evaluation Scores » passages describe a design that never ran.
+
 **Version**: 1.0
 **Created**: 2025-11-23
 **Phase**: 3.1.6 - Advanced Langfuse Integration
@@ -307,10 +311,7 @@ These metrics need to be instrumented in Phase 3.1.6.3:
 langfuse_prompt_version_usage{prompt_id, version}  # Counter
 # Définie dans: src/infrastructure/observability/metrics_langfuse.py
 
-# Phase 3.1.3 - Evaluation Scores
-langfuse_evaluation_score{metric_name}  # Histogram
-langfuse_evaluation_score_bucket{metric_name, score_bucket, le}  # Histogram buckets
-# Collect in: src/infrastructure/llm/evaluation_pipeline.py::evaluate()
+# Phase 3.1.3 - Evaluation Scores: removed 2026-12-04 with the pipeline nothing called
 
 # Phase 3.1.4 - A/B Testing
 langfuse_ab_test_variant{experiment, variant}  # Counter

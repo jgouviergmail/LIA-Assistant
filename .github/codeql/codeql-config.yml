@@ -6,7 +6,11 @@ name: "CodeQL Configuration"
 #   - `infrastructure/` — entrypoints, the sandbox egress, the DevOps CLI;
 #   - `scripts/deploy`, `scripts/install`, `scripts/release` — what runs on
 #     the operator's hosts (the probes and analyses under `scripts/` do not);
-#   - the mobile shell's own scripts and config;
+#   - the mobile shell's own scripts and config, and the Android shell's Java
+#     sources for the `java-kotlin` language (`build-mode: none` in the workflow;
+#     its unit tests are set aside by `**/test/**` below, which a no-build
+#     analysis honours). The iOS shell's Swift is not analysed: it compiles only
+#     inside the Xcode project `cap add` generates, on a macOS runner;
 #   - the workflows, for the `actions` language (a workflow injection is a
 #     supply-chain hole no other language sees).
 # A local scan of HEAD with no restriction at all (2026-09-30, CodeQL 2.27.1)

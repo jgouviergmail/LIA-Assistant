@@ -22,10 +22,10 @@ Nothing new is collected here: the fields exist, they are read.
 from __future__ import annotations
 
 from decimal import Decimal
-from uuid import uuid4
 
-from src.domains.chat.service import TrackingContext
+from src.domains.chat.observation import observe_billing_record
 from src.domains.chat.tracking_records import TokenUsageRecord
+from tests.helpers.debug_observation import observing
 
 BASE = {
     "node_name": "router",
@@ -39,25 +39,18 @@ BASE = {
 }
 
 
-def _context(records: list[TokenUsageRecord]) -> TrackingContext:
-    """A context whose run records are exactly what the test handed it."""
-    ctx = TrackingContext(
-        run_id=str(uuid4()),
-        user_id=uuid4(),
-        session_id="s",
-        conversation_id=uuid4(),
-        auto_commit=False,
-    )
-    ctx._context_token = None
-    ctx._get_all_run_records = lambda: records  # type: ignore[method-assign]
-    return ctx
+def _observed(records: list[TokenUsageRecord]) -> list[dict[str, object]]:
+    with observing() as probe:
+        for record in records:
+            observe_billing_record(record, "run")
+        return [event.data for event in probe.events]
 
 
 class TestTheBreakdownCarriesWhatWasActuallySent:
     def test_it_names_the_provider_behind_the_model(self) -> None:
         # A model name does not say who served it: the same tag runs locally
         # and in the cloud, and they do not behave the same.
-        call = _context([TokenUsageRecord(**BASE, provider="ollama")]).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, provider="ollama")])[0]
 
         assert call["provider"] == "ollama"
 
@@ -65,25 +58,23 @@ class TestTheBreakdownCarriesWhatWasActuallySent:
         # `node_name` is the GRAPH node; `llm_type` is the slot an operator
         # configured. Reading one for the other sent people to the wrong row of
         # the admin screen.
-        call = _context(
-            [TokenUsageRecord(**BASE, llm_type="router_classification")]
-        ).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, llm_type="router_classification")])[0]
 
         assert call["llm_type"] == "router_classification"
 
     def test_it_carries_the_sampling_settings(self) -> None:
-        call = _context(
+        call = _observed(
             [TokenUsageRecord(**BASE, temperature=0.2, top_p=0.9, max_output_tokens=512)]
-        ).get_llm_calls_breakdown()[0]
+        )[0]
 
         assert call["temperature"] == 0.2
         assert call["top_p"] == 0.9
         assert call["max_output_tokens"] == 512
 
     def test_it_carries_the_reasoning_intent(self) -> None:
-        call = _context(
+        call = _observed(
             [TokenUsageRecord(**BASE, reasoning_level="high", reasoning_budget_tokens=4096)]
-        ).get_llm_calls_breakdown()[0]
+        )[0]
 
         assert call["reasoning_level"] == "high"
         assert call["reasoning_budget_tokens"] == 4096
@@ -93,9 +84,7 @@ class TestTheBreakdownCarriesWhatWasActuallySent:
         # under another name (an alias it resolved, a dated snapshot). The
         # panel showed only the reported one, so a configured model could not
         # be recognised in its own debug row (2026-09-24).
-        call = _context(
-            [TokenUsageRecord(**BASE, requested_model="deepseek-v4-flash")]
-        ).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, requested_model="deepseek-v4-flash")])[0]
 
         assert call["requested_model"] == "deepseek-v4-flash"
         assert call["model_name"] == BASE["model_name"]
@@ -103,24 +92,20 @@ class TestTheBreakdownCarriesWhatWasActuallySent:
     def test_it_carries_the_digest_that_correlates_two_calls(self) -> None:
         # The handle that says « these two calls were made the same way » — and
         # the one to quote when reporting a behaviour change.
-        call = _context(
-            [TokenUsageRecord(**BASE, params_digest="ab12cd34")]
-        ).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, params_digest="ab12cd34")])[0]
 
         assert call["params_digest"] == "ab12cd34"
 
 
 class TestTheBreakdownCarriesTheVerdict:
     def test_a_failed_call_says_so(self) -> None:
-        call = _context(
-            [TokenUsageRecord(**BASE, status="error", failure_kind="rate_limit")]
-        ).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, status="error", failure_kind="rate_limit")])[0]
 
         assert call["status"] == "error"
         assert call["failure_kind"] == "rate_limit"
 
     def test_a_successful_call_carries_no_failure(self) -> None:
-        call = _context([TokenUsageRecord(**BASE, status="success")]).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE, status="success")])[0]
 
         assert call["status"] == "success"
         assert call["failure_kind"] is None
@@ -131,7 +116,7 @@ class TestNothingIsInvented:
         # A default temperature printed on a call that never carried one is a
         # fact nobody measured — the panel would name a value the provider
         # never saw.
-        call = _context([TokenUsageRecord(**BASE)]).get_llm_calls_breakdown()[0]
+        call = _observed([TokenUsageRecord(**BASE)])[0]
 
         for key in (
             "provider",
@@ -151,16 +136,16 @@ class TestNothingIsInvented:
     def test_the_figures_the_panel_already_showed_are_unchanged(self) -> None:
         # This enrichment ADDS keys; a characterization guard on the ones the
         # panel already reads.
-        call = _context(
+        call = _observed(
             [TokenUsageRecord(**BASE, duration_ms=120.5, call_type="chat", sequence=3)]
-        ).get_llm_calls_breakdown()[0]
+        )[0]
 
         assert call["node_name"] == "router"
         assert call["model_name"] == "gpt-5-mini"
         assert call["tokens_in"] == 100
         assert call["tokens_out"] == 20
         assert call["tokens_cache"] == 0
-        assert call["cost_eur"] == 0.009
+        assert call["cost_eur"] == "0.009"
         assert call["duration_ms"] == 120.5
         assert call["call_type"] == "chat"
         assert call["sequence"] == 3
@@ -168,11 +153,11 @@ class TestNothingIsInvented:
     def test_every_call_of_the_run_is_described_the_same_way(self) -> None:
         # A key present on one call and absent on another makes the panel's
         # rows disagree about what a row IS.
-        calls = _context(
+        calls = _observed(
             [
                 TokenUsageRecord(**BASE, provider="openai"),
                 TokenUsageRecord(**{**BASE, "node_name": "response"}),
             ]
-        ).get_llm_calls_breakdown()
+        )
 
         assert set(calls[0]) == set(calls[1])

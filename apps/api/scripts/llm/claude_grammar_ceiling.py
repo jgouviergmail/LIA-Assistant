@@ -586,7 +586,7 @@ class Probe:
             row.verdict = "compiled"
             row.detail = str(response.stop_reason)
             row.tokens_in = usage.input_tokens or 0
-            _usd, row.cost_eur = get_cached_cost_usd_eur(
+            _, row.cost_eur = get_cached_cost_usd_eur(
                 self.model, row.tokens_in, usage.output_tokens or 0
             )
             self._learn(schema, row.tokens_in)

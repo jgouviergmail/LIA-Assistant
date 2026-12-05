@@ -412,6 +412,27 @@ class VoiceStreamCoordinator:
             )
         return chunks
 
+    def _release_progressive_voice(self) -> None:
+        """Let PATH 2 voice the answer again, unless the engine is down.
+
+        Called when the progressive voice ended early (its window ran out, or it
+        raised). PATH 2 runs only once both progressive tasks are cleared: they
+        stay referenced when the engine is down (a sentence sent once a failure
+        was known failed too, ``EngineFailureWatch``), so the answer is never
+        asked of it again — each sentence would fail on its own bound, holding
+        the account as long again. An engine that stalled, or failed one sentence
+        only, keeps its direct attempt, which itself stops once the engine is down.
+        """
+        down = any(
+            service is not None and service.engine_down
+            for service in (self._chat_voice_service, self._voice_service_parallel)
+        )
+        if down:
+            logger.info("voice_retry_refused_engine_down", run_id=self._ctx.run_id)
+            return
+        self._voice_parallel_task = None
+        self._chat_voice_drain_task = None
+
     def close_input(self) -> None:
         """Signal end-of-input to the chat-mode sentence streamer.
 
@@ -439,11 +460,16 @@ class VoiceStreamCoordinator:
         """Emit remaining voice chunks or run the sync fallback (end of stream).
 
         Priority: 1) Progressive emission during streaming (may be complete)
-                  2) PATH 1 — drain remaining queue chunks at end of stream
-                  3) PATH 2 — sync fallback if no parallel task
+                  2) PATH 1 — drain remaining queue chunks at end of stream,
+                     waiting ``voice_parallel_timeout_seconds`` at most
+                  3) PATH 2 — sync fallback if no parallel task, or if it failed
                      (2A direct TTS in chat mode, 2B Voice-LLM in agent mode)
         Skipped entirely when voice already completed during streaming, on a
         HITL interrupt, on an empty response, or when nobody is listening.
+        PATH 2 never follows an engine that went down in PATH 1: a second
+        attempt would fail sentence after sentence and hold the account as long
+        again. Neither path sends a sentence once the engine is down; a single
+        failed sentence is skipped, as it always was.
 
         Args:
             response_content: The accumulated assistant response text.
@@ -570,17 +596,15 @@ class VoiceStreamCoordinator:
                         run_id=self._ctx.run_id,
                         timeout_seconds=settings.voice_parallel_timeout_seconds,
                     )
-                    # Counted: the answer is voiced again below, and a turn whose
-                    # first voice was lost must not read as a clean one.
+                    # Counted: a turn whose first voice was lost must not read as a
+                    # clean one, whether it is voiced again below or not at all.
                     voice_fallback_total.labels(reason="timeout").inc()
                     # Cancel and await for proper cleanup (asyncio best practice)
                     active_voice_task.cancel()
                     with suppress(asyncio.CancelledError):
                         await active_voice_task
-                    # Fall through to sync generation
                     # (voice_chunk_queue needs no reset: never read again on this path)
-                    self._voice_parallel_task = None
-                    self._chat_voice_drain_task = None
+                    self._release_progressive_voice()
 
                 except Exception as parallel_error:
                     logger.warning(
@@ -589,15 +613,14 @@ class VoiceStreamCoordinator:
                         error=str(parallel_error),
                         error_type=type(parallel_error).__name__,
                     )
-                    # Fall through to sync generation
                     # (voice_chunk_queue needs no reset: never read again on this path)
-                    self._voice_parallel_task = None
-                    self._chat_voice_drain_task = None
+                    self._release_progressive_voice()
 
             # === PATH 2: Sync fallback (chat mode or parallel failed) ===
             # Skip if a chat-mode progressive streamer already synthesised the
             # audio (its drain task above is the producer,
-            # voice_complete_emitted will be True).
+            # voice_complete_emitted will be True), or if its engine is down
+            # (``_release_progressive_voice`` then keeps the tasks in the way).
             if (
                 self._voice_parallel_task is None
                 and self._chat_voice_drain_task is None
@@ -638,11 +661,14 @@ class VoiceStreamCoordinator:
                     )
 
                     try:
-                        # Direct TTS: skip voice LLM, synthesize response directly
+                        # Direct TTS: skip voice LLM, synthesize response directly;
+                        # an engine down ends the turn's voice (never sentence after
+                        # sentence on an engine that keeps failing).
                         async for audio_chunk in voice_service.stream_direct_tts(
                             text=_sanitize_text_for_tts(response_content),
                             user_language=self._ctx.user_language,
                             max_sentences=settings.voice_chat_mode_max_sentences,
+                            stop_when_engine_down=True,
                         ):
                             chunk_count += 1
                             yield _format_voice_audio_chunk(audio_chunk)

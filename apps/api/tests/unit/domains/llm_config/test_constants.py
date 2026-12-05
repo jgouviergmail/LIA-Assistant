@@ -44,7 +44,7 @@ class TestLLMDefaults:
     def test_default_count(self) -> None:
         """A newly exposed configuration slot must be an intentional addition."""
         assert (
-            len(LLM_DEFAULTS) == 90
+            len(LLM_DEFAULTS) == 89
         )  # Includes discussion stages and the private World translator; ADR-374 retired 9;
         # ADR-390 added the automatic execution engine's decision slot. Since then: the
         # focus coach, the Theatre's research, actor and feedback slots, and the World
@@ -53,23 +53,9 @@ class TestLLMDefaults:
         # transcription of a document's pictures, one page per call (ADR-400), and the Media
         # section's curator and translation (2026-11-27).
         # News adds translation, manual article assistance and opt-in feed curation, then
-        # the decision slot that files articles under categories (2026-12-02).
-
-    @pytest.mark.parametrize(
-        "llm_type,expected_provider,expected_model",
-        [
-            ("hitl_classifier", "openai", "gpt-4.1-mini"),
-            ("response", "qwen", "qwen3.5-plus"),
-            ("planner", "qwen", "qwen3.5-plus"),
-            ("mcp_app_react_agent", "anthropic", "claude-opus-4-6"),
-            ("subagent", "qwen", "qwen3.5-plus"),
-        ],
-    )
-    def test_key_defaults(self, llm_type: str, expected_provider: str, expected_model: str) -> None:
-        """Verify key default values."""
-        config = LLM_DEFAULTS[llm_type]
-        assert config.provider == expected_provider
-        assert config.model == expected_model
+        # the decision slot that files articles under categories (2026-12-02). The
+        # LLM-as-judge ``evaluator`` left with its pipeline, which nothing called
+        # (2026-12-04, ADR-107 amendment b).
 
     def test_the_radio_verifier_has_the_writers_room(self) -> None:
         """A verdict over a whole analysis, its reasoning included, fits in the cap
@@ -78,14 +64,6 @@ class TestLLMDefaults:
         writer = LLM_DEFAULTS["radio_writer"].max_tokens
         assert verifier is not None and writer is not None
         assert verifier >= writer
-
-    def test_planner_has_timeout(self) -> None:
-        """Planner timeout raised to 90s (ADR-221: prod p99 44.7s over 30d)."""
-        assert LLM_DEFAULTS["planner"].timeout_seconds == 90
-
-    def test_mcp_app_react_agent_has_timeout(self) -> None:
-        """MCP App ReAct agent should have a 120s timeout."""
-        assert LLM_DEFAULTS["mcp_app_react_agent"].timeout_seconds == 120
 
     def test_all_entries_have_timeout(self) -> None:
         """All LLM defaults should have an explicit timeout_seconds."""

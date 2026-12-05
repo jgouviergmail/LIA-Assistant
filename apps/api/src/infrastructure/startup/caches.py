@@ -354,7 +354,10 @@ def start_cache_invalidation_subscriber() -> asyncio.Task[None] | None:
             run_invalidation_subscriber,
             verify_registry_completeness,
         )
+        from src.infrastructure.debug_observation.control import prepare_observers
+        from src.infrastructure.llm.jev_debug_store import write_observed_trace
 
+        prepare_observers(write_observed_trace)
         verify_registry_completeness()
         cache_invalidation_task = asyncio.create_task(run_invalidation_subscriber())
         logger.info("cache_invalidation_subscriber_started")

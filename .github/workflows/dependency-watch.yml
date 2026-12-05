@@ -6,7 +6,8 @@ name: Dependency Watch
 # browser engine and what the repository itself mutes (an ignored advisory, an
 # allowed peer range, a held update, a dismissed alert) — every finding held
 # to a written, dated acceptance in
-# scripts/audit/dependency_watch_accepted.json. Never a pull-request gate
+# scripts/audit/dependency_watch_accepted.json — and the code-scanning alerts
+# left open, which are fixed or dismissed on GitHub. Never a pull-request gate
 # (ADR-112: a network answer must not turn a pull request red), and never a run
 # nobody reads (F9: a scheduled job is read where the owner already looks): it
 # keeps ONE issue up to date, and closes it when nothing is left to decide.
@@ -23,6 +24,10 @@ permissions:
   # repository and never comes back by itself (ADR-331, amendment 2026-11-23).
   # Without it the listing answers 403 and the run names it unread.
   vulnerability-alerts: read
+  # The code-scanning alerts left open on main are read as well: raised after a
+  # push, where no gate stands, they waited in a tab (ADR-326, amendment
+  # 2026-12-03). Same refusal without it.
+  security-events: read
 
 concurrency:
   group: dependency-watch

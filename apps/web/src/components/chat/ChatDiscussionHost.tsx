@@ -99,7 +99,7 @@ function DiscussionController({
 }: DiscussionControllerProps) {
   const { key } = slot;
   const [selection] = useState(slot.selection);
-  const chat = useChat({ selection, debugPanelVisible: showDebugPanel, visible: displayed });
+  const chat = useChat({ selection, debugPanelVisible: showDebugPanel && displayed, visible: displayed });
   const pin = useCallback(() => onPin(slot), [onPin, slot]);
   const bindings = useLiveChatBindings(chat, selection, pin);
   useLayoutEffect(() => {

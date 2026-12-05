@@ -9,15 +9,19 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-export function useMediaQuery(query: string): boolean {
+export function useMediaQuery(query: string, enabled = true): boolean {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
+      if (!enabled) return () => {};
       const mql = window.matchMedia(query);
       mql.addEventListener('change', onStoreChange);
       return () => mql.removeEventListener('change', onStoreChange);
     },
-    [query]
+    [enabled, query]
   );
-  const getSnapshot = useCallback(() => window.matchMedia(query).matches, [query]);
+  const getSnapshot = useCallback(
+    () => enabled && window.matchMedia(query).matches,
+    [enabled, query]
+  );
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }

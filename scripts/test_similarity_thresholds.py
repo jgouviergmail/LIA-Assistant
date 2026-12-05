@@ -10,8 +10,9 @@ Comprehensive test with large datasets to determine optimal values for:
 - INTEREST_CONTENT_SIMILARITY_THRESHOLD (notif dedup, doc->doc symmetric)
 - RAG_SPACES_RETRIEVAL_MIN_SCORE (chunk retrieval, query->doc asymmetric)
 
-NOTE: QUERY_ENGINE_SIMILARITY_THRESHOLD uses SequenceMatcher (Levenshtein),
-not embeddings -- tested separately at the end.
+NOTE: the local query engine's similarity threshold (LocalQuery.similarity_threshold,
+no setting) uses SequenceMatcher (Levenshtein), not embeddings -- tested separately at
+the end.
 
 Uses Gemini embedding-001 with asymmetric task types.
 """
@@ -511,7 +512,7 @@ def run_tests() -> None:
     # STRING-BASED QUERY ENGINE (SequenceMatcher)
     # =========================================================================
     print(f"\n{'='*90}")
-    print(f"  QUERY_ENGINE_SIMILARITY_THRESHOLD (SequenceMatcher, NOT embeddings)")
+    print(f"  LOCAL_QUERY_SIMILARITY_THRESHOLD (SequenceMatcher, NOT embeddings)")
     print(f"  Duplicate detection: too low=false positives, too high=missed duplicates")
     print(f"  Mode: STRING ratio | Test cases: {len(QUERY_STRING_TESTS)}")
     print(f"{'='*90}")
@@ -525,7 +526,7 @@ def run_tests() -> None:
         print(f"  [{marker}] {expected:10s} | {ratio:.4f} | '{a}' vs '{b}'")
 
     str_result = analyze_group("QUERY_ENGINE", str_scores)
-    all_results["QUERY_ENGINE_SIMILARITY_THRESHOLD"] = str_result
+    all_results["LOCAL_QUERY_SIMILARITY_THRESHOLD"] = str_result
 
     # =========================================================================
     # GLOBAL SUMMARY
@@ -573,7 +574,7 @@ def run_tests() -> None:
         "INTEREST_DEDUP_SIMILARITY_THRESHOLD": 0.82,
         "INTEREST_CONTENT_SIMILARITY_THRESHOLD": 0.81,
         "RAG_SPACES_RETRIEVAL_MIN_SCORE": 0.60,
-        "QUERY_ENGINE_SIMILARITY_THRESHOLD": 0.85,
+        "LOCAL_QUERY_SIMILARITY_THRESHOLD": 0.85,
     }
 
     for var_name, data in all_results.items():

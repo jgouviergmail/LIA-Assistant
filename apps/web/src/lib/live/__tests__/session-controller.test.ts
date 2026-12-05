@@ -34,6 +34,7 @@ import {
   type LiveControllerDeps,
 } from '../session-controller';
 import type { LiveWakeListener, LiveWakeListenerOptions } from '../standby';
+import type { CameraCaptureOptions } from '../camera-capture';
 import type { LiveTransport } from '../transport';
 import type { TrainingLiveDestination } from '../training-destination';
 import type {
@@ -151,6 +152,9 @@ class FakeTransport implements LiveTransport {
   }
   sendText(text: string) {
     this.sent.push({ kind: 'text', args: [text] });
+  }
+  sendVideoFrame(jpeg: ArrayBuffer, resolution: string) {
+    this.sent.push({ kind: 'video', args: [jpeg, resolution] });
   }
   answerDelegation(id: string, result: string, delivery: string, note?: string | null) {
     this.sent.push({ kind: 'answer', args: [id, result, delivery, note ?? null] });
@@ -1203,6 +1207,31 @@ describe('LiveSessionController', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(useLiveStore.getState().outcome).toBe('resumption_failed');
     expect(g.transport.connects.length).toBeGreaterThan(1);
+    // The close that started the reconnection reaches the API's log: « reconnect failed »
+    // alone hid why the provider kept closing (production 2026-12-04).
+    expect(g.post).toHaveBeenCalledWith(
+      `/live/sessions/${SESSION}/end`,
+      expect.objectContaining({
+        outcome: 'resumption_failed',
+        detail: 'reconnect failed after close 1006: gone',
+      })
+    );
+  });
+
+  it('tells the API the provider’s last close when a session that resumed ends normally', async () => {
+    const h = build();
+    await h.controller.start();
+    h.transport.events.onResumption?.('h1', true);
+
+    h.transport.events.onClosed?.(1011, 'internal');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(useLiveStore.getState().status).toBe('live');
+    await h.controller.end('ended');
+
+    expect(h.post).toHaveBeenCalledWith(
+      `/live/sessions/${SESSION}/end`,
+      expect.objectContaining({ outcome: 'ended', detail: 'close 1011: internal' })
+    );
   });
 
   it('sleeps on idle and on a hidden page past the grace, and ends at the cap', async () => {
@@ -1579,14 +1608,31 @@ describe('LiveSessionController', () => {
     expect(state.liveSince).not.toBeNull();
     const liveSince = state.liveSince;
     h.transport.events.onUsage?.({
-      tokens: { textIn: 100, audioIn: 20, textOut: 10, audioOut: 5, thoughts: 3, context: 138 },
+      tokens: {
+        textIn: 100,
+        audioIn: 20,
+        videoIn: 0,
+        textOut: 10,
+        audioOut: 5,
+        thoughts: 3,
+        context: 138,
+      },
     });
     h.transport.events.onUsage?.({
-      tokens: { textIn: 120, audioIn: 25, textOut: 12, audioOut: 8, thoughts: 0, context: 165 },
+      tokens: {
+        textIn: 120,
+        audioIn: 25,
+        videoIn: 0,
+        textOut: 12,
+        audioOut: 8,
+        thoughts: 0,
+        context: 165,
+      },
     });
     expect(useLiveStore.getState().meter).toMatchObject({
       textIn: 220,
       audioIn: 45,
+      videoIn: 0,
       textOut: 22,
       audioOut: 13,
       thoughts: 3,
@@ -1600,7 +1646,15 @@ describe('LiveSessionController', () => {
     expect(useLiveStore.getState().liveSince).toBe(liveSince);
     // A stale socket's late report is ignored.
     stale.onUsage?.({
-      tokens: { textIn: 999, audioIn: 0, textOut: 0, audioOut: 0, thoughts: 0, context: 999 },
+      tokens: {
+        textIn: 999,
+        audioIn: 0,
+        videoIn: 0,
+        textOut: 0,
+        audioOut: 0,
+        thoughts: 0,
+        context: 999,
+      },
     });
     expect(useLiveStore.getState().meter.textIn).toBe(220);
   });
@@ -1632,6 +1686,7 @@ describe('LiveSessionController', () => {
       tokens: {
         textIn: 500_000,
         audioIn: 0,
+        videoIn: 0,
         textOut: 0,
         audioOut: 20_000,
         thoughts: 0,
@@ -2144,5 +2199,176 @@ describe('the speaking avatar precedes the voice', () => {
     releaseEnded();
     await startingEnded;
     expect(g.transport.connects).toHaveLength(0);
+  });
+});
+
+describe('the camera of a live session (ADR-299 amendment 2026-12-04)', () => {
+  const VIDEO = {
+    frame_interval_ms: 1000,
+    max_edge_px: 768,
+    jpeg_quality: 0.7,
+    resolution: 'medium' as const,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useLiveStore.getState().reset();
+    // jsdom has no MediaStream: a bare one stands in, its identity all a preview reads.
+    vi.stubGlobal('MediaStream', class {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  /**
+   * A session whose start answered `start`, and the cameras the controller opened —
+   * each opening once `permission` is granted, when one is given.
+   */
+  function seeing(
+    start: LiveSessionStart = { ...START, video: VIDEO },
+    permission?: Promise<void>
+  ) {
+    const opened: CameraCaptureOptions[] = [];
+    const captures: Array<{ stopped: boolean }> = [];
+    const post = vi.fn(async (url: string): Promise<unknown> => {
+      if (url === '/live/sessions') return start;
+      if (url.endsWith('/standby')) return asleepAnswer();
+      if (url.endsWith('/end'))
+        return {
+          summary_message_id: 's1',
+          duration_seconds: 10,
+          delegations: 0,
+          voice_turns: 0,
+          usage: null,
+        };
+      return {};
+    });
+    const h = build({
+      api: fakeApi(post),
+      startCamera: vi.fn(async (options: CameraCaptureOptions) => {
+        await permission;
+        opened.push(options);
+        const capture = {
+          stream: new MediaStream(),
+          facing: options.facing,
+          facingReported: true,
+          stopped: false,
+          stop() {
+            capture.stopped = true;
+          },
+        };
+        captures.push(capture);
+        return capture;
+      }),
+      countCameras: async () => 2,
+    });
+    return { h, opened, captures };
+  }
+
+  it('opens the camera only where the start published its policy, under that policy', async () => {
+    const blind = seeing(START);
+    await blind.h.controller.start();
+    await blind.h.controller.toggleCamera();
+    expect(blind.h.deps.startCamera).not.toHaveBeenCalled();
+    await blind.h.controller.end('ended');
+
+    useLiveStore.getState().reset();
+    const { h, opened } = seeing();
+    await h.controller.start();
+    await h.controller.toggleCamera();
+
+    expect(opened).toHaveLength(1);
+    expect(opened[0].policy).toEqual(VIDEO);
+    expect(useLiveStore.getState().camera).toMatchObject({ status: 'on', canSwitch: true });
+  });
+
+  it('sends an image at the published detail, and none once the session sleeps', async () => {
+    const { h, opened, captures } = seeing();
+    await h.controller.start();
+    await h.controller.toggleCamera();
+    const frame = new ArrayBuffer(4);
+
+    opened[0].onFrame(frame);
+    expect(h.transport.sent.filter(sent => sent.kind === 'video')).toEqual([
+      { kind: 'video', args: [frame, 'medium'] },
+    ]);
+
+    await h.controller.standby('manual');
+    // Asleep, nothing is sent and nothing billed: the camera went with the socket.
+    expect(captures[0].stopped).toBe(true);
+    expect(useLiveStore.getState().camera.status).toBe('off');
+    opened[0].onFrame(new ArrayBuffer(4));
+    expect(h.transport.sent.filter(sent => sent.kind === 'video')).toHaveLength(1);
+  });
+
+  it('releases the camera when the page is hidden, and at the end', async () => {
+    const { h, captures } = seeing();
+    await h.controller.start();
+    await h.controller.toggleCamera();
+
+    h.controller.pageHidden(true);
+    expect(captures[0].stopped).toBe(true);
+    expect(useLiveStore.getState().camera.status).toBe('off');
+
+    h.controller.pageHidden(false);
+    await h.controller.toggleCamera();
+    expect(captures[1].stopped).toBe(false);
+    await h.controller.end('ended');
+    expect(captures[1].stopped).toBe(true);
+    expect(useLiveStore.getState().camera.status).toBe('off');
+  });
+
+  it('lets a camera land that was still opening when the page was hidden', async () => {
+    let approve: () => void = () => {};
+    const permission = new Promise<void>(resolve => {
+      approve = resolve;
+    });
+    const { h, captures } = seeing({ ...START, video: VIDEO }, permission);
+    await h.controller.start();
+
+    // The system's permission sheet hides the page while the camera opens.
+    const turning = h.controller.toggleCamera();
+    h.controller.pageHidden(true);
+    h.controller.pageHidden(false);
+    approve();
+    await turning;
+    expect(useLiveStore.getState().camera.status).toBe('on');
+    expect(captures[0].stopped).toBe(false);
+
+    // Hidden for good, it goes at once: nobody looks at it.
+    h.controller.pageHidden(true);
+    expect(captures[0].stopped).toBe(true);
+  });
+
+  it('turns the camera off, and says so, when the provider closes a connection it resumes', async () => {
+    const { h, captures } = seeing();
+    await h.controller.start();
+    h.transport.events.onResumption?.('h1', true);
+    await h.controller.toggleCamera();
+    expect(useLiveStore.getState().camera.status).toBe('on');
+
+    // Production 2026-12-04: the provider refused an image and closed the socket; the
+    // camera stayed on, every resumed connection got an image and closed again.
+    h.transport.events.onClosed?.(1007, 'Invalid value');
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(captures[0].stopped).toBe(true);
+    expect(useLiveStore.getState().camera).toMatchObject({ status: 'off', refusal: 'interrupted' });
+    // The session resumes without it: the person turns it on again.
+    expect(useLiveStore.getState().status).toBe('live');
+    expect(h.transport.connects).toHaveLength(2);
+    await h.controller.end('ended');
+  });
+
+  it('switches to the other camera, the first released', async () => {
+    const { h, opened, captures } = seeing();
+    await h.controller.start();
+    await h.controller.toggleCamera();
+
+    await h.controller.switchCamera();
+
+    expect(captures[0].stopped).toBe(true);
+    expect(opened.map(options => options.facing)).toEqual(['user', 'environment']);
   });
 });

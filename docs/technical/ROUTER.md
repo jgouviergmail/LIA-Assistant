@@ -363,8 +363,8 @@ class RouterOutput(BaseModel):
         description=(
             "Phase 3 - Multi-Domain Architecture: Detected domains relevant to user query. "
             "Examples: ['contacts'], ['contacts', 'email'], [] for conversational queries. "
-            "Used by Planner node to load filtered catalogue (export_for_prompt_filtered). "
-            "Enables 80-90% token reduction for single/dual-domain queries."
+            "Used by the planner to load only the detected domains' tools "
+            "(SmartCatalogueService)."
         ),
     )
     reasoning: str | None = Field(
@@ -649,14 +649,9 @@ Détecter les **domains** pertinents dans la requête utilisateur pour permettre
 # Router détecte domains
 router_output = RouterOutput(domains=["contacts"])
 
-# Planner charge catalogue filtré
-if router_output.domains:
-    catalogue = registry.export_for_prompt_filtered(
-        domains=router_output.domains,
-        max_tools_per_domain=50
-    )
-    # catalogue contient UNIQUEMENT les tools "contacts"
-    # Tokens: 4K vs 40K (90% reduction)
+# Le planner charge le catalogue filtré sur les domaines détectés
+filtered = get_smart_catalogue_service().filter_for_intelligence(intelligence)
+# filtered.tools contient UNIQUEMENT les outils « contacts »
 ```
 
 ---
@@ -845,11 +840,9 @@ Le **Planner Node** utilise l'intent détecté pour filtrer le catalogue par cat
 # Récupère intent du state
 detected_intent = state.get("detected_intent", "full")
 
-# Charge catalogue filtré par strategy
-catalogue = registry.export_for_prompt_filtered_by_strategy(
-    strategy=detected_intent,  # "action", "detail", "search", etc.
-    domains=router_output.domains
-)
+# Le catalogue du planner est filtré par `SmartCatalogueService`, sur ce que
+# l'analyse de la requête porte (domaines, intention) :
+filtered = get_smart_catalogue_service().filter_for_intelligence(intelligence)
 ```
 
 **Token Reduction**:

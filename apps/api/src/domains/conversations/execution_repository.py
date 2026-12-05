@@ -33,6 +33,7 @@ from src.domains.conversations.live_authority import (
 from src.domains.conversations.models import Conversation
 from src.domains.users.conversation_authority import hold_conversation_source
 from src.infrastructure.database.owner_lock import hold_owner_lock
+from src.infrastructure.database.worker_liveness import boot_holds_its_lock, dead_boots
 
 
 def _target(row: ConversationExecution) -> ConversationRef:
@@ -145,6 +146,11 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
             return busy
         if kind == ExecutionKind.LIVE:
             await require_free_live(self.db, target.owner_id)
+        # The server attests, in this very transaction, that the admitting boot holds
+        # its liveness lock (ADR-378 amendment 2026-12-04): only then may the execution
+        # be freed without an operator once that boot is gone. Voice reservations keep
+        # their session protocol.
+        attested = kind == ExecutionKind.GRAPH and await boot_holds_its_lock(self.db, worker_id)
         row = ConversationExecution(
             user_id=target.owner_id,
             conversation_id=target.id,
@@ -157,6 +163,7 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
             worker_id=worker_id,
             relayed=relayed,
             cancellable=cancellable,
+            liveness_attested=attested,
         )
         self.db.add(row)
         await self.db.flush()
@@ -184,6 +191,35 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         )
         return _busy(row) if row is not None else None
 
+    async def attested_occupant(
+        self, owner_id: UUID, *, besides: UUID
+    ) -> tuple[RunAdmission, ExecutionPhase] | None:
+        """The account's occupying graph execution another boot attested, if any.
+
+        Read by the automatic recovery under the owner lock (ADR-378 amendment
+        2026-12-04). An execution the server did not attest, or one of ``besides`` —
+        the asking boot, alive by definition — is never offered.
+
+        Args:
+            owner_id: The account someone needs.
+            besides: The asking worker's own boot.
+
+        Returns:
+            The occupant's authority and phase, or None.
+        """
+        row = await self.db.scalar(
+            select(ConversationExecution)
+            .where(
+                ConversationExecution.user_id == owner_id,
+                ConversationExecution.kind == ExecutionKind.GRAPH,
+                ConversationExecution.phase != ExecutionPhase.CLOSED,
+                ConversationExecution.liveness_attested.is_(True),
+                ConversationExecution.worker_id != besides,
+            )
+            .execution_options(populate_existing=True)
+        )
+        return (_admission(row), row.phase) if row is not None else None
+
     async def require_current(self, admission: RunAdmission, *, exclusive: bool = False) -> None:
         """Validate the complete target and invocation in one short transaction."""
         await self._hold_target(admission.target)
@@ -199,7 +235,11 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
 
         Exact-stream reads include CLOSED history so a subscriber can distinguish
         acknowledged completion from a silent or disconnected producer. All reads
-        are account-scoped; no private invocation token is projected.
+        are account-scoped; no private invocation token is projected. The account's
+        occupancy reads as none when its occupant was left by a boot PostgreSQL
+        attests is gone: nothing anyone can watch or stop is running, and the next
+        admission or reset frees it (ADR-378 amendment 2026-12-04). Reading writes
+        nothing.
         """
         execution = ConversationExecution
         statement = (
@@ -226,7 +266,15 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
         if result is None:
             return None
         row, title = result
+        if stream_id is None and await self._left_by_a_dead_boot(row):
+            return None
         return ExecutionSnapshot(_busy(row), row.stream_id, row.relayed, row.heartbeat_at, title)
+
+    async def _left_by_a_dead_boot(self, row: ConversationExecution) -> bool:
+        """Whether ``row`` was attested by another boot whose liveness session is gone."""
+        return row.liveness_attested and row.worker_id in await dead_boots(
+            self.db, (row.worker_id,)
+        )
 
     async def touch(self, admission: RunAdmission) -> bool:
         """Record supervision only; no timestamp ever reopens or transfers authority."""
@@ -276,6 +324,30 @@ class ConversationExecutionRepository(BaseRepository[ConversationExecution]):
             )
         )
         return result.scalar_one()
+
+    async def open_for_worker(self, worker_id: UUID) -> list[tuple[UUID, ExecutionPhase]]:
+        """List the graph executions one worker boot has not closed, oldest first.
+
+        Read by that boot's shutdown, the last thing before its pools close: what is
+        listed here outlives the process and is what the recovery runbook takes over.
+        Voice reservations are not listed; their session protocol closes them.
+
+        Args:
+            worker_id: The boot asking what it leaves behind.
+
+        Returns:
+            Each open execution's activity id and phase; empty when none is left.
+        """
+        rows = await self.db.execute(
+            select(ConversationExecution.id, ConversationExecution.phase)
+            .where(
+                ACTIVE_EXECUTION_PREDICATE,
+                ConversationExecution.worker_id == worker_id,
+                ConversationExecution.kind == ExecutionKind.GRAPH,
+            )
+            .order_by(ConversationExecution.created_at, ConversationExecution.id)
+        )
+        return [(row.id, ExecutionPhase(row.phase)) for row in rows]
 
     async def close_recovered(self, admission: RunAdmission) -> bool:
         """Close a quarantined activity after its worker's stop was established.

@@ -1,5 +1,10 @@
 # Alert Prioritization for Runbook Creation
 
+> **Status — a plan of November 2025, kept as a record.** It ranks the alerts of rule
+> files Prometheus never loaded, removed on 2026-12-04. The alerts that can fire today,
+> and their runbooks, are listed in [the runbook index](../README.md), rendered from the
+> rule file.
+
 **Date**: 2025-11-22
 **Total Alerts**: 43
 **Target Runbooks**: 13 (30% coverage of critical/high-impact alerts)
@@ -65,7 +70,7 @@ Alerts are prioritized based on:
 ## 🏆 Selected Alerts for Runbooks (Top 15)
 
 ### Tier 1 - Critical User Impact (Score 32-40)
-**Priority**: IMMEDIATE - Ces alerts ont impact direct sur utilisateurs et nécessitent action immédiate.
+**Priority**: IMMEDIATE - These alerts hit users directly and need action at once.
 
 1. **HighErrorRate** (40 pts)
    - **Why**: Direct user errors, frequent, complex troubleshooting
@@ -84,7 +89,7 @@ Alerts are prioritized based on:
 
 4. **LLMAPIFailureRateHigh** (33 pts)
    - **Why**: Core functionality (agents) indisponible
-   - **Impact**: Agents ne peuvent pas répondre aux users
+   - **Impact**: Agents cannot answer users
    - **Complexity**: External API, quotas, network, config
 
 5. **DiskSpaceCritical** (32 pts)
@@ -95,7 +100,7 @@ Alerts are prioritized based on:
 ---
 
 ### Tier 2 - Critical System Health (Score 29-34)
-**Priority**: HIGH - Impact système critique mais moins immédiat sur users.
+**Priority**: HIGH - Critical for the system, less immediate for users.
 
 6. **ContainerDown** (34 pts)
    - **Why**: Service component offline
@@ -103,7 +108,7 @@ Alerts are prioritized based on:
    - **Complexity**: Crash diagnosis, logs analysis
 
 7. **AgentsRouterLatencyHigh** (34 pts)
-   - **Why**: Routing bottleneck impacte tous les agents
+   - **Why**: A routing bottleneck slows every agent
    - **Impact**: Slow agent responses, user frustration
    - **Complexity**: Router logic, prompts, token limits
 
@@ -113,13 +118,13 @@ Alerts are prioritized based on:
    - **Complexity**: DB performance, checkpoint size, serialization
 
 9. **PKCEValidationFailures** (31 pts)
-   - **Why**: Security breach attempts ou config issue
-   - **Impact**: Legitimate users bloqués OU attackers getting in
+   - **Why**: Security breach attempts, or a configuration issue
+   - **Impact**: Legitimate users blocked, or attackers getting in
    - **Complexity**: OAuth flow debugging, security analysis
 
 10. **DatabaseDown** (29 pts)
     - **Why**: Complete service outage
-    - **Impact**: Tout l'application indisponible
+    - **Impact**: The whole application unavailable
     - **Complexity**: DB recovery, backup restore
 
 11. **ServiceDown** (29 pts)
@@ -135,11 +140,11 @@ Alerts are prioritized based on:
 ---
 
 ### Tier 3 - Important Warnings (Score 26-29)
-**Priority**: MEDIUM - Warnings importantes qui peuvent escalader en critical.
+**Priority**: MEDIUM - Warnings that matter and can escalate to critical.
 
 13. **AgentsStreamingErrorRateHigh** (31 pts)
     - **Why**: Streaming UX cassé
-    - **Impact**: Users ne voient pas réponses progressives
+    - **Impact**: Users do not see answers stream
     - **Complexity**: SSE, network, browser compat
 
 14. **HighConversationResetRate** (29 pts)
@@ -148,7 +153,7 @@ Alerts are prioritized based on:
     - **Complexity**: State management, memory issues
 
 15. **HighDatabaseConnections** (28 pts)
-    - **Why**: Early warning avant saturation
+    - **Why**: Early warning ahead of saturation
     - **Impact**: Performance degradation imminente
     - **Complexity**: Connection leak hunting
 
@@ -179,13 +184,13 @@ Based on prioritization, create runbooks in this order:
 14. ✅ HighConversationResetRate.md
 15. ✅ HighDatabaseConnections.md
 
-**Total**: 15 runbooks (vs 13 initialement prévu - extended pour meilleure coverage)
+**Total**: 15 runbooks (13 planned at first, extended for better coverage)
 
 ---
 
 ## 🔗 Diagnostic Scripts Mapping
 
-Chaque runbook sera accompagné d'un script diagnostic automatisé:
+Each runbook comes with an automated diagnostic script:
 
 | Runbook | Script | Primary Component |
 |---------|--------|-------------------|
@@ -211,14 +216,14 @@ Chaque runbook sera accompagné d'un script diagnostic automatisé:
 
 ## 🎯 Success Criteria
 
-Pour considérer Phase 1.3 complète:
+Phase 1.3 is complete when:
 
 - [ ] 15 runbooks créés (tous complets, testés)
 - [ ] 13 scripts diagnostics créés (fonctionnels)
-- [ ] 1 README principal avec index
-- [ ] Tous les liens inter-runbooks fonctionnels
-- [ ] Toutes les commandes bash testées
-- [ ] Review par au moins 1 personne
+- [ ] 1 main README holding the index
+- [ ] Every link between runbooks works
+- [ ] Every bash command tested
+- [ ] Reviewed by one person or more
 - [ ] GitHub issue #31 mise à jour
 
 ---
@@ -239,8 +244,8 @@ Pour considérer Phase 1.3 complète:
 - Auth: 1 runbook (PKCE)
 - Conversations: 2 runbooks (Checkpoint, Resets)
 
-**Excellent distribution** couvrant tous les composants critiques.
+**Excellent distribution** over every critical component.
 
 ---
 
-**Next Step**: Créer premier runbook (HighErrorRate) en suivant template standard.
+**Next Step**: Write the first runbook (HighErrorRate) from the standard template.

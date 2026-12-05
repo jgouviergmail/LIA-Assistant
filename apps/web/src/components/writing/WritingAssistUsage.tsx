@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { RetryButton } from '@/components/ui/retry-button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { Pagination } from '@/components/ui/pagination';
@@ -10,6 +10,7 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { formatDate, formatEuro, formatNumber } from '@/lib/format';
 import { Coins } from '@/lib/icons';
+import { useFigureActivity } from '@/lib/writing/figure-activity';
 import type {
   WritingAssistAmounts,
   WritingAssistReceipt,
@@ -25,25 +26,31 @@ function formattedUsage(amount: WritingAssistAmounts, lng: Language) {
   };
 }
 
-export function WritingAssistUsage({
+/** Memoized: it reads the document's requests, never the words typed beside it. */
+export const WritingAssistUsage = memo(function WritingAssistUsage({
   lng,
   endpoint,
   job,
+  documentId,
 }: {
   lng: Language;
   endpoint: string;
   job?: WritingAssistReceipt;
+  /** The document whose requests are listed: its figures settle in another pane. */
+  documentId: string;
 }) {
   const { t } = useTranslation(lng);
   const [offset, setOffset] = useState(0);
+  const figures = useFigureActivity(documentId);
   const { data, loading, refreshing, error, refetch } = useApiQuery<WritingAssistUsagePage>(
     `${endpoint}/usage`,
     {
       componentName: 'WritingAssistUsage',
       config: WRITING_PRIVATE,
       params: { offset },
-      // A job that moves adds a measured line: the same page, re-read in place.
-      refreshOn: [job?.id, job?.state],
+      // A job that moves adds a measured line, and so does a figure of the document: the
+      // same page, re-read in place.
+      refreshOn: [job?.id, job?.state, figures],
     }
   );
   const pending = (data?.pending ?? 0) > 0;
@@ -93,7 +100,7 @@ export function WritingAssistUsage({
       )}
     </Disclosure>
   );
-}
+});
 
 function WritingUsageHistory({
   lng,
@@ -121,6 +128,7 @@ function WritingUsageHistory({
                 {formatDate(item.created_at, lng, { dateStyle: 'short', timeStyle: 'short' })}
               </time>
               <span className="text-muted-foreground">
+                {item.kind !== 'assist' && `${t(`writing.figure.kind.${item.kind}`)} · `}
                 {t(`writing.assistState.${item.state}`)}
               </span>
             </div>

@@ -74,6 +74,9 @@ EXPORTED_BY_PRODUCER: dict[str, str] = {
     "llm_structured_output_outcomes_total": "test_a_settled_pair_exports_its_form_series",
     # Each Claude stream start exports its model's series.
     "llm_cache_write_breakdown_missing_total": "test_a_stream_start_exports_its_model_series",
+    # A surface outside the graph is a task type, a slot or a route constant, named where
+    # its run is filed: its first filed run exports its outcome series.
+    "lia_out_of_turn_runs_total": "test_a_filed_out_of_turn_run_exports_its_surface_series",
 }
 
 #: Rules a born series cannot fool — metric → why.
@@ -88,6 +91,14 @@ EXEMPT: dict[str, str] = {
     ),
     "sse_time_to_first_token_seconds_count": (
         "the same rule's observation count, read with its buckets"
+    ),
+    "llm_api_errors_total": (
+        "provider x error_type is met at the first failure; LLMAPIFailureRateHigh is a "
+        "30-minute share that needs at least 10 calls and holds for 10 minutes, so one "
+        "failure read from its second sample moves nothing"
+    ),
+    "llm_api_calls_total": (
+        "model x node x status has no list; the same rule's denominator and its floor of calls"
     ),
 }
 

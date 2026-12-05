@@ -104,6 +104,10 @@ class LiveModelCapabilities:
     #: ``billing`` is ``vendor``): the meter shows the clock alone, no spend
     #: ceiling can be set, and the vendor's own bill comes with the end.
     vendor_billed: bool = False
+    #: The model reads images sent while it listens: a session may offer the
+    #: person's camera (ADR-299 amendment 2026-12-04) — where its tariff prices
+    #: them and the deployment allows it (``live.video``).
+    video_input: bool = False
 
 
 @dataclass(frozen=True, slots=True)

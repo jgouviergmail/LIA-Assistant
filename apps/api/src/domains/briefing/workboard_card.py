@@ -23,8 +23,40 @@ from src.domains.workboard.category_service import WorkboardCategoryService
 from src.domains.workboard.constants import CLOSED_STATUSES
 from src.domains.workboard.models import WorkboardTicket
 from src.domains.workboard.repository import WorkboardRepository
-from src.domains.workboard.summary_queries import read_attention
+from src.domains.workboard.summary_queries import TicketNeed, read_attention, read_needs
 from src.infrastructure.database.session import get_db_context
+
+
+async def _require_workboard() -> None:
+    """Refuse a board the instance switched off, read AT CALL TIME (ADR-280).
+
+    Raises:
+        ConnectorNotConfiguredError: when the workboard is switched off.
+    """
+    if not await is_capability_enabled(PlatformCapability.WORKBOARD):
+        raise ConnectorNotConfiguredError("workboard")
+
+
+async def fetch_board_needs(*, user_id: UUID, limit: int) -> list[TicketNeed]:
+    """Every ticket needing the person and WHY — what a routine watching the board reads.
+
+    The « needs me » set alone, its two reasons told apart (ADR-322 amendment
+    2026-12-04): none of the card's aggregates, which a check made every few
+    minutes has no use for. A local read: one session, closed before returning.
+
+    Args:
+        user_id: Whose board.
+        limit: How many tickets are read at most, those waiting on them first.
+
+    Returns:
+        The tickets and their reasons.
+
+    Raises:
+        ConnectorNotConfiguredError: when the instance switched the workboard off.
+    """
+    await _require_workboard()
+    async with get_db_context() as db:
+        return await read_needs(db, user_id, now_utc(), limit=limit)
 
 
 async def fetch_workboard(*, user_id: UUID) -> WorkboardData:
@@ -46,8 +78,7 @@ async def fetch_workboard(*, user_id: UUID) -> WorkboardData:
             off — read AT CALL TIME, so a switch flipped after boot hides the
             card on the next load (ADR-280).
     """
-    if not await is_capability_enabled(PlatformCapability.WORKBOARD):
-        raise ConnectorNotConfiguredError("workboard")
+    await _require_workboard()
     now = now_utc()
     async with get_db_context() as db:
         figures = await read_attention(

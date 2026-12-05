@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any, NamedTuple
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
@@ -12,6 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from src.core.content_source import ContentSourceIdentity, content_source_scope
 from src.core.tool_outcome import explicit_success
 from src.domains.agents.data_registry.cache_provenance import result_cache_status
+from src.domains.agents.data_registry.merge import with_read_epochs
 from src.domains.agents.data_registry.models import RegistryItem
 from src.domains.agents.registry.tool_read_policy import is_pure_read_tool
 from src.domains.agents.semantic.manifest_semantics import available_manifest
@@ -74,6 +76,9 @@ class ProofWindow:
 
 _ACTIVE_WINDOW: ContextVar[ProofWindow | None] = ContextVar("semantic_proof_window", default=None)
 
+#: The effect epoch of a reading made before any effect was admitted (``read_epochs``).
+READ_EPOCH_ORIGIN = "origin"
+
 
 def active_proof_config() -> RunnableConfig | None:
     """Expose the invocation owner's config without retaining another request's state."""
@@ -122,6 +127,61 @@ def record_registry_proofs(
         ).model_dump(mode="json")
     window.clock["proofs"].update(added)
     return added
+
+
+def read_epochs(window: ProofWindow, proofs: Mapping[str, Mapping[str, object]]) -> dict[str, str]:
+    """The effect epoch of each clean reading, judged by the proof just filed for it.
+
+    A reading's epoch is the cutoff of the last effect admitted before it (the
+    clock's ``valid_after``), ``READ_EPOCH_ORIGIN`` before any. Only a usable
+    proof earns one: a reading that overlapped an effect, failed, or came from a
+    cache an effect may have staled has none, and its card never stands in for
+    another reading of its item (``data_registry/merge.py``). Called right after
+    ``record_registry_proofs``, with no await between, so both see one clock.
+
+    Args:
+        window: The invocation's proof window, whose clock the readings ran under.
+        proofs: The proofs ``record_registry_proofs`` filed, by item id.
+
+    Returns:
+        Item id → epoch, for the clean readings only.
+    """
+    epoch = window.clock["valid_after"] or READ_EPOCH_ORIGIN
+    return {item_id: epoch for item_id, proof in proofs.items() if proof.get("usable") is True}
+
+
+class FiledReadings(NamedTuple):
+    """The proofs filed for one invocation's readings, and the readings themselves."""
+
+    proofs: dict[str, dict[str, object]]
+    registry: dict[str, Any] | None
+
+
+def file_readings(
+    window: ProofWindow,
+    registry: Mapping[str, Any] | None,
+    *,
+    result: object,
+    source_ids: Mapping[str, str] | None = None,
+) -> FiledReadings:
+    """File each reading's proof, then stamp each clean reading with its effect epoch.
+
+    The one funnel both engines call once a tool has run (ADR-022 amendment
+    2026-12-04): the epoch is judged by the very proof just filed.
+
+    Args:
+        window: The invocation's proof window.
+        registry: The readings the invocation produced, or None.
+        result: The tool's raw result (its explicit success, its cache status).
+        source_ids: Projected id → the source id the tool reported, if re-identified.
+
+    Returns:
+        The proofs filed, and the readings stamped (None when there were none).
+    """
+    proofs = record_registry_proofs(window, registry or {}, result=result, source_ids=source_ids)
+    if registry is None:
+        return FiledReadings(proofs, None)
+    return FiledReadings(proofs, with_read_epochs(registry, read_epochs(window, proofs)))
 
 
 def _changes_proof(tool_name: str, policy: str | None) -> bool:

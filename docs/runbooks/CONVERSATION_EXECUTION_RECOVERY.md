@@ -10,12 +10,59 @@ supervised shutdown. Ordinary cancellation stays in the chat. Live reservations
 are deliberately refused here: their provider session and relay must close
 through the voice-session protocol.
 
+A worker that stops gracefully — a `--reload`, `docker stop`, a deploy, worker
+recycling — closes what it holds before its pools close: its lifespan drain
+waits, then stops and joins every execution still running and declares it
+interrupted ([ADR-117 amendment 2026-12-04](../architecture/ADR-117-Background-Chat-Runs.md)).
+What is left for this procedure is what that drain could not close — an owner
+whose writers did not join, left `recovering` — and every worker killed outright
+(SIGKILL, OOM, segfault, host loss), whose activities stay `running`.
+
+Most of those no longer need it either: each worker boot holds a PostgreSQL
+session lock for its whole life, and every durable claim records whether the
+server saw its boot holding it when the claim was created (`liveness_attested`,
+`io_liveness_attested` for an upload). Such a claim is freed by whoever next
+needs what it holds once that lock is free — the server ended the dead boot's
+session ([ADR-378 amendment 2026-12-04](../architecture/ADR-378-Permanent-Main-And-Isolated-Discussion-Runtimes.md)):
+a turn by the account's next admission, reset or erasure; a Live contribution
+by the next Live start, reset or erasure, or a start finding every awake slot
+taken; a coaching or training slot by the next request; a file effect by the
+account's erasure or the RAG cleanup that waits for it. A worker attests no
+death until it has held its own lock for its settle time
+(`WORKER_LIVENESS_SETTLE_PERIODS` periods of `WORKER_LIVENESS_CHECK_SECONDS`,
+in `core/constants.py`): after a restart, ask again past it. These procedures stay the way out for a claim nobody
+attested — written before that release, created while its worker had lost its
+liveness session, or with `ORPHAN_WORK_RECOVERY_ENABLED` off — and for a worker
+alive but blocked, whose session still exists. Read the attestation first:
+
+```sql
+SELECT id, worker_id, phase, liveness_attested
+FROM conversation_executions WHERE phase <> 'closed';
+SELECT id, activity_id, worker_id, purpose, phase, liveness_attested
+FROM conversation_reservation_work WHERE phase <> 'closed';
+SELECT id, worker_boot_id, liveness_attested FROM focus_executions WHERE closed_at IS NULL;
+SELECT id, worker_boot_id, liveness_attested FROM training_executions WHERE closed_at IS NULL;
+SELECT id, worker_id, liveness_attested FROM account_file_writers;
+SELECT id, io_worker_id, io_liveness_attested FROM attachments WHERE status = 'uploaded';
+SELECT id, worker_id, status, liveness_attested FROM rag_file_intents
+WHERE status IN ('writing', 'removing');
+```
+
+Each freed claim is logged as `orphan_work_recovered` (its kind, account and
+dead boot) and counted by `lia_orphan_work_recovered_total{work}`; the alert
+`OrphanWorkRecovered` asks why the worker died
+([ConversationLifecycle.md](alerts/ConversationLifecycle.md)).
+
 ## Identify the exact invocation
 
 Use the execution's `activity_id` and `worker_id` from the structured
 `conversation_execution_reserved` / `conversation_execution_recovering` logs.
 The reservation log also records the process ID; use the log's container/host
 identity to locate it. A PID alone is reusable and proves nothing about a boot.
+After a graceful stop, the worker's own last lines name what it left:
+`held_executions_unjoined` (a stopped owner that had not unwound in time) and
+`held_executions_left_open` (its open activities, read from SQL just before its
+pools closed). A worker killed outright writes neither.
 
 A read-only database query can identify candidates without reading content:
 
@@ -120,6 +167,31 @@ disabled; an unresolved file effect retains its exact coordinates. A whole-space
 retirement waits for its existing writers/removers before touching the tree.
 Neither command scans for historical untracked files or resumes a provider call.
 
+An upload, a writer or a RAG path whose claim the server attested needs none of
+this once its boot's lock is free: the account's erasure applies these same
+transitions to that account's claims of dead boots before it takes any lock, and
+a RAG cleanup to the paths of the spaces it waits for (the maintenance tick, to
+every path). This command stays for claims nobody attested.
+
+## Recover a Live, coaching or training slot
+
+A Live reservation is recovered through `scripts.data.recover_live_session`
+(`inspect`, `quarantine`, then `close` with a `--confirm-worker-stopped` for
+every outstanding worker `inspect` reports). A coaching or training slot an
+unjoined producer still holds is closed per stopped boot:
+
+```console
+python -m scripts.data.recover_focus inspect --worker BOOT_UUID
+python -m scripts.data.recover_focus close --worker BOOT_UUID --confirm-worker-stopped BOOT_UUID
+python -m scripts.data.recover_training close --worker BOOT_UUID --confirm-worker-stopped BOOT_UUID
+```
+
+Establish the same complete stop as above first. A contribution or a slot the
+server attested is closed by the same transitions, for its dead boot alone, the
+next time someone needs it (see above); an automatic close leaves
+`operator_closed` false. A Live contribution a LIVING worker quarantined as
+`unknown` (an unanswered provider act) stays this procedure's alone.
+
 ## Retry a retired runtime's cleanup
 
 A reset retires its old runtime in one committed transaction. The new revision
@@ -158,6 +230,11 @@ identity and the revision the person reviewed.
   [execution_repository.py](../../apps/api/src/domains/conversations/execution_repository.py).
 - Operator composition and bounded Redis revocation:
   [run_recovery.py](../../apps/api/src/infrastructure/streaming/run_recovery.py).
+- The liveness door and the automatic recoveries:
+  [worker_liveness.py](../../apps/api/src/infrastructure/database/worker_liveness.py),
+  [orphan_recovery.py](../../apps/api/src/infrastructure/streaming/orphan_recovery.py),
+  [live_orphans.py](../../apps/api/src/infrastructure/streaming/live_orphans.py),
+  [account_cleanup_runtime.py](../../apps/api/src/infrastructure/account_cleanup_runtime.py).
 - Actual PostgreSQL/Redis and terminated-process scenarios:
   [test_execution_recovery.py](../../apps/api/tests/integration/domains/conversations/test_execution_recovery.py).
 - Stop-attestation and pool-ownership contracts:

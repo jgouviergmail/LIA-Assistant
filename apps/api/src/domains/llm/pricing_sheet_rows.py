@@ -193,6 +193,7 @@ def _model_row(
         "output_unit_price": pricing.output_unit_price if pricing else None,
         "audio_input_unit_price": pricing.audio_input_unit_price if pricing else None,
         "audio_output_unit_price": pricing.audio_output_unit_price if pricing else None,
+        "video_input_unit_price": pricing.video_input_unit_price if pricing else None,
         "effective_from": pricing.effective_from.isoformat() if pricing else None,
         "time_slots_mode": "windows" if windows else "flat",
         "time_slots_summary": _slots_summary(windows, labels),

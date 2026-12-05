@@ -9,6 +9,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import settings
+from src.core.orphan_work import OrphanWork
 from src.domains.rag_spaces import space_deletion
 from src.domains.rag_spaces.document_access import owned_document_path
 from src.domains.rag_spaces.document_deletion_cleanup import cleanup_deleted_document_file
@@ -17,6 +18,11 @@ from src.domains.rag_spaces.file_repository import RAGFileRepository, RAGFileTic
 from src.domains.rag_spaces.models import RAGDocument
 from src.infrastructure.async_utils import finish_owned_task
 from src.infrastructure.database.session import get_db_context
+from src.infrastructure.database.worker_liveness import (
+    dead_boots,
+    note_orphan_work_recovered,
+    recover_or_leave,
+)
 from src.infrastructure.file_transfer import LocalFileRead
 
 logger = structlog.get_logger(__name__)
@@ -114,6 +120,41 @@ async def _remove(ticket: RAGFileTicket) -> None:
         await RAGFileRepository(db).settle_removal(ticket, removed=removed)
 
 
+async def release_dead_file_effects(*, only_ids: Collection[UUID] | None) -> int:
+    """Retire, in this cleanup's scope, the paths dead workers left mid-write or mid-removal.
+
+    A worker killed outright never settles its path: a removal it claimed is never
+    retried, and a tree is never removed while a child is still owned. Once PostgreSQL
+    attests the owner boot gone (ADR-378 amendment 2026-12-04), the operator's transition
+    runs for that boot's attested paths in scope — the spaces of ``only_ids``, or every
+    path for the maintenance sweep — and this cleanup then removes them. Never raises
+    anything but a cancellation.
+
+    Args:
+        only_ids: The exact intents this cleanup was asked for; None for all.
+
+    Returns:
+        How many paths were retired or dropped.
+    """
+    return await recover_or_leave(OrphanWork.FILE_WRITES, lambda: _retire_dead(only_ids))
+
+
+async def _retire_dead(only_ids: Collection[UUID] | None) -> int:
+    """Read the boots owning paths in scope; retire the dead ones' in one transaction."""
+    async with get_db_context() as db:
+        repository = RAGFileRepository(db)
+        dead = await dead_boots(db, await repository.attested_effect_boots(only_ids=only_ids))
+        if not dead:
+            return 0
+        retired = await repository.retire_dead_effects(dead, only_ids=only_ids)
+    note_orphan_work_recovered(
+        OrphanWork.FILE_WRITES,
+        count=retired,
+        worker_ids=",".join(sorted(str(boot) for boot in dead)),
+    )
+    return retired
+
+
 async def cleanup_retired_files(*, only_ids: Collection[UUID] | None = None) -> bool:
     """Join the bounded batch and its settlements, even through repeated cancellation."""
     return await finish_owned_task(asyncio.create_task(_cleanup_retired_files(only_ids)))
@@ -121,6 +162,7 @@ async def cleanup_retired_files(*, only_ids: Collection[UUID] | None = None) -> 
 
 async def _cleanup_retired_files(only_ids: Collection[UUID] | None) -> bool:
     """A failed removal waits for the next tick; no effect is mistaken for completion."""
+    await release_dead_file_effects(only_ids=only_ids)
     attempted: list[UUID] = []
     for _ in range(settings.rag_job_reaper_batch_size):
         async with get_db_context() as db:

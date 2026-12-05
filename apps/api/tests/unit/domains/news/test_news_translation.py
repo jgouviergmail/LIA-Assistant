@@ -24,12 +24,14 @@ def test_large_multilingual_block_is_partitioned_without_losing_one_character() 
     text = ("日本語の記事。 Energia renovável : 12,5 % en 2026.\n" * 180) + "fin"
     block = NewsBlock("source", "paragraph", text)
     config = get_llm_config_for_agent(settings, "news_translation")
-    plan = plan_translation((block,), language="fr", config=config, context_tokens=9000)
+    # Little input room beside the slot's own output budget, whatever that budget is.
+    window = config.max_tokens + 4_904
+    plan = plan_translation((block,), language="fr", config=config, context_tokens=window)
     assert len(plan.units) > 1
     spans = [span for unit in plan.units if unit.translation for span in unit.translation.spans]
     assert "".join(span.text for span in spans) == text
     assert len({span.id for span in spans}) == len(spans)
-    assert all(unit.input_tokens + config.max_tokens <= 9000 for unit in plan.units)
+    assert all(unit.input_tokens + config.max_tokens <= window for unit in plan.units)
     assert plan.model_validate_json(plan.model_dump_json()) == plan
 
 
@@ -53,7 +55,7 @@ async def test_bad_output_never_becomes_a_partial_translation(corruption: str) -
         (NewsBlock("x", "paragraph", "The budget is 125 euros in 2026."),),
         language="fr",
         config=config,
-        context_tokens=20000,
+        context_tokens=config.max_tokens + 16_000,
     ).units[0]
     spec = unit.translation
     assert spec is not None
@@ -81,7 +83,7 @@ async def test_valid_translation_keeps_numbers_names_and_exact_source_spans() ->
         (NewsBlock("x", "paragraph", "The company Acme invests 125 euros in 2026."),),
         language="fr",
         config=config,
-        context_tokens=20000,
+        context_tokens=config.max_tokens + 16_000,
     ).units[0]
     spec = unit.translation
     assert spec is not None

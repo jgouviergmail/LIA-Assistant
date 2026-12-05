@@ -69,7 +69,7 @@ APScheduler (30 min, configurable)
 |        Tasks, Emails,      |
 |        Interests, Memories, |
 |        Activity, Time]     |
-|    2. LLM Decision         |  <-- Structured output (gpt-4.1-mini)
+|    2. LLM Decision         |  <-- Structured output (heartbeat_decision)
 |       -> skip | notify     |
 |  generate_content() ->     |
 |    LLM Message             |  <-- Personality + message_draft
@@ -84,8 +84,8 @@ APScheduler (30 min, configurable)
 
 ### Phase 1 : Decision (structured output)
 
-- **Modele** : `gpt-4.1-mini` (pas cher, rapide)
-- **Temperature** : 0.3 (deterministe)
+- **Modele** : celui du créneau `heartbeat_decision` (Configuration LLM, en base)
+- **Temperature** : celle du créneau
 - **Output** : `HeartbeatDecision` (Pydantic BaseModel)
 - Inclut les heartbeats recents + notifications d'interets pour eviter la redondance
 
@@ -100,8 +100,8 @@ class HeartbeatDecision(BaseModel):
 
 ### Phase 2 : Generation du message (si `action="notify"`)
 
-- **Modele** : `gpt-4.1-mini`
-- **Temperature** : 0.7 (creatif)
+- **Modele** : celui du créneau `heartbeat_message` (Configuration LLM, en base)
+- **Temperature** : celle du créneau
 - Reecrit le `message_draft` avec la personnalite et la langue de l'utilisateur
 - Output : 2-4 phrases, ton naturel
 

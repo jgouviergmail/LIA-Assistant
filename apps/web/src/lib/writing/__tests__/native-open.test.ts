@@ -39,6 +39,23 @@ describe('nameNativeSurfaces', () => {
     stop();
   });
 
+  it('leaves the engine’s semantic copy of the page unnamed, inside the page it reads', () => {
+    // Measured 2026-12-04 on the engine: in every mode it writes, inside the page, a copy of
+    // the document's structure for assistive reading and printing (`role="document"`, no
+    // name). Named like the page, a read-only page was announced as two documents « Version 2 ».
+    const element = host(
+      '<div role="document" aria-label="SuperDoc body (v2)">' +
+        '<div role="document" data-v2-print-semantics="true"><h2>Title</h2></div></div>'
+    );
+
+    const stop = nameNativeSurfaces(element, 'Version 2', 'Text input');
+
+    const [page, copy] = element.querySelectorAll('[role="document"]');
+    expect(page).toHaveAttribute('aria-label', 'Version 2');
+    expect(copy).not.toHaveAttribute('aria-label');
+    stop();
+  });
+
   it('repairs what the engine redraws, and nothing once stopped', async () => {
     const element = host('<div class="stage"></div>');
     const stop = nameNativeSurfaces(element, 'Proposal', 'Text input');

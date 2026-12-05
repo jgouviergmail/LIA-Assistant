@@ -464,3 +464,102 @@ A third-party skill chooses every byte of its `frame.html`, and a policy placed 
 found by a regular expression could be walked around with a `<head>` in a comment (measured for
 [ADR-370](ADR-370-A-Page-The-Model-Writes-Runs-In-The-Chat-In-The-Strictest-Frame.md)). `frame_policy.with_leading_policy` makes the policy the document's prefix,
 so nothing the skill wrote runs before it.
+
+## Amendment 2026-12-04: the keys a person keeps for a skill, or for a plugin
+
+Owner request, 2026-12-04: for a skill or a plugin, let the person define, in the screen of
+that skill or plugin, the environment variables its keys are read from. It closes lot 3's
+stated limit — « a third-party skill cannot use the person's API keys at all » — without
+lifting the rule it stood on: a skill written elsewhere still never reaches a CONNECTOR. It
+may carry a key the person typed FOR it, bound to one host.
+
+- **A key is four facts, in one scope.** The environment variable a command reads, the host
+  the key may travel to, the header it travels in, and the key (`skill_keys`, migration
+  `b52e8dafc3c7`). It belongs to one account and to ONE skill or ONE plugin
+  (`ck_skill_keys_one_scope`; both scope foreign keys CASCADE, so no action leaves a row
+  between the two states the CHECK reads — ADR-276, proven by an INSERT then a DELETE of each
+  parent). A plugin's keys are read by every skill it installed; a skill's own key of the same
+  name comes first (`SkillKeyRepository.for_run`). A key typed for a system skill is its
+  owner's alone.
+- **The key is write-only and never enters a sandbox.** Encrypted at rest (`encrypt_data`),
+  returned by no route: a listing shows the last characters of a long key and nothing of a
+  short one. A run holds a per-run token under the variable's NAME, and the proxy swaps it on
+  the key's host alone ([ADR-298 amendment 2026-12-04](ADR-298-Sandbox-Egress-Toolbox.md)).
+- **The form is the permission.** The key's host is reachable by THAT skill's commands with no
+  question — the person named it in the skill's own screen — and without the turn's data,
+  which only a grant on the same host widens. Typing a key therefore grants two things, and
+  the screen's first sentence says both: the host, and everything the key allows there.
+- **The rules of a key are the run's rules** (`skills/keys.py`: the route that stores a key
+  and the run that carries it read the same functions). A name is `UPPER_SNAKE`, never one
+  LIA sets in the sandbox (`skills/sandbox_env.SANDBOX_OWN_ENV`, held to the launchers' own
+  arguments), a connector's token (`LIA_KEY_…`) or one a process reads as configuration; a
+  host is the exact form the proxy matches; a value is one line, at most
+  `SKILL_KEY_VALUE_MAX_CHARS`, and at least as long as the output scrub searches for — a
+  shorter one would travel and never be removed from what a command prints.
+- **A refusal names the field** (`skill_key_<field>_<reason>`, a structured 422): the screen
+  says it under the field at fault, in six languages. The schema's own lengths are outer
+  guards, twice what a field may hold, so the service answers first.
+- **The cap is published and counted under a lock**: `SKILL_KEYS_MAX_PER_SCOPE`, counted over
+  the scope under the account's advisory lock (`hold_owner_lock`) and published in the listing
+  (ADR-184); a name already kept is replaced whatever the count. At `0` the instance keeps no
+  key at all (the demonstrator): every write is refused, no run carries one, and a key kept
+  before is still listed and deleted.
+- **The switch guards the act, never the record** (ADR-280): the skills' capability stands on
+  the `PUT` alone. Reading and deleting stay open — a key is a secret, and nobody is left
+  unable to withdraw one. The screens that mount the panel read the skills' door and pass
+  its verdict down: where the skills are off nothing is typed, and a key kept before is
+  still listed and deleted. A plugin's keys are mounted WITH the skills — they are the
+  skills' record and act — whatever the plugins' own flag says: a flag that is nobody's
+  ceiling would have unmounted a route the capability map still calls « offered »
+  (`test_capability_route_table_guard.py`, and the web's `capability-callers` guard, which
+  reads both routes because they are spelled whole).
+- **Keys that cannot be read stop the command; one that cannot be decrypted is left out**
+  (ADR-303): a failed read answers `DEPENDENCY_ERROR` and nothing runs — unread, their hosts
+  would have been refused as « unknown », a reason that is not the true one; a row the
+  instance's secret no longer decrypts is skipped and counted in a line of facts
+  (`skill_keys_unreadable`).
+- **A key does not follow bytes that change hands.** A re-import updates the SAME row (the
+  name is the identity), so its keys would follow: when an import changes the skill's
+  provenance — the person's own skill replaced by one fetched from an address — the keys typed
+  for it are forgotten (`SkillKeyRepository.forget_skill`). An update through the same channel
+  and an edit in the chat keep them.
+- **The account's purge names the table** (`skill_keys`: `USER_PURGED`, excluded from the
+  export): the user row is soft-deleted, so no cascade would reach a key typed for a system
+  skill.
+- **One panel, two doors** (`SkillKeysPanel`): the skill's detail sheet and, for a plugin that
+  installed skills, a row action. It says where each key goes and never shows one; one form at
+  a time, drawn in place of what opened it, the keyboard following the press.
+- **The runner is told what it can read** (`command_network.runner_network_line`): each keyed
+  host with the READ of its variable (`"${NAME}"`) and where the service expects it.
+
+### Measured (2026-12-04, Docker dev, no model called)
+
+- On the real proxy (`scripts/sandbox_egress/probe.py`, its section on a skill's key): the
+  command held a token and never the key; a header typed in another case is matched; a token
+  after `Bearer ` is swapped and the prefix kept; a token in the query is swapped; a header
+  the rule does not name is left alone.
+- On PostgreSQL (`tests/integration/domains/skills/test_skill_keys_db.py`): who may keep a
+  key, replacement and cap, encryption at rest, what a run carries, the cascades and the
+  CHECK, the purge, the bytes that change hands.
+- The migration applied, reverted one step and applied again; `task db:migrate:replay-check`.
+- In Chromium (`e2e/smoke/settings-skill-keys.spec.ts`): what is asked of the server, that the
+  page never holds the key once it is sent, and where the keyboard is after each press, on a
+  wide screen and on a phone.
+
+### Stated limits
+
+- **A third-party skill given a key acts on that service as the person**, within what the key
+  allows. The key cannot leave for another host and the turn's data does not travel with it,
+  but what the command does with the key on that host is the skill's. A service that returns
+  the key it received hands it to the command: the scrub removes it as written, never once a
+  command has re-encoded it (ADR-298 amendment 2026-10-13 (b)).
+- One key, one host. A service on several hosts takes several keys; a key a service wants in a
+  request BODY is not served — the proxy swaps a header and the query.
+- An update through the same channel keeps the keys: the person's act of updating is the
+  decision. A plugin's keys reach a skill a later version of that plugin adds.
+- ADR-298's union limit holds: while two runs overlap, the other may CONNECT to a key's host,
+  never with the key.
+- No key travels with a peer transfer: a received copy is another row of another account
+  (ADR-350).
+- Nothing announces that a replacement forgot the keys: the sheet of the replaced skill shows
+  none, and a command that needed one no longer has its host permitted.

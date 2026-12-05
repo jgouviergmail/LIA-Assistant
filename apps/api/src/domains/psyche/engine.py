@@ -709,46 +709,6 @@ class PsycheEngine:
     # =========================================================================
 
     @staticmethod
-    def update_self_efficacy(
-        efficacy: dict,
-        domain: str,
-        success: bool,
-        prior_weight: float,
-    ) -> dict:
-        """Bayesian update of self-efficacy for a domain.
-
-        Args:
-            efficacy: Current self-efficacy dict {domain: {score, weight}}.
-            domain: Domain to update.
-            success: Whether the task was successful.
-            prior_weight: Bayesian prior weight (caps weight growth).
-
-        Returns:
-            Updated self-efficacy dict (new copy).
-        """
-        new_efficacy = dict(efficacy)
-
-        if domain not in new_efficacy:
-            new_efficacy[domain] = {
-                "score": SELF_EFFICACY_DEFAULT_SCORE,
-                "weight": SELF_EFFICACY_DEFAULT_WEIGHT,
-            }
-
-        entry = new_efficacy[domain]
-        old_score = entry["score"]
-        old_weight = entry["weight"]
-        outcome = 1.0 if success else 0.0
-
-        new_score = (old_score * old_weight + outcome) / (old_weight + 1.0)
-        new_weight = min(old_weight + 1.0, prior_weight * 2.0)
-
-        new_efficacy[domain] = {
-            "score": round(_clamp(new_score, 0.0, 1.0), 4),
-            "weight": round(new_weight, 2),
-        }
-        return new_efficacy
-
-    @staticmethod
     def initialize_self_efficacy() -> dict:
         """Create default self-efficacy dict for all domains.
 

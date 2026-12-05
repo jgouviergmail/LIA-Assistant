@@ -223,3 +223,140 @@ server on every open. Simulated against a server that hangs then answers on ONE
 address: the saves no longer wait, and the layer heals on the first reload after the
 window. Marking the address as attempted whatever the outcome was rejected: it lost
 the healing altogether.
+
+## Amendment 2026-12-04 — the instance's own server speaks and listens
+
+**Owner request (2026-12-04)**: add Ollama's speech-to-text and text-to-speech, as its
+documentation describes them (`/capabilities/speech`, and the audio section of its
+OpenAI-compatibility page).
+
+### What was read, and what was measured
+
+Read in the vendor's documentation and public source, then measured on a 0.40.16 server
+(Windows, 2026-12-04):
+
+| Door | What it takes | What it answers |
+|---|---|---|
+| `POST /v1/audio/speech` (0.40.8) | `model`, `input` (4,096 characters at most), an optional `voice` | audio as `wav` or `pcm` only (`mp3` answers 400 « use wav or pcm »): mono, 16-bit, 24 kHz; one speed; an unsupported option is a 400, never ignored |
+| `POST /v1/audio/transcriptions` | a multipart WAV `file`, a `model` that accepts audio, an optional ISO 639-1 `language` | `{"text"}`, or with `verbose_json` `{"text", "duration", "language"?, "segments": [{"id", "start", "end", "text"}]}`; no speaker is named |
+| `POST /api/show` | `{"model"}` | `capabilities` (`speech` for a model that reads aloud, `audio` for one that takes audio in) and `voices`, a list of names |
+
+Both audio doors live under the server's OpenAI-compatible root because that is their ONLY
+spelling — no `/api` twin exists. §1 stands: LIA speaks to them with its own requests and
+reads Ollama's own error envelope (`error.type`, since `error.code` is null); no other
+vendor's client is put in between.
+
+Measured on the real server, from the host and from inside the API container: an unknown
+model is a 404 `not_found_error`, a model that cannot speak a 400 `invalid_request_error`, a
+missing file a 400 — each read by LIA's clients as its status and bounded cause (the native
+`/api/show` names no code: its 404 travels by its status alone).
+
+**What could not be measured.** `ollama pull phonon` — the first speech model — fails on the
+machine this was written on: « this model requires MLX support, but the MLX runtime is not
+available ». No audio was produced or transcribed by a real model; the happy paths are held
+by transports answering as the server documents (the response shapes come from its public
+source). `apps/api/scripts/llm/ollama_speech_probe.py` plays the whole round trip with LIA's
+own clients — the model's voices, a sentence spoken to a WAV, a voice of another model, that
+audio transcribed back — wherever a server runs such models; it costs nothing.
+
+### Decision
+
+1. **A speech family that bills nothing and must still be found.** `TTS_FAMILIES["ollama"]`
+   declares free billing, no delivery control (the server refuses what it does not support)
+   and — a new declared fact — its ACCESS: `TtsAccess.ADDRESS`. The factory decided
+   servability from the billing (« free: nothing to check »); a server the instance runs is
+   free and has an address to configure. Edge is `OPEN`, every keyed vendor `KEY`.
+2. **Raw PCM is asked for, and LIA writes the container.** The WAV the server streams is
+   headed before its length is known (its size fields hold a maximum); `OllamaTTSClient`
+   asks for `pcm` and declares its rate (`raw_audio_spec`), so the existing wrapping
+   (`audio_output`) writes a header that states real sizes. A text longer than one request
+   takes is cut at sentence ends and spoken piece by piece (`spoken_pieces`).
+3. **A voice list is the MODEL's, and a name it does not list is never sent.** The
+   administrator's picker asks the server what the slot's model names
+   (`GET /admin/voice/voices?provider=ollama&model=…`), the checkpoint's own voice (`default`)
+   first; where LIA's voices are offered the list is cached per server AND model
+   (`ollama:voices`, `GLOBAL`). A voice names no language: what is spoken well is the
+   checkpoint's own. Every other engine's voices are its PROVIDER's — a person's choice is
+   kept under the provider (`choice_key`) and survives a change of model — while the server
+   answers 400 to a voice its model does not name, which would silence every line of whoever
+   kept one (a person, the slot's defaults). The speech client is the one door every
+   synthesis passes: it reads the model's list once per client, through that cache, and
+   speaks a name the model does not list with the checkpoint's own voice
+   (`OllamaTTSClient._named_voice`); a list nobody could read leaves the name to the server.
+4. **A fourth remote transcription engine, never a fallback.** `REMOTE_STT_PROVIDERS` gains
+   `ollama` (the voice mode's « remote » and the meetings). A recording is sent in BLOCKS
+   (`OLLAMA_STT_BLOCK_SECONDS`), each decoded to PCM by ffmpeg and wrapped in a WAV: a whole
+   meeting as one WAV is hundreds of megabytes a worker would hold. The meetings' `auto`
+   chain tries it only when the `voice_transcription` slot NAMES it — an address configured
+   for chat says nothing of whether one of its models listens.
+5. **One door for a remote engine's credential, one for its cost** (`core/remote_stt.py`).
+   `remote_stt_credential` answers a key — or Ollama's address, the administrator's value
+   else the environment's, as every reader of that address resolves it. `remote_stt_cost`
+   answers zero for an engine the instance runs (`REMOTE_STT_FREE_PROVIDERS`) WITHOUT asking
+   the tariff table, whose silence means « no price known » (and feeds
+   `pricing_cache_fallback_total`), never « free ». The voice settings are told the same
+   fact — `stt_remote_billed`, derived from the provider by the response model itself — and
+   stop saying « billed » and « cloud » of such an engine.
+6. **What a model is for comes from its server.** The discovered profile of a model is `tts`
+   when it declares `speech` (it answers 400 to any chat request), `audio` when it only
+   listens, and stays `chat` when it completes — saying, under `PROFILE_AUDIO_INPUT`, that it
+   ALSO takes audio in. ONE predicate, `model_profiles.serves_kind`, lets such a chat model
+   fill a transcription slot: the write gate, the capability gate and the published lists
+   read it, and the web gate reads the field it publishes (`supports_audio_input`).
+7. **A configured server is offered before anything discovered it.** Discovery runs only
+   while some slot already uses the server (§ amendment 2026-10-18), so an instance whose
+   first use of Ollama is a voice had no way in: the form offered a provider only when the
+   metadata listed one of its models of the slot's kind. `/llm-config/metadata/models` now
+   publishes `live_catalogues` — the configured server and the kinds one of its models could
+   be of — and the form offers it; choosing it starts the listing that discovers it.
+8. **The address is a credential whatever names it.** The fence binding a voice catalogue
+   to the credential it was read with (`credential_is_current`) read the provider-key row
+   alone; an address the ENVIRONMENT names has no row, so nobody could have chosen a voice
+   there. The fence now compares the environment's address when no row holds one — the same
+   order as `resolve_ollama_url`.
+9. **A stored language is a hint as two letters, through one door.** Found while writing the
+   fourth engine: each remote engine compared the language it was handed to its own copy of
+   the six two-letter codes, and an account's language is stored as `zh-CN` — so a Chinese
+   account was never hinted on ANY engine (`zh-cn` is none of the six), and neither was a
+   regional spelling. `core/i18n_types.iso_639_1_hint` is the one reading (the canonical
+   language, then its two letters; `None` leaves the engine to detect), and the four clients
+   call it.
+10. **A slot on the server is judged by a worker that asked it.** The discovered layer of
+    the capabilities cache is ONE worker's memory, and production runs several: the
+    administrator's listing reaches one worker, the save another — which would have answered
+    « not in the catalogue » for a model the server holds. The write path of a speech slot
+    asks the server first (`speech_validation.refuse_unserved_speech_write`), so the
+    judgement reads what it holds now. A server that answers nothing proves nothing: only
+    what needs no catalogue is still refused (a model left to another provider's default).
+    On the web side the voices of a model are asked only for a speech model the server
+    LISTED — a name being typed is never asked letter by letter.
+
+### Consequences
+
+- No new setting, no migration: `MeetingSttProvider` is a non-native enum with no CHECK
+  (as when Fish Audio joined it), and the address is the one already configured.
+- A speech model's language is its checkpoint's: a French-speaking instance choosing an
+  English checkpoint hears English phonetics. The admin form says so under the pickers.
+- A voice kept from another model is spoken with the checkpoint's own, and logged once per
+  client by its facts (`ollama_tts_voice_not_of_model`): LIA keeps speaking, and the pickers
+  — which list the CURRENT model's voices — show no choice until one is made again.
+- An address an operator mistyped (a port that is no number) fails as a classified refusal:
+  `httpx.InvalidURL` is outside `httpx.HTTPError`, and the three clients catch both.
+- A speech request is bounded by the timeout its SLOT shows in the admin form
+  (`TTSConfig.timeout_seconds`): a server the instance runs is as fast as its hardware, and
+  the administrator sets the bound beside the model. The vendors' clients keep their own
+  fixed bound — changing what their stored slots mean would cut calls nobody bounded.
+
+### Guards
+
+`test_ollama_tts_client.py`, `test_ollama_stt.py`, `test_ollama_voices.py` (the three
+clients against the documented wire, refusals by their facts, a voice of another model never
+sent, a stored language as two letters), `test_tts_factory.py` (access declared,
+`address_missing`), `test_stt_factory.py` and `test_remote_stt.py` (credential and cost
+doors), `meetings/test_engine.py` (never a fallback, free and one voice),
+`test_ollama_discovered_profiles.py` and `test_speech_validation.py` (kinds, `serves_kind`,
+a worker that never asked learns the model before judging it, a silent server proves nothing),
+`test_metadata_live_catalogues.py` (offered wherever configured, every discovered kind
+served), `test_voice_mode_preference_provider.py` (ready by its address, billed by nothing),
+`test_voice_provider_brands_guard.py` (the brand, both sides), and the web's
+`configDialogHelpers.test.ts`, `AdminLLMConfigSection.test.tsx`, `VoiceModeSettings.test.tsx`.

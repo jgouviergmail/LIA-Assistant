@@ -4,12 +4,15 @@ from dataclasses import dataclass
 from typing import Final
 
 from src.domains.llm_config.jev_gates import gate_passes
-from src.domains.llm_config.jev_registry import JevUsage
+from src.domains.llm_config.jev_registry import JEV_USAGES, JevUsage
 from src.domains.news.categories import JUDGED_CATEGORIES, NewsCategory
 from src.domains.news.labels.conditions import COMMERCIAL_CONDITION, NEWS_CONDITIONS
 from src.infrastructure.llm.decision_types import DecisionAttempt
 
 USAGE: Final = JevUsage.NEWS_CATEGORIES
+#: Where a judgement is billed in the usage ledger: the usage's slot, never the usage's own
+#: name (the one spelling the decision door writes). Read by the day's usage and the allowance.
+JUDGED_AS: Final = JEV_USAGES[USAGE].llm_type
 CATEGORY_GATE: Final = "category"
 COMMERCIAL_GATE: Final = "commercial"
 #: A probability is about the condition HOLDING: from one half up it leans towards yes.

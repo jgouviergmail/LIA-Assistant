@@ -568,3 +568,13 @@ Every answer is written by an AI model. Sometimes that model declines to write i
 • **What to do**: try again, or rephrase your request.
 • **If it keeps happening**: your instance's administrator can choose another response model in **Settings › Administration › LLM Configuration**.
 • **For a routine**: the run counts as a failure, and LIA tells you as it does for any failure (see **What happens in case of error?** in Scheduled Actions); the sentence stays in your conversation.
+
+## What does the Execution diagnostics panel show?
+
+**Execution diagnostics**, opened from the chat's toolbar, follows how LIA handles your requests, live, while the panel is open: each step — the analysis, the routing, the plan, the tools, the model calls — with its duration, its tokens, its cost and its outcome, in five views: **Steps**, **Durations**, **Tokens**, **Euros** and **Events**. Open a step to read what it received and returned; a very long text is cut in its middle, and the cut is marked where it happened.
+
+**📒 Recorded facts:** **Read recorded facts** reads, on demand, the billing and the registers of the selected request, each with its exact total. **Export technical snapshot** saves the technical facts loaded, without prompts, scripts or source content.
+
+**👀 Who can open it:** an administrator, when the debug panel is enabled; any other user only if the administrator allows it **and** you turn on **Debug Panel** in your settings. A credential is always masked, and a script's code is shown to administrators only.
+
+**🔌 Closed, it costs nothing:** nothing is captured while the panel is closed. Opened during a request, it shows what happens from that moment on, and says that the beginning is missing.

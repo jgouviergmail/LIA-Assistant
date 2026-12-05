@@ -21,6 +21,7 @@ from typing import Any, Final
 import httpx
 import structlog
 
+from src.core.i18n_types import iso_639_1_hint
 from src.domains.voice.stt.audio_file import open_audio_file
 from src.domains.voice.stt.exceptions import STTProviderError
 from src.domains.voice.stt.protocol import STTFileResult, STTResult, TranscriptWord
@@ -35,9 +36,6 @@ from src.infrastructure.multipart_upload import FormFile, multipart_upload
 logger = structlog.get_logger(__name__)
 
 
-# ISO-639-1 codes for the 6 LIA UI languages. Anything outside this set is
-# omitted from the request, letting ElevenLabs auto-detect the language.
-_VALID_ISO_639_1: frozenset[str] = frozenset({"en", "fr", "de", "es", "it", "zh"})
 #: Vendor codes naming the configured key as the cause, whatever the status: a
 #: key ID stored in place of a key answered 400 ``api_key_id_used_as_api_key``
 #: (2026-09-02); a key lacking the operation's permission answers 401
@@ -105,8 +103,11 @@ class ElevenLabsSttService:
             "tag_audio_events": "false",
             "timestamps_granularity": "none",
         }
-        if language and language.lower() in _VALID_ISO_639_1:
-            data["language_code"] = language.lower()
+        # One of LIA's six languages, as two letters; any other is left to the
+        # vendor's detection (``iso_639_1_hint``).
+        hint = iso_639_1_hint(language)
+        if hint:
+            data["language_code"] = hint
 
         try:
             async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
@@ -186,8 +187,9 @@ class ElevenLabsSttService:
             "timestamps_granularity": "word",
             "tag_audio_events": "false",
         }
-        if language and language.lower() in _VALID_ISO_639_1:
-            data["language_code"] = language.lower()
+        hint = iso_639_1_hint(language)
+        if hint:
+            data["language_code"] = hint
         return data
 
     async def _post_file(

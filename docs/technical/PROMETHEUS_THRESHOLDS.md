@@ -12,27 +12,32 @@ thresholds/
   ├── staging.env
   └── development.env
         ↓
-*.yml.template files               ← Jinja2 templates (triple-chevron variables)
-  ├── alerts-core.yml.template     ← core alert set (ADR-119) — LOADED
-  ├── alerts.yml.template          ← legacy 60 alerts — NOT loaded
-  └── alert_rules.yml.template     ← legacy 11 alerts — NOT loaded
+alerts-core.yml.template           ← the ONE Jinja2 template (triple-chevron variables):
+                                     the core alert set (ADR-119)
         ↓
-prepare_config.sh [environment]    ← Renders all three via render_alerts.py
+prepare_config.sh [environment]    ← Renders it via render_alerts.py
         ↓
-alerts-core.yml                    ← Committed artifact, mounted read-only in
-                                     both docker-compose files, loaded via
-                                     rule_files in prometheus.yml
+alerts-core.yml                    ← production render, committed, shipped by the
+                                     deployment (docker-compose.prod.yml)
+alerts-core.development.yml        ← development render, committed, mounted by
+                                     docker-compose.dev.yml
+                                   Each is mounted at /etc/prometheus/alerts-core.yml,
+                                   the file rule_files in prometheus.yml reads.
 ```
 
 ## Workflow
 
-After changing a threshold in `thresholds/{environment}.env`:
+After changing a threshold in `thresholds/{environment}.env`, or the template:
 
 ```bash
 cd infrastructure/observability/prometheus
-./prepare_config.sh production      # renders alerts-core.yml + legacy files
-# promtool validation (see below), then commit .env + rendered files together
+./prepare_config.sh production      # renders alerts-core.yml
+./prepare_config.sh development     # renders alerts-core.development.yml
+# promtool validation (see below), then commit the .env files and both renders together
 ```
+
+A staging render has no stack in this repository: `./prepare_config.sh staging <output>`
+writes it where you name it, never beside the loaded rules.
 
 `render_alerts.py` uses `StrictUndefined` — a template variable missing from the
 `.env` file fails the render loudly instead of producing a silent hole.
@@ -64,13 +69,28 @@ The `ALERT_CORE_*` block at the top of each `thresholds/*.env` file feeds
   instead. Tightening the threshold changes
   nothing on such an instance; lowering the floor brings back a « p95 » that is
   one slow turn.
+- The thresholds of `HighMemoryUsage`, `ChatTurnsFailing`,
+  `OAuthCallbacksRefused` and `OutOfTurnRunsFailing` were set from a
+  **production measurement** taken on 2026-12-04 — seven days of Prometheus (its
+  retention), ninety days of the decision register and forty-five of its
+  out-of-turn runs by surface — quoted in the comment above each value. A rule that fires
+  on traffic is only as good as the baseline it was set against: re-measure
+  before moving one. Development's host-memory value is higher because Docker
+  Desktop's virtual machine hands its memory back late (measured the same day).
+- **Each stack loads the render of its own environment** (since 2026-12-04, ADR-119
+  amendment (b)): the deployment ships `alerts-core.yml`, the dev compose mounts
+  `alerts-core.development.yml` in its place. Until then every stack evaluated
+  production's values, so a Docker Desktop machine near full memory paged for
+  `HighMemoryUsage`. `test_alerts_core_guard.py` holds each committed render equal
+  to its environment's render of the template, each stack mounting its own (read
+  from the compose files), and every environment's thresholds complete.
 
-## ⚠️ Legacy thresholds are corrupted (ADR-119)
+## The legacy thresholds were corrupted, and are gone (ADR-119)
 
 The former `generate_threshold_envs.py` generator (deleted 2026-07) applied
 blind multipliers (production ×1.5, staging ×3, development ×7.5) to every
-baseline — **including bounded percentages**. Examples still present in the
-legacy sections of the `.env` files:
+baseline — **including bounded percentages**. Examples of what the `.env` files
+carried until 2026-12-04:
 
 | Variable | Rendered value | Reality |
 |---|---|---|
@@ -78,9 +98,9 @@ legacy sections of the `.env` files:
 | `ALERT_HIGH_CPU_USAGE_THRESHOLD` (prod) | `142.5` | same |
 | `ALERT_HIGH_ERROR_RATE_THRESHOLD` (prod) | `30.0` | documented intent was 5% |
 
-**Any legacy alert group must have its thresholds manually recalibrated before
-being re-added to `rule_files`.** The rendered legacy files (`alerts.yml`,
-`alert_rules.yml`, `alerts/*.yml`) exist only as recalibration material.
+Nothing loaded the rules that read them. The legacy rule files, their templates
+and these eighty thresholds were removed on 2026-12-04; every variable left in
+`thresholds/*.env` is an `ALERT_CORE_*` one, read by the one template.
 
 ## History
 

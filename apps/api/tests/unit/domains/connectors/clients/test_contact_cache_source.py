@@ -17,6 +17,10 @@ from src.infrastructure.cache.contacts_cache import ContactsCache
 pytestmark = pytest.mark.unit
 
 
+#: A listing request's identity (fields read, page size) — the list cache's key.
+LISTING = "names|10"
+
+
 def _redis() -> MagicMock:
     """Replace Redis transport, keeping the real cache's key and envelope logic."""
     entries: dict[str, str] = {}
@@ -104,24 +108,24 @@ async def test_every_google_record_cache_is_scoped_and_invalidation_reaches_all_
     first, second, missing = old.for_source("a" * 64), old.for_source("b" * 64), old.for_source("")
     user = uuid4()
     for cache in (old, first):
-        await cache.set_list(user, {"owner": "first"})
+        await cache.set_list(user, {"owner": "first"}, request=LISTING)
         await cache.set_search(user, "same-query", {"owner": "first"})
         await cache.set_details(user, "people/same-id", {"owner": "first"})
-    assert (await first.get_list(user))[0] == {"owner": "first"}
+    assert (await first.get_list(user, request=LISTING))[0] == {"owner": "first"}
     for cache in (second, missing):
-        assert (await cache.get_list(user))[0] is None
+        assert (await cache.get_list(user, request=LISTING))[0] is None
         assert (await cache.get_search(user, "same-query"))[0] is None
         assert (await cache.get_details(user, "people/same-id"))[0] is None
     writes = redis.set.await_count
-    await missing.set_list(user, {"unproven": True})
+    await missing.set_list(user, {"unproven": True}, request=LISTING)
     await missing.set_search(user, "q", {"unproven": True})
     await missing.set_details(user, "id", {"unproven": True})
     assert redis.set.await_count == writes
-    await second.set_list(user, {"owner": "second"})
+    await second.set_list(user, {"owner": "second"}, request=LISTING)
     await old.invalidate_user(user)
-    assert (await first.get_list(user))[0] is None
-    assert (await second.get_list(user))[0] is None
-    assert (await old.get_list(user))[0] is None
+    assert (await first.get_list(user, request=LISTING))[0] is None
+    assert (await second.get_list(user, request=LISTING))[0] is None
+    assert (await old.get_list(user, request=LISTING))[0] is None
 
 
 async def test_apple_principal_change_cannot_adopt_a_cached_contact(

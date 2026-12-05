@@ -2,7 +2,6 @@
 
 import asyncio
 from datetime import UTC, datetime
-from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -19,9 +18,7 @@ from .test_instance_spend import _fake_session
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize(
-    "surface", ["diagnostician", "evaluation", "skill", "personality", "broadcast"]
-)
+@pytest.mark.parametrize("surface", ["diagnostician", "skill", "personality", "broadcast"])
 @pytest.mark.parametrize("failure", [None, ValueError, asyncio.CancelledError])
 async def test_known_attempts_are_settled_once_for_success_failure_and_cancellation(
     surface: str,
@@ -32,8 +29,6 @@ async def test_known_attempts_are_settled_once_for_success_failure_and_cancellat
     from src.domains.personalities import translation_service
     from src.domains.skills.description_translation import _translate_description_all_langs
     from src.domains.usage_limits import instance_spend
-
-    evaluation_pipeline = import_module("src.infrastructure.llm.evaluation_pipeline")
 
     starts = [datetime(2026, 10, 4, 23, 59, tzinfo=UTC), datetime(2026, 10, 5, 0, 1, tzinfo=UTC)]
     stamps = iter(stamp.timestamp() for stamp in starts)
@@ -78,8 +73,6 @@ async def test_known_attempts_are_settled_once_for_success_failure_and_cancellat
             raise failure()
         return kwargs["schema"].model_validate(
             {"diagnosis": "test", "probable_cause": "test", "recommended_actions": []}
-            if surface == "diagnostician"
-            else {"score": 1, "reasoning": "test"}
         )
 
     async def direct_invoke(*args, **kwargs):
@@ -104,7 +97,6 @@ async def test_known_attempts_are_settled_once_for_success_failure_and_cancellat
             side_effect=lambda: next(stamps, starts[-1].timestamp()),
         ),
         patch.object(diagnosis, "get_structured_output_with_retry", side_effect=invoke),
-        patch.object(evaluation_pipeline, "get_structured_output", side_effect=invoke),
         patch("src.infrastructure.llm.factory.get_llm", return_value=model),
         patch.object(translation_service, "get_llm", return_value=model),
         patch.object(instance_spend, "is_instance_spend_blocked", AsyncMock(return_value=False)),
@@ -134,20 +126,12 @@ async def test_known_attempts_are_settled_once_for_success_failure_and_cancellat
                         personality_code=f"billing-{uuid4()}",
                     )
                 )
-            if surface == "broadcast":
-                return await BroadcastService(AsyncMock())._translate_message(
-                    model,
-                    "synthetic",
-                    "en",
-                    "fr",
-                    "synthetic",
-                )
-            return await evaluation_pipeline._scored_with_accounting(
+            return await BroadcastService(AsyncMock())._translate_message(
                 model,
-                prompt="synthetic",
-                schema=evaluation_pipeline.RelevanceScore,
-                provider="synthetic",
-                node_name="evaluation",
+                "synthetic",
+                "en",
+                "fr",
+                "synthetic",
             )
 
         if failure is None:

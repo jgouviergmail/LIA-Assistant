@@ -111,6 +111,42 @@ function throughProxy(guard, method, url, body = Buffer.alloc(0), headers = {}) 
   });
 }
 
+test('diagnostic SSE stays owned, never forwards API traffic and closes on quarantine', async t => {
+  const { guard, appOrigin, requests } = await fixture(t);
+  const url = `${appOrigin}/api/v1/debug/observations/00000000-0000-4000-8000-000000000001/events`;
+  const stream = guard.openObservationStream(url, 'event: attached\ndata: {}\n\n');
+  assert.throws(() => guard.openObservationStream(url + '?token=private', ''));
+  assert.throws(() => guard.openObservationStream(url, ''));
+  const proxy = new URL(guard.proxy.server);
+  const response = await new Promise((resolve, reject) => {
+    const request = httpRequest({ hostname: proxy.hostname, port: proxy.port, path: url }, resolve);
+    request.once('error', reject);
+    request.end();
+  });
+  t.after(() => response.destroy());
+  assert.equal(response.statusCode, 200);
+  const first = await new Promise(resolve => response.once('data', resolve));
+  assert.match(first.toString(), /event: attached/);
+  const next = new Promise(resolve => response.once('data', resolve));
+  stream.send('event: observation\ndata: {"sequence":1}\n\n');
+  assert.match((await next).toString(), /"sequence":1/);
+  assert.equal(stream.opened(), 1);
+  assert.equal((await throughProxy(guard, 'GET', url + '?unexpected=1')).status, 501);
+  assert.equal((await throughProxy(guard, 'POST', url)).status, 501);
+  const closed = new Promise(resolve => response.once('close', resolve));
+  response.on('error', () => {}); // The deliberate quarantine abort is the expected transport result.
+  guard.quarantine();
+  await closed;
+  // Both ends live in this process: the client's close can be read before the server's own
+  // response emits its close (the order is the platform's — always on Windows). Wait, bounded,
+  // for the server to count it; a close that never comes still fails below.
+  for (let attempt = 0; attempt < 200 && stream.closed() === 0; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.equal(stream.closed(), 1);
+  assert.deepEqual(requests, []);
+});
+
 test('receives exact binary multipart bytes and fields on the owned origin only', async t => {
   const { guard, appOrigin, requests } = await fixture(t);
   const capture = register(guard, appOrigin);

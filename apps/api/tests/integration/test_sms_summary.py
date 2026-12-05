@@ -215,3 +215,51 @@ async def test_stale_sms_read_is_recorded_without_publishing_its_data(
     assert result == NO_PROMPT_SMS
     sms = [row for row in rows if row.tool_name == "briefing:sms"]
     assert len(sms) == 1 and sms[0].outcome == "failed"
+
+
+async def test_a_watch_filters_on_the_sender_their_name_and_the_whole_text(
+    sms_actor_session, monkeypatch
+):
+    """What a routine watching SMS reads (ADR-322 amendment 2026-12-04).
+
+    The words are sought behind the door, where the text is whole: a word past the
+    excerpt a caller is handed still matches, and the counts stay the window's.
+    """
+    from unittest.mock import AsyncMock
+
+    from src.core.config import settings
+    from src.domains.sms.identity import ContactIdentity, IdentityBook
+
+    db, user = sms_actor_session
+    actor = await authority(db, user)
+    user.sms_preferences = {"assistant_enabled": True}
+    await db.commit()
+    far = "x" * (settings.sms_context_excerpt_chars + 20) + " Livraison prévue demain"
+    await SmsIngestionService(db).ingest(
+        actor,
+        [
+            message(sender="+33612345678", body="On se voit demain ?"),
+            message(sender="Colis", body=far),
+            # Never an access code: the archive refuses one before it is stored.
+            message(sender="MaBanque", body="Votre carte est disponible en agence"),
+        ],
+    )
+    book = IdentityBook(
+        contacts=(ContactIdentity("Alice", numbers=("+33612345678",)),), complete=True
+    )
+    monkeypatch.setattr(
+        "src.domains.sms.identity_resolution.load_identity_book", AsyncMock(return_value=book)
+    )
+
+    async def senders(words: str | None) -> tuple[set[str], int]:
+        signal = await read_sms_signal(user.id, limit=20, matching=words)
+        return {item.sender for item in signal.messages}, signal.window_total
+
+    assert await senders(None) == ({"+33612345678", "Colis", "MaBanque"}, 3)
+    # Past the excerpt, case folded.
+    assert (await senders("LIVRAISON"))[0] == {"Colis"}
+    # The raw sender, and the name the contact book gives a number.
+    assert (await senders("mabanque"))[0] == {"MaBanque"}
+    assert (await senders("alice"))[0] == {"+33612345678"}
+    # The counts stay the window's, whatever the filter keeps.
+    assert await senders("nothing says this") == (set(), 3)

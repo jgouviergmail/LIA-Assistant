@@ -143,6 +143,107 @@ def test_the_extractor_reads_series_never_functions_labels_or_variables(
     assert measurer.series_read(expr) == series
 
 
+def test_every_metric_the_code_declares_is_read_back_by_some_code(measurer: ModuleType) -> None:
+    """A metric bound to a name nothing reads can never be written.
+
+    The producer check above is satisfied by a declaration alone, so a panel
+    over ``hitl_resumption_total`` passed it for months while no line of code
+    incremented that counter. Four such metrics were found on 2026-12-03, three
+    of them drawn on a dashboard, and removed.
+    """
+    assert measurer.metrics_without_writer() == []
+
+
+def test_a_metric_nothing_reads_back_is_caught_and_a_string_is_no_reader(
+    measurer: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / "metrics_sample.py").write_text(
+        "from prometheus_client import Counter, Gauge\n"
+        'orphan = Counter("orphan_total", "doc")\n'
+        'written = Counter("written_total", "doc")\n'
+        'held = Gauge("held", "doc")\n'
+        '__all__ = ["orphan", "written", "held"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "service.py").write_text(
+        "from metrics_sample import orphan, written\n"
+        "import metrics_sample\n"
+        "def work() -> None:\n"
+        "    written.inc()\n"
+        "    metrics_sample.held.set(1)\n",
+        encoding="utf-8",
+    )
+
+    assert measurer.metrics_without_writer(tmp_path) == ["orphan_total"]
+
+
+def test_a_gauge_moved_only_by_events_counts_work_in_flight(measurer: ModuleType) -> None:
+    """A gauge only ever raised and lowered holds "since this process started".
+
+    That is the truth for requests being served, and a lie for rows that outlive the
+    process: five gauges named "how many spaces, documents and sources exist" restarted
+    from zero with every worker and went negative on a deletion (2026-12-03, ADR-185).
+    Such a gauge is set from a reading, or declared as work in flight with its reason.
+    """
+    assert measurer.gauges_counting_events() == []
+    assert measurer.stale_in_flight_gauges() == []
+    assert all(reason.strip() for reason in measurer.IN_FLIGHT_GAUGES.values())
+
+
+def test_an_event_moved_gauge_is_caught_unless_set_or_declared(
+    measurer: ModuleType, tmp_path: Path
+) -> None:
+    (tmp_path / "metrics_sample.py").write_text(
+        "from prometheus_client import Counter, Gauge\n"
+        'rows = Gauge("rows_total_count", "doc", ["status"])\n'
+        'sources = Gauge("sources_total_count", "doc")\n'
+        'in_progress = Gauge("requests_in_progress", "doc")\n'
+        'read_back = Gauge("rows_read_back", "doc")\n'
+        'held = Gauge("held_elsewhere", "doc")\n'
+        'events = Counter("events_total", "doc")\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "service.py").write_text(
+        "from metrics_sample import events, held, in_progress, read_back, rows, sources\n"
+        "def create(drive: bool) -> None:\n"
+        '    rows.labels(status="ready").inc()\n'
+        "    (sources if drive else rows).dec()\n"
+        "    in_progress.inc()\n"
+        "    in_progress.dec()\n"
+        "    read_back.inc()\n"
+        "    events.inc()\n"
+        "    remember(held)\n"
+        "    held.inc()\n"
+        "def sync(count: int) -> None:\n"
+        "    read_back.set(count)\n",
+        encoding="utf-8",
+    )
+    in_flight = {"requests_in_progress": "requests being served"}
+
+    assert measurer.gauges_counting_events(tmp_path, in_flight) == [
+        "rows_total_count",
+        "sources_total_count",
+    ]
+    assert measurer.gauges_counting_events(tmp_path, {}) == [
+        "requests_in_progress",
+        "rows_total_count",
+        "sources_total_count",
+    ]
+    assert measurer.stale_in_flight_gauges(tmp_path, in_flight) == []
+    assert measurer.stale_in_flight_gauges(tmp_path, {"rows_read_back": "no longer"}) == [
+        "rows_read_back"
+    ]
+
+
+def test_the_lint_mode_refuses_a_gauge_counting_events(
+    measurer: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(measurer, "gauges_counting_events", lambda: ["rows_total_count"])
+
+    assert measurer.main(["--producers"]) == 1
+    assert "rows_total_count is only ever moved by inc()/dec()" in capsys.readouterr().out
+
+
 def test_every_declared_external_producer_is_configured(measurer: ModuleType) -> None:
     assert measurer.unconfigured_external_producers() == []
 

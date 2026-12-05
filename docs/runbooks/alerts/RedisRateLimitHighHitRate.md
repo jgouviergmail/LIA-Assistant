@@ -1,5 +1,9 @@
 # Runbook: RedisRateLimitHighHitRate
 
+> **Status — no alert carries this name.** Nothing in `alerts-core.yml` fires it (ADR-119): this page is a
+> troubleshooting guide, and the thresholds and expressions below describe rule files
+> removed on 2026-12-04.
+
 **Alert Name**: `RedisRateLimitHighHitRate`
 **Severity**: Critical
 **Component**: Redis Rate Limiting
@@ -281,7 +285,7 @@ sum(rate(redis_rate_limit_errors_total[5m])) by (error_type)
 - **Config**: `apps/api/src/core/config/security.py`
 - **Metrics**: `apps/api/src/infrastructure/observability/metrics_redis.py`
 - **Dashboard**: Grafana → 10 - Redis Rate Limiting
-- **Alerts**: `infrastructure/observability/prometheus/alerts.yml` (line 268)
+- **Alerts**: none — the rule file that defined it was removed on 2026-12-04
 
 ---
 

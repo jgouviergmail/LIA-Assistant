@@ -4,10 +4,11 @@
 # Minimal viable alerting core: the vital alerts wired to Alertmanager (email).
 # This file is a Jinja2 template rendered by prepare_config.sh using
 # thresholds/{environment}.env (triple-chevron variable delimiters, to avoid
-# clashing with Prometheus curly-brace templating). Rendered artifact:
-# alerts-core.yml (committed).
+# clashing with Prometheus curly-brace templating). Rendered artifacts, both
+# committed, each loaded by its own stack as /etc/prometheus/alerts-core.yml:
 #
-#   ./prepare_config.sh production
+#   ./prepare_config.sh production    # alerts-core.yml, shipped by the deployment
+#   ./prepare_config.sh development   # alerts-core.development.yml, the dev stack
 #
 # Rules:
 # - Every threshold is an ALERT_CORE_* template variable — never hardcoded.
@@ -17,8 +18,11 @@
 # - Every alert carries a `runbook` annotation pointing to the in-repo runbook.
 # - Label `tier: core` marks the minimal viable core (routing/silencing handle).
 #
-# The legacy alerts.yml (60 alerts) is intentionally NOT loaded: its rendered
-# thresholds are corrupted (percentages > 100). See ADR-119 before re-enabling.
+# This is the ONLY alerting rule file. The legacy ones (alerts.yml,
+# alert_rules.yml, alerts/*.yml: 121 alerts nothing loaded, thresholds rendered
+# past 100 %) were removed on 2026-12-04; what they watched that the core did
+# not is now seven rules here, the last four calibrated the same day on a
+# production measurement (ADR-119 amendments 2026-12-04).
 # ============================================================================
 
 groups:
@@ -49,6 +53,28 @@ groups:
           summary: "PostgreSQL is down"
           description: "postgres-exporter is unreachable or reports pg_up == 0 for 2 minutes. Checkpoints, auth and all persistence are failing."
           runbook: "docs/runbooks/alerts/DatabaseDown.md"
+
+      # PostgreSQL refuses every new connection once max_connections is reached
+      # ("sorry, too many clients already"), and pg_up stays at 1 while it does:
+      # the exporter keeps its own. The application's worst case is sized under
+      # the limit at boot (infrastructure/database/connection_budget.py), so a
+      # count that stays this high comes from pools held at their ceiling or
+      # from clients the budget does not know: migrations, a console left open,
+      # another stack. Counted over every database, since the limit is the
+      # cluster's.
+      - alert: PostgresConnectionsNearLimit
+        expr: |
+          100 * sum(pg_stat_database_numbackends) / max(pg_settings_max_connections)
+            > 85
+        for: 10m
+        labels:
+          severity: warning
+          component: postgresql
+          tier: core
+        annotations:
+          summary: "PostgreSQL connections near max_connections"
+          description: "{{ $value | humanize }} % of PostgreSQL's max_connections have been in use for 10 minutes (threshold: 85 %). At 100 % every new connection is refused and the API fails widely, while DatabaseDown stays silent. Read which clients hold them before raising the limit."
+          runbook: "docs/runbooks/alerts/PostgresConnectionsNearLimit.md"
 
       - alert: RedisDown
         expr: up{job="redis"} == 0 or redis_up == 0
@@ -85,6 +111,31 @@ groups:
           summary: "Disk space critical on {{ $labels.mountpoint }}"
           description: "{{ $value | humanize }}% of {{ $labels.mountpoint }} is used (threshold: 90%). Prometheus TSDB, PostgreSQL and backups share this disk."
           runbook: "docs/runbooks/alerts/DiskSpaceCritical.md"
+
+      # The HOST's memory, as the kernel counts what it can still hand out:
+      # MemAvailable includes the page cache it can reclaim, so a busy file cache
+      # is not a shortage. Every container shares this memory whatever its own
+      # limit says: ContainerMemoryNearLimit judges each one against its limit,
+      # OOMKillDetected sees the kill, and only this rule adds up the sum. The
+      # in-app self-check reads the same figure under the same name
+      # (`memory_usage`, degraded at DIAGNOSTICS_CHECK_MEMORY_USAGE_WARN): one
+      # incident, whichever observer sees it first. Measured on production over 7
+      # days (2026-12-04, 16 GB): median 56 %, 99th percentile 70 %, never above
+      # 70 % for 10 minutes; one peak reached 92 % for a minute, and the 2 GB of
+      # swap filled during it.
+      - alert: HighMemoryUsage
+        expr: |
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+            > 85
+        for: 15m
+        labels:
+          severity: warning
+          component: host
+          tier: core
+        annotations:
+          summary: "Host memory is {{ $value | printf \"%.0f\" }} % used"
+          description: "The host has had more than 85 % of its memory in use for 15 minutes, page cache not counted (MemAvailable). Past this the kernel swaps, then kills: every container shares this memory, whatever its own limit says. Find which container grew on dashboard 03 (Memory by container) before restarting anything."
+          runbook: "docs/runbooks/alerts/HighMemoryUsage.md"
 
       # working_set, NOT usage. `container_memory_usage_bytes` is RSS + page
       # cache, and the kernel reclaims page cache instead of OOM-killing — so on
@@ -261,8 +312,9 @@ groups:
       # 2026-08-20 postmortem (incident of 08-14/15): one client's EventSource
       # churn pinned pooled Redis connections for hours — MaxConnectionsError
       # across SSE, caches, scheduler leadership — and nothing fired: the only
-      # pool alert lives in the DISABLED legacy alerts.yml, and its threshold
-      # (>142.5 on a 0-100 utilisation ratio) can never be true. This rule
+      # pool alert lived in the legacy alerts.yml Prometheus never loaded, and
+      # its threshold (>142.5 on a 0-100 utilisation ratio) could never be true
+      # (the file left on 2026-12-04). This rule
       # watches the direct signal instead: the global HTTP limiter runs on
       # every request, so MaxConnectionsError recorded there means the pool is
       # really exhausted — not merely busy.
@@ -295,6 +347,93 @@ groups:
           summary: "A PostgreSQL bound ended a statement or a session ({{ $labels.bound }})"
           description: "{{ $value | humanize }} statement(s) or session(s) ended by the application engine's {{ $labels.bound }} bound in 15 minutes. lock_timeout: a statement waited for a lock past DATABASE_LOCK_TIMEOUT_MS. idle_in_transaction_timeout: a session sat idle inside a transaction past DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS and the server ended it (ADR-304). statement_timeout: a statement outlived a timeout its caller set. Find the caller with database_bound_reached in the API log."
           runbook: "docs/runbooks/alerts/DatabaseBoundReached.md"
+
+      # A turn a person or a routine ran in the conversation graph that ended on
+      # an error instead of an answer, read from the decision register (ADR-263):
+      # its outcome is derived from what happened, `failed` when the turn raised.
+      # Each failure is said to the person, who retries; nothing said the turns
+      # KEPT failing. Measured on production over 90 days (2026-12-04): 13 failed
+      # turns in five hours. The two incidents (2026-09-11 and 09-14) reached three
+      # failures within the hour with most turns failing (3 of 3, 3 of 4); outside
+      # those two days no hour held more than one. The floor is on the failures
+      # themselves, not on the volume: an instance serving a few turns an hour
+      # never fills a volume floor, and three failures in a hundred turns are noise
+      # where three in four are an outage. Out-of-turn runs (`direct`, `subagent`)
+      # are background work with failure modes and alerts of their own.
+      - alert: ChatTurnsFailing
+        expr: |
+          round(sum(increase(lia_decisions_total{outcome="failed", execution_mode=~"pipeline|react|auto"}[1h])))
+            >= 3
+          and
+          100 * sum(increase(lia_decisions_total{outcome="failed", execution_mode=~"pipeline|react|auto"}[1h]))
+            / sum(increase(lia_decisions_total{execution_mode=~"pipeline|react|auto"}[1h]))
+            > 50
+        for: 0m
+        labels:
+          severity: critical
+          component: agents
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} conversation turns failed in the last hour"
+          description: "{{ $value | printf \"%.0f\" }} turns run in the conversation graph ended on an error instead of an answer in the last hour (threshold: 3), more than 50 % of that hour's turns. People read an error message where the answer should be, and routines that run unattended fail with nobody to see it. The API log names the exception of each one (new_service_architecture_error, chat_run_producer_error: error_type); LLMAPIFailureRateHigh firing beside it points at the model provider."
+          runbook: "docs/runbooks/alerts/ChatTurnsFailing.md"
+
+      # The same register for the runs outside the graph — a briefing, a mail
+      # analysis, an assist, a coach's reply — each counted under the surface its
+      # row is filed under, `failed` when the run raised after it started spending.
+      # A surface that breaks fails for everyone who uses it, and only the register
+      # knew: the log lines that say why are kept seven days. Measured on
+      # production over 45 days (2026-12-04, 37 surfaces): one six-hour window
+      # held three failures or more with more than a quarter of its surface's runs
+      # failing — the language coach on 2026-11-24 (6 of 6, an answer bound that
+      # only the JSON schema published, fixed the next day). Two windows of the
+      # tool assists (6 of 14, 4 of 5) did too, but those runs had answered
+      # « nothing of the kind », which the register filed as failures until
+      # 2026-12-04. The translation of News titles failed 2 to 11 % of its runs,
+      # a defect of its own under the share.
+      - alert: OutOfTurnRunsFailing
+        expr: |
+          round(sum by (surface) (increase(lia_out_of_turn_runs_total{outcome="failed"}[6h])))
+            >= 3
+          and
+          100 * sum by (surface) (increase(lia_out_of_turn_runs_total{outcome="failed"}[6h]))
+            / sum by (surface) (increase(lia_out_of_turn_runs_total[6h]))
+            > 25
+        for: 0m
+        labels:
+          severity: warning
+          component: agents
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} {{ $labels.surface }} runs failed in 6 hours"
+          description: "{{ $value | printf \"%.0f\" }} runs of the surface {{ $labels.surface }} ended on an error after they started spending, in the last 6 hours (threshold: 3), more than 25 % of its runs. What it does on request or in the background fails for everyone who uses it, and the log lines that say why are kept seven days: read that surface's failure events in the API log (error_type), and its rows in agent_decisions (route = the surface, outcome = failed)."
+          runbook: "docs/runbooks/alerts/OutOfTurnRunsFailing.md"
+
+      # A failed model call is retried, answered by another form of the call or
+      # told to the person, one turn at a time: nothing said that MOST of them
+      # were failing. The only rule on it sat in the legacy file Prometheus
+      # never loaded (removed 2026-12-04), under the name the in-app self-check
+      # still mirrors (`llm_failure_rate`, critical at
+      # DIAGNOSTICS_CHECK_LLM_FAILURE_RATE_CRIT). The alert takes that name,
+      # that measure and that threshold, so the alert and the check describe
+      # ONE incident. A share needs a floor: three failures out of four calls
+      # at night are not an outage.
+      - alert: LLMAPIFailureRateHigh
+        expr: |
+          (
+            100 * sum(increase(llm_api_errors_total[30m]))
+            / sum(increase(llm_api_calls_total[30m]))
+          ) > 50
+          and sum(increase(llm_api_calls_total[30m])) >= 10
+        for: 10m
+        labels:
+          severity: critical
+          component: llm
+          tier: core
+        annotations:
+          summary: "Most model calls are failing"
+          description: "{{ $value | humanize }} % of model calls failed over the last 30 minutes (threshold: 50 %, on at least 10 calls). Chat turns, briefings and background writers are answering from fallbacks or not at all. The kind of error says where to look: a refused key, a retired model, a provider outage, a rate limit."
+          runbook: "docs/runbooks/alerts/LLMAPIFailureRateHigh.md"
 
       # ADR-220. A completed LLM call whose result carries no token usage is a
       # hole in the ledger: token_usage_logs, the daily spend ceiling and every
@@ -375,6 +514,30 @@ groups:
           summary: "Streamed Claude responses writing to the prompt cache without their lifetime on {{ $labels.model }}"
           description: "{{ $value | humanize }} streamed response(s) of {{ $labels.model }} reported prompt-cache writes without saying which were for the hour in the last hour (threshold: 0). Their writes were priced at the five-minute rate: an hour-long write is under-billed in token_usage_logs, the instance spend ceiling and the cost dashboards."
           runbook: "docs/runbooks/alerts/LLMCacheWriteLifetimeUnreported.md"
+
+  # ===== SPEND — the instance's daily ceiling (ADR-272) =====
+  # Past INSTANCE_DAILY_BUDGET_EUR every platform-paid model call is refused,
+  # for every account, until the next UTC day: the request paths say so to the
+  # person, the background paths skip. That is the ceiling working — and the
+  # whole instance pausing with nobody told. The same verdict is returned when
+  # the ledger cannot be READ (fail-closed, `instance_budget_unavailable`), so
+  # the alert also catches a pause no money explains. Zero is the honest
+  # threshold: one refusal is the pause.
+  - name: core_spend
+    interval: 1m
+    rules:
+      - alert: InstanceSpendCeilingReached
+        expr: |
+          sum(increase(usage_limit_check_total{result="blocked_instance_budget"}[15m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          component: billing
+          tier: core
+        annotations:
+          summary: "The instance's daily spend ceiling is refusing model calls"
+          description: "{{ $value | humanize }} model call(s) were refused in 15 minutes because the instance's daily spend ceiling is reached, or because its ledger could not be read. Every account is paused until the next UTC day or until the ceiling is raised. The log event `instance_daily_budget_blocked` says which of the two it is."
+          runbook: "docs/runbooks/alerts/InstanceSpendCeilingReached.md"
 
   # ===== SYSTEM KNOWLEDGE — the FAQ the assistant answers about itself from =====
   - name: core_system_knowledge
@@ -959,6 +1122,32 @@ groups:
   - name: core_conversation_lifecycle
     interval: 1m
     rules:
+      # A discussion's state is checkpointed to PostgreSQL after every graph step
+      # and read back when its next turn starts. A save that fails loses what the
+      # turn did for the next one (a question it asked, the plan it built); a load
+      # that fails refuses the turn rather than start it without its history. Both
+      # are raised to the turn, which the person reads as an error message: nothing
+      # named the cause. Two refusals are the fence working, not the store failing,
+      # and are left out: a write of a discussion reset meanwhile
+      # (`retired_runtime`) and a write of a run that lost its authority
+      # (`execution_revoked`, ADR-378). Measured on production over 7 days
+      # (2026-12-04): 1,355 saves and 454 loads, none failed (the API log agrees).
+      # Zero is the honest threshold, in every environment: no threshold file.
+      - alert: CheckpointOperationsFailing
+        expr: |
+          sum by (operation) (
+            increase(checkpoint_errors_total{error_type!~"retired_runtime|execution_revoked"}[15m])
+          ) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: conversations
+          tier: core
+        annotations:
+          summary: "Conversation checkpoint {{ $labels.operation }} operations are failing"
+          description: "{{ $value | printf \"%.0f\" }} checkpoint {{ $labels.operation }} operation(s) failed in 15 minutes, a write refused to a reset discussion or a revoked run not counted. A failed save loses what its turn did for the next one (a question it asked, the plan it built); a failed load refuses the turn. Read checkpoint_save_failed and checkpoint_load_failed in the API log: the error type, the SQLSTATE and the table say whether it is the database, a lock or the payload."
+          runbook: "docs/runbooks/alerts/CheckpointOperationsFailing.md"
+
       - alert: ConversationCleanupDelayed
         expr: |
           (max(conversation_cleanup_operations{state="needs_attention"}) > 0)
@@ -985,6 +1174,29 @@ groups:
         annotations:
           summary: "A discussion execution remains in recovery"
           description: "An unresolved graph or Live worker still occupies an account slot. Establish that its exact worker boots have stopped before closing the reservation."
+          runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
+
+      # A worker killed outright (SIGKILL after the grace period, the OOM killer, a
+      # segfault, a power cut) runs no close: the work it held — a turn, a Live
+      # session, a coaching or training slot, an account's file writer — kept its
+      # resource occupied until an operator recovered it. Since the ADR-378
+      # amendment of 2026-12-04 the next person who needs that resource frees it,
+      # once PostgreSQL attests the worker's liveness session is gone. Each such
+      # recovery is a worker that died in the middle of work: the resource is free,
+      # but WHY the worker died is an operator's question. A worker that stops
+      # cleanly closes its own work (ADR-117 amendment of the same day) and never
+      # counts here. Every kind of work exists at zero from boot. Zero is the honest
+      # threshold, in every environment: no threshold file.
+      - alert: OrphanWorkRecovered
+        expr: sum by (work) (increase(lia_orphan_work_recovered_total[1h])) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: api
+          tier: core
+        annotations:
+          summary: "{{ $labels.work }} work left by a dead worker was freed in the last hour"
+          description: "{{ $value | printf \"%.0f\" }} {{ $labels.work }} claim(s) held by a worker that died outright were freed in the last hour, once PostgreSQL attested the worker's session gone: the resources are usable again, the work was interrupted. Find why the worker died — out-of-memory kill, segfault, SIGKILL after the stop grace period — in the container's events and the API log (orphan_work_recovered names the boot)."
           runbook: "docs/runbooks/alerts/ConversationLifecycle.md"
 
       - alert: ConversationCleanupSnapshotStale
@@ -1114,3 +1326,29 @@ groups:
           summary: "{{ $value | humanize }} bot checks Cloudflare did not answer in the last 15 minutes"
           description: "Cloudflare Turnstile did not answer more than 2 bot checks in 15 minutes: sign-ins proceed unverified, while sign-ups and password-reset requests are refused until it answers. Read the API's turnstile_siteverify_unanswered and turnstile_siteverify_refused_the_server events — the second means the instance's own secret or request is wrong (TURNSTILE_SECRET_KEY)."
           runbook: "docs/runbooks/alerts/TurnstileUnavailable.md"
+
+      # An OAuth callback is refused before any token is exchanged when the API
+      # does not hold its state (expired, already spent, forged, or issued for
+      # another provider) or holds it without its PKCE verifier
+      # (core/oauth/flow_handler). One refused state is a person who lingered on
+      # the consent screen; several in an hour are sign-in and connector
+      # authorisations broken for everyone (states lost with Redis, a redirect
+      # reaching another instance) or someone replaying callbacks. A missing
+      # verifier is never a person: a flow stored its state without it. Measured
+      # on production over 7 days (2026-12-04): 27 callbacks validated, none
+      # refused, and the API log holds no refusal either.
+      - alert: OAuthCallbacksRefused
+        expr: |
+          round(sum by (provider) (increase(oauth_state_validation_total{result="failed"}[1h])))
+            >= 3
+          or
+          round(sum by (provider) (increase(oauth_pkce_validation_total{result="failed"}[1h]))) > 0
+        for: 0m
+        labels:
+          severity: warning
+          component: auth
+          tier: core
+        annotations:
+          summary: "{{ $value | printf \"%.0f\" }} {{ $labels.provider }} OAuth callbacks refused in the last hour"
+          description: "In the last hour, at least 3 {{ $labels.provider }} OAuth callbacks carried a state the API does not hold (expired, already spent, forged, or another provider's), or one carried a state stored without its PKCE verifier. No token was exchanged for them. Sign-in and connector authorisations may be failing for everyone, or someone is replaying callbacks: read oauth_invalid_state, oauth_provider_mismatch and oauth_missing_code_verifier in the API log."
+          runbook: "docs/runbooks/alerts/OAuthCallbacksRefused.md"

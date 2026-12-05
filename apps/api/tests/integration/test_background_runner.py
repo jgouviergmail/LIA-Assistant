@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncGenerator
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from redis.asyncio import Redis
@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from src.core.config import settings
 from src.core.conversation_execution import RunAdmission, RunEnd
 from src.domains.agents.api.background_runner import (
-    drain_chat_producers,
     get_active_chat_producer_count,
     spawn_chat_run_producer,
 )
@@ -27,7 +26,6 @@ from src.infrastructure.streaming.run_stream_broker import (
 )
 from tests.fixtures.conversation_executions import redis_client as redis_client
 from tests.fixtures.conversation_executions import reserved as reserved
-from tests.fixtures.persisted_runtimes import persist_runtime_targets
 
 pytestmark = pytest.mark.integration
 
@@ -226,40 +224,3 @@ async def test_supervision_updates_sql_without_any_redis_lease(
     finally:
         release.set()
         await producer
-
-
-async def test_shutdown_drain_reports_unjoined_work_across_accounts(
-    admitted: RunAdmission,
-    async_engine: AsyncEngine,
-    committed_user_ids: list[UUID],
-) -> None:
-    (target,) = await persist_runtime_targets(async_engine, committed_user_ids, count=1)
-    second = await reserve_execution(
-        target, run_id=str(uuid4()), stream_id=str(uuid4()), relayed=True
-    )
-    assert isinstance(second, RunAdmission)
-    fast_started, slow_started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
-
-    async def stream(
-        started: asyncio.Event, finished: asyncio.Event
-    ) -> AsyncGenerator[ChatStreamChunk]:
-        yield token("started")
-        started.set()
-        await finished.wait()
-
-    fast = spawn_chat_run_producer(
-        chat_stream=stream(fast_started, release), admission=admitted, session_id="fast"
-    )
-    slow = spawn_chat_run_producer(
-        chat_stream=stream(slow_started, asyncio.Event()), admission=second, session_id="slow"
-    )
-    try:
-        await asyncio.wait_for(asyncio.gather(fast_started.wait(), slow_started.wait()), 5)
-        drain = asyncio.create_task(drain_chat_producers(timeout=1))
-        await asyncio.sleep(0)  # let the drain snapshot the actual two producers
-        release.set()
-        assert await drain == (1, 1)
-    finally:
-        release.set()
-        slow.cancel()
-        await asyncio.gather(fast, slow, return_exceptions=True)

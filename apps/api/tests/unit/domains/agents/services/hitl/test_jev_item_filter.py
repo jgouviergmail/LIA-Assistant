@@ -65,7 +65,8 @@ async def test_full_previews_shared_in_one_batch_and_original_indices_kept():
     )
     assert debug.call_args.kwargs["target"] == "human_reconfirmation"
     assert (
-        debug.call_args.kwargs["decision_labels"]["reference_scope"] == "Exclusion reference scope"
+        debug.call_args.kwargs["decision_labels"]()["reference_scope"]
+        == "Exclusion reference scope"
     )
     assert len(items) == 2
 
@@ -117,7 +118,7 @@ async def test_twenty_three_items_share_the_last_question_with_reference_scope()
     assert result == list(range(23))
     assert request.await_count == 1
     assert len(request.call_args.kwargs["questions"]) == 24
-    labels = debug.call_args.kwargs["decision_labels"]
+    labels = debug.call_args.kwargs["decision_labels"]()
     assert len(labels) == 24 and labels["item_22"] == "22"
     assert labels["reference_scope"] == "Exclusion reference scope"
 

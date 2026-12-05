@@ -420,7 +420,7 @@ CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
 ## 6. Related Dashboards & Queries
 
 ### Grafana Dashboards
-- **Infrastructure Overview** - `http://localhost:3000/d/infrastructure-overview`
+- **Infrastructure Overview** - `http://localhost:3000/d/03-infra-resources`
   - Panel: "Container Status" - All services up/down
   - Panel: "Container Restarts" - Restart count over time
 

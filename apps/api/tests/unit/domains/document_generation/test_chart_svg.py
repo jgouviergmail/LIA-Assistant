@@ -364,3 +364,43 @@ class TestWhatIsNotDrawn:
         data, language = CASES["columns_wide_values"]
         drawn = draw_chart(data, WIDTH, language).svg.split("</desc>")[1]
         assert "12 345 678" not in drawn and "345" not in drawn
+
+
+class TestAFigureThatStandsAlone:
+    """A picture no caption accompanies carries its title; a report's figure does not."""
+
+    def _titled(self) -> ChartData:
+        return _data(
+            ["Quarter", "Revenue"],
+            [["Q1", "120"], ["Q2", "150"], ["Q3", "170"]],
+            ChartSpec(title="Revenue by quarter"),
+        )
+
+    def test_a_report_figure_draws_no_title(self) -> None:
+        figure = draw_chart(self._titled(), WIDTH, "en")
+        assert "Revenue by quarter" not in figure.svg.split("</desc>")[1]
+
+    def test_a_headed_figure_draws_its_title_above_the_marks(self) -> None:
+        plain = draw_chart(self._titled(), WIDTH, "en")
+        headed = draw_chart(self._titled(), WIDTH, "en", headed=True)
+        drawn = headed.svg.split("</desc>")[1]
+        assert ">Revenue by quarter</text>" in drawn
+        # The marks are moved down as a whole, by exactly the height the figure gained.
+        band = headed.height_pt - plain.height_pt
+        assert band > 0
+        assert f'<g transform="translate(0 {band:g})">' in drawn
+        root = ElementTree.fromstring(headed.svg)
+        assert float(root.attrib["height"]) == pytest.approx(headed.height_pt)
+
+    def test_a_headed_figure_without_a_title_is_the_plain_figure(self) -> None:
+        data = _data(["Quarter", "Revenue"], [["Q1", "120"], ["Q2", "150"]], ChartSpec())
+        assert draw_chart(data, WIDTH, "en", headed=True).svg == draw_chart(data, WIDTH, "en").svg
+
+    def test_a_title_wider_than_the_figure_is_shortened_never_overflowing(self) -> None:
+        data = _data(
+            ["Quarter", "Revenue"],
+            [["Q1", "120"], ["Q2", "150"]],
+            ChartSpec(title="A very long title " * 20),
+        )
+        drawn = draw_chart(data, 200.0, "en", headed=True).svg.split("</desc>")[1]
+        assert "…</text>" in drawn

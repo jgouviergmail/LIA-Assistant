@@ -25,7 +25,8 @@ Architecture:
     LIAToolNode detects draft → triggers __interrupt__
     → StreamingService creates DraftCritiqueInteraction via Registry
     → Streams review question with draft options
-    → User response → DraftService.process_draft_action()
+    → User response → the HITL dispatch, then the draft executor
+      (``services/draft_executor.py``) for a confirmation
 
 References:
     - protocols.py: HitlInteractionProtocol definition

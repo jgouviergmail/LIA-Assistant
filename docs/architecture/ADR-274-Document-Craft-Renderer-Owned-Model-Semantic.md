@@ -204,3 +204,13 @@ recorded in [ADR-388](ADR-388-Documents-Use-What-Their-Formats-Can-Do.md):
   sources it cites.
 - **The thousands separator** (Consequences above): a column now declares when it is a year or
   a code, so an amount reads with its separator and a year without.
+
+## Amendment 2026-12-04 — a figure that travels alone carries its title
+
+A report sets a chart's caption beside it, so the figure itself draws no title. A chart
+inserted in a person's own text (Writing, ADR-398 amendment 2026-12-04) has no caption:
+`draw_chart(..., headed=True)` draws the title above the marks, in the figure's own font, the
+marks moved down as a whole by the band it takes, and shortened rather than overflowing. Off by
+default: every generated document draws exactly what it drew.
+
+Guard: `TestAFigureThatStandsAlone` in `tests/unit/domains/document_generation/test_chart_svg.py`.

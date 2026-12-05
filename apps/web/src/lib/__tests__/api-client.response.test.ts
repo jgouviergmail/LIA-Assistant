@@ -9,6 +9,28 @@ beforeEach(() => isNativeShell.mockReturnValue(false));
 afterEach(() => vi.restoreAllMocks());
 
 describe('streamed API response', () => {
+  it('lets an explicit stream owner control its lifetime without an idle timeout', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(''));
+    const owner = new AbortController();
+    await apiClient.getResponse('/debug/observations/id/events', {
+      timeout: null,
+      signal: owner.signal,
+    });
+    expect(timeout).not.toHaveBeenCalled();
+    expect(fetched.mock.calls[0][1]?.signal).toBe(owner.signal);
+    owner.abort();
+    expect(fetched.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  });
+
+  it('refuses an unowned unlimited request before fetching', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    await expect(
+      apiClient.getResponse('/debug/observations/id/events', { timeout: null })
+    ).rejects.toThrow(TypeError);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
   it('keeps the body unread and its headers available, with session and native marker', async () => {
     isNativeShell.mockReturnValue(true);
     const source = new Response('source excerpt', { headers: { 'X-Preview-Truncated': 'true' } });

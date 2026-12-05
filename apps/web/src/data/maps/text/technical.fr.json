@@ -407,7 +407,7 @@
     },
     "t.scheduler": {
       "name": "Ordonnanceur à leader unique",
-      "role": "Un seul processus déclenche les tâches ; chaque tâche périodique porte une gigue pour ne pas partir à la même seconde ; les récurrences passent par un seul moteur.",
+      "role": "Un seul processus déclenche les tâches ; chaque tâche périodique porte une gigue pour ne pas partir à la même seconde ; les récurrences passent par un seul moteur. Le leader publie l’agenda des tâches : chaque cadence et sa prochaine exécution.",
       "stack": [
         "APScheduler",
         "Élection de leader",
@@ -426,7 +426,7 @@
     },
     "t.jobs": {
       "name": "Tâches durables",
-      "role": "Réunions, relais vocaux, projections : chaque travail long est une ligne revendiquée, reprise après un arrêt, soldée depuis un résultat explicite.",
+      "role": "Réunions, relais vocaux, projections : chaque travail long est une ligne revendiquée, reprise après un arrêt, soldée depuis un résultat explicite. Quand PostgreSQL atteste la mort du processus qui la tenait, la ligne est libérée par le prochain qui en a besoin, sans opérateur.",
       "stack": [
         "Lignes revendiquées",
         "FOR UPDATE SKIP LOCKED",
@@ -526,7 +526,7 @@
     },
     "t.alerts": {
       "name": "Alertes",
-      "role": "Des alertes qui réveillent pour une raison, chacune avec son runbook, validées comme une matrice de configurations.",
+      "role": "Des alertes qui réveillent pour une raison, chacune avec son runbook, validées comme une matrice de configurations. Chaque alerte entre avec des cas où elle doit sonner et se taire, et chaque pile charge les seuils de son environnement.",
       "stack": [
         "Alertmanager",
         "Seuils par environnement",
@@ -545,7 +545,7 @@
     },
     "t.tracing": {
       "name": "Traces",
-      "role": "Suivre une requête à travers les couches, et chaque appel de modèle avec ses jetons ; une trace porte le gabarit de la route, jamais l'adresse concrète.",
+      "role": "Suivre une requête à travers les couches, et chaque appel de modèle avec ses jetons ; une trace porte le gabarit de la route, jamais l'adresse concrète. Le panneau d'exécution observe seulement quand il est visible, par un flux séparé ; il montre les lacunes et relit les faits enregistrés sur demande.",
       "stack": [
         "Tempo",
         "OpenTelemetry",

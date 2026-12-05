@@ -31,9 +31,6 @@ from src.core.constants import (
     AGENT_HISTORY_KEEP_LAST_DEFAULT,
     AGENT_MAX_ITERATIONS_DEFAULT,
     AGENT_MAX_ITERATIONS_MAX,
-    APPROVAL_AUTO_APPROVE_ROLES_DEFAULT,
-    APPROVAL_COST_THRESHOLD_USD_DEFAULT,
-    APPROVAL_SENSITIVE_CLASSIFICATIONS_DEFAULT,
     AVAILABILITY_WORK_END_HOUR_DEFAULT,
     AVAILABILITY_WORK_START_HOUR_DEFAULT,
     BRIEFING_GREETING_PROMPT_VERSION_DEFAULT,
@@ -58,7 +55,6 @@ from src.core.constants import (
     CONTEXT_EDIT_CLEAR_TRIGGER_TOKENS_DEFAULT,
     CONTEXT_REFERENCE_CONFIDENCE_THRESHOLD_DEFAULT,
     CONTEXT_RESOLUTION_TIMEOUT_MS_DEFAULT,
-    DEFAULT_ITEM_CONFIDENCE,
     DEFAULT_MESSAGE_WINDOW_SIZE,
     DEFAULT_TOOL_TIMEOUT_MS,
     DEFAULT_TOOL_TIMEOUT_SECONDS,
@@ -94,13 +90,10 @@ from src.core.constants import (
     HEARTBEAT_WEATHER_RAIN_THRESHOLD_LOW_DEFAULT,
     HEARTBEAT_WEATHER_TEMP_CHANGE_THRESHOLD_DEFAULT,
     HEARTBEAT_WEATHER_WIND_THRESHOLD_DEFAULT,
-    HITL_AMBIGUOUS_CONFIDENCE_THRESHOLD_DEFAULT,
     HITL_CLASSIFIER_CONFIDENCE_THRESHOLD_DEFAULT,
     HITL_CLASSIFIER_PROMPT_VERSION_DEFAULT,
     HITL_DEMOTION_CONFIDENCE_DEFAULT,
     HITL_FUZZY_MATCH_AMBIGUITY_THRESHOLD_DEFAULT,
-    HITL_LOW_CONFIDENCE_THRESHOLD_DEFAULT,
-    HITL_MAX_WAIT_SECONDS_DEFAULT,
     HITL_PLAN_APPROVAL_QUESTION_PROMPT_VERSION_DEFAULT,
     HITL_QUESTION_GENERATOR_PROMPT_VERSION_DEFAULT,
     HTTP_TIMEOUT_CONDITIONAL_EVAL,
@@ -111,7 +104,6 @@ from src.core.constants import (
     INSUFFICIENT_CONTENT_MIN_CHARS_THRESHOLD_DEFAULT,
     INTEREST_ACTIVITY_COOLDOWN_MINUTES_DEFAULT,
     INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT,
-    INTEREST_CONTENT_MAX_LENGTH_DEFAULT,
     INTEREST_CONTENT_SIMILARITY_THRESHOLD_DEFAULT,
     INTEREST_DECAY_RATE_PER_DAY_DEFAULT,
     INTEREST_DEDUP_SCAN_LIMIT_DEFAULT,
@@ -173,11 +165,7 @@ from src.core.constants import (
     MEMORY_DEDUP_SEARCH_LIMIT_DEFAULT,
     MEMORY_EMBEDDING_DIMENSIONS_DEFAULT,
     MEMORY_EMBEDDING_MODEL_DEFAULT,
-    MEMORY_EXTRACTION_FREQUENCY_PENALTY_DEFAULT,
-    MEMORY_EXTRACTION_MAX_TOKENS_DEFAULT,
     MEMORY_EXTRACTION_MESSAGE_MAX_CHARS_DEFAULT,
-    MEMORY_EXTRACTION_PRESENCE_PENALTY_DEFAULT,
-    MEMORY_EXTRACTION_TOP_P_DEFAULT,
     MEMORY_IMPORT_MAX_FILE_KB_DEFAULT,
     MEMORY_IMPORT_MAX_MEMORIES_DEFAULT,
     MEMORY_INVALIDATED_RETENTION_DAYS_DEFAULT,
@@ -207,10 +195,7 @@ from src.core.constants import (
     PLAN_PATTERN_SUGGESTION_TIMEOUT_MS_DEFAULT,
     PLANNER_CATALOGUE_MAX_TOOLS_DEFAULT,
     PLANNER_CATALOGUE_PANIC_MAX_TOOLS_DEFAULT,
-    PLANNER_MAX_COST_USD_DEFAULT,
     PLANNER_MAX_REPLANS_DEFAULT,
-    PLANNER_MAX_STEPS_DEFAULT,
-    PLANNER_MAX_STEPS_HARD_LIMIT,
     PLANNER_PROMPT_VERSION_DEFAULT,
     PLANNER_SEMANTIC_BROAD_BATCH_DEFAULT,
     PROACTIVE_CROSS_TYPE_COOLDOWN_MINUTES_DEFAULT,
@@ -226,7 +211,6 @@ from src.core.constants import (
     PYTHON_SANDBOX_NETWORK_TIMEOUT_SECONDS_DEFAULT,
     PYTHON_SANDBOX_RATE_LIMIT_CALLS_DEFAULT,
     PYTHON_SANDBOX_RATE_LIMIT_WINDOW_SECONDS_DEFAULT,
-    QUERY_ENGINE_SIMILARITY_THRESHOLD_DEFAULT,
     REACT_AGENT_HISTORY_WINDOW_TURNS_DEFAULT,
     REACT_AGENT_MAX_ITERATIONS_DEFAULT,
     REACT_AGENT_MAX_TOOLS_DEFAULT,
@@ -263,9 +247,7 @@ from src.core.constants import (
     ROUTER_CONFIDENCE_LOW_DEFAULT,
     ROUTER_CONFIDENCE_MEDIUM_DEFAULT,
     ROUTER_DEBUG_LOG_PATH_DEFAULT,
-    SEMANTIC_DOMAIN_HARD_THRESHOLD_DEFAULT,
     SEMANTIC_DOMAIN_MAX_DOMAINS_DEFAULT,
-    SEMANTIC_DOMAIN_SOFT_THRESHOLD_DEFAULT,
     SEMANTIC_EXPANSION_EVIDENCE_DRIVEN_ENABLED_DEFAULT,
     SEMANTIC_EXPANSION_MAX_ADDED_DOMAINS_DEFAULT,
     SEMANTIC_FALLBACK_THRESHOLD_DEFAULT,
@@ -292,11 +274,6 @@ from src.core.constants import (
     TEXT_COMPACTION_MAX_FIELD_LENGTH_DEFAULT,
     TEXT_COMPACTION_MAX_ITEMS_DEFAULT,
     TEXT_COMPACTION_MIN_SIZE_DEFAULT,
-    TOKEN_THRESHOLD_CRITICAL_DEFAULT,
-    TOKEN_THRESHOLD_MAX_DEFAULT,
-    TOKEN_THRESHOLD_SAFE_DEFAULT,
-    TOKEN_THRESHOLD_WARNING_DEFAULT,
-    TOOL_APPROVAL_CLEANUP_DAYS_DEFAULT,
     TOOL_CALL_RUN_LIMITS_DEFAULT,
     TOOL_EMBEDDINGS_CACHE_CLAIM_TIMEOUT_SECONDS_DEFAULT,
     TOOL_EMBEDDINGS_CACHE_DIR_DEFAULT,
@@ -307,9 +284,6 @@ from src.core.constants import (
     V3_DISPLAY_SHOW_ACTION_BUTTONS,
     V3_DISPLAY_VIEWPORT_MOBILE_MAX_WIDTH,
     V3_DOMAIN_CALIBRATED_PRIMARY_MIN,
-    V3_DOMAIN_MIN_RANGE_FOR_DISCRIMINATION,
-    V3_DOMAIN_SCORE_DELTA_MIN,
-    V3_DOMAIN_SECONDARY_THRESHOLD,
     V3_DOMAIN_SOFTMAX_TEMPERATURE,
     V3_ROUTING_CHAT_OVERRIDE_THRESHOLD,
     V3_ROUTING_CHAT_SEMANTIC_THRESHOLD,
@@ -773,7 +747,7 @@ class AgentsSettings(BaseSettings):
         description=(
             "Operator allowlist: hosts every account may reach without a "
             "question (exact lowercase hostnames; a JSON list in the env, "
-            "like APPROVAL_AUTO_APPROVE_ROLES)."
+            'such as ["api.example.org"]).'
         ),
     )
     python_sandbox_egress_proxy_url: str = Field(
@@ -969,20 +943,6 @@ class AgentsSettings(BaseSettings):
             "browser / sub-agent: up to 600 s). See TIMEOUT_REGISTRY § 6."
         ),
     )
-    hitl_max_wait_seconds: int = Field(
-        default=HITL_MAX_WAIT_SECONDS_DEFAULT,
-        ge=60,
-        le=3600,
-        description=(
-            "Max time (seconds) to wait for a HITL user response (15 min default). "
-            "ORPHAN as of v1.21 (Vague 5) — the field is declared and tunable via "
-            "`.env`, but the runtime does not yet enforce it. Wiring is a product "
-            "decision: option (a) auto-cancel a HITL pending action past the "
-            "deadline (requires a sweep job + state transition), option (b) leave "
-            "as documentation hint for ops dashboards. See TIMEOUT_REGISTRY § "
-            "'Pending decisions' for context."
-        ),
-    )
 
     # ========================================================================
     # LangChain Agent Middleware (P0 Migration - Chantier 7)
@@ -1155,17 +1115,6 @@ class AgentsSettings(BaseSettings):
             "Number of most recent tool results preserved when "
             "ClearToolUsesEdit clears older ones."
         ),
-    )
-
-    # ========================================================================
-    # Human-in-the-Loop (HITL) Tool Approval
-    # ========================================================================
-    # Migration Note (2025-11): Moved to manifest-driven architecture
-    # Tool approval requirements now defined in tool manifests (permissions.hitl_required)
-    tool_approval_cleanup_days: int = Field(
-        default=TOOL_APPROVAL_CLEANUP_DAYS_DEFAULT,
-        gt=0,
-        description="Days before cleaning up abandoned tool approvals",
     )
 
     # ========================================================================
@@ -1513,24 +1462,6 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # HITL Plan-Level Approval Strategies (2025-11-09)
-    # ========================================================================
-    # Approval strategies for plan-level HITL before execution
-    approval_cost_threshold_usd: float = Field(
-        default=APPROVAL_COST_THRESHOLD_USD_DEFAULT,
-        ge=0.0,
-        description="Cost threshold for plan approval (plans above this require approval)",
-    )
-    approval_auto_approve_roles: list[str] = Field(
-        default=APPROVAL_AUTO_APPROVE_ROLES_DEFAULT,
-        description="User roles that can auto-approve plans without HITL",
-    )
-    approval_sensitive_classifications: list[str] = Field(
-        default=APPROVAL_SENSITIVE_CLASSIFICATIONS_DEFAULT,
-        description="Data classifications that trigger approval requirement",
-    )
-
-    # ========================================================================
     # HITL Conversational Classifier Configuration
     # ========================================================================
     hitl_classifier_confidence_threshold: float = Field(
@@ -1543,28 +1474,11 @@ class AgentsSettings(BaseSettings):
     # ========================================================================
     # HITL Ambiguity Detection Configuration
     # ========================================================================
-    hitl_ambiguous_confidence_threshold: float = Field(
-        default=HITL_AMBIGUOUS_CONFIDENCE_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description="Confidence threshold for ambiguous HITL responses (below = ask user for clarification)",
-    )
     hitl_fuzzy_match_ambiguity_threshold: float = Field(
         default=HITL_FUZZY_MATCH_AMBIGUITY_THRESHOLD_DEFAULT,
         ge=0.0,
         le=0.5,
         description="Threshold for fuzzy match ambiguity detection (if scores within this %, consider ambiguous)",
-    )
-    hitl_low_confidence_threshold: float = Field(
-        default=HITL_LOW_CONFIDENCE_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Threshold for low confidence rejection inference. "
-            "When inferring rejection type, if classifier confidence < this threshold, "
-            "the rejection is categorized as 'low_confidence' (needs clarification). "
-            "Issue #60 Fix: Was hardcoded to 0.5."
-        ),
     )
     hitl_demotion_confidence: float = Field(
         default=HITL_DEMOTION_CONFIDENCE_DEFAULT,
@@ -1611,45 +1525,11 @@ class AgentsSettings(BaseSettings):
     )
 
     # ========================================================================
-    # Token Overflow Fallback Configuration (Phase B)
-    # ========================================================================
-    # Progressive fallback thresholds for catalogue reduction when token count exceeds limits.
-    # Reduces token usage by filtering catalogue based on detected domains.
-    token_threshold_safe: int = Field(
-        default=TOKEN_THRESHOLD_SAFE_DEFAULT,
-        gt=0,
-        description="Safe zone - full catalogue (no reduction needed). GPT-4.1-mini supports 128k context.",
-    )
-    token_threshold_warning: int = Field(
-        default=TOKEN_THRESHOLD_WARNING_DEFAULT,
-        gt=0,
-        description="Warning zone - filter to detected domains only",
-    )
-    token_threshold_critical: int = Field(
-        default=TOKEN_THRESHOLD_CRITICAL_DEFAULT,
-        gt=0,
-        description="Critical zone - reduce descriptions to minimal",
-    )
-    token_threshold_max: int = Field(
-        default=TOKEN_THRESHOLD_MAX_DEFAULT,
-        gt=0,
-        description="Maximum zone - emergency fallback (primary domain only)",
-    )
-
-    # ========================================================================
     # Planner Configuration (Phase 5 - Multi-Agent Orchestration)
     # ========================================================================
-    planner_max_steps: int = Field(
-        default=PLANNER_MAX_STEPS_DEFAULT,
-        gt=0,
-        le=PLANNER_MAX_STEPS_HARD_LIMIT,
-        description="Maximum steps allowed in a plan (security & cost control)",
-    )
-    planner_max_cost_usd: float = Field(
-        default=PLANNER_MAX_COST_USD_DEFAULT,
-        gt=0.0,
-        description="Default budget limit per plan in USD",
-    )
+    # No setting bounds a plan's step count or its estimated cost: the two that
+    # claimed to were read by a catalogue export nothing called, and left with it
+    # (ADR-107 amendment 2026-12-04).
     planner_max_replans: int = Field(
         default=PLANNER_MAX_REPLANS_DEFAULT,
         ge=0,
@@ -1796,12 +1676,6 @@ class AgentsSettings(BaseSettings):
         le=1.0,
         description="Confidence score for current_item resolution (higher than list[0])",
     )
-    default_item_confidence: float = Field(
-        default=DEFAULT_ITEM_CONFIDENCE,
-        ge=0.0,
-        le=1.0,
-        description="Default confidence score for items lacking explicit confidence field",
-    )
 
     # ========================================================================
     # Context Tools (Batch Operations)
@@ -1912,12 +1786,6 @@ class AgentsSettings(BaseSettings):
             "only thing standing between a runaway generation and the user's data."
         ),
     )
-    memory_extraction_max_tokens: int = Field(
-        default=MEMORY_EXTRACTION_MAX_TOKENS_DEFAULT,
-        ge=100,
-        le=4000,
-        description="Max tokens for memory extraction LLM response.",
-    )
     memory_extraction_message_max_chars: int = Field(
         default=MEMORY_EXTRACTION_MESSAGE_MAX_CHARS_DEFAULT,
         ge=500,
@@ -1925,33 +1793,6 @@ class AgentsSettings(BaseSettings):
         description=(
             "Max characters per message for memory extraction. "
             "Longer messages are truncated. Default: 3000 (good balance cost/coverage)."
-        ),
-    )
-    memory_extraction_top_p: float = Field(
-        default=MEMORY_EXTRACTION_TOP_P_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Top-p (nucleus sampling) for memory extraction LLM. "
-            "Default: 1.0 (use temperature only for sampling, recommended for extraction)."
-        ),
-    )
-    memory_extraction_frequency_penalty: float = Field(
-        default=MEMORY_EXTRACTION_FREQUENCY_PENALTY_DEFAULT,
-        ge=-2.0,
-        le=2.0,
-        description=(
-            "Frequency penalty for memory extraction LLM. "
-            "Default: 0.0 (no penalty, extraction benefits from consistent patterns)."
-        ),
-    )
-    memory_extraction_presence_penalty: float = Field(
-        default=MEMORY_EXTRACTION_PRESENCE_PENALTY_DEFAULT,
-        ge=-2.0,
-        le=2.0,
-        description=(
-            "Presence penalty for memory extraction LLM. "
-            "Default: 0.0 (no penalty, extraction should detect all relevant information)."
         ),
     )
     memory_embedding_model: str = Field(
@@ -2300,18 +2141,6 @@ class AgentsSettings(BaseSettings):
     # ========================================================================
     # Semantic Domain Selector
     # ========================================================================
-    semantic_domain_hard_threshold: float = Field(
-        default=SEMANTIC_DOMAIN_HARD_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description="High confidence domain match threshold",
-    )
-    semantic_domain_soft_threshold: float = Field(
-        default=SEMANTIC_DOMAIN_SOFT_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description="Uncertainty zone domain threshold",
-    )
     semantic_domain_max_domains: int = Field(
         default=SEMANTIC_DOMAIN_MAX_DOMAINS_DEFAULT,
         ge=1,
@@ -2343,16 +2172,6 @@ class AgentsSettings(BaseSettings):
         ge=0.0,
         le=1.0,
         description="Fallback to perplexity/wikipedia when confidence < this",
-    )
-
-    # ========================================================================
-    # Query Engine
-    # ========================================================================
-    query_engine_similarity_threshold: float = Field(
-        default=QUERY_ENGINE_SIMILARITY_THRESHOLD_DEFAULT,
-        ge=0.0,
-        le=1.0,
-        description="Similarity threshold for duplicate detection",
     )
 
     # ========================================================================
@@ -2418,30 +2237,6 @@ class AgentsSettings(BaseSettings):
     # ------------------------------------------------------------------------
     # V3 Domain Selection (SemanticDomainSelector)
     # ------------------------------------------------------------------------
-    v3_domain_score_delta_min: float = Field(
-        default=V3_DOMAIN_SCORE_DELTA_MIN,
-        ge=0.0,
-        le=0.5,
-        description=(
-            "Minimum score delta between top domain and others for multi-domain selection. "
-            "Domains with score < (top_score - delta) are filtered out. "
-            "Example: top=0.87, delta=0.05 → only domains with score >= 0.82 are kept. "
-            "This prevents false-positive multi-domain detection (e.g., emails when contacts is primary)."
-        ),
-    )
-    v3_domain_secondary_threshold: float = Field(
-        default=V3_DOMAIN_SECONDARY_THRESHOLD,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Absolute minimum score for secondary domains (2nd, 3rd, etc.). "
-            "1st domain: accepted if score >= soft_threshold (0.65). "
-            "2nd+ domains: must have score >= THIS threshold AND pass delta check. "
-            "This prevents low-relevance domains from being included just because "
-            "their score is within delta of the top domain. "
-            "Example: top=0.85, secondary=0.80 → tasks(0.82) accepted, places(0.78) rejected."
-        ),
-    )
     v3_domain_softmax_temperature: float = Field(
         default=V3_DOMAIN_SOFTMAX_TEMPERATURE,
         ge=0.01,
@@ -2451,18 +2246,6 @@ class AgentsSettings(BaseSettings):
             "Amplifies small score differences for better discrimination. "
             "Lower = sharper discrimination (0.05 recommended). "
             "T=1.0 disables calibration. T=0.05 transforms [0.83,0.86] into [0.05,0.65]."
-        ),
-    )
-    v3_domain_min_range_for_discrimination: float = Field(
-        default=V3_DOMAIN_MIN_RANGE_FOR_DISCRIMINATION,
-        ge=0.0,
-        le=0.2,
-        description=(
-            "Minimum raw score range for meaningful discrimination. "
-            "If all domain scores are within this range, they're treated as equally relevant "
-            "and softmax calibration won't artificially create a winner. "
-            "Example: range=0.03 means [0.87, 0.86, 0.85] are considered equally relevant. "
-            "This prevents the 'winner-takes-all' effect when embeddings can't discriminate."
         ),
     )
     v3_domain_calibrated_primary_min: float = Field(
@@ -2725,12 +2508,6 @@ class AgentsSettings(BaseSettings):
     )
 
     # Content limits
-    interest_content_max_length: int = Field(
-        default=INTEREST_CONTENT_MAX_LENGTH_DEFAULT,
-        ge=100,
-        le=2000,
-        description="Maximum characters for notification content.",
-    )
     interest_content_lookback_days: int = Field(
         default=INTEREST_CONTENT_LOOKBACK_DAYS_DEFAULT,
         ge=7,
@@ -3449,10 +3226,6 @@ class V3DisplayConfig(BaseModel):
     viewport_mobile_max_width: int = Field(
         ge=320, le=768, description="Mobile max width px (above=desktop)"
     )
-    use_html_rendering: bool = Field(
-        default=False,
-        description="Use HTML rendering instead of Markdown",
-    )
     show_action_buttons: bool = Field(
         default=True,
         description="Show action buttons below HTML cards (reply, archive, etc.)",
@@ -3501,7 +3274,6 @@ def get_v3_display_config() -> V3DisplayConfig:
         enabled=settings.v3_display_enabled,
         max_items_per_domain=settings.v3_display_max_items_per_domain,
         viewport_mobile_max_width=settings.v3_display_viewport_mobile_max_width,
-        use_html_rendering=True,  # Always enabled
         show_action_buttons=settings.v3_display_show_action_buttons,
     )
 

@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { memo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { ProposalReviewModel } from '@/hooks/useProposalReview';
@@ -122,6 +122,26 @@ function BackgroundSaveStatus({
   return children;
 }
 
+/** The two tabs: they change with the tab chosen, never with the words typed. */
+const PaneTabs = memo(function PaneTabs({
+  lng,
+  editTab,
+}: {
+  lng: Language;
+  editTab: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useTranslation(lng);
+  return (
+    <TabsList className="h-auto max-w-full flex-wrap justify-start">
+      {(['edit', 'history'] as const).map(value => (
+        <TabsTrigger key={value} value={value} ref={value === 'edit' ? editTab : undefined}>
+          {t(`writing.${value}`)}
+        </TabsTrigger>
+      ))}
+    </TabsList>
+  );
+});
+
 /** Document modes own presentation; the workspace remains the revision/decision authority. */
 export function WritingDocumentPanes({
   lng,
@@ -138,7 +158,6 @@ export function WritingDocumentPanes({
   review: ReactNode;
   history: ReactNode;
 }) {
-  const { t } = useTranslation(lng);
   const [tab, setTab] = useState('edit');
   // Where the focus waits after a decision taken above the reader: a tab, which opens no
   // keyboard on a phone. An accepted proposal then brings it to what changed in the document.
@@ -153,13 +172,7 @@ export function WritingDocumentPanes({
         if (draft.dirty && draft.status === 'saved') void draft.save();
       }}
     >
-      <TabsList className="h-auto max-w-full flex-wrap justify-start">
-        {(['edit', 'history'] as const).map(value => (
-          <TabsTrigger key={value} value={value} ref={value === 'edit' ? editTab : undefined}>
-            {t(`writing.${value}`)}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <PaneTabs lng={lng} editTab={editTab} />
       <BackgroundSaveStatus shown={tab === 'history'} draft={draft}>
         {saveStatus}
       </BackgroundSaveStatus>

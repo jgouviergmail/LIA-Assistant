@@ -39,7 +39,7 @@ from src.domains.news.labels.automatic import (
 )
 from src.domains.news.labels.conditions import COMMERCIAL_CONDITION, NEWS_CONDITIONS
 from src.domains.news.labels.models import NewsLabel
-from src.domains.news.labels.verdict import USAGE, LabelVerdict
+from src.domains.news.labels.verdict import JUDGED_AS, USAGE, LabelVerdict
 from src.domains.news.models import NewsPreferences
 from src.domains.news.queries import read_news_page, read_news_preview
 from src.domains.news.read_schemas import NewsQuery
@@ -675,6 +675,74 @@ async def test_an_account_that_allows_news_no_spend_is_never_judged(
         await db.commit()
     await label_news_articles(now=NOW, owners=(owner,), file_run=_filed.append_run)
     assert calls.await_count == 1
+
+
+def _judged(owner: UUID, price: Decimal) -> TokenUsageLog:
+    """A judgement as the decision door bills it in the ledger, today."""
+    return TokenUsageLog(
+        user_id=owner,
+        run_id="news_labels:fixture",
+        node_name=f"jev_{USAGE.value}",
+        model_name=_MODEL,
+        prompt_tokens=2800,
+        completion_tokens=0,
+        cost_eur=price,
+        llm_type=JUDGED_AS,
+        created_at=NOW,
+    )
+
+
+async def test_judgements_draw_on_the_account_s_allowance_and_stop_with_it(
+    async_engine: AsyncEngine,
+    committed_user_ids: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+    _news_on: None,
+) -> None:
+    """The account's budget is its one lever on what News asks of a model (amendment (n)).
+
+    Measured in production (2026-12-03/04): judgements were bounded by a count alone, and the
+    instance's 1000 a day stopped a reader whose budget had room, while the budget promised to
+    cover everything News asks of a model.
+    """
+    titles = ("Un", "Deux", "Trois", "Quatre", "Cinq")
+    owner = await _reader(async_engine, committed_user_ids, *titles)
+    price = Decimal(str(_BILLED.cost_eur))
+    # The automatic share of this allowance has room for two judgements and a half.
+    allowance = Decimal("2.5") * price / settings.news_background_share
+    async with AsyncSession(async_engine) as db:
+        await db.execute(
+            update(NewsPreferences)
+            .where(NewsPreferences.user_id == owner)
+            .values(account_daily_eur=allowance)
+        )
+        await db.commit()
+    answer = DecisionAttempt(outcome="success", nouls=_nouls({"sport": 0.9}), charge=_BILLED)
+    calls = AsyncMock(return_value=answer)
+    monkeypatch.setattr(automatic, "choose_many_with_jev", calls)
+
+    await label_news_articles(now=NOW, owners=(owner,), file_run=_filed.append_run)
+
+    # Admitted while the share has room: the last one may pass it by its own price.
+    assert calls.await_count == 3
+    assert len(await _labels(async_engine, owner)) == 3
+
+    # Their invoices in the ledger, the next pass finds the share spent and asks nothing.
+    async with AsyncSession(async_engine) as db:
+        db.add_all(_judged(owner, price) for _ in range(calls.await_count))
+        await db.commit()
+    await label_news_articles(now=NOW, owners=(owner,), file_run=_filed.append_run)
+    assert calls.await_count == 3
+
+    # The person raises the budget: the rest is judged, the same day.
+    async with AsyncSession(async_engine) as db:
+        await db.execute(
+            update(NewsPreferences)
+            .where(NewsPreferences.user_id == owner)
+            .values(account_daily_eur=allowance * 4)
+        )
+        await db.commit()
+    await label_news_articles(now=NOW, owners=(owner,), file_run=_filed.append_run)
+    assert calls.await_count == len(titles)
 
 
 async def test_a_switched_off_usage_asks_nothing(

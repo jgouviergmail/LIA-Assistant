@@ -55,7 +55,7 @@ The list follows what you do: selecting text moves it to “Selected text”, a 
 
 ## How do I accept, modify or dismiss a proposal?
 
-A proposal opens by itself in your document, as tracked changes: what LIA adds is in green, what it removes is struck through in red. The panel keeps LIA's note and the sources consulted. Three views, which change nothing:
+A proposal opens by itself in your document, as tracked changes: what LIA adds is in green, what it removes is struck through in red, the formatting it changes in orange. The panel keeps LIA's note and the sources consulted. Three views, which change nothing:
 • **Initial**: your document before the proposal
 • **Revision**: the changes, starting at the first one; **Previous change** and **Next change** go from one to the next
 • **Final**: your document as it will be once accepted
@@ -81,11 +81,19 @@ Yes. Select a phrase and choose **Protect selected text**: every exact occurrenc
 
 ## How do I get back an earlier version, or retrieve my file?
 
-The **History** tab lists every version: creation, import, edit, accepted proposal, restoration. Open a row to read what that version changed: additions in green, deletions struck through in red. A Word document is shown on its page, formatted as in the editor; a text or Markdown document, as a single text. The version opens on the first change, and **Previous change** and **Next change** go from one to the next. You can also download that version, or go back to it with **Restore this version** — nothing is lost: restoring adds a version, it erases none.
+The **History** tab lists every version: creation, import, edit, accepted proposal, restoration. Open a row to read what that version changed: additions in green, deletions struck through in red. A Word document is shown on its page, formatted as in the editor; a text or Markdown document, as a single text. In a Word document, changed formatting is marked in orange; a change the tracked marks cannot show (a heading, a list, a picture, a table, a link) marks its paragraph with a bar in the margin: orange when the paragraph changed, green when it was added; a change of page layout is said above the page. The version opens on the first change, and **Previous change** and **Next change** go from one to the next. You can also download that version, or go back to it with **Restore this version** — nothing is lost: restoring adds a version, it erases none.
 
 **⬇️ Retrieve the file:** the **Manage** menu downloads the saved version or the original you imported. It can also copy the document to a knowledge space (**Copy to Knowledge**) or to your online file storage, if an account is connected (**Copy to Drive**). The copy is the version saved at that moment: it does not follow your later edits.
 
 **📝 For a Word document,** a version that comes from an accepted proposal offers **Download Word with tracked changes**: LIA's changes appear there as tracked changes, like a review made in Word.
+
+## Can LIA insert an image or a chart where I am writing?
+
+Yes, in a Word document. The **Insert** bar offers **Generate an image**: describe it, and LIA draws it with your instance's image model, at the quality and size of your image settings, then places it at the cursor. **Chart from the selection** reads the table or the series of figures you selected and draws the chart from those exact values, after the selection: when its reading does not match the selected figures exactly, no chart is drawn.
+
+**💶 Cost:** an image is billed by the image model and added to the document's AI usage; a chart has a model read the data, counted the same way. Both count in your usage limits and in Writing's own caps.
+
+**📁 Kept:** every figure is also a generated file of your account: an image that could not be placed can be inserted again from the panel, or found in your generated files.
 
 ## What does it cost, and what are the limits?
 

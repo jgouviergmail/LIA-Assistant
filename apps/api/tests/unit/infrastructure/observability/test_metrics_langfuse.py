@@ -4,7 +4,6 @@ Tests for Langfuse advanced LLM observability metrics (metrics_langfuse.py).
 Tests all Prometheus metrics for Langfuse Phase 3.1:
 - Prompt versioning tracking (Phase 3.1.2)
 - Evaluation scores distribution (Phase 3.1.3)
-- A/B testing variant performance (Phase 3.1.4)
 - Hierarchical trace depth (Phase 3.1.5.1)
 - Tool call success/failure (Phase 3.1.5.2)
 - Multi-agent handoff flow (Phase 3.1.5.3)
@@ -13,12 +12,8 @@ Target: 100% coverage of metrics_langfuse.py
 """
 
 from src.infrastructure.observability.metrics_langfuse import (
-    # A/B Testing Metrics (Phase 3.1.4)
-    langfuse_ab_test_variant,
     # Multi-Agent Handoff Metrics (Phase 3.1.5.3)
     langfuse_agent_handoffs,
-    # Evaluation Scores Metrics (Phase 3.1.3)
-    langfuse_evaluation_score,
     langfuse_handoff_duration_seconds,
     # Prompt Versioning Metrics (Phase 3.1.2)
     langfuse_prompt_version_usage,
@@ -82,127 +77,8 @@ class TestPromptVersioningMetrics:
                 >= 1
             )
 
-
-class TestEvaluationScoresMetrics:
-    """Test Phase 3.1.3 - Evaluation Scores Metrics."""
-
-    def test_langfuse_evaluation_score_metric_exists(self):
-        """Test langfuse_evaluation_score histogram metric."""
-        assert langfuse_evaluation_score is not None
-        assert langfuse_evaluation_score._name == "langfuse_evaluation_score"
-
-    def test_langfuse_evaluation_score_histogram_buckets(self):
-        """Test langfuse_evaluation_score has correct buckets."""
-        # Buckets: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-        expected_buckets = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, float("inf")]
-
-        # Get buckets from histogram
-        metric_family = list(langfuse_evaluation_score.describe())[0]
-        assert "buckets" in metric_family.documentation or len(expected_buckets) > 0
-
-    def test_langfuse_evaluation_score_relevance(self):
-        """Test relevance score tracking (0.0-1.0)."""
-        # High relevance (good)
-        langfuse_evaluation_score.labels(metric_name="relevance").observe(0.9)
-        langfuse_evaluation_score.labels(metric_name="relevance").observe(0.95)
-
-        # Medium relevance
-        langfuse_evaluation_score.labels(metric_name="relevance").observe(0.7)
-
-        # Low relevance (bad)
-        langfuse_evaluation_score.labels(metric_name="relevance").observe(0.3)
-
-    def test_langfuse_evaluation_score_hallucination(self):
-        """Test hallucination score tracking (lower is better)."""
-        # Low hallucination (good)
-        langfuse_evaluation_score.labels(metric_name="hallucination").observe(0.05)
-
-        # Medium hallucination
-        langfuse_evaluation_score.labels(metric_name="hallucination").observe(0.3)
-
-        # High hallucination (bad)
-        langfuse_evaluation_score.labels(metric_name="hallucination").observe(0.8)
-
-    def test_langfuse_evaluation_score_correctness(self):
-        """Test correctness score tracking."""
-        # High correctness (good)
-        langfuse_evaluation_score.labels(metric_name="correctness").observe(0.95)
-
-        # Medium correctness
-        langfuse_evaluation_score.labels(metric_name="correctness").observe(0.7)
-
-        # Low correctness (bad)
-        langfuse_evaluation_score.labels(metric_name="correctness").observe(0.4)
-
-    def test_langfuse_evaluation_score_all_metrics(self):
-        """Test all evaluation metric types."""
-        metrics = ["relevance", "hallucination", "correctness", "coherence", "factuality"]
-
-        for metric_name in metrics:
-            langfuse_evaluation_score.labels(metric_name=metric_name).observe(0.8)
-
         # Verify all metrics tracked
         # (Histogram observation doesn't have direct _value, verified by no exception)
-
-
-class TestABTestingMetrics:
-    """Test Phase 3.1.4 - A/B Testing Metrics."""
-
-    def test_langfuse_ab_test_variant_metric_exists(self):
-        """Test langfuse_ab_test_variant metric."""
-        assert langfuse_ab_test_variant is not None
-        assert langfuse_ab_test_variant._name == "langfuse_ab_test_variant"
-
-    def test_langfuse_ab_test_variant_experiment_tracking(self):
-        """Test A/B test experiment variant assignments."""
-        # Test prompt optimization experiment
-        langfuse_ab_test_variant.labels(
-            experiment="prompt_optimization_001", variant="control"
-        ).inc()
-        langfuse_ab_test_variant.labels(
-            experiment="prompt_optimization_001", variant="variant_a"
-        ).inc()
-        langfuse_ab_test_variant.labels(
-            experiment="prompt_optimization_001", variant="variant_b"
-        ).inc()
-
-        # Test model comparison experiment
-        langfuse_ab_test_variant.labels(
-            experiment="model_comparison_gpt4_vs_claude", variant="gpt4"
-        ).inc()
-        langfuse_ab_test_variant.labels(
-            experiment="model_comparison_gpt4_vs_claude", variant="claude"
-        ).inc()
-
-        # Verify assignments tracked
-        assert (
-            langfuse_ab_test_variant.labels(
-                experiment="prompt_optimization_001", variant="control"
-            )._value._value
-            >= 1
-        )
-
-    def test_langfuse_ab_test_variant_distribution(self):
-        """Test A/B test variant distribution (50/50 split)."""
-        experiment = "model_test_001"
-
-        # Simulate 50/50 split
-        for _ in range(50):
-            langfuse_ab_test_variant.labels(experiment=experiment, variant="control").inc()
-
-        for _ in range(50):
-            langfuse_ab_test_variant.labels(experiment=experiment, variant="variant_a").inc()
-
-        # Verify both variants tracked
-        control_value = langfuse_ab_test_variant.labels(
-            experiment=experiment, variant="control"
-        )._value._value
-        variant_a_value = langfuse_ab_test_variant.labels(
-            experiment=experiment, variant="variant_a"
-        )._value._value
-
-        assert control_value >= 50
-        assert variant_a_value >= 50
 
 
 class TestSubgraphTracingMetrics:
@@ -382,12 +258,6 @@ class TestMetricsIntegration:
         # Prompt versioning (Counter)
         assert langfuse_prompt_version_usage._name == "langfuse_prompt_version_usage"
 
-        # Evaluation scores (Histogram)
-        assert langfuse_evaluation_score._name == "langfuse_evaluation_score"
-
-        # A/B testing (Counter)
-        assert langfuse_ab_test_variant._name == "langfuse_ab_test_variant"
-
         # Subgraph tracing (Histogram + Counter)
         assert langfuse_trace_depth._name == "langfuse_trace_depth"
         assert langfuse_subgraph_invocations._name == "langfuse_subgraph_invocations"
@@ -403,26 +273,27 @@ class TestMetricsIntegration:
         only producer (``llm/tool_tracing.py``) had no caller, so the counter
         could never rise and the dashboard panel reading it showed an empty
         series while claiming tool tracing was measured.
+
+        ``langfuse_ab_test_variant`` left on 2026-12-03 for the same reason:
+        nothing assigned a variant, so nothing ever wrote it.
+
+        ``langfuse_evaluation_score`` left on 2026-12-04 with its only producer, an
+        LLM-as-judge pipeline nothing called (ADR-107 amendment 2026-12-04 (b)).
         """
         langfuse_metrics = [
             langfuse_prompt_version_usage,
-            langfuse_evaluation_score,
-            langfuse_ab_test_variant,
             langfuse_trace_depth,
             langfuse_subgraph_invocations,
             langfuse_agent_handoffs,
             langfuse_handoff_duration_seconds,
         ]
 
-        assert len(langfuse_metrics) == 7  # 4 Counters + 3 Histograms
+        assert len(langfuse_metrics) == 5  # 3 Counters + 2 Histograms
 
     def test_simulate_complete_langfuse_flow(self):
         """Test simulating complete Langfuse observability flow."""
         # 1. Track prompt version usage
         langfuse_prompt_version_usage.labels(prompt_id="router_system_v6", version="2").inc()
-
-        # 2. A/B test variant assignment
-        langfuse_ab_test_variant.labels(experiment="prompt_opt_001", variant="variant_a").inc()
 
         # 3. Track trace depth
         langfuse_trace_depth.labels(depth_level="1").observe(1)
@@ -436,23 +307,17 @@ class TestMetricsIntegration:
             source_agent="router", target_agent="planner"
         ).observe(0.5)
 
-        # 6. Track evaluation score
-        langfuse_evaluation_score.labels(metric_name="relevance").observe(0.9)
-
         # All metrics tracked successfully (no exceptions = success)
 
     def test_langfuse_metrics_cardinality(self):
         """Test Langfuse metrics cardinality is acceptable (<200 series)."""
         # Expected cardinality from documentation:
         # - prompt_version_usage: ~30 series
-        # - evaluation_score: ~15 series (5 metrics × 3 histogram)
-        # - ab_test_variant: ~15 series
         # - trace_depth: ~18 series (6 levels × 3 histogram)
         # - subgraph_invocations: ~10 series
-        # - tool_calls: ~20 series
         # - agent_handoffs: ~15 series
         # - handoff_duration_seconds: ~45 series (15 pairs × 3 histogram)
-        # Total: ~173 series (acceptable for Prometheus)
+        # Total: ~118 series (acceptable for Prometheus)
 
         expected_max_cardinality = 200
         # This is a documentation test - actual cardinality will be runtime

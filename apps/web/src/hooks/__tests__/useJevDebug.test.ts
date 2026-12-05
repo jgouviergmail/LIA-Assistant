@@ -13,6 +13,29 @@ afterEach(() => {
 });
 
 describe('temporary JEV feed polling', () => {
+  it('starts neither a read nor a timer until the panel owner enables observation', async () => {
+    const get = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValue({ calls: [], limit: 30, retention_seconds: 3600 });
+    const { rerender, unmount } = renderHook(({ enabled }) => useJevDebug(enabled), {
+      initialProps: { enabled: false },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(get).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    rerender({ enabled: false });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15000);
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    unmount();
+  });
   it('polls only a visible idle view, aborts pending requests on unmount, and stops its timer', async () => {
     const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     const get = vi

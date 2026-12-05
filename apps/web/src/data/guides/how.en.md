@@ -4,7 +4,7 @@
 
 **Version**: 6.0
 **Date**: 2026-11-14
-**Application**: LIA v6.1.0
+**Application**: LIA v6.2.0
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -59,7 +59,7 @@ The stack is deliberately classic:
 | Models | OpenAI, Anthropic, Google Gemini, DeepSeek, Perplexity, Qwen, and any local model through Ollama |
 | Logs | Structured JSON, personal data filtered out |
 
-A local model runs with no API cost, entirely in your home. The API runs as several workers; a leader election in Redis reserves scheduled jobs for just one of them. Each optional subsystem is turned on by a flag, and configuration follows a single cascade: what the administrator sets in the app wins over the environment, which wins over the code's constants. I wanted a single cascade because a constant that silently drifts from the real configuration produces the hardest bugs to see.
+A local model runs with no API cost, entirely in your home. The API runs as several workers: a leader elected in Redis runs scheduled jobs, and PostgreSQL attests a dead worker, whose work is freed. Each optional subsystem is turned on by a flag, and configuration follows a single cascade: what the administrator sets in the app wins over the environment, which wins over the code's constants. I wanted a single cascade because a constant that silently drifts from the real configuration produces the hardest bugs to see.
 
 A guided installer asks a few questions, creates the administrator account without writing any secret in clear text, checks that the installation really works and can reconfigure it later without asking for the keys again ([installing LIA](/en/faq#faq-self_hosting)).
 
@@ -223,9 +223,9 @@ Two limits are worth knowing. These measures do not on their own demonstrate a d
 
 ## 11. Observing and measuring
 
-Monitoring ships with the deployment: Prometheus and Grafana for metrics, Loki for logs, Tempo for traces, Langfuse for model calls, Alertmanager for alerts. The code defines hundreds of metrics, some thirty dashboards ship ready to use, and metric emission is defensive: a metric that fails does not bring down a request.
+Monitoring ships with the deployment: Prometheus and Grafana for metrics, Loki for logs, Tempo for traces, Langfuse for model calls, Alertmanager for alerts. The code defines hundreds of metrics, some thirty-five dashboards ship ready to use, and metric emission is defensive: a metric that fails does not bring down a request.
 
-I also put debugging in the interface, because an agent is hard to debug: for each exchange, the debug panel shows the intent, the plan, each tool and each model call, and you can see why a request was expensive or why a given domain was chosen without opening Grafana.
+I also put debugging in the interface, because an agent is hard to debug: while it is open, the debug panel follows each exchange live, its intent, plan, tools and model calls, and closed it costs nothing, so you see why a request was expensive without opening Grafana.
 
 On costs, every euro the platform pays for a person is traced, shown, attributed and counted for them, however it was spent. An instance spending cap exists alongside the per-account quotas, because several accounts multiplied by their quota are still an unbounded spend. An operator turns a capability off without redeploying: what the deployment allows and what the operator chooses are combined, and the smaller of the two bounds wins.
 

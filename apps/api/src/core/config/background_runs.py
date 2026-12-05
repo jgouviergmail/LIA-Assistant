@@ -35,6 +35,18 @@ from src.core.constants import (
 class BackgroundRunsSettings(BaseSettings):
     """Settings for detached (background) chat run execution."""
 
+    orphan_work_recovery_enabled: bool = Field(
+        default=True,
+        description=(
+            "Free the durable work a worker killed outright left holding — a turn, a "
+            "Live session, a coaching or training slot, an account's file writes — "
+            "when someone next needs what it holds, once PostgreSQL attests the worker "
+            "boot's liveness session gone (ADR-378 amendment 2026-12-04). Off, the "
+            "liveness lock is still held and new claims still attested, so switching "
+            "it on later covers the work already under way; until then the operator "
+            "runbook stays the only way out."
+        ),
+    )
     background_runs_enabled: bool = Field(
         default=True,
         description=(
@@ -97,10 +109,13 @@ class BackgroundRunsSettings(BaseSettings):
         ge=5,
         le=300,
         description=(
-            "Lifespan shutdown: max seconds to wait for in-flight chat "
-            "producers before letting the worker exit (uvicorn worker "
-            "recycling and docker stop both honor lifespan shutdown). "
-            "Keep drain + generic-task timeouts below stop_grace_period."
+            "Lifespan shutdown: how long the executions this worker holds (chat "
+            "producers, out-of-turn runs, channel turns) are left to end on their "
+            "own before it exits (uvicorn worker recycling and docker stop both "
+            "honor lifespan shutdown). Those still running are then stopped and "
+            "joined within a further EXECUTION_STOP_JOIN_SECONDS, so each run "
+            "closes as interrupted instead of occupying its account. Keep the "
+            "drain, its stop and the generic-task timeouts below stop_grace_period."
         ),
     )
     shutdown_background_tasks_timeout_seconds: int = Field(
@@ -118,10 +133,12 @@ class BackgroundRunsSettings(BaseSettings):
         ge=5,
         le=120,
         description=(
-            "TTL of the per-conversation active-run lock. Kept alive by the "
-            "producer heartbeat; a killed producer therefore frees the "
-            "conversation in at most this many seconds (POC-L2-1). Must be "
-            "comfortably larger than the heartbeat period."
+            "How old a running execution's heartbeat may be before a reattached "
+            "subscriber stops reading it as alive, and the TTL of its Redis "
+            "write grant, both renewed by the producer heartbeat. It frees "
+            "nothing: an account is released by its owner's close or by the "
+            "recovery runbook (ADR-378). Must be comfortably larger than the "
+            "heartbeat period."
         ),
     )
     background_runs_heartbeat_seconds: int = Field(

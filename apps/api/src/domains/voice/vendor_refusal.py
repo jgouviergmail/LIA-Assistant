@@ -35,6 +35,10 @@ ELEVENLABS_CODE_PATHS: Final[tuple[tuple[str, ...], ...]] = (
 )
 #: Where OpenAI names it: ``error.code``.
 OPENAI_CODE_PATHS: Final[tuple[tuple[str, ...], ...]] = (("error", "code"),)
+#: Where Ollama names it: the same envelope, whose ``code`` is null and whose
+#: ``type`` carries the cause (``not_found_error``, ``invalid_request_error`` —
+#: measured on 0.40.16, 2026-12-04).
+OLLAMA_CODE_PATHS: Final[tuple[tuple[str, ...], ...]] = (("error", "code"), ("error", "type"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +125,7 @@ def payload_shape(payload: object) -> dict[str, object]:
 
 __all__ = [
     "ELEVENLABS_CODE_PATHS",
+    "OLLAMA_CODE_PATHS",
     "OPENAI_CODE_PATHS",
     "Refusal",
     "body_code",
