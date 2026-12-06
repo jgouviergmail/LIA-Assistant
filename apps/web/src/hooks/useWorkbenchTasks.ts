@@ -98,6 +98,8 @@ export interface WorkbenchTasksState {
   /** Makes a task; resolves the task made (undefined when no list is open). */
   addTask: (body: NewTaskBody) => Promise<WorkbenchTask | undefined>;
   removeTask: (task: WorkbenchTask) => Promise<void>;
+  /** Deletes a task of any list, as a view shows it; the view reads again after it. */
+  removeViewTask: (task: ViewTask) => Promise<void>;
   addList: (title: string, idempotencyKey: string) => Promise<WorkbenchTaskList | undefined>;
   removeList: (list: WorkbenchTaskList) => Promise<void>;
 }
@@ -252,6 +254,21 @@ export function useWorkbenchTasks(
     [listId, remove, replaceTask, rereadTasks, shownTasks]
   );
 
+  const removeViewTask = useCallback(
+    async (task: ViewTask) => {
+      try {
+        await remove(TASKS_PATH, undefined, {
+          params: { list_id: task.list_id, task_id: task.id },
+        });
+      } catch (error: unknown) {
+        if (!isGone(error)) throw error;
+      }
+      // The task may be open beside the view: its detail reads the list's own page.
+      if (task.list_id === listId) replaceTask(task.id, null);
+    },
+    [listId, remove, replaceTask]
+  );
+
   const addList = useCallback(
     async (title: string, idempotencyKey: string) => {
       try {
@@ -288,6 +305,7 @@ export function useWorkbenchTasks(
     saveTask,
     addTask,
     removeTask,
+    removeViewTask,
     addList,
     removeList,
   };

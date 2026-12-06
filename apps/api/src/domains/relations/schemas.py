@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.core.constants import RELATION_NAME_MAX_CHARS
 from src.domains.shared.relation_sms import PersonalSms, RelationSmsProof
 from src.domains.shared.text_normalization import fold_name
 
@@ -254,12 +255,12 @@ class RelationMergeRequest(BaseModel):
 
     source: str = Field(
         min_length=1,
-        max_length=255,
+        max_length=RELATION_NAME_MAX_CHARS,
         description="Relationship merged AWAY, as displayed.",
     )
     target: str = Field(
         min_length=1,
-        max_length=255,
+        max_length=RELATION_NAME_MAX_CHARS,
         description="Relationship it joins, as displayed.",
     )
 

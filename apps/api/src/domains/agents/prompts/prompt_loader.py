@@ -417,6 +417,7 @@ PromptName = Literal[
     "media_tonight",
     "media_search",
     "media_why",
+    "media_why_sites",
     "media_translate",
     # Meeting minutes synthesis (ADR-258) — LOADED by meetings/prompts.py (path-based
     # read of this store, no agents import — same cycle break as telephony/documents).

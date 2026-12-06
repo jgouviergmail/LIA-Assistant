@@ -17,6 +17,7 @@ import type { ShownEvent } from '@/lib/workbench/calendar/events';
 import { longDay } from '@/lib/workbench/calendar/format';
 import { eventDays } from '@/lib/workbench/calendar/layout';
 import { daysBetween, daysFrom } from '@/lib/workbench/calendar/zoned';
+import type { CalendarEvent } from '@/lib/workbench/types';
 
 import { AgendaEntries, entriesOf } from './AgendaView';
 import { CalendarSwatch } from './EventChip';
@@ -41,6 +42,8 @@ export interface MonthCompactProps {
   hrefOf: (event: ShownEvent) => string;
   linkRef: (key: string, element: HTMLElement | null) => void;
   onPick: (day: string) => void;
+  /** A slide of an event's row, either way, asks its delete (owner, 2026-12-05). */
+  onSwipe?: (event: CalendarEvent) => Promise<unknown>;
 }
 
 /** @returns Each day's events, for its dots and its count. */
@@ -75,6 +78,7 @@ export function MonthCompact({
   hrefOf,
   linkRef,
   onPick,
+  onSwipe,
 }: MonthCompactProps) {
   const { t } = useTranslation(lng);
   const grid = useRovingGrid(days.length, Math.max(0, days.indexOf(day)));
@@ -153,6 +157,7 @@ export function MonthCompact({
             openId={openId}
             hrefOf={hrefOf}
             linkRef={linkRef}
+            onSwipe={onSwipe}
           />
         ) : (
           <p className="text-sm text-muted-foreground">{t('workbench.calendar.empty_day')}</p>

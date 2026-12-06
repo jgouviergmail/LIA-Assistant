@@ -762,7 +762,7 @@ function ReaderBody({
           drive={drive}
           lines={attachmentLines}
         />
-        <AnswerLines lng={lng} onReply={onReply} onForward={onForward} />
+        <AnswerFoot lng={lng} onReply={onReply} onForward={onForward} />
       </div>
       <nav
         aria-label={t('workbench.mail.answer_bar')}
@@ -774,8 +774,12 @@ function ReaderBody({
   );
 }
 
-/** Where a phone's page ends: the three answers, one per line, the whole width. */
-function AnswerLines({
+/**
+ * Where a phone's page ends: the three answers as the bar above the message draws them, three
+ * glyphs side by side in one frame (owner, 2026-12-05; they were three lines of words since
+ * 2026-11-06).
+ */
+function AnswerFoot({
   lng,
   onReply,
   onForward,
@@ -785,20 +789,9 @@ function AnswerLines({
     <div
       role="group"
       aria-label={t('workbench.mail.answer_bar')}
-      className="grid gap-2 max-sm:mt-auto sm:hidden"
+      className="rounded-lg border max-sm:mt-auto sm:hidden"
     >
-      <Button variant="outline" onClick={() => onReply(false)}>
-        <Reply className="h-4 w-4" aria-hidden="true" />
-        {t('workbench.mail.reply')}
-      </Button>
-      <Button variant="outline" onClick={() => onReply(true)}>
-        <ReplyAll className="h-4 w-4" aria-hidden="true" />
-        {t('workbench.mail.reply_all')}
-      </Button>
-      <Button variant="outline" onClick={onForward}>
-        <Forward className="h-4 w-4" aria-hidden="true" />
-        {t('workbench.mail.forward')}
-      </Button>
+      <AnswerButtons lng={lng} onReply={onReply} onForward={onForward} />
     </div>
   );
 }
@@ -944,8 +937,8 @@ function AnswerButton({
   onClick: () => void;
   children: ReactNode;
 }) {
-  // On a phone the bar above the message speaks in glyphs: the same three answers
-  // close the page in words, one per line (owner request 2026-11-24).
+  // On a phone the bars above and under the message speak in glyphs, their words for the ear
+  // (owner requests 2026-11-24 and 2026-12-05).
   return (
     <button
       type="button"

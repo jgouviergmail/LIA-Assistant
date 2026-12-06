@@ -461,3 +461,49 @@ at 320 px and reduced it to an ellipsis in the list folded beside the open messa
   density toggle is offered from `sm` to `xl` only.
 - Proven in `e2e/smoke/workbench-mail.spec.ts` at 1280, 390 and 320 px on a fixed night, so the
   journey no longer depends on the hour it runs at (CI read « yesterday » at 00:07 in Paris).
+
+## A finger slides a row aside to delete it (2026-12-05)
+
+On a touch screen every list of the Tools but the lights deletes a row slid either way past a
+third of its width (`components/ui/swipe-row.tsx`, ADR-369 amendment 2026-12-05 (b)): the act its
+« ⋮ » or its detail holds, asking first wherever that act asks (a mail and a draft go to the trash
+at once, as their delete does). A mouse never slides a row; a vertical travel stays the scroll.
+
+| List | What the slide runs |
+|---|---|
+| Mail: messages, drafts, the inbox analysis | to the trash; in the trash, for good, asked, where the provider deletes for good |
+| Calendar: agenda, a phone's month, search | the event's delete question, on the event read whole; a dated task does not slide |
+| Contacts | the delete question |
+| Files | to the trash, asked; for good in the trash, asked |
+| Tasks: a list's, a view's | the delete question; a view's task is deleted in its own list |
+| Reminders | the delete question |
+| SMS archive | the message erased, as its button does |
+
+A phone's mail row keeps its delete in its « ⋮ » now that the slide is the quick gesture, and a
+task's row gained its « ⋮ » (`TaskRowMenu`: done or reopened, deleted, taken to LIA), drawn on a
+phone alone (`RowActions` `phoneOnly`). Proven through real touch points in
+`e2e/smoke/workbench-mail.spec.ts`, `mail-analysis.spec.ts` and `workbench-tasks.spec.ts`.
+
+## A search asks on Enter, and a phone's bars (2026-12-05, evening)
+
+- Every search of the Tools asks on Enter, with no button of its own: the mailbox, the calendar,
+  the contacts, the drive, the files a mail attaches and the search across the tools (each field
+  says `enterKeyHint="search"`; the drive's form, which holds its full-text box, submits from its
+  own Enter, never during an input method's composition).
+- A phone's calendar: the views stand right of the search, on its line from 360 px; the calendars
+  are a square of the header row right of « Refresh ».
+- The SMS page: « By day » and « By sender » are toggles of the header row right of « Refresh
+  names », squares on a phone; the archive draws no chip beside its search.
+- A phone's mail ends on the three answers as glyphs, in the frame the bar above the message has.
+- A contact's face, in Tools › Contacts and in Relations, is a rounded square.
+
+ADR-369 amendment 2026-12-05 (c).
+
+## The Day and Week views keep their hours (2026-12-05)
+
+The hours never leave the view, whichever way the grid scrolls (a phone's week is wider than its
+screen), and the grid opens on today's column and the hour of « now », coming back to them when
+the view returns to today; another week keeps the hour scrolled to. ADR-369 amendment (d).
+
+On a phone the SMS lists draw no erase button any more: the slide erases a message, the button
+staying for the keyboard and a screen reader (ADR-369 amendment (e)).

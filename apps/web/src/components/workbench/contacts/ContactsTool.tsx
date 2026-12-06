@@ -14,7 +14,7 @@
  * Each row wears its initials; the whole list is headed by letter where the
  * provider answered it in that order.
  */
-import { Download, Plus, Search, Users } from '@/lib/icons';
+import { Download, Plus, Users } from '@/lib/icons';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useId, useRef, useState, type FormEvent, type RefObject } from 'react';
@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useApplicationResourceSync } from '@/hooks/useApplicationResourceSync';
 import { useAuth } from '@/hooks/useAuth';
 import { useDrillDownFocus } from '@/hooks/useDrillDownFocus';
@@ -231,7 +232,8 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
       toast.error(refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.contacts.failed'));
     }
   };
-  const remove = async (contact: WorkbenchContact) => {
+  // Asked by the detail's delete and by a slide of a row (owner, 2026-12-05): a summary names it.
+  const remove = async (contact: WorkbenchContactSummary) => {
     const confirmed = await confirm({
       title: t('workbench.contacts.delete_title', {
         name: contactName(contact) || t('workbench.contacts.no_name'),
@@ -342,6 +344,7 @@ function ReadyContacts({ lng, tool }: { lng: Language; tool: WorkbenchToolAvaila
             openId={address.openId}
             hrefOf={address.hrefOf}
             linkRef={linkRef}
+            onRemove={remove}
           />
         </div>
         <PaneSeparator
@@ -465,15 +468,6 @@ function ContactFinder({
           enterKeyHint="search"
           onChange={event => setTyped(event.target.value)}
         />
-        <Button
-          type="submit"
-          variant="outline"
-          size="icon"
-          aria-label={t('workbench.contacts.search')}
-          aria-disabled={inGroup || undefined}
-        >
-          <Search className="h-4 w-4" aria-hidden="true" />
-        </Button>
       </form>
       {(groups || otherOffered) && (
         <NativeSelect
@@ -505,9 +499,20 @@ interface ContactRowsProps {
   openId: string | null;
   hrefOf: (contact: WorkbenchContactSummary) => string;
   linkRef: (id: string, element: HTMLElement | null) => void;
+  /** A slide of a row, either way, deletes it — asked first, as the detail's delete. */
+  onRemove: (contact: WorkbenchContactSummary) => Promise<unknown>;
 }
 
-function ContactRows({ lng, state, other, lettered, openId, hrefOf, linkRef }: ContactRowsProps) {
+function ContactRows({
+  lng,
+  state,
+  other,
+  lettered,
+  openId,
+  hrefOf,
+  linkRef,
+  onRemove,
+}: ContactRowsProps) {
   const { t } = useTranslation(lng);
   const { list } = state;
   if (other)
@@ -556,28 +561,33 @@ function ContactRows({ lng, state, other, lettered, openId, hrefOf, linkRef }: C
                 {letters.get(contact.id)}
               </span>
             )}
-            <Link
-              ref={element => linkRef(contact.id, element)}
-              href={hrefOf(contact)}
-              scroll={false}
-              aria-current={contact.id === openId ? 'true' : undefined}
-              className="flex items-center gap-3 border-b px-4 py-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=true]:bg-primary/10"
-            >
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
+            {/* The letter stays put; the row slides over its delete (owner, 2026-12-05). */}
+            <SwipeRow as="div" onSwipe={() => onRemove(contact)} surfaceClassName="bg-card">
+              <Link
+                ref={element => linkRef(contact.id, element)}
+                href={hrefOf(contact)}
+                scroll={false}
+                aria-current={contact.id === openId ? 'true' : undefined}
+                className="flex items-center gap-3 border-b px-4 py-2.5 text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-[current=true]:bg-primary/10"
               >
-                {contactInitials(contact)}
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate font-medium">
-                  {contactName(contact) || t('workbench.contacts.no_name')}
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-xs font-semibold text-foreground"
+                >
+                  {contactInitials(contact)}
                 </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {[contact.email, contact.phone, contact.organization].filter(Boolean).join(' · ')}
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium">
+                    {contactName(contact) || t('workbench.contacts.no_name')}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {[contact.email, contact.phone, contact.organization]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </span>
-              </span>
-            </Link>
+              </Link>
+            </SwipeRow>
           </li>
         ))}
       </ul>

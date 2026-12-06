@@ -1,10 +1,10 @@
 /**
- * Single source of truth for the "/more" small-attentions page: 141 cards in
+ * Single source of truth for the "/more" small-attentions page: 143 cards in
  * 6 moment sections, each card carrying one lucide icon and the list of
  * translated micro-labels its animated scene needs.
  *
  * ANTI-REGRESSION CONTRACT: the guard test
- * `__tests__/more-content-coverage.test.ts` asserts the structure (139 unique
+ * `__tests__/more-content-coverage.test.ts` asserts the structure (143 unique
  * cards, icon/scene-label completeness), the level contract (keys disjoint
  * from the editorial landing's REQUIRED_FEATURE_KEYS — this page presents
  * craft, one level below capabilities), and the i18n content (every
@@ -51,6 +51,7 @@ import {
   FolderTree,
   Gauge,
   Globe,
+  Hand,
   Handshake,
   History,
   Hourglass,
@@ -278,6 +279,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'sender_notice',
       'week_grid',
       'day_timeline',
+      'week_opens_now',
       'handover_trail',
       'ticket_lanes',
       'folded_settings',
@@ -300,6 +302,7 @@ export const MORE_SECTIONS: readonly MoreSectionConfig[] = [
       'voices_react',
       'server_escape_hatch',
       'tick_in_place',
+      'slide_to_delete',
     ],
   },
   {
@@ -431,6 +434,8 @@ export const CARD_ICONS: Record<string, LucideIcon> = {
   live_band: AudioLines,
   live_standby: Moon,
   camera_witness: Camera,
+  slide_to_delete: Hand,
+  week_opens_now: CalendarClock,
   radio_companion: RadioSet,
   music_makes_way: Music,
   voices_react: Laugh,
@@ -581,6 +586,8 @@ export const SCENE_LABEL_KEYS: Readonly<Record<string, readonly string[]>> = {
   live_band: ['status', 'you', 'working', 'lia', 'meter'],
   live_standby: ['live', 'asleep', 'wake'],
   camera_witness: ['show', 'sees', 'asleep'],
+  slide_to_delete: ['quote', 'newsletter', 'lunch', 'trashed'],
+  week_opens_now: ['today', 'now'],
   radio_companion: ['news', 'day', 'source', 'timer'],
   music_makes_way: ['voice', 'music'],
   voices_react: ['news', 'debate', 'chuckle'],

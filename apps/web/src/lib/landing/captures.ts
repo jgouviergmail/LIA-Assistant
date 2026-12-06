@@ -24,7 +24,6 @@ export const CAPTURE_CAMPAIGNS = {
   application: { directory: '/screenshots/proof', extension: 'png' },
   extended: { directory: '/screenshots/proof', extension: 'png' },
   monitoring: { directory: '/screenshots/proof', extension: 'png' },
-  world: { directory: '/screenshots/proof', extension: 'jpg' },
   tools: { directory: '/screenshots/proof', extension: 'png' },
 } as const;
 
@@ -110,14 +109,6 @@ export const MONITORING_VIEWS = [
   { key: 'grafana_activity', file: 'grafana-activity', campaign: 'monitoring' },
 ] as const satisfies readonly CaptureView[];
 
-// Shown by their landing chapter alone, never repeated in the gallery.
-export const CHAPTER_VIEWS = [
-  { key: 'world', file: 'lia-world', campaign: 'world' },
-] as const satisfies readonly CaptureView[];
-
-/** A view a landing chapter can show on its own. */
-export type ApplicationView = (typeof APPLICATION_VIEWS | typeof CHAPTER_VIEWS)[number]['key'];
-
 /**
  * The thumbnails and the ambient band. A rail button is 80-96 CSS px wide;
  * 256 px keeps it sharp up to a 2.6x screen.
@@ -145,7 +136,7 @@ export const CAPTURE_VARIANTS_MANIFEST = `${CAPTURE_VARIANTS_DIRECTORY}/manifest
 
 /** Every view the landing can show (the guard holds each file to a single view). */
 export function allCaptureViews(): readonly CaptureView[] {
-  return [...APPLICATION_VIEWS, ...CHAPTER_VIEWS, ...MONITORING_VIEWS];
+  return [...APPLICATION_VIEWS, ...MONITORING_VIEWS];
 }
 
 /**

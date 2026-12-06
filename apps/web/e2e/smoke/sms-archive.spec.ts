@@ -197,7 +197,18 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
       }
     }
-    await expect(page.getByRole('button', { name: 'Par jour', exact: true })).toBeFocused();
+    // The archive's grouping is the page's (owner, 2026-12-05): « Par jour » and « Par
+    // expéditeur » stand in its header, before the search, so the keyboard leaving the bounds
+    // goes on into the archive, never back to a chip beside its field.
+    const byDay = page.getByRole('button', { name: 'Par jour', exact: true });
+    await expect(byDay).not.toBeFocused();
+    expect(
+      await byDay.evaluate(
+        (views, field) =>
+          Boolean(views.compareDocumentPosition(field as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+        await search.elementHandle()
+      )
+    ).toBe(true);
     await expect(page.getByRole('button', { name: 'Rechercher', exact: true })).toHaveCount(0);
     expect(browserErrors).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`sms-${width}.png`), fullPage: true });

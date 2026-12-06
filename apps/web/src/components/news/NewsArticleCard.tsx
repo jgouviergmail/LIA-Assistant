@@ -4,15 +4,16 @@
  * An article in the feed, in the shapes its layouts ask for: a row of a list, a card of a
  * grid; the magazine sets its stories from the same pieces (`NewsMagazineStory`).
  *
- * One vocabulary for the three (owner, 2026-12-01): the publisher and the moment — its hour
- * first, then its date — over the title; the title is the article's way in, a link stretched
- * over the whole card, which changes colour under the pointer and is never underlined; what
- * the person can do with the article (keep it, open the publisher's page) are icons at the
- * card's foot, above that link. An unread article is said by a dot and the weight of its
- * title, a read one by its muted title — and in words for a screen reader. The picture is
- * the publisher's or the one neutral cover, so the cards of a list always line up. What the
- * article is filed under follows its date on the same line; an article judged advertising
- * says so with its other marks.
+ * One vocabulary for the three (owner, 2026-12-01): what the article is filed under, then the
+ * publisher and the moment — its hour first, then its date — over the title (owner,
+ * 2026-12-05: the categories above the source); the title is the article's way in, a link
+ * stretched over the whole card, which changes colour under the pointer and is never
+ * underlined; what the person can do with the article (keep it, open the publisher's page) are
+ * icons above that link — at a card's head, beside its categories and its source (owner,
+ * 2026-12-05: a line saved under the summary). An unread article is said by a dot and the
+ * weight of its title, a read one by its muted title — and in words for a screen reader. The
+ * picture is the publisher's or the one neutral cover, so the cards of a list always line up;
+ * an article judged advertising says so with its other marks.
  */
 
 import Link from 'next/link';
@@ -47,12 +48,16 @@ export function useArticleWords(item: NewsItem) {
   };
 }
 
-/** Who published the article and when, then what it is filed under, as chips of their own. */
-function ArticleLine({ item, lng }: Pick<NewsArticleProps, 'item' | 'lng'>) {
+/** What the article is filed under, as chips of their own, then who published it and when. */
+function ArticleLine({
+  item,
+  lng,
+  className,
+}: Pick<NewsArticleProps, 'item' | 'lng'> & { className?: string }) {
   return (
-    <div className="min-w-0 space-y-1.5">
-      <ArticleMeta source={item.source_label} published={item.published_at} lng={lng} />
+    <div className={cn('min-w-0 space-y-1.5', className)}>
       <ArticleCategories categories={item.categories} />
+      <ArticleMeta source={item.source_label} published={item.published_at} lng={lng} />
     </div>
   );
 }
@@ -109,12 +114,12 @@ export function ArticleTitle({
  * could not be read. A feed's excerpt is not marked: nearly every feed gives one, and the
  * mark told a reader nothing they could act on (owner, 2026-12-02).
  */
-export function ArticleMarks({ item }: { item: NewsItem }) {
+export function ArticleMarks({ item, className }: { item: NewsItem; className?: string }) {
   const { t } = useTranslation();
   const unreadable = item.content_kind === 'unavailable';
   if (!item.commercial && !item.updated_since_read && !unreadable) return null;
   return (
-    <span className="flex min-w-0 flex-wrap gap-1.5">
+    <span className={cn('flex min-w-0 flex-wrap gap-1.5', className)}>
       {item.commercial ? (
         <Badge variant="warning" size="sm">
           {t('news.article.commercial')}
@@ -169,34 +174,42 @@ export function ArticlePreview({ item, className }: { item: NewsItem; className?
   );
 }
 
-/** A card's foot under its rule: the marks at its start, the actions at its end. */
-function ArticleFoot({ item, saveAllowed }: Pick<NewsArticleProps, 'item' | 'saveAllowed'>) {
-  return (
-    <div className="mt-auto flex min-h-10 items-center justify-between gap-2 border-t pt-2">
-      <ArticleMarks item={item} />
-      <ArticleActions item={item} saveAllowed={saveAllowed} className="-mr-2 ml-auto" />
-    </div>
-  );
-}
-
 /**
- * A row of the framed list: a small picture, the words beside it, the actions at its end
- * (under the words on a phone, where a row has no width to spare).
+ * A row of the framed list (owner, 2026-12-05).
+ *
+ * On a phone the row is its words alone — no picture, and its acts wait in the article's page:
+ * the list is read, not handled. From `sm` the picture stands as tall as the words beside it
+ * (the source, the categories, two lines of title, two of the description), never shorter
+ * than a frame a picture still reads in, and the acts close the row. What the article's state
+ * adds (an advertisement, a correction, an unreadable text) lies under those words, beside no
+ * picture: a mark never makes one taller than its row's standard (owner, 2026-12-05).
  */
-export function NewsArticleRow({ item, lng, saveAllowed, eager, onOpen }: NewsArticleProps) {
+export function NewsArticleRow({
+  item,
+  lng,
+  saveAllowed,
+  eager,
+  onOpen,
+  phone = false,
+}: NewsArticleProps & {
+  /** Drawn on a phone: the words alone. */
+  phone?: boolean;
+}) {
   const { title } = useArticleWords(item);
   return (
     <article
       aria-label={title}
-      className="relative grid min-w-0 grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 p-3 transition-colors hover:bg-muted/40 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto] sm:gap-x-4 sm:p-4"
+      className="relative grid min-w-0 gap-x-4 p-3 transition-colors hover:bg-muted/40 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:p-4 lg:grid-cols-[13rem_minmax(0,1fr)_auto]"
     >
-      <NewsIllustration
-        reference={item.ref}
-        available={item.has_image}
-        eager={eager}
-        className="aspect-video w-full self-start rounded-lg sm:row-span-2"
-      />
-      <div className="row-span-2 min-w-0 space-y-1">
+      {phone ? null : (
+        <NewsIllustration
+          reference={item.ref}
+          available={item.has_image}
+          eager={eager}
+          className="min-h-[6.5rem] self-stretch rounded-lg"
+        />
+      )}
+      <div className="min-w-0 space-y-1">
         <ArticleLine item={item} lng={lng} />
         <ArticleTitle
           item={item}
@@ -205,19 +218,23 @@ export function NewsArticleRow({ item, lng, saveAllowed, eager, onOpen }: NewsAr
           className="line-clamp-3 text-[0.9375rem] sm:line-clamp-2 sm:text-base"
         />
         <ArticlePreview item={item} className="hidden sm:line-clamp-2" />
-        <ArticleMarks item={item} />
       </div>
-      {/* On a phone the acts stand under the picture, in the room the title leaves there. */}
-      <ArticleActions
-        item={item}
-        saveAllowed={saveAllowed}
-        className="col-start-1 row-start-2 justify-between self-start sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:-mr-2 sm:justify-start sm:self-center"
-      />
+      {phone ? null : (
+        <ArticleActions
+          item={item}
+          saveAllowed={saveAllowed}
+          className="-mr-2 self-center sm:row-span-2"
+        />
+      )}
+      <ArticleMarks item={item} className="mt-1 sm:col-start-2" />
     </article>
   );
 }
 
-/** A card: the picture across its top, the words under it, its foot under a rule. */
+/**
+ * A card: the picture across its top, the words under it — its categories and its source beside
+ * its acts, centred on those two lines at the card's right edge, then its title and its summary.
+ */
 export function NewsArticleTile({ item, lng, saveAllowed, eager, onOpen }: NewsArticleProps) {
   const { title } = useArticleWords(item);
   return (
@@ -232,10 +249,13 @@ export function NewsArticleTile({ item, lng, saveAllowed, eager, onOpen }: NewsA
         className="aspect-video w-full"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4">
-        <ArticleLine item={item} lng={lng} />
+        <div className="flex min-w-0 items-center gap-2">
+          <ArticleLine item={item} lng={lng} className="flex-1" />
+          <ArticleActions item={item} saveAllowed={saveAllowed} className="-mr-2" />
+        </div>
         <ArticleTitle item={item} lng={lng} onOpen={onOpen} className="line-clamp-3 text-base" />
         <ArticlePreview item={item} className="line-clamp-3" />
-        <ArticleFoot item={item} saveAllowed={saveAllowed} />
+        <ArticleMarks item={item} />
       </div>
     </article>
   );

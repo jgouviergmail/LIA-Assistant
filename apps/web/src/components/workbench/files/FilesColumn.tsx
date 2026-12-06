@@ -6,7 +6,7 @@
  * dropped belong to it alone: they go where the list stands, and a search stands
  * nowhere.
  */
-import { FolderPlus, Search, Trash2, Upload, X } from '@/lib/icons';
+import { FolderPlus, Trash2, Upload, X } from '@/lib/icons';
 import Link from 'next/link';
 import { useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import { toast } from 'sonner';
@@ -168,6 +168,7 @@ export function FilesColumn({
         fileHref={address.fileHref}
         linkRef={linkRef}
         onStar={viewsOffered && !inTrash ? star : undefined}
+        onSwipe={item => (inTrash ? trash.deleteOpen(item) : trash.trashOpen(item))}
       />
       {standing && !address.folder && (
         <DriveFoot lng={lng} provider={provider} viewsOffered={viewsOffered} />
@@ -408,7 +409,20 @@ function FileFinder({ lng, provider, searchRef, onSearch }: FileFinderProps) {
     onSearch(typed.trim(), fullText);
   };
   return (
-    <form role="search" onSubmit={submit} className="space-y-2 border-b p-3">
+    <form
+      role="search"
+      onSubmit={submit}
+      // Enter asks, from the words or the full-text box, with no button of its own (owner,
+      // 2026-12-05): said here rather than left to the engine, which does not submit a form of
+      // two fields with no button everywhere; an Enter that ends an input method's composition
+      // asks nothing.
+      onKeyDown={event => {
+        if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.currentTarget.requestSubmit();
+      }}
+      className="space-y-2 border-b p-3"
+    >
       <div className="flex gap-2">
         <Input
           ref={searchRef}
@@ -419,14 +433,6 @@ function FileFinder({ lng, provider, searchRef, onSearch }: FileFinderProps) {
           enterKeyHint="search"
           onChange={event => setTyped(event.target.value)}
         />
-        <Button
-          type="submit"
-          variant="outline"
-          size="icon"
-          aria-label={t('workbench.files.search')}
-        >
-          <Search className="h-4 w-4" aria-hidden="true" />
-        </Button>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={fullText} onChange={event => setFullText(event.target.checked)} />

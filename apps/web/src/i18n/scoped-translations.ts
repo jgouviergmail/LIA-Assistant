@@ -189,7 +189,6 @@ const LANDING_SERVER_ONLY_SCOPES = [
 export const HOME_TRANSLATION_SCOPES = [
   'landing.chapters',
   'landing.comparison',
-  'landing.home_product_demo',
   'landing.product_demo',
   'landing.screenshots',
   'landing.day',

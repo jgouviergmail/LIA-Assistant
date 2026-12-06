@@ -22,6 +22,8 @@ from src.core.constants import (
     NEWS_FACT_FIELD_MAX_CHARS,
     NEWS_FACT_QUERIES_PER_CLAIM_MAX,
     NEWS_FACT_QUERY_MAX_CHARS,
+    NEWS_FACT_SIGNAL_WHY_MAX_CHARS,
+    NEWS_FACT_SIGNALS_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MIN,
     NEWS_FACT_STATEMENT_MAX_CHARS,
@@ -86,6 +88,8 @@ def render_claims_prompt(snapshot: NewsAssistSnapshot) -> tuple[str, str, str]:
         domains_per_claim=NEWS_FACT_DOMAINS_PER_CLAIM_MAX,
         queries_per_claim=NEWS_FACT_QUERIES_PER_CLAIM_MAX,
         query_chars=NEWS_FACT_QUERY_MAX_CHARS,
+        signals_max=NEWS_FACT_SIGNALS_MAX,
+        signal_why_chars=NEWS_FACT_SIGNAL_WHY_MAX_CHARS,
         answer_schema=schema,
     )
     payload = {"article": _article(snapshot, with_words=True)}

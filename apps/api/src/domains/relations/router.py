@@ -19,14 +19,22 @@ longer path would otherwise be swallowed by it.
 
 - GET /relations/{name}/context : the provider-backed sections (Bloc C)
 - GET/PUT /relations/overview-scope : what a 360° point may read
+- GET /relations/photo?name=… : the contact's photo, when the person's address book holds one
 """
 
+from contextlib import suppress
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from src.core.config import settings
-from src.core.exceptions import raise_invalid_input
+from src.core.constants import (
+    DOWNLOAD_POLICY,
+    RELATION_NAME_MAX_CHARS,
+    RELATIONS_PHOTO_RATE_LIMIT_CALLS,
+    RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS,
+)
+from src.core.exceptions import raise_invalid_input, raise_not_found_or_unauthorized
 from src.core.private_input_route import PrivateApplicationInputRoute
 from src.core.session_dependencies import (
     get_current_active_session,
@@ -36,6 +44,8 @@ from src.domains.auth.dependencies import create_user_rate_limiter
 from src.domains.relations.debrief.schemas import RelationDebriefRead
 from src.domains.relations.debrief.service import RelationDebriefService
 from src.domains.relations.overview_scope import RelationOverviewScope
+from src.domains.relations.providers.client import ProviderNotConfigured
+from src.domains.relations.providers.contacts import fetch_contact_photo
 from src.domains.relations.providers.schemas import RelationContext
 from src.domains.relations.providers.service import RelationContextService
 from src.domains.relations.schemas import (
@@ -47,6 +57,7 @@ from src.domains.relations.schemas import (
 )
 from src.domains.relations.service import RelationsService
 from src.domains.relations.timeline import build_timeline
+from src.domains.shared.text_normalization import fold_name
 from src.domains.users.models import User
 
 router = APIRouter(
@@ -75,6 +86,16 @@ rate_limit_relation_debrief = create_user_rate_limiter(
     action="relations_debrief_build",
     max_calls=settings.relation_debrief_daily_build_cap,
     window_seconds=86400,
+)
+
+# The contact photos a page of cards shows: one per card on screen, on a budget of their own.
+# The account is read through the route's own door: no request session is held across the
+# provider's answer.
+rate_limit_relation_photo = create_user_rate_limiter(
+    action="relations_photo",
+    max_calls=RELATIONS_PHOTO_RATE_LIMIT_CALLS,
+    window_seconds=RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS,
+    authenticate=get_current_active_session_for_stream,
 )
 
 
@@ -232,11 +253,62 @@ async def get_relations_overview(
     summary="Find an exact relationship by name",
 )
 async def lookup_relation_name(
-    name: Annotated[str, Query(min_length=1, description="The contact's name.")],
+    name: Annotated[
+        str,
+        Query(min_length=1, max_length=RELATION_NAME_MAX_CHARS, description="The contact's name."),
+    ],
     current_user: Annotated[User, Depends(get_current_active_session_for_stream)],
 ) -> str | None:
     """Return the name used to open the relationship, including SMS-only ones."""
     return await RelationsService(current_user.id).lookup_display_name(name)
+
+
+@router.get(
+    "/photo",
+    response_class=Response,
+    summary="The contact's photo of one relationship, when the address book holds one",
+    description=(
+        "An image, kept by no cache and never run: the photo the person's own address book "
+        "holds for the contact whose name folds to the relationship's (owner request "
+        "2026-12-05). 404 when there is no such contact, no photo, no contacts connector, or "
+        "the provider sections are off. Declared before ``/{name}``, whose catch-all would "
+        "swallow it; its own budget, never the 360° reads'."
+    ),
+    responses={404: {"description": "No photo to show for this relationship"}},
+    dependencies=[Depends(rate_limit_relation_photo)],
+)
+async def get_relation_photo(
+    name: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=RELATION_NAME_MAX_CHARS,
+            description="The relationship's displayed name.",
+        ),
+    ],
+    # No request session: the photo is a provider read, and nothing is held across it.
+    current_user: Annotated[User, Depends(get_current_active_session_for_stream)],
+) -> Response:
+    """Read the photo of one relationship's contact."""
+    target_key = fold_name(name)
+    photo = None
+    if settings.relations_provider_sections_enabled and target_key:
+        # No contacts connector is no photo: the avatar keeps its initials.
+        with suppress(ProviderNotConfigured):
+            photo = await fetch_contact_photo(
+                current_user.id, target_key=target_key, search_name=name
+            )
+    if photo is None:
+        raise_not_found_or_unauthorized("relation_photo")
+    return Response(
+        content=photo.data,
+        media_type=photo.mime_type,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": DOWNLOAD_POLICY,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(

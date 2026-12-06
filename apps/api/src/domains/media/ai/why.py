@@ -5,6 +5,11 @@ So each is kept for the INSTANCE, one per work (or text) and language, billed to
 that made it and served to every other reader for nothing (families ``media:ai:why`` and
 ``media:ai:translation``, GLOBAL). An answer about a broadcast is kept until it ends; about a
 film, ``MEDIA_AI_SHARED_TTL_SECONDS``.
+
+« Why watch it » compiles what is said of a work, never its synopsis again (owner request
+2026-12-05): a kept answer is served first; otherwise the specialised sites are researched
+(``why_research``) and its makers' careers read on TMDB (``why_people``) before the model
+writes, and what it wrote is held to its pages (``why_answer``).
 """
 
 from __future__ import annotations
@@ -14,10 +19,10 @@ from typing import Final
 from uuid import UUID
 
 from src.core.constants import (
-    MEDIA_AI_BRIEF_MAX_CHARS,
     MEDIA_AI_HELD_MIN_SECONDS,
     MEDIA_AI_SHARED_TTL_SECONDS,
     MEDIA_AI_TRANSLATION_PREFIX,
+    MEDIA_AI_WHY_FORM,
     MEDIA_AI_WHY_PREFIX,
     MEDIA_CURATOR_LLM_TYPE,
     MEDIA_TRANSLATION_LLM_TYPE,
@@ -25,13 +30,13 @@ from src.core.constants import (
 from src.core.i18n import get_language_name
 from src.core.i18n_types import Language, iso_639_1_code
 from src.core.prompt_store import read_prompt_file
-from src.core.text_clip import clip_on_word
-from src.domains.media.ai.answers import TranslatedText, WorkBrief
+from src.domains.media.ai.answers import TranslatedText, WorkWhy
 from src.domains.media.ai.door import (
     Answered,
     Kept,
     MediaAIFeature,
     MediaAIRun,
+    MediaAISection,
     NoUsableAnswer,
     media_ai_click,
 )
@@ -39,9 +44,11 @@ from src.domains.media.ai.errors import MEDIA_AI_NOTHING_TO_TRANSLATE, refuse
 from src.domains.media.ai.facts import digest
 from src.domains.media.ai.llm import ask_media_slot
 from src.domains.media.ai.schemas import TranslationAnswer, WhyAnswer, WorkRequest
-from src.domains.media.ai.works import read_work, work_section
+from src.domains.media.ai.why_answer import admitted, render_why_prompt
+from src.domains.media.ai.why_people import read_careers
+from src.domains.media.ai.why_research import WhyResearch, research_work
+from src.domains.media.ai.works import matched_film_people, read_work, work_section
 
-WHY_PROMPT: Final = "media_why"
 TRANSLATE_PROMPT: Final = "media_translate"
 
 
@@ -51,15 +58,6 @@ def kept_for(ends_at: datetime | None, now: datetime) -> int:
         return MEDIA_AI_SHARED_TTL_SECONDS
     left = int((ends_at - now).total_seconds())
     return min(MEDIA_AI_SHARED_TTL_SECONDS, max(MEDIA_AI_HELD_MIN_SECONDS, left))
-
-
-def render_why_prompt(facts: str, language: str) -> str:
-    """The brief's prompt, its bound and its data filled."""
-    return read_prompt_file(WHY_PROMPT).format(
-        brief_max_chars=MEDIA_AI_BRIEF_MAX_CHARS,
-        language_name=get_language_name(language),
-        facts=facts,
-    )
 
 
 def render_translate_prompt(text: str, source_code: str, language: str) -> str:
@@ -76,22 +74,29 @@ def render_translate_prompt(text: str, source_code: str, language: str) -> str:
     )
 
 
-def _words(said: str) -> str:
-    """What a model said, as one paragraph; none at all is no answer."""
-    words = " ".join(said.split())
-    if not words:
-        raise NoUsableAnswer
-    return words
+def _noted(research: WhyResearch) -> tuple[tuple[MediaAISection, ...], tuple[MediaAISection, ...]]:
+    """What the research consulted, and what of it could not be read, as the register names it."""
+    opened: list[MediaAISection] = []
+    failed: list[MediaAISection] = []
+    if research.provider is not None and research.searched:
+        opened.append(research.provider)
+        if research.failed:
+            failed.append(research.provider)
+    if research.pages_asked:
+        opened.append("page")
+        if not research.pages_opened:
+            failed.append("page")
+    return tuple(opened), tuple(failed)
 
 
 async def why_watch(
     reference: WorkRequest, *, user_id: UUID, language: Language, code: str, now: datetime
 ) -> Answered[WhyAnswer]:
-    """Two or three sentences on why a work may be worth the person's time.
+    """Why a work may be worth the person's time, from what critics and references say of it.
 
     Args:
         reference: The work, as the page names it.
-        user_id: The account that clicked: it pays when nothing was kept.
+        user_id: The account that clicked: it pays when nothing was kept, and its search reads.
         language: The reader's language, canonical.
         code: The country the work is read for.
         now: The present.
@@ -100,26 +105,54 @@ async def why_watch(
         The brief, and what it cost now.
     """
     async with media_ai_click(MediaAIFeature.WHY) as click:
+        section = work_section(reference)
         work = await click.read(
-            read_work(reference, code=code, language=language, now=now), work_section(reference)
+            read_work(reference, code=code, language=language, now=now), section
         )
         facts = "\n".join(work.lines)
-        prompt = render_why_prompt(facts, language)
+        reference_key = reference.model_dump_json(exclude={"request_id"})
+        kept = Kept(
+            f"{MEDIA_AI_WHY_PREFIX}:{language}:{digest(MEDIA_AI_WHY_FORM, code, reference_key, facts)}",
+            WhyAnswer,
+            kept_for(work.ends_at, now),
+        )
+        held = await click.held(kept)
+        if held is not None:
+            return held
+        research = await click.read(research_work(work.subject, owner=user_id, language=language))
+        opened, failed = _noted(research)
+        click.note(opened=opened, failed=failed, duration_ms=research.duration_ms)
+        people = work.people
+        if work.matched_film is not None:
+            # A broadcast's film is read on TMDB for its makers, filed as TMDB's films: failed
+            # only when TMDB did not answer (one row per section: a careers' miss is partial),
+            # nothing filed when the instance's TMDB is off (it was never opened).
+            people, read = await click.read(
+                matched_film_people(work.matched_film, code=code, language=language)
+            )
+            if read != "off":
+                click.note(opened=("film",), failed=("film",) if read == "failed" else ())
+        # A film's or a series' careers are read from the TMDB section already filed.
+        careers = (
+            await click.read(read_careers(people, language=language, exclude=work.tmdb_work))
+            if people
+            else ()
+        )
+        prompt = render_why_prompt(facts, research, careers, language)
 
         async def brief(run: MediaAIRun) -> WhyAnswer:
-            answer = await ask_media_slot(run, prompt, WorkBrief)
-            return WhyAnswer(brief=clip_on_word(_words(answer.brief), MEDIA_AI_BRIEF_MAX_CHARS))
+            answer = await ask_media_slot(run, prompt, WorkWhy)
+            try:
+                return admitted(answer, research, careers)
+            except ValueError as nothing:
+                raise NoUsableAnswer from nothing
 
         return await click.ask(
             user_id=user_id,
             language=language,
             slot=MEDIA_CURATOR_LLM_TYPE,
             work=brief,
-            kept=Kept(
-                f"{MEDIA_AI_WHY_PREFIX}:{language}:{digest(code, reference.model_dump_json(exclude={'request_id'}), prompt)}",
-                WhyAnswer,
-                kept_for(work.ends_at, now),
-            ),
+            kept=kept,
         )
 
 

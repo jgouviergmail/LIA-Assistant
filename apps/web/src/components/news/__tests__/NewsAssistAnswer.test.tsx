@@ -233,6 +233,121 @@ describe('« explain »', () => {
     mount(view('explain', EXPLANATION, { web: web() }));
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
+
+  it('reads a context naming no dimension as it did, under no « other angles »', () => {
+    // An answer written before 2026-12-05: « other » is other than a dimension it never named.
+    mount(view('explain', EXPLANATION, { web: web() }));
+    const context = screen
+      .getByRole('heading', { name: 'news.ai.parts.context' })
+      .closest('section');
+    expect(within(context!).queryByRole('heading', { level: 5 })).not.toBeInTheDocument();
+    expect(
+      within(context!).getByText('Selon site2.example, la prévision avait déjà été réduite.')
+    ).toBeVisible();
+  });
+
+  // The owner's method (2026-12-05): the context by dimension, the information said plainly
+  // then decoded for the expert, the model's reading between the lines, a broadened outlook.
+  it('tells the context by its dimensions, in their listed order, the unnamed last', () => {
+    const points = [
+      {
+        ...point('context', 'Selon site2.example, le taux a doublé en un an.', 2),
+        dimension: 'economic',
+      },
+      {
+        ...point('context', 'Selon site2.example, la loi date de 1998.', 2),
+        dimension: 'historical',
+      },
+      point('context', 'Selon site2.example, un autre éclairage.', 2),
+      point('reported', 'Le comité laisse son taux inchangé.', 1),
+    ];
+    const value = view('explain', points, { web: web() });
+    value.answer!.insights = [
+      {
+        kind: 'knowledge',
+        text: 'Une banque centrale fixe le prix du crédit.',
+        dimension: 'economic',
+      },
+    ];
+    mount(value);
+    const context = screen
+      .getByRole('heading', { name: 'news.ai.parts.context' })
+      .closest('section');
+    expect(
+      within(context!)
+        .getAllByRole('heading', { level: 5 })
+        .map(heading => heading.textContent)
+    ).toEqual([
+      'news.ai.dimensions.historical',
+      'news.ai.dimensions.economic',
+      'news.ai.dimensions.other',
+    ]);
+    // What the model knows stands under the dimension it tells.
+    const economy = within(context!)
+      .getByRole('heading', { name: 'news.ai.dimensions.economic' })
+      .closest('div');
+    expect(
+      within(economy!).getByText('Selon site2.example, le taux a doublé en un an.')
+    ).toBeVisible();
+    expect(
+      within(economy!).getByRole('group', { name: 'news.ai.insights.knowledge' })
+    ).toHaveTextContent('Une banque centrale fixe le prix du crédit.');
+  });
+
+  it('says the information plainly first, then as the article states it, then decoded', () => {
+    const points = [
+      point('decoding', 'Le comité temporise avant les élections.', 1),
+      point('reported', 'Le comité laisse son taux inchangé.', 1),
+      point('explanation', 'Le crédit ne coûtera pas plus cher.', 1),
+    ];
+    const value = view('explain', points);
+    value.answer!.insights = [
+      { kind: 'between_lines', text: 'La prudence du comité dit son inquiétude.' },
+    ];
+    mount(value);
+    const information = screen
+      .getByRole('heading', { name: 'news.ai.parts.article' })
+      .closest('section');
+    expect(
+      within(information!)
+        .getAllByRole('heading', { level: 5 })
+        .map(heading => heading.textContent)
+    ).toEqual([
+      'news.ai.explanation.plain',
+      'news.ai.explanation.reported',
+      'news.ai.explanation.decoding',
+    ]);
+    // The model's reading between the lines is its own, framed and said so, in this part.
+    const reading = within(information!).getByRole('group', {
+      name: 'news.ai.insights.between_lines',
+    });
+    expect(reading).toHaveTextContent('La prudence du comité dit son inquiétude.');
+    expect(within(reading).getByText('news.ai.insights.between_lines_note')).toBeVisible();
+  });
+
+  it('broadens the outlook in its reading order, whatever order the model wrote it in', () => {
+    const value = view('explain', [point('reported', 'Le comité laisse son taux inchangé.', 1)]);
+    value.answer!.insights = [
+      { kind: 'expert_view', text: 'La décision est prudente et justifiée.' },
+      { kind: 'to_watch', text: 'La prochaine réunion, en mars.' },
+      { kind: 'scenario', text: 'Si l’inflation reflue, une baisse suivra.' },
+      { kind: 'impact', text: 'Les prêts immobiliers restent chers.' },
+    ];
+    mount(value);
+    const outlook = screen
+      .getByRole('heading', { name: 'news.ai.parts.outlook' })
+      .closest('section');
+    expect(
+      within(outlook!)
+        .getAllByRole('group')
+        .map(group => group.getAttribute('aria-label'))
+    ).toEqual([
+      'news.ai.insights.impact',
+      'news.ai.insights.scenario',
+      'news.ai.insights.to_watch',
+      'news.ai.insights.expert_view',
+    ]);
+  });
 });
 
 describe('the passages of an answer', () => {

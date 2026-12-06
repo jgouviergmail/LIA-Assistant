@@ -73,6 +73,8 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "PATCH /api/v1/news/sources/{source_id}",
         "POST /api/v1/news/assists/history",
         "POST /api/v1/news/query",
+        # « Mark all read » (2026-12-05): the person's own reading states, as one article's.
+        "POST /api/v1/news/read-all",
         "POST /api/v1/news/topics",
         "PUT /api/v1/news/topics/{topic_id}",
         # Authenticated, owned peer receipts. All transferable native families
@@ -395,6 +397,9 @@ EXPECTED_EXPOSED_ROUTES: frozenset[str] = frozenset(
         "POST /api/v1/relations/merges",
         "DELETE /api/v1/relations/merges/{name}",
         "GET /api/v1/relations/overview-scope",
+        # The contact's photo (2026-12-05): read through the account's own contacts
+        # connector, which the demonstrator never links, so a visitor's answer is a 404.
+        "GET /api/v1/relations/photo",
         "PUT /api/v1/relations/overview-scope",
         "GET /api/v1/relations/{name}",
         "GET /api/v1/relations/{name}/context",

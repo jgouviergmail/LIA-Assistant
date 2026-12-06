@@ -1,30 +1,30 @@
 {
-  "revision": "cb272129da9ae797",
-  "capturedAt": "2026-11-28T15:37:33.756Z",
+  "revision": "4869b344593957fc",
+  "capturedAt": "2026-12-05T17:33:17.011Z",
   "locale": "en",
-  "theme": "Grafana light",
+  "theme": "Grafana light, white ground",
   "viewport": {
     "width": 1600,
     "height": 1200
   },
-  "sourceCommit": "bde4c921c447884ac6411f660598dac0b7f38d53",
+  "sourceCommit": "a3fa80bdb210bf5357ee335c14a773415dba2db6",
   "sourceIncludesLocalChanges": true,
   "images": [
     {
       "file": "grafana-overview.png",
-      "sha256": "fb2033a7a9d329677b61148d1bf432109bb9a58297fbbfc23359f492c836cf20",
+      "sha256": "331a17e4f6c3e11bef06ec2718944100601484c086e27755b7c1129cbeb5c2e8",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "grafana-costs.png",
-      "sha256": "a25b8f13c447f3d5b4d2c900a066edc44b8cf8492fcf4ff3a9dbe7da2feff033",
+      "sha256": "20f48e9c659db60083069489d384ed143004bdcb745e0fe1a86c19d481eb065c",
       "width": 1600,
       "height": 1200
     },
     {
       "file": "grafana-activity.png",
-      "sha256": "fbef6078ecef7be37e710415f99f36bd1d7f839f7b31af43a7db4952f00be507",
+      "sha256": "bca000006b5cdd407b6b835c003f676c92e0b7db3d31c23a0c417c5616049a6a",
       "width": 1600,
       "height": 1200
     }
@@ -35,7 +35,7 @@
       "uid": "03-infra-resources",
       "route": "/d/03-infra-resources/03-infrastructure-and-resources",
       "source": "infrastructure/observability/grafana/dashboards/03-infra-resources.json",
-      "sourceSha256": "7fd04972d0eaeff66aa051c8eeb0e1858cdfb561aaf1b6203f928611982d1770",
+      "sourceSha256": "f1fb3d0ef475955acf175f1ae753a8a1f1541f7b45c8f8e68a9eb628d2cc23c0",
       "data": "Fictional demonstration metrics injected into the real provisioned Grafana query contract",
       "exercised": [
         "real Grafana dashboard route and row expansion",
@@ -50,7 +50,7 @@
       "uid": "05-llm-tokens-cost",
       "route": "/d/05-llm-tokens-cost/05-llm-tokens-and-cost",
       "source": "infrastructure/observability/grafana/dashboards/05-llm-tokens-cost.json",
-      "sourceSha256": "a91b4dbccff0104deed0ef6c63aa6b4da4b120236440295aadc27dea7053892c",
+      "sourceSha256": "0eb132f01174e0df9d04fdc5df0ee7af5cf88ce6873a540b50f377497eefde24",
       "data": "Fictional demonstration metrics injected into the real provisioned Grafana query contract",
       "exercised": [
         "real Grafana dashboard route and row expansion",
@@ -65,7 +65,7 @@
       "uid": "17-user-analytics-geo",
       "route": "/d/17-user-analytics-geo/17-user-analytics-and-geolocation",
       "source": "infrastructure/observability/grafana/dashboards/17-user-analytics-geo.json",
-      "sourceSha256": "879ef7d86e0df78cfb84f4c0f433b1c62a1f1749582c55c37f058828c2e33bae",
+      "sourceSha256": "04c4c5bc44b37577819d84d17faec1c5d2503f40ba11400b7ffceb03d71d80fc",
       "data": "Fictional demonstration metrics injected into the real provisioned Grafana query contract",
       "exercised": [
         "real Grafana dashboard route and row expansion",

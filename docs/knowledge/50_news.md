@@ -15,8 +15,8 @@ topic maximum preserves existing rules. A zero allowance prevents new paid work.
 
 ## How do I find the articles I want?
 
-Use **Latest**, **My topics**, **My categories** (where your instance files articles under
-categories) or **Saved**. Search prepared titles and previews, then open **Filters**: read
+Use **Latest**, **My categories** (where your instance files articles under
+categories), **My topics** or **Saved**. Search prepared titles and previews, then open **Filters**: read
 state, publication period, sources, topics, original language and hidden articles. Topics
 use the inclusion and exclusion words you choose. Filters with no matches stay visible so
 you can change them. Dates are displayed in your account's timezone.
@@ -26,7 +26,12 @@ front page, its stories set in columns parted by rules. The choice is kept on th
 and a window too narrow for the magazine shows tiles. Under the list, **Articles per page**
 sets how long a page is (up to 100 articles), also kept on the device. A topic's word
 matches where a word starts, never inside one: "vote" finds "voters", not "devote". Each card can save its immutable
-copy and open its source when a usable original URL is available. Missing illustrations
+copy and open its source when a usable original URL is available, from two icons beside
+its categories and its source. In the list, the picture is as tall as the article beside
+it; on a phone the list keeps the words alone, and keeping an article or opening its source
+is done from the article. An article's categories stand above its source. **Mark all as
+read**, the icon before the settings, marks every article of your feed read at once; those
+arriving afterwards stay unread. Missing illustrations
 have a neutral placeholder; in the magazine, an article without one shows its title on a
 tinted plate. Temporary loading failures offer Retry.
 
@@ -44,14 +49,20 @@ prepared at each refresh from the last day's articles: **the essentials**, one l
 sentence beside the picture of the article it rests on; the events told by several of
 your sources; and the articles that speak of your topics. Under an event, **Compare the
 sources** says what they agree on, where they differ and what one leaves out. **Sum up**,
-beside the search, summarises every article the page shows.
+beside the search, summarises every article the page shows. These readings stand under
+the search bar, right above the articles.
 
 In an article, **In brief** keeps the facts and figures; **Explain** makes the subject
-understood in three parts (its context, what the article says, then the outlook), from a
-few web searches around the article made with your Brave key if you connected one,
-otherwise with the instance's search; **Ask a question** answers from the article alone.
-What the model adds of its own, its knowledge and the scenarios it foresees, is shown
-apart and labelled: its knowledge stops at its training date. Every answer cites its
+understood in three parts, from a few web searches around the article (what others report,
+the background, what analysts make of it, the outlook) made with your Brave key if you
+connected one, otherwise with the instance's search: first the context, by dimension
+(historical, political, economic, social, technological…); then the information itself,
+said plainly for a newcomer, as the article states it, then decoded as an expert reads it,
+with a reading between the lines; last the outlook: possible consequences, scenarios, what
+to follow, and an argued expert view. **Ask a question** answers from the article alone.
+What the model adds of its own (its knowledge, its reading between the lines, the
+consequences and scenarios it foresees, what to follow, its view) is shown apart and
+labelled: its knowledge stops at its training date. Every answer cites its
 passages and shows its cost; these readings are not fact-checks, and the web pages
 quoted are not verified.
 
@@ -82,7 +93,8 @@ Science, Opinion, Technology, Entertainment, Health, Miscellaneous) from its tit
 lead. The categories show on each article; **Filters › Categories** keeps one or several,
 and the **My categories** view gathers your favourites. **Set advertising aside** removes
 from your feed, your views and what LIA reads of them the articles judged to be
-advertising or sponsored; the page says how many and lets you show them. An article not
+advertising or sponsored; a button at the end of the count's line says how many and
+shows them (**Show 17 ads**). An article not
 judged yet stays shown. Each article is one request to the instance's decision provider,
 paid from your daily News allowance like a translation: when its share for automatic work
 is spent, the rest waits for the next day. It is offered only where the administrator
@@ -97,8 +109,14 @@ chosen for its domain, reads the best pages and gives one verdict: confirmed, mo
 confirmed, disputed, mostly false, false, or unverifiable as it stands. Each verdict
 shows its evidence, the context, the confidence and what stays unverified. A verdict
 never says more than its evidence: "confirmed" and "false" need one primary source or
-two independent ones. One check verifies five claims at most and says how many others
-it found; a figure that only lives in a data table or a PDF reads "unverifiable".
+two independent ones. When a verdict is not "confirmed", the accurate information its
+evidence gives is written beside it. The check opens on its summary (verified, to
+correct, unverifiable) and sets apart what the article states without showing it:
+opinions and judgements, unsourced assertions, loaded wording, attempts to sway and
+imprecisions, each with the article's own words and why it is flagged — passages to read
+with care, never a verdict on their truth. One check verifies five claims at most and says
+how many others it found; a figure that only lives in a data table or a PDF reads
+"unverifiable".
 
 ## How much did News' AI cost me today, and how do I keep it in hand?
 

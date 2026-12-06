@@ -424,8 +424,8 @@ the reading of the next one, whether or not the reader turns to it.
 ### 24. « My genres » stands on the page
 
 Owner request (2026-12-02): « My genres » leaves the folded filters. In the three tabs it is
-the first chip of the line under the search bar (`MediaFilters.QuickFilters`), ahead of what
-is applied; the panel keeps the genres one by one. It is drawn where the list on screen takes
+the first chip of the line under the search bar, ahead of what is applied (since 2026-12-05,
+a square on the search's line: see the amendment of that day); the panel keeps the genres one by one. It is drawn where the list on screen takes
 a genre (not on Stream's « My list », nor during a title search), and a person who chose none
 is shown where to choose them. On a phone the first card still begins in the first screen
 (`dashboard-media.spec.ts`).
@@ -461,3 +461,108 @@ Evidence: `test_door.py` (what a paid click read is filed under its decision's r
 paid call too, a kept answer and a call that spent nothing file nothing), `test_why.py`,
 `test_tonight.py`, `test_search.py` (each feature names its catalogue), `test_airing_alerts.py`
 (the alert's authorship).
+
+## Amendment 2026-12-05 — « My genres » is a square on the search's line, a title is searched by Enter
+
+Owner requests: « My genres as a simple icon button between search and filters » (TV, Cinema,
+Stream), « no need for a search icon button » (Cinema and Stream, « as for TV »), and « no need
+to show "Week of 2 to 8 Dec." » (Cinema).
+
+1. **« My genres » is `MediaFilters.MyGenresButton`**: a 40 px square holding a heart, on the
+   query bar between the search (and the section's AI) and « Filters », a toggle filled while
+   exactly the person's genres are applied (`PRESSED_FILL_CLASS`, shared with the mailbox's
+   toggles), a link to Settings › Media for a person who chose none. The line under the bar keeps
+   what is applied alone (`AppliedFilters`); `QuickFilters` and `MyGenresChip` are gone.
+2. **A title search has no button**: `MediaTitleField` is one field in a `role="search"` form,
+   submitted by Enter (`enterKeyHint="search"`, a phone's keyboard shows its search key); a read
+   still starts only from that explicit gesture, never while typing. The field shows « Search »
+   alone; its name keeps what it searches. Where the keyboard was on a control that left, it goes
+   to « Filters », else the pressed view (`panelFocusFallbacks`): never a field where typing
+   would begin.
+3. **The cinema's week is not said**: « Releases of the week » names it already; `WeekLine` and
+   `media.cinema.week` are removed.
+4. The mode switcher left the section: `components/ui/segmented.tsx`, shared with the News views.
+
+Evidence: `MediaQueryBar.test.tsx` (Enter only, no button, the field's words),
+`CinemaPanel.test.tsx` (the keyboard back on « Filters », no week line), `TvPanel.test.tsx`,
+`StreamPanel.test.tsx`; in the browser `dashboard-media.spec.ts` (the square between the search
+and « Filters », on their line), `dashboard-media-stream.spec.ts`, `media-unification.spec.ts`.
+
+## Amendment 2026-12-05 (b) — « Why watch it » compiles what is said of a work, never its synopsis
+
+Owner request: « Pourquoi le voir must stop paraphrasing the synopsis: a web search compiling
+reviews, critics and anecdotes from specialised sites, the director's career written, references
+to TMDB's pages of the works of the same director; be proactive ». It reverses lot H's rule
+« say only what the facts say » for this one act: the facts are now also the specialised
+sites' words and TMDB's pages of the makers, each held by the code.
+
+1. **A kept answer first.** The answer stays the instance's, one per work and language
+   (``media:ai:why``, its key now carrying ``MEDIA_AI_WHY_FORM``): what is kept is served before
+   anything is researched, and costs nothing.
+2. **Three searches, specialised sites only** (``media/ai/why_research.py``): the work's
+   reception, the anecdotes of its making, its director's career (``core/i18n_media_research``),
+   one after the other through the shared door ``connectors/public_search`` — the one News's
+   explanation now uses too: the person's own Brave key, else the instance's search, else none.
+   A result is kept only on a site declared in ``prompts/v1/media_why_sites.txt``
+   (``media/ai/why_sites.py``: critics, aggregators of ratings and reviews, reference works; a
+   site added is a line), a page belonging to its site through the one reading News's reference
+   sources share (``web_content/urls.declared_site_holds``: a path prefix as whole segments), a
+   few per angle; the kept pages are READ through the public fetcher
+   under LIA's Media identity (robots.txt honoured, ``loop_robots``), each within its own wait,
+   the whole within ``MEDIA_AI_WHY_RESEARCH_SECONDS`` inside the click's read phase; a page that
+   cannot be read keeps what the search showed of it. The research never raises: « unavailable »,
+   « empty » and « disabled » are said under the brief (ADR-292).
+3. **The makers on TMDB** (``media/ai/why_people.py``): a film's directors, a series' creators —
+   TMDB now names each ``Person`` by id — read through the cached TMDB door: their biography (in
+   the reader's language, else English), and every work they directed or created; the model is
+   handed the most noted, the latest first, the work itself left out, with their exact total.
+   A broadcast matched to a TMDB film reads that film's directors, for this brief alone
+   (``works.matched_film_people``): a translation of the broadcast reads no TMDB film.
+4. **What is admitted** (``media/ai/why_answer.py``): a pitch (never the plot again), points of
+   reception and anecdotes each citing a page handed to the model and quoting its own words — a
+   point whose page or quotation is not found is set aside and counted (``core/quote_location``,
+   typography alone forgiven, the locator moved out of News to serve both) —, a career written
+   only when facts on the makers were given, and tips. Every bound is a constant stated in the
+   prompt and held by the code (cut, never a refusal of the whole answer). The makers' other works
+   shown are TMDB's facts, each opening TMDB's page; the sources shown are the cited pages,
+   numbered again from 1.
+5. **The register** files what the click consulted beside its decision, on surface
+   ``media_ai``: the search that served (``brave`` or ``searxng``) and the pages read (``page``),
+   a search that could not run or pages none of which opened filed as FAILED, never as nothing.
+   A broadcast's matched film read on TMDB is filed as TMDB's films (``film``), FAILED only when
+   TMDB did not answer, nothing at all when the instance switched TMDB off (it was never opened,
+   ADR-280): the register holds one row per section, so a career that could not be read beside a
+   film that was is partial, not a failure. A research whose wait ends counts the
+   searches it made, never the ones it planned.
+
+Cost: three searches (free on the instance's search; the person's own Brave key otherwise) and
+a longer answer of the curator slot, billed to the click like every Media AI click; a held answer
+costs nothing.
+
+Evidence: ``tests/unit/domains/media/ai/test_why.py`` (held first and no research, pages and
+makers handed, points held to their pages, a career without facts dropped, what was read and
+what failed filed, a broadcast's film read for the brief alone and filed as TMDB's),
+``test_why_research.py`` (declared sites and path prefixes, queries, kept results, page text, a
+career's works and exact total, the research never raising, a wait that ends keeping what
+answered);
+``MediaAi.test.tsx`` (the parts, their sources and TMDB links, a research note).
+
+## Amendment 2026-12-05 (c) — the query bar stays on one line
+
+Owner request: « quand je clique sur mes genres cela passe sur 2 lignes → non, doit rester sur une
+ligne, réduire la textbox de recherche si besoin ». Pressing « My genres » counted a filter on
+« Filters », whose wider label wrapped the bar (`flex-wrap`, the search asking 12rem). The bar is
+now one line at every width (`MediaQueryBar`): the acts keep their size, the search takes what
+they leave and narrows, never wrapping.
+
+Evidence: a layout only a browser measures, `dashboard-media.spec.ts` (TV then Cinema at 390 and
+320 px, « My genres » pressed: every control's middle on one line, the search still wider than
+40 px).
+
+## Amendment 2026-12-05 (d) — a detail is centred on a phone too
+
+Owner request: « Média - détail sur téléphone : fenêtre centrée verticalement ». The sheet rising
+from the bottom of a phone (2026-11-27) is gone: a Media detail is the application's centred
+dialog at every width (`media-sheet.ts`), and the sheet's rise (`.lia-sheet`) left the styles.
+
+Evidence: `dashboard-media.spec.ts` (at 320 px the detail's middle is the screen's).

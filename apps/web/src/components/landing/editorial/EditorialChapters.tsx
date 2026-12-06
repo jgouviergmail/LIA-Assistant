@@ -1,39 +1,16 @@
 import { initI18next } from '@/i18n';
+import { CHAPTER_ILLUSTRATION_SIZES } from '@/lib/landing/chapter-illustrations';
 import { GhostWord } from '../cosmic/GhostWord';
-import type { ApplicationView } from '@/lib/landing/captures';
-import {
-  CHAPTERS,
-  WORLD_CHAPTER_ANCHOR,
-  type ChapterConfig,
-  type ChapterId,
-} from './chapters-data';
+import { CHAPTERS, WORLD_CHAPTER_ANCHOR } from './chapters-data';
+import { ChapterIllustration } from './ChapterIllustration';
 import { ChapterSection } from './ChapterSection';
-import { ProductScene } from '../demo/ProductScene';
-import { ScreenshotsSection } from '../ScreenshotsSection';
 import { SecurityDetail } from './SecurityDetail';
 import { WorldPlaces } from './WorldPlaces';
 
-/** The chapters shown by a capture of the application; the others take a scene. */
-const CHAPTER_CAPTURES: Partial<Record<ChapterId, ApplicationView>> = {
-  tools: 'tools',
-  act: 'meetings',
-  know: 'relations',
-  grow: 'knowledge',
-  inform: 'media',
-  document: 'writing',
-  practice: 'language_quarter',
-  world: 'world',
-};
-
-function chapterVisual(chapter: ChapterConfig) {
-  const view = CHAPTER_CAPTURES[chapter.id];
-  return view ? <ScreenshotsSection view={view} /> : <ProductScene sceneId={chapter.scene} home />;
-}
-
 /**
- * Each chapter takes a capture of the application, or a completed frame from
- * the same scenes as the hero: the story and its illustration share one
- * product vocabulary.
+ * Each chapter takes its infographic, drawn in the reader's language (owner request 2026-12-05:
+ * the owner's pictures replaced the application captures and the product scenes the chapters
+ * showed; `lib/landing/chapter-illustrations.ts`).
  *
  * `ghosts` (used by the cosmos landing, default off):
  * each chapter receives its translated GhostWord with alternating drift.
@@ -55,8 +32,16 @@ export async function EditorialChapters({
           key={chapter.id}
           t={t}
           chapter={chapter}
-          reverse={i % 2 === 1}
-          visual={chapterVisual(chapter)}
+          visual={
+            <ChapterIllustration
+              id={chapter.id}
+              lng={lng}
+              alt={t('landing.chapters.illustration_alt', {
+                title: t(`landing.chapters.${chapter.key}.title`),
+              })}
+              sizes={CHAPTER_ILLUSTRATION_SIZES}
+            />
+          }
           catalogExtra={
             chapter.id === 'control' ? (
               <SecurityDetail t={t} lng={lng} />

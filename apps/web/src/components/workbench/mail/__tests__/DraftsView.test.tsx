@@ -8,7 +8,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import type { MailDraftSummary } from '@/lib/workbench/types';
 
@@ -177,5 +178,32 @@ describe('DraftsView', () => {
     view(page({ items: [draft('d1')] }));
     expect(screen.queryByRole('button', { name: 'workbench.mail.drafts.more' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('DraftsView — a row a finger slides aside (owner request 2026-12-05)', () => {
+  const surfaceOf = (subject: string) =>
+    screen.getByText(subject).closest('[data-swipe-surface]') as HTMLElement;
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('moves the draft slid %s to the trash, as its own row does', async (_way, by) => {
+    const d1 = draft('d1');
+    const { onTrash } = view(page({ items: [d1, draft('d2')] }));
+
+    slideFinger(surfaceOf('Subject d1'), SLIDE_START.x + by);
+
+    await waitFor(() => expect(onTrash).toHaveBeenCalledWith(d1));
+    expect(onTrash).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not slide a draft already on its way', async () => {
+    const { onTrash } = view(page({ items: [draft('d1')] }), { trashing: new Set(['d1']) });
+
+    slideFinger(surfaceOf('Subject d1'), SLIDE_START.x - 160);
+
+    await act(async () => undefined);
+    expect(onTrash).not.toHaveBeenCalled();
   });
 });

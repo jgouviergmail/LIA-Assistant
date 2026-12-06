@@ -15,7 +15,8 @@ export async function ComparisonSection({ lng }: { lng: Language }) {
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card/70 py-12 sm:py-20"
     >
       <div className="mx-auto max-w-6xl gutter-page">
-        <FadeInOnScroll>
+        {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+        <FadeInOnScroll className="text-center">
           <h2
             id="comparison-title"
             className="text-3xl font-bold tracking-tight text-foreground mobile:text-4xl"

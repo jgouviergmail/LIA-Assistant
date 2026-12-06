@@ -1,4 +1,8 @@
-"""Public reference spelling, before the one DNS/pinned-fetch validation door."""
+"""Public reference spelling, before the one DNS/pinned-fetch validation door.
+
+Also the one reading of « does this page belong to a declared site » (a host, or a host and a
+path prefix), shared by News' reference sources and Media's specialised sites.
+"""
 
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -27,3 +31,30 @@ def public_reference(value: str, base: str) -> str | None:
         return result if len(result.encode()) <= PUBLIC_REFERENCE_MAX_BYTES else None
     except ValueError:
         return None
+
+
+def declared_site_holds(site: str, address: str) -> bool:
+    """Whether a page's address belongs to a declared site.
+
+    Its host, or one of its sub-domains (``www.`` aside), under its path prefix as whole
+    segments: « ec.europa.eu/eurostat » holds « /eurostat/… », never « /eurostats/… » nor
+    another part of the host.
+
+    Args:
+        site: The site as declared: a host, or a host and a path prefix, lower-case.
+        address: The page's address, as a search returned it.
+
+    Returns:
+        Whether the page is one of the site's.
+    """
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return False
+    declared_host, _, prefix = site.partition("/")
+    host = (parts.hostname or "").removeprefix("www.")
+    if host != declared_host and not host.endswith(f".{declared_host}"):
+        return False
+    prefix = prefix.strip("/")
+    path = parts.path.strip("/")
+    return not prefix or path == prefix or path.startswith(f"{prefix}/")

@@ -788,6 +788,13 @@ test.describe('the Media destination', () => {
     await page.goto(`/en/dashboard/media?view=prime&day=2026-11-26&channel=Gulli.fr&at=${at}`);
     const narrow = page.getByRole('dialog');
     await expect(narrow.getByRole('heading', { name: 'Le Polar du soir' })).toBeVisible();
+    // Centred on a phone too (owner, 2026-12-05), no longer a sheet rising from the bottom.
+    await expect
+      .poll(async () => {
+        const frame = await narrow.boundingBox();
+        return frame ? Math.abs(frame.y + frame.height / 2 - 400) : Infinity;
+      })
+      .toBeLessThanOrEqual(2);
     const line = await narrow.evaluate(element => {
       const lines = (fact: Element) => {
         const range = document.createRange();
@@ -860,6 +867,17 @@ test.describe('the Media destination', () => {
     // press applies the person's genres, a second takes them away.
     await expect(page.getByRole('region', { name: 'Filters' })).toHaveCount(0);
     const mine = page.getByRole('button', { name: 'My genres' });
+    // A square on the search's line, between the search and « Filters » (owner, 2026-12-05).
+    const [field, heart, filtersBox] = await Promise.all([
+      page.getByRole('searchbox', { name: 'Search for a film' }).boundingBox(),
+      mine.boundingBox(),
+      page.locator('[data-focus-key="filters:button"]:visible').boundingBox(),
+    ]);
+    expect(heart!.x).toBeGreaterThanOrEqual(field!.x + field!.width - 1);
+    expect(heart!.x + heart!.width).toBeLessThanOrEqual(filtersBox!.x + 1);
+    expect(
+      Math.abs(heart!.y + heart!.height / 2 - (filtersBox!.y + filtersBox!.height / 2))
+    ).toBeLessThanOrEqual(1);
     await mine.click();
     await expect(mine).toHaveAttribute('aria-pressed', 'true');
     await expect(
@@ -899,6 +917,45 @@ test.describe('the Media destination', () => {
     await expectNoAxeViolation(page);
     await page.screenshot({ path: test.info().outputPath('media-cinema-filters-1280-light.png') });
   });
+
+  /**
+   * The search and the section's acts hold ONE line on a phone (owner, 2026-12-05: pressing « My
+   * genres » counted a filter on « Filters », and the line broke in two): the acts keep their
+   * size, the search gives way.
+   */
+  for (const width of [390, 320]) {
+    test(`keeps the search and its acts on one line once « My genres » is pressed at ${width}px`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      await authenticate();
+      await mockApi(mediaRoutes([]));
+      await openMedia(page, width, 844);
+
+      for (const tab of ['TV', 'Cinema'] as const) {
+        if (tab === 'Cinema') await page.getByRole('tab', { name: 'Cinema' }).click();
+        const genres = page.getByRole('button', { name: 'My genres' });
+        await genres.click();
+        await expect(genres).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('1');
+        // The bar: the search's place, then the acts' — centred on ONE line.
+        const bar = genres.locator('xpath=../..');
+        const parts = await bar.evaluate(element =>
+          [...element.children].map(child => {
+            const box = child.getBoundingClientRect();
+            return { middle: box.top + box.height / 2, width: box.width };
+          })
+        );
+        expect(parts.length).toBe(2);
+        expect(Math.abs(parts[0].middle - parts[1].middle)).toBeLessThanOrEqual(1);
+        // The search gave way, and is still there to type in.
+        expect(parts[0].width).toBeGreaterThan(40);
+        await expectNoPageOverflow(page);
+        await keepShot(page, `media-${tab.toLowerCase()}-genres-line-${width}.png`);
+      }
+    });
+  }
 
   test('reads on a phone, in dark, without overflowing', async ({
     page,
@@ -1467,6 +1524,61 @@ function aiRoutes(asks: AiAsks): MockRoute[] {
           answer: {
             brief:
               'A quiet drama about a man who returns home to understand his family. Rated 7.4 by over a thousand viewers, it takes its time and rewards it.',
+            // Compiled from the specialised sites and TMDB (owner request 2026-12-05).
+            reception: [
+              {
+                text: 'The Critic praises its restraint and its two leads.',
+                page: 1,
+                quote: 'a film of rare restraint',
+              },
+            ],
+            anecdotes: [
+              {
+                text: 'Shot in the director’s home village in twenty days.',
+                page: 2,
+                quote: 'shot in twenty days in the village',
+              },
+            ],
+            career: 'A documentary maker who came to fiction late, Jane Doe films families.',
+            careers: [
+              {
+                tmdb_id: 9001,
+                name: 'Jane Doe',
+                role: 'director',
+                works: [
+                  {
+                    kind: 'movie',
+                    tmdb_id: 9101,
+                    title: 'The Harbour',
+                    year: 2021,
+                    rating: 7.1,
+                    votes: 820,
+                    role: 'director',
+                  },
+                ],
+                works_total: 4,
+              },
+            ],
+            tips: ['Watch it in its original version.'],
+            sources: [
+              {
+                number: 1,
+                site: 'The Critic',
+                kind: 'critic',
+                url: 'https://critic.example/review',
+                title: 'A review',
+                read: 'page',
+              },
+              {
+                number: 2,
+                site: 'The Reference',
+                kind: 'reference',
+                url: 'https://reference.example/film',
+                title: 'The film',
+                read: 'excerpt',
+              },
+            ],
+            research: 'used',
           },
         }),
     },
@@ -1571,12 +1683,29 @@ test.describe('the section s AI (lot H)', () => {
     await expect(brief).toContainText('A quiet drama about a man');
     await expect(brief).toBeFocused();
     await expect(brief.getByText(/976 tokens/)).toBeVisible();
+    // What the critics say and the anecdotes, each beside its site; who is behind the camera,
+    // their other works opening TMDB's pages; tips (owner request 2026-12-05).
+    const critics = brief.getByRole('region', { name: 'What the critics say' });
+    await expect(critics.getByRole('link', { name: /The Critic/ })).toHaveAttribute(
+      'href',
+      'https://critic.example/review'
+    );
+    await expect(brief.getByRole('region', { name: 'Anecdotes' })).toContainText('twenty days');
+    const makers = brief.getByRole('region', { name: 'Behind the camera' });
+    await expect(makers.getByRole('link', { name: /The Harbour/ })).toHaveAttribute(
+      'href',
+      'https://www.themoviedb.org/movie/9101'
+    );
+    await expect(makers.getByText('and 3 more on TMDB')).toBeVisible();
+    await expect(brief.getByRole('region', { name: 'Make the most of it' })).toBeVisible();
+    expect(await brief.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     expect(asks.bodies.at(-1)).toEqual({
       channel: 'TF1.fr',
       start: UTC(20, 10),
       request_id: expect.stringMatching(/^[a-f0-9-]{36}$/),
     });
     await page.screenshot({ path: test.info().outputPath('media-ai-why-1280-light.png') });
+    await keepShot(brief, 'media-why-1280.png');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 

@@ -46,9 +46,7 @@ export async function TransparencySection({
           <h2 id="transparency-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
             {t('landing.transparency.title')}
           </h2>
-          <p className="mt-3 leading-7 text-muted-foreground">
-            {t('landing.transparency.sub')}
-          </p>
+          <p className="mt-3 leading-7 text-muted-foreground">{t('landing.transparency.sub')}</p>
 
           {/* The real per-message cost counter, elevated into a brand motif */}
           <p className="mx-auto mt-8 w-fit rounded-2xl border border-border bg-background px-6 py-3.5 text-base shadow-lg tabular-nums mobile:text-lg">

@@ -990,3 +990,137 @@ SMS and its reminders in the row it already uses for mail and tasks. Technical r
 Guards: `tests/unit/domains/workbench/test_files_to_chat.py`, `test_mail_acts.py`
 (`TestTheInboxIsTold`), on the web `FilesTool.test.tsx` (the Writing action, its place, its
 absence) and `DriveFilePickerDialog.test.tsx`.
+
+## Amendment 2026-12-05 — a phone's mail row reads as the inbox analysis, and the rows' acts stand where every tool's do
+
+Owner requests of 2026-12-05:
+
+1. **A phone draws its own mail row** (`MessagePhoneRow`, chosen by the list on `WORKBENCH_PHONE`,
+   asked as a maximum so an unmeasured screen draws the common row): as the inbox analysis draws
+   a mail, without the category's picture — the name over its address, the time over its day
+   beside them, then the delete and the « ⋮ » centred on them, as the wider rows hold them: the
+   delete stays one press away (« really useful for a quick cleanup »), every other act is in the
+   « ⋮ ». Only the head shares its width with them: what the row says of itself opens the
+   subject's line, and the subject and two lines of the mail read to the row's edge under them
+   (the audit of 2026-11-06, which caught a first draft keeping the acts' column down the row). The unread dot stands in the row's margin, 10 px clear of the name (8 px on the
+   wider rows' inline dot read as touching it). The common row's phone-only variants are gone.
+2. **SMS**: « Refresh » and « Refresh names » are squares at the row's start, their words for the
+   ear and, from `xl`, for the eye (`WORKBENCH_HEADER_WORDED_ICON`, `WORKBENCH_HEADER_WORDS`, the
+   shape every tool's « Refresh » takes); « New SMS » ends the row, on a phone too
+   (`WORKBENCH_HEADER_PRIMARY`).
+3. **Reminders**: « New reminder » is as tall as the search before it (the header's size, not the
+   list's small one) and ends the row, on a phone too.
+
+Evidence: `MailTool.test.tsx`, `MessageRow.test.tsx`, `SmsWorkspace.test.tsx`; in the browser
+`workbench-mail.spec.ts` (the phone's head with the delete before the « ⋮ », the subject to the
+row's edge under them, the marks on the subject's line, the dot's 10 px), `sms-in-tools.spec.ts`, `reminders-in-tools.spec.ts`.
+
+## Amendment 2026-12-05 (b) — a finger slides a row aside to delete it, and a task's row has its « ⋮ »
+
+Owner requests of 2026-12-05 (evening): « mettre l'icone supprimer dans le menu "..." » on a phone's
+mail row, « la suppression sur un swipe gauche et swipe droit », then « le mécanisme de swipe
+gauche et droit pour suppression doit être implémenté sur tous les éléments de liste dans Outils,
+sauf lumières », and « Outils - tâches sur téléphone : ajouter le menu d'actions "..." ».
+
+1. **A phone's mail row holds its delete in its « ⋮ »**: item 1 of the morning's amendment kept it
+   one press away beside the « ⋮ »; the slide is now that press, so the row draws the « ⋮ » alone
+   (`RowActions` with no pinned act) and its head runs to the trigger.
+2. **One slide, every list of the Tools but the lights** (`components/ui/swipe-row.tsx`): a finger
+   (never a mouse: its clicks, text selection and drags stay its own) slides a row either way; past
+   a third of its width (128 px at most) the act is armed and its mark grows, released there the
+   row leaves the way it went and runs the act its « ⋮ » or its detail holds, asking first wherever
+   that act asks. A vertical travel stays the page's scroll and a pinch its zoom (`touch-action:
+   pan-y pinch-zoom`); the click a slide ends on opens nothing; the row stays out while its act is
+   on its way and comes back if it is still there once it settled (refused, or declined). The
+   slide is a shortcut, never the only way (WCAG 2.5.1): its mark is decorative, the act stays
+   named in the row's « ⋮ » or its detail. The row clips what slides only while something slides:
+   at rest a focus ring drawn past its edge (a link as wide as the row) is the keyboard's.
+   - mail: a message to the trash, or in the trash for good, asked, where the provider deletes
+     for good (`MessageRow`); a draft to the trash (`DraftsView`); a card of the inbox analysis
+     (`AnalysisCards`);
+   - calendar: an event of the agenda, of the phone's month and of a search, asked by the
+     detail's question on the event read whole (its series, its guests); a dated task drawn there
+     is no event of a calendar and does not slide;
+   - contacts (a letter heading the rows stays put); files (to the trash, asked; for good in the
+     trash, asked); tasks (a list's and a view's, a subtask alone); reminders; an SMS of the
+     archive (erased, as its button does).
+   - Not slid, on purpose: the lights (owner); the lists of a settings dialog whose act is no
+     deletion or removes a rule (the mailbox's filters, the SMS blocked senders' « Unblock »);
+     the lists that lead somewhere (folders, labels, calendars, task lists), whose delete removes
+     a container with everything in it.
+3. **A task's row has its « ⋮ » on a phone** (`TaskRowMenu`, `RowActions` `phoneOnly`): what its
+   detail bar does — mark it done or reopen it, delete it (the detail's question), take it to LIA
+   — without opening it, in a list and in a view. From `sm` up the row draws nothing: the detail
+   is one press away and opens beside the list from `lg`. A view's task is deleted in its own
+   list (`removeViewTask`), then the view is read again; deleting the task open closes it.
+
+Evidence: `swipe-row.test.tsx`, `row-actions.test.tsx`, `MessageRow.test.tsx`,
+`AnalysisCards.test.tsx`, `DraftsView.test.tsx`, `AgendaView.test.tsx`, `CalendarSearch.test.tsx`,
+`CalendarTool.test.tsx`, `ContactsTool.test.tsx`, `FilesTool.test.tsx`, `TasksTool.test.tsx` (the
+« ⋮ », both slides, a subtask alone, the open task closed, a refusal, a view's task in its own
+list), `RemindersSettings.test.tsx`, `SmsMessageList.test.tsx`; in the browser, through real
+touch points (`e2e/fixtures/touch.ts`): `workbench-mail.spec.ts`, `mail-analysis.spec.ts`,
+`workbench-tasks.spec.ts`.
+
+## Amendment 2026-12-05 (c) — a search asks on Enter, and a phone's rows of acts as squares
+
+Owner requests of 2026-12-05 (evening), each touching an earlier choice:
+
+1. **Every search of the Tools asks on Enter, with no button of its own** (« généraliser la
+   recherche directe sur entrée validée et retirer le bouton de recherche »): the mailbox, the
+   calendar, the contacts, the drive, the files a mail attaches and the search across the tools.
+   Each field says `enterKeyHint="search"`, a phone's keyboard shows its search key. A form of
+   one field submits on Enter in every engine; the drive's, whose full-text box is a second
+   field, submits from its own Enter (`FileFinder`), an input method's composition excepted. The
+   buttons' keys are gone from the six locales.
+2. **A phone's calendar bar** (`CalendarToolbar`): the views stand right of the search, on its
+   line (on their own line rather than leave the search under 5rem, at 320 px); the calendars
+   are a square of the header row right of « Refresh » (`CalendarListMenu`, below `lg`, where
+   their column is not drawn).
+3. **The SMS page groups its archive from its header**: « By day » and « By sender » are two
+   toggles right of « Refresh names » (`SmsArchiveViews`), squares on a phone whose words come
+   from `xl`, as the re-reads beside them; the page holds the grouping (`SmsWorkspace`), the
+   archive draws no chip beside its search when it is held, and a grouping asked from the header
+   opens the archive and starts it from its first page.
+4. **A phone's mail ends on the three answers as glyphs**, the same frame as above the message
+   (`AnswerFoot`): the three lines of words of 2026-11-06 are gone.
+5. **A contact's face is a rounded square, never a circle** (`RelationAvatar` in Relations,
+   `ContactPortrait` and the list's initials in Tools › Contacts; the design guide's rule on
+   avatars says so).
+
+Evidence: `WorkbenchSearch.test.tsx` (Enter alone), `AttachablePicker.test.tsx`,
+`FilesTool.test.tsx` (Enter from the words and from the full-text box), `CalendarTool.test.tsx`
+(the calendars outside the view's bar, Enter), `SmsWorkspace.test.tsx` (the toggles right of
+« Refresh names », pressed, the senders read, the archive opened, no chip beside the search),
+`MailTool.test.tsx`; in the browser `workbench-calendar.spec.ts` (the square right of « Refresh »,
+the views on the search's line from 360 px, no search button), `workbench-matrix.spec.ts`,
+`workbench-mail.spec.ts` (the two answer bars as tall and as wide).
+
+## Amendment 2026-12-05 (d) — the Day and Week views keep their hours, and open on today and now
+
+Owner request: « vue jour et vue semaine : fixer les heures même en cas de scroll vertical et à
+l'ouverture et ouverture sur jour courant et heure courante ». The hours stand in a column pinned
+to the grid's left edge (with the corners above it), so a phone's week, wider than its screen,
+never scrolls them away; the band of the days stays pinned on top. The grid opens on today's
+column, first right of the hours, and on the hour before « now »; it comes back to both when the
+view is brought to a range holding today (« Today », the arrows), and another range keeps the
+hour the person scrolled to (`WeekView`, read in an effect event, never followed minute by
+minute).
+
+Evidence: `WeekView.test.tsx` (the hour opened on, kept on another week, back on today's; the
+pinned column); in the browser `workbench-calendar.spec.ts` at 390 and 1280 px (today's column
+and the line of « now » in sight at opening, the hours at the grid's left edge scrolled to the
+far end both ways).
+
+## Amendment 2026-12-05 (e) — a phone erases an SMS of the list by its slide
+
+Owner request: « SMS : sur téléphone, retirer le bouton icone de suppression ». Below `sm`, a
+message of the SMS page's lists (whose row slides to erase it, amendment (b)) no longer draws its
+erase button: it leaves the eye only, never the keyboard nor a screen reader, and shows itself
+where the keyboard reaches it (`SmsMessageCard.slides`). The slide is then a sighted finger's one
+gesture for a single message on a phone — the deviation from « a slide is a shortcut, never the
+only way » the owner chose, the button keeping the way for assistive technologies; the message a
+notification opens, which does not slide, keeps its button.
+
+Evidence: `SmsMessageList.test.tsx`; in the browser `sms-in-tools.spec.ts` (390 px, a touch
+screen: the button a pixel wide yet named, a slide asking the erasure).

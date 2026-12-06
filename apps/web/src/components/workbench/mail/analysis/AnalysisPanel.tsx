@@ -316,9 +316,7 @@ function PanelBody({
     stopped: analysisStopped(panel),
     // A list's way out needs the mailbox's composer, for a list that asks for a message.
     onUnsubscribe: gestures && row.category === 'noise' ? () => onUnsubscribe(row) : null,
-    onDelete: () => {
-      void analysis.trash([row.id], trashMail);
-    },
+    onDelete: () => analysis.trash([row.id], trashMail),
     gestures,
   });
   if (panel.rows.length === 0) {

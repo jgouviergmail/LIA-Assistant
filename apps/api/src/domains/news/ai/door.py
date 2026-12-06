@@ -28,7 +28,7 @@ from src.domains.news.factcheck.research import (
     file_fact_research,
     research_claims,
 )
-from src.domains.news.factcheck.schemas import NewsClaimsResult, NewsFactClaim, NewsFactInputs
+from src.domains.news.factcheck.schemas import NewsClaimsResult, NewsFactInputs
 from src.domains.news.job_models import NewsJob, NewsJobCall
 from src.domains.news.job_state import (
     NewsCallPlan,
@@ -75,8 +75,10 @@ def _matches_request(
 
 async def _claims_to_check(
     db: AsyncSession, context: NewsReadContext, command: NewsAssistCommand
-) -> tuple[NewsFactClaim, ...]:
-    """The claims a fact-check verifies: those its first act admitted, for this very article.
+) -> NewsClaimsResult:
+    """The first act a fact-check verifies the claims of, for this very article.
+
+    Its claims, as it admitted them, and what it flagged beside them (2026-12-05).
 
     Args:
         db: The caller's short read transaction.
@@ -84,7 +86,7 @@ async def _claims_to_check(
         command: The second act's command; it names the first act.
 
     Returns:
-        The admitted claims, in their order.
+        The first act's result: the admitted claims in their order, and its signals.
 
     Raises:
         BaseAPIException: The first act is not this person's, did not succeed, read another
@@ -107,10 +109,10 @@ async def _claims_to_check(
     values = await jobs.read_results(context.owner, first.id)
     if not values or values[0] is None:
         refuse(NewsError.CONFLICT, 409)
-    claims = NewsClaimsResult.model_validate_json(values[0]).claims
-    if not claims:
+    result = NewsClaimsResult.model_validate_json(values[0])
+    if not result.claims:
         refuse(NewsError.CONFLICT, 409)
-    return claims
+    return result
 
 
 async def _retry(db: AsyncSession, context: NewsReadContext, command: NewsAssistCommand) -> None:
@@ -205,7 +207,7 @@ async def _read_outside(
     snapshot: NewsAssistSnapshot,
     context: NewsReadContext,
     command: NewsAssistCommand,
-    claims: tuple[NewsFactClaim, ...],
+    listed: NewsClaimsResult | None,
 ) -> _Outside:
     """Read what an act needs of the public web, under no database session. Never raises.
 
@@ -213,7 +215,7 @@ async def _read_outside(
         snapshot: The act's owned evidence.
         context: The reader and their language.
         command: The act asked.
-        claims: The claims a fact-check verifies; empty for every other act.
+        listed: The first act a fact-check verifies the claims of; none for every other act.
 
     Returns:
         The inputs completed: an explanation's pages, a fact-check's claims and research.
@@ -221,15 +223,19 @@ async def _read_outside(
     if command.action == NewsAssistKind.EXPLAIN:
         searched = await read_web_context(snapshot, owner=context.owner, language=context.language)
         return _Outside(snapshot.model_copy(update={"web": searched.context}), searched=searched)
-    if claims and command.claims_job_id is not None:
+    if listed is not None and listed.claims and command.claims_job_id is not None:
         researched = await research_claims(
-            claims,
+            listed.claims,
             owner=context.owner,
             language=context.language,
             first_number=len(snapshot.evidence.documents) + 1,
         )
         fact = NewsFactInputs(
-            claims_job=command.claims_job_id, claims=claims, research=researched.research
+            claims_job=command.claims_job_id,
+            claims=listed.claims,
+            research=researched.research,
+            signals=listed.signals,
+            signals_cut=listed.signals_cut,
         )
         return _Outside(snapshot.model_copy(update={"fact": fact}), researched=researched)
     return _Outside(snapshot)
@@ -258,16 +264,16 @@ async def request_news_assist(
             )
         )
         previous = await jobs.read_plan(context.owner, canonical.id) if canonical else None
-        claims = (
+        listed = (
             await _claims_to_check(db, context, command)
             if previous is None and command.action == NewsAssistKind.FACT_CHECK
-            else ()
+            else None
         )
     # What an act reads of the public web is read ONCE, when its plan is first built: here,
     # between the two sessions (ADR-304), and frozen with the plan — a canonical act already
     # planned is read again as it was.
     outside = (
-        await _read_outside(snapshot, context, command, claims)
+        await _read_outside(snapshot, context, command, listed)
         if previous is None
         else _Outside(snapshot)
     )

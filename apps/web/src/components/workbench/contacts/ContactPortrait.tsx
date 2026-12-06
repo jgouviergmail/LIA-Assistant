@@ -118,11 +118,11 @@ export function ContactPortrait({ lng, contact, readOnly, maxBytes, aside }: Con
     <div className="flex flex-wrap items-center gap-3">
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- a blob of the API's own answer
-        <img src={url} alt={name} className="h-16 w-16 shrink-0 rounded-full object-cover" />
+        <img src={url} alt={name} className="h-16 w-16 shrink-0 rounded-lg object-cover" />
       ) : (
         <span
           aria-hidden="true"
-          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-lg font-semibold text-foreground"
+          className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-muted text-lg font-semibold text-foreground"
         >
           {contactInitials(contact)}
         </span>

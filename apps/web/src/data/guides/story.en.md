@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Date**: 2026-11-14
-**Application**: LIA v6.2.0
+**Application**: LIA v6.2.1
 **License**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Nearly all of the code was written by an AI. My job was to direct it: a written 
 | Indicator | Value |
 | --- | --- |
 | Code written by an AI that was directed, supervised and checked | **≈ 100%** |
-| Source lines (excluding tests), spread across some seventy backend domain packages | **1,471,973** |
-| Automated tests inventoried, in suites matched to commits and to releases | **104,740** |
+| Source lines (excluding tests), spread across some seventy backend domain packages | **1,476,414** |
+| Automated tests inventoried, in suites matched to commits and to releases | **104,901** |
 | Documented architecture decisions (ADR) | **400** |
-| Versions shipped at a steady pace | **301** |
+| Versions shipped at a steady pace | **302** |
 | Languages, with parity checked automatically | **6** |
 | Technical audit across 24 areas | **7.9/10** |
 

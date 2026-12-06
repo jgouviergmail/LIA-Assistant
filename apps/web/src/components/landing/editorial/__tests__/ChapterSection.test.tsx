@@ -36,7 +36,7 @@ describe('ChapterSection benefits', () => {
       const i18n = createInstance();
       await i18n.init({ lng: 'fr', resources: { fr: { translation: fr } } });
       const t: Translate = i18n.t;
-      render(<ChapterSection t={t} chapter={chapter} reverse={false} visual={null} />);
+      render(<ChapterSection t={t} chapter={chapter} visual={null} />);
       const list = screen.getByText(t(`landing.chapters.${chapter.key}.b1_t`)).closest('ul');
       expect(list).not.toBeNull();
       const tiles = Array.from((list as HTMLElement).children);
@@ -53,22 +53,21 @@ describe('ChapterSection benefits', () => {
 });
 
 describe.each(['en', 'fr'] as const)('ChapterSection reading order (%s)', language => {
-  it.each([false, true])(
-    'keeps one introduction, proof and explanation in keyboard order (reverse: %s)',
-    async reverse => {
+  it.each([[0], [1]])(
+    'keeps one introduction, proof and explanation in keyboard order (chapter %i)',
+    async index => {
       const i18n = createInstance();
       await i18n.init({
         lng: language,
         resources: { en: { translation: en }, fr: { translation: fr } },
       });
       const t: Translate = i18n.t;
-      const chapter = CHAPTERS[0];
+      const chapter = CHAPTERS[index];
       const user = userEvent.setup();
       render(
         <ChapterSection
           t={t}
           chapter={chapter}
-          reverse={reverse}
           visual={<button type="button">Inspect the proof</button>}
           catalogExtra={<p>Extra chapter guidance</p>}
         />
@@ -80,7 +79,14 @@ describe.each(['en', 'fr'] as const)('ChapterSection reading order (%s)', langua
       });
       const proof = screen.getByRole('button', { name: 'Inspect the proof' });
       const benefit = screen.getByText(t(`landing.chapters.${chapter.key}.b1_t`));
-      expect(title.compareDocumentPosition(proof) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const introduction = screen.getByText(t(`landing.chapters.${chapter.key}.sub`));
+      // The title, then its introduction, then the infographic (owner, 2026-12-05).
+      expect(
+        title.compareDocumentPosition(introduction) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(
+        introduction.compareDocumentPosition(proof) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(
         proof.compareDocumentPosition(benefit) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();

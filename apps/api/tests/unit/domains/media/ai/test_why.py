@@ -20,26 +20,30 @@ import pytest
 from pydantic import ValidationError
 
 from src.core.constants import (
-    MEDIA_AI_BRIEF_MAX_CHARS,
     MEDIA_AI_HELD_MIN_SECONDS,
     MEDIA_AI_SHARED_TTL_SECONDS,
     MEDIA_AI_TRANSLATION_PREFIX,
+    MEDIA_AI_WHY_PITCH_CHARS,
     MEDIA_AI_WHY_PREFIX,
 )
 from src.core.exceptions import BaseAPIException
 from src.core.i18n_types import Language
 from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.ai import door, why, works
-from src.domains.media.ai.answers import TranslatedText, WorkBrief
+from src.domains.media.ai.answers import CitedLine, TranslatedText, WorkWhy
 from src.domains.media.ai.errors import MEDIA_AI_FAILED, MEDIA_AI_NOTHING_TO_TRANSLATE
 from src.domains.media.ai.schemas import WorkRequest
 from src.domains.media.ai.why import kept_for
+from src.domains.media.ai.why_people import Career, CareerWork
+from src.domains.media.ai.why_research import WhyPage, WhyResearch
+from src.domains.media.ai.why_sites import WhySite, WhySiteKind
 from src.domains.media.cinema import Film, FilmDetail, Person
 from src.domains.media.cinema_service import CinemaUnavailable
 from src.domains.media.schemas import (
     TvBroadcastDetailResponse,
     TvBroadcastResponse,
     TvChannelResponse,
+    TvFilmMatchResponse,
 )
 from src.domains.media.tv_genres import TvGenre
 from src.domains.media.works import WorkRef
@@ -85,7 +89,7 @@ def _detail(overview: str | None = "An English synopsis.", language: str | None 
         ),
         overview_language=language,
         genres=("Drame",),
-        directors=(Person(name="David Fincher"),),
+        directors=(Person(name="David Fincher", tmdb_id=7467),),
     )
 
 
@@ -117,7 +121,11 @@ def read(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "detail": _detail(),
         "broadcast": _broadcast_detail(),
         "prompts": [],
-        "brief": WorkBrief(brief="A sharp satire, rated 8.4 by thirty thousand viewers."),
+        "brief": WorkWhy(pitch="A sharp satire, rated 8.4 by thirty thousand viewers."),
+        "research": WhyResearch(status="disabled"),
+        "careers": (),
+        "researched": [],
+        "careers_read": [],
         "translated": TranslatedText(text="Un synopsis en français."),
     }
 
@@ -129,12 +137,22 @@ def read(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     async def ask(run: Any, prompt: str, schema: type[Any]) -> Any:
         held["prompts"].append((run.slot, prompt))
-        return held["brief"] if schema is WorkBrief else held["translated"]
+        return held["brief"] if schema is WorkWhy else held["translated"]
+
+    async def research_work(subject: Any, **asked: Any) -> Any:
+        held["researched"].append(subject)
+        return held["research"]
+
+    async def read_careers(people: Any, **asked: Any) -> Any:
+        held["careers_read"].append((tuple(people), asked))
+        return held["careers"]
 
     monkeypatch.setattr(works, "read_film_detail", read_film_detail)
     monkeypatch.setattr(works, "read_broadcast", read_broadcast)
     monkeypatch.setattr(works, "guide_snapshot", _a_snapshot)
     monkeypatch.setattr(why, "ask_media_slot", ask)
+    monkeypatch.setattr(why, "research_work", research_work)
+    monkeypatch.setattr(why, "read_careers", read_careers)
     return held
 
 
@@ -168,6 +186,8 @@ class TestWhyWatchIt:
 
         second = await why.why_watch(FILM, user_id=uuid.uuid4(), language="fr", code="FR", now=NOW)
         assert second.held is True and len(read["prompts"]) == 1
+        # A kept answer is served before anything is read for a new one.
+        assert len(read["researched"]) == 1 and len(read["careers_read"]) == 1
 
     async def test_another_language_is_another_answer(
         self, read: dict[str, Any], doubles: DoorDoubles
@@ -190,11 +210,11 @@ class TestWhyWatchIt:
     async def test_a_brief_is_cut_to_its_bound_and_an_empty_one_is_a_failure(
         self, read: dict[str, Any], doubles: DoorDoubles
     ) -> None:
-        read["brief"] = WorkBrief(brief="word " * MEDIA_AI_BRIEF_MAX_CHARS)
+        read["brief"] = WorkWhy(pitch="word " * MEDIA_AI_WHY_PITCH_CHARS)
         long = await _why(FILM)
-        assert len(long.value.brief) <= MEDIA_AI_BRIEF_MAX_CHARS
+        assert len(long.value.brief) <= MEDIA_AI_WHY_PITCH_CHARS
 
-        read["brief"] = WorkBrief(brief="   ")
+        read["brief"] = WorkWhy(pitch="   ")
         with pytest.raises(BaseAPIException) as refused:
             await _why(FILM, "de")
         assert refused.value.detail == {"code": MEDIA_AI_FAILED}
@@ -389,3 +409,227 @@ class TestWhatTheClickSaysItRead:
 
         [row] = filed
         assert list(row["opened"]) == ["film"]
+
+
+TELERAMA = WhySite("telerama", WhySiteKind.CRITIC, "telerama.fr", "Télérama")
+WIKI = WhySite("wikipedia", WhySiteKind.REFERENCE, "wikipedia.org", "Wikipedia")
+
+
+def _research(*pages: WhyPage, **counts: Any) -> WhyResearch:
+    return WhyResearch(status="used", provider="brave", pages=pages, searched=3, **counts)
+
+
+def _page(number: int, text: str, *, site: WhySite = TELERAMA, angle: Any = "reception") -> WhyPage:
+    return WhyPage(
+        number=number,
+        angle=angle,
+        site=site,
+        url=f"https://www.{site.site}/page-{number}",
+        title=f"Page {number}",
+        text=text,
+        read="page",
+    )
+
+
+class TestWhatTheBriefCompiles:
+    """Owner request 2026-12-05: compiled from the specialised sites, never the synopsis again."""
+
+    async def test_the_model_reads_the_pages_and_the_makers_it_is_handed(
+        self, read: dict[str, Any], doubles: DoorDoubles
+    ) -> None:
+        read["research"] = _research(_page(1, "Une satire mordante, filmée au cordeau."))
+        read["careers"] = (
+            Career(
+                tmdb_id=7467,
+                name="David Fincher",
+                role="director",
+                born="1962-08-28",
+                works=(
+                    CareerWork(
+                        kind="movie",
+                        tmdb_id=807,
+                        title="Se7en",
+                        year=1995,
+                        rating=8.4,
+                        votes=21000,
+                        role="director",
+                    ),
+                ),
+                works_total=12,
+            ),
+        )
+
+        await _why(FILM)
+
+        [(_slot, prompt)] = read["prompts"]
+        assert "[page 1] Télérama (critic)" in prompt
+        assert "Une satire mordante" in prompt
+        assert "Director: David Fincher (born 1962-08-28); 12 other work(s) on TMDB" in prompt
+        assert "Se7en (1995, film, rated 8.4/10 by 21000 TMDB users)" in prompt
+        # The careers are read for the film's directors TMDB names, the film itself left out.
+        [(people, asked)] = read["careers_read"]
+        assert [person.tmdb_id for person in people] == [7467]
+        assert asked["exclude"] == ("movie", 550)
+        # The searches name the film by its title and year.
+        [subject] = read["researched"]
+        assert subject.title == "Fight Club" and subject.people == ("David Fincher",)
+
+    async def test_a_point_is_held_to_the_page_it_cites(
+        self, read: dict[str, Any], doubles: DoorDoubles
+    ) -> None:
+        read["research"] = _research(
+            _page(1, "Un film culte, d’une noirceur jubilatoire."),
+            _page(2, "Le tournage a duré cent trente-huit jours.", site=WIKI, angle="anecdotes"),
+            _page(3, "Une page que personne ne cite."),
+        )
+        read["brief"] = WorkWhy(
+            pitch="Une satire qui n'a rien perdu de son mordant.",
+            reception=[
+                # Kept: its page holds these words, typography aside (the apostrophe).
+                CitedLine(
+                    text="Télérama salue un film culte.", page=1, quote="d'une noirceur jubilatoire"
+                ),
+                # Set aside: its page does not hold these words.
+                CitedLine(text="Un chef-d'œuvre absolu.", page=1, quote="un chef-d'œuvre absolu"),
+                # Set aside: no page 9 was handed to the model.
+                CitedLine(text="Une invention.", page=9, quote="Une invention"),
+            ],
+            anecdotes=[
+                CitedLine(
+                    text="Un tournage de 138 jours.",
+                    page=2,
+                    quote="Le tournage a duré cent trente-huit jours.",
+                )
+            ],
+        )
+
+        answer = (await _why(FILM)).value
+
+        assert [point.text for point in answer.reception] == ["Télérama salue un film culte."]
+        # The page's own words, as the page spells them.
+        assert answer.reception[0].quote == "d’une noirceur jubilatoire"
+        assert [source.site for source in answer.sources] == ["Télérama", "Wikipedia"]
+        # Only the cited pages are shown, numbered again from 1.
+        assert [source.number for source in answer.sources] == [1, 2]
+        assert answer.anecdotes[0].page == 2
+        assert answer.research == "used"
+
+    async def test_a_career_needs_facts_on_the_makers(
+        self, read: dict[str, Any], doubles: DoorDoubles
+    ) -> None:
+        read["brief"] = WorkWhy(pitch="Une satire.", career="Une carrière inventée.")
+
+        answer = (await _why(FILM)).value
+
+        assert answer.career == "" and answer.careers == []
+
+    async def test_the_makers_other_works_are_tmdb_s_never_the_model_s(
+        self, read: dict[str, Any], doubles: DoorDoubles
+    ) -> None:
+        work = CareerWork(kind="movie", tmdb_id=807, title="Se7en", year=1995, role="director")
+        read["careers"] = (
+            Career(
+                tmdb_id=7467, name="David Fincher", role="director", works=(work,), works_total=1
+            ),
+        )
+        read["brief"] = WorkWhy(pitch="Une satire.", career="Venu du clip, il impose un style.")
+
+        answer = (await _why(FILM)).value
+
+        assert answer.career == "Venu du clip, il impose un style."
+        assert [item.title for item in answer.careers[0].works] == ["Se7en"]
+
+    async def test_a_broadcast_s_film_is_read_on_tmdb_for_its_makers_and_filed_as_a_film(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+        read["broadcast"].broadcast.film = TvFilmMatchResponse(
+            tmdb_id=550, title="Fight Club", year=1999
+        )
+
+        await _why(BROADCAST)
+
+        [(people, asked)] = read["careers_read"]
+        assert [person.tmdb_id for person in people] == [7467]
+        assert asked["exclude"] == ("movie", 550)
+        # The searches name the film TMDB matched, by its title and year.
+        [subject] = read["researched"]
+        assert (subject.title, subject.year) == ("Fight Club", 1999)
+        # TMDB was read: the register says so beside the guide.
+        [row] = filed
+        assert row["opened"] == ("guide", "film")
+        assert row["failed"] == ()
+
+    async def test_a_translation_never_reads_a_broadcast_s_film(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        asked: list[int] = []
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+        async def read_film_detail(tmdb_id: int, **_asked: Any) -> Any:
+            asked.append(tmdb_id)
+            return read["detail"]
+
+        monkeypatch.setattr(works, "read_film_detail", read_film_detail)
+        read["broadcast"].broadcast.film = TvFilmMatchResponse(tmdb_id=550)
+
+        await _translate(BROADCAST, "en")
+
+        assert asked == []
+        [row] = filed
+        assert list(row["opened"]) == ["guide"]
+
+    async def test_a_broadcast_s_film_tmdb_cannot_read_is_filed_as_a_failure(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+        async def failing(tmdb_id: int, **asked: Any) -> Any:
+            raise TmdbError("unavailable", 503)
+
+        monkeypatch.setattr(works, "read_film_detail", failing)
+        read["broadcast"].broadcast.film = TvFilmMatchResponse(tmdb_id=550)
+
+        answered = await _why(BROADCAST)
+
+        # The brief is written without a career, and the register says TMDB could not be read.
+        assert answered.value.brief
+        assert read["careers_read"] == []
+        [row] = filed
+        assert row["opened"] == ("guide", "film")
+        assert row["failed"] == ("film",)
+
+    async def test_a_broadcast_s_film_is_never_opened_when_tmdb_is_off(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+
+        async def switched_off(tmdb_id: int, **asked: Any) -> Any:
+            raise CinemaUnavailable("disabled")
+
+        monkeypatch.setattr(works, "read_film_detail", switched_off)
+        read["broadcast"].broadcast.film = TvFilmMatchResponse(tmdb_id=550)
+
+        answered = await _why(BROADCAST)
+
+        # Switched off is not « could not look »: nothing of TMDB is filed (ADR-280).
+        assert answered.value.brief
+        [row] = filed
+        assert row["opened"] == ("guide",) and row["failed"] == ()
+
+    async def test_what_the_research_read_is_filed_with_what_it_could_not(
+        self, read: dict[str, Any], doubles: DoorDoubles, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        filed: list[dict[str, Any]] = []
+        monkeypatch.setattr(door, "record_surface_consultations", lambda **row: filed.append(row))
+        read["research"] = _research(_page(1, "Un film culte."), pages_asked=2, pages_opened=0)
+
+        await _why(FILM)
+
+        [row] = filed
+        assert row["opened"] == ("film", "brave", "page")
+        assert row["failed"] == ("page",)

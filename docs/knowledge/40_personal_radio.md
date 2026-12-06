@@ -12,7 +12,7 @@ Your radio is a station made **for you alone, while you listen**: LIA opens with
 
 ## How do I start, pause and stop the radio, and when does it stop by itself?
 
-**▶️ Start:** press **Start the radio** in the header, on the Home card or on the Radio page. The Radio page also sets this session's **Automatic stop** (as in your settings, after a number of minutes, or none) and **Listening in company**. The station's music starts right away and the bar tells you when the first voice should arrive.
+**▶️ Start:** press **Start the radio** in the header or on the Radio page, or tap the waves on the Home card. The Radio page also sets this session's **Automatic stop** (as in your settings, after a number of minutes, or none) and **Listening in company**. The station's music starts right away and the bar tells you when the first voice should arrive.
 
 **⏯️ While it plays:** a bar under the header follows you on every page — the station, what is on air, the minutes left, the cost so far, **Pause**, **Next**, **Stop** and **Transcript and sources**. Your keyboard's or headset's play/pause key works too. Starting the radio again, even on another device, replaces the session under way.
 

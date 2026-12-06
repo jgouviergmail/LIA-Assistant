@@ -15,7 +15,8 @@ import { settingsSectionHref } from '@/lib/settings-sections';
 import type { NewsContentRef, NewsQuery } from '@/types/news';
 import { newsCategoriesOf, type NewsCategory } from './categories';
 
-export const NEWS_VIEWS = ['all', 'topics', 'categories', 'saved'] as const;
+/** The views, in the order the page offers them (owner, 2026-12-05: the categories first). */
+export const NEWS_VIEWS = ['all', 'categories', 'topics', 'saved'] as const;
 export type NewsView = (typeof NEWS_VIEWS)[number];
 export const NEWS_READ_CHOICES = ['all', 'unread', 'read'] as const;
 /** A named period, or `custom`: the two dates the address then carries. */

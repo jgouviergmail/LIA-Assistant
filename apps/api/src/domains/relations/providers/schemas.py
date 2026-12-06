@@ -92,8 +92,9 @@ class ContactCard(BaseModel):
     stores none of a block simply yields an empty list — never a placeholder,
     never an invented value.
 
-    The photo is deliberately absent: it is a third party's likeness, and
-    showing it is an identity decision, not a data completeness one.
+    The photo is not carried here: it has a door of its own
+    (``contacts.fetch_contact_photo``), its bytes shown on the person's own
+    screen and never cached with the card (owner decision 2026-12-05).
     """
 
     model_config = ConfigDict(frozen=True)

@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.domains.news.ai.quotes import locate_quote
+from src.core.quote_location import locate_quote
 
 pytestmark = pytest.mark.unit
 

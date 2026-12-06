@@ -262,12 +262,13 @@ export function NewsToolbar({
           width breaks the row, rather than crush the search under its neighbours. */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-[6rem] flex-1">
+          {/* The field says « Search » alone (owner, 2026-12-05); its name says what it reads. */}
           <SearchInput
             value={search}
             onSearchChange={onSearch}
             debounceMs={300}
             maxLength={searchLimit}
-            placeholder={t('news.filters.search')}
+            placeholder={t('common.search')}
             aria-label={t('news.filters.search')}
           />
         </div>

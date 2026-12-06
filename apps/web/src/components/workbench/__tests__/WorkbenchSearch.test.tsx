@@ -244,12 +244,14 @@ describe('WorkbenchSearch — asking', () => {
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
 
-  it('asks from its button too', async () => {
+  it('asks on Enter alone, with no button of its own (owner, 2026-12-05)', async () => {
     const { user } = mount();
 
     await user.click(opener());
     await user.type(box(), 'ana');
-    await user.click(screen.getByRole('button', { name: 'workbench.search.go' }));
+    expect(get).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'workbench.search.go' })).toBeNull();
+    await user.type(box(), '{Enter}');
 
     await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
   });

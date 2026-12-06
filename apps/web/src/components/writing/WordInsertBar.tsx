@@ -20,7 +20,9 @@ import type { PageOrientation } from '@/lib/writing/native-editor';
 import type { WritingFigureKind, WritingSelection } from '@/types/writing';
 import { WordFigurePanel, type FigureControls } from './WordFigurePanel';
 import { WordInsertionContext, type WordInsertionActions } from './WordInsertionContext';
+import { useWritingToolPresentation } from './WritingTools';
 import { formatNumber } from '@/lib/format';
+import { cn } from '@/lib/utils';
 
 function validTableSize(rows: number, columns: number, limit: number) {
   return (
@@ -70,6 +72,8 @@ function ToolButton({
   'aria-controls'?: string;
   'aria-describedby'?: string;
 }) {
+  // A phone's panel gives every command a touch target's size (owner request 2026-12-05).
+  const { mobile } = useWritingToolPresentation();
   return (
     // Never `disabled`: the command it starts may take the focus away from it.
     <Button
@@ -79,7 +83,10 @@ function ToolButton({
       aria-label={label}
       title={blocked && hint ? hint : label}
       aria-disabled={blocked || undefined}
-      className="size-8 aria-expanded:bg-primary/15 aria-pressed:bg-primary/15"
+      className={cn(
+        mobile ? 'size-10' : 'size-8',
+        'aria-expanded:bg-primary/15 aria-pressed:bg-primary/15'
+      )}
       onMouseDown={event => event.preventDefault()}
       {...props}
       onClick={() => {

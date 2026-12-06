@@ -19,6 +19,7 @@ import {
   waitFor,
   within,
 } from '@/__tests__/test-utils';
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import { ApiError } from '@/lib/api-client';
 import { takeHandoff, setHandoffOwner } from '@/lib/workbench/handoff';
@@ -2229,6 +2230,54 @@ describe('FilesTool — a text changed by hand', () => {
 
     expect(await screen.findByText('workbench.files.text_read_failed')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'workbench.files.text_field' })).toBeNull();
+  });
+});
+
+describe('FilesTool — a row a finger slides aside (owner request 2026-12-05)', () => {
+  const surfaceOf = async (name: RegExp) =>
+    (await screen.findByRole('link', { name })).closest('[data-swipe-surface]') as HTMLElement;
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('trashes the item slid %s, after the question its bar asks', async (_way, by) => {
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf(/Budget\.pdf/), SLIDE_START.x + by);
+    await answerConfirmDialog(user, true);
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/workbench/files/trash',
+        { file_ids: ['p1'] },
+        undefined
+      )
+    );
+  });
+
+  it('trashes nothing when the question is declined', async () => {
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf(/Budget\.pdf/), SLIDE_START.x - 160);
+    await answerConfirmDialog(user, false);
+
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('deletes for good in the trash, after its own question', async () => {
+    nav.search = 'view=trash';
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf(/Budget\.pdf/), SLIDE_START.x - 160);
+    await answerConfirmDialog(user, true);
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/workbench/files/delete',
+        { file_ids: ['p1'] },
+        undefined
+      )
+    );
   });
 });
 

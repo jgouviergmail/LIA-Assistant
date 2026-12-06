@@ -20,6 +20,7 @@ import { test, expect } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { keepShot } from '../fixtures/evidence';
+import { slideFinger } from '../fixtures/touch';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 
 const RAIL = {
@@ -492,6 +493,43 @@ for (const width of [390, 320]) {
     });
   });
 }
+
+/**
+ * On a phone a card's delete is in its « ⋮ », and a slide of the card, either way, is the quick
+ * one (owner, 2026-12-05: « pareil sur la liste des mails qualifiés »): its mail goes to the trash
+ * through the Tools' own act, and the card leaves. A real finger: Chromium's touch input.
+ */
+test.describe('on a phone, a slide of an analysed mail', () => {
+  test.use({ hasTouch: true });
+
+  test('either way puts it in the trash, and its card leaves', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await authenticate({ language: 'en', timezone: 'Europe/Paris' });
+    const played = await playTheApi(mockApi, HEADS);
+    await openTheMailbox(page);
+    const region = await unfold(page);
+    const cardOf = (text: string) =>
+      region.getByRole('listitem').filter({ has: page.getByText(text, { exact: true }) });
+    const moves = () => played.sent.filter(sent => sent.path === '/workbench/mail/move');
+
+    const claire = cardOf('Claire Martin');
+    await slideFinger(page, claire, -160);
+    await expect.poll(() => moves().length).toBe(1);
+    expect(moves()[0].body).toMatchObject({ to: 'system:trash' });
+    await expect(claire).toHaveCount(0);
+
+    const thomas = cardOf('thomas@example.org');
+    await slideFinger(page, thomas, 160);
+    await expect.poll(() => moves().length).toBe(2);
+    expect(moves()[1].body).toMatchObject({ message_ids: ['m-alone'], to: 'system:trash' });
+    await expect(thomas).toHaveCount(0);
+    await expectNoOverflow(page, 'the analysed mails after two slides');
+  });
+});
 
 test('folded, the analysis is one line just above the mailbox', async ({
   page,
@@ -1057,12 +1095,15 @@ for (const width of [1440, 390]) {
     await expect(told).toHaveCount(1);
     const reads = played.panelReads;
 
-    // The list's own trash, on Thomas's line (every line asks about the same meeting).
-    await page
-      .getByRole('listitem')
-      .filter({ hasText: 'Thomas Girard' })
-      .getByRole('button', { name: 'Delete: Budget meeting on Thursday?' })
-      .click();
+    // The list's own trash, on Thomas's line (every line asks about the same meeting): beside
+    // the « ⋮ » on a wide screen, in it on a phone (owner, 2026-12-05).
+    const line = page.getByRole('listitem').filter({ hasText: 'Thomas Girard' });
+    if (width < 640) {
+      await line.getByRole('button', { name: 'Actions: Budget meeting on Thursday?' }).click();
+      await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    } else {
+      await line.getByRole('button', { name: 'Delete: Budget meeting on Thursday?' }).click();
+    }
 
     await expect
       .poll(() => played.sent.find(sent => sent.path === '/workbench/mail/move')?.body)

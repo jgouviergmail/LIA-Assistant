@@ -397,9 +397,9 @@
     },
     "f.media": {
       "name": "Media",
-      "role": "Your country's TV guide and the films showing at the cinema, in your language: tonight, the grid, a whole programme, a film and its trailer. Be reminded of it, add it to your calendar, keep it in your list; LIA tells you when a film of your list airs on TV. The third tab, Stream, brings together films and series on streaming platforms for the selected country.",
+      "role": "Your country's TV guide and the films showing at the cinema, in your language: tonight, the grid, a whole programme, a film and its trailer. Be reminded of it, add it to your calendar, keep it in your list; LIA tells you when a film of your list airs on TV. The third tab, Stream, brings together films and series on streaming platforms for the selected country. On request, LIA says why a work is worth watching from what specialised sites say of it, each point quoting its page.",
       "goal": "Choose what to watch on TV, at the cinema or on a streaming platform, from dated source facts.",
-      "src": "2b0fda1843f7"
+      "src": "50a2714f176e"
     },
     "f.nativeavatar": {
       "name": "Animated native companions",

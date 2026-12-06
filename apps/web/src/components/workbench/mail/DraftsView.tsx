@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RowActions } from '@/components/ui/row-actions';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -30,7 +31,8 @@ export interface DraftsViewProps {
   trashing: ReadonlySet<string>;
   whenOf: (draft: MailDraftSummary) => string | null;
   onOpen: (draft: MailDraftSummary) => void;
-  onTrash: (draft: MailDraftSummary) => void;
+  /** Settles once the draft went to the bin, or did not: a slid row waits for it. */
+  onTrash: (draft: MailDraftSummary) => void | Promise<unknown>;
 }
 
 export function DraftsView({
@@ -74,7 +76,12 @@ export function DraftsView({
           const subject = draft.subject || t('workbench.mail.no_subject');
           const when = whenOf(draft);
           return (
-            <li key={draft.id} className="flex items-start gap-3 border-b px-4 py-3">
+            // A finger slides the row aside, either way, to bin it (owner, 2026-12-05).
+            <SwipeRow
+              key={draft.id}
+              onSwipe={trashing.has(draft.id) ? null : () => onTrash(draft)}
+              surfaceClassName="flex items-start gap-3 border-b bg-card px-4 py-3"
+            >
               <button
                 type="button"
                 onClick={() => onOpen(draft)}
@@ -108,11 +115,11 @@ export function DraftsView({
                     icon: Trash2,
                     tone: 'destructive',
                     loading: trashing.has(draft.id),
-                    onSelect: () => onTrash(draft),
+                    onSelect: () => void onTrash(draft),
                   },
                 ]}
               />
-            </li>
+            </SwipeRow>
           );
         })}
       </ul>

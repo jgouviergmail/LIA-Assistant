@@ -97,7 +97,7 @@ WRAPPERS: dict[str, tuple[str, ...]] = {
     "domains/media/ai/llm.py": (
         "src.domains.media.ai.answers:TonightReasons",
         "src.domains.media.ai.answers:SearchFilters",
-        "src.domains.media.ai.answers:WorkBrief",
+        "src.domains.media.ai.answers:WorkWhy",
         "src.domains.media.ai.answers:TranslatedText",
     ),
     "infrastructure/proactive/discussion_llm.py": (

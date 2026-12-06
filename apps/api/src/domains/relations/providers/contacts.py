@@ -21,6 +21,7 @@ A block a provider does not store comes back empty and the card omits it.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -39,10 +40,12 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
-#: Everything the address book holds about the person, minus the photo (a
-#: third party's likeness — showing it is an identity decision, not a data
-#: one). Parity is uneven and the card says so by omission: the first block is
-#: normalized by all three providers, the second exists only on Google.
+#: Everything the address book holds about the person, but its photo: that one
+#: has its own door (``fetch_contact_photo``), shown on the person's own screen
+#: only (owner decision 2026-12-05), never carried in the card's payload, its
+#: cache or a prompt. Parity is uneven and the card says so by omission: the
+#: first block is normalized by all three providers, the second exists only on
+#: Google.
 _CARD_FIELDS = [
     "names",
     "nicknames",
@@ -244,6 +247,35 @@ def _to_card(person: dict[str, Any], display_name: str) -> ContactCard:
     )
 
 
+async def _matched_person(
+    client: Any, *, target_key: str, search_name: str
+) -> dict[str, Any] | None:
+    """The address-book record of ONE relationship, verified by folding.
+
+    Args:
+        client: The contacts client, open.
+        target_key: Folded CRM name — the identity that must match EXACTLY.
+        search_name: Spelling handed to the provider search (a hint only).
+
+    Returns:
+        The normalized person record, or None when nobody holds that identity.
+    """
+    response = await client.search_contacts(
+        search_name,
+        max_results=_SEARCH_MAX_RESULTS,
+        use_cache=True,
+        fields=_CARD_FIELDS,
+    )
+    for result in response.get("results") or []:
+        person = result.get("person") if isinstance(result, dict) else None
+        if not isinstance(person, dict):
+            continue
+        if fold_name(_display_name(person)) != target_key:
+            continue  # the provider's idea of "close", not ours
+        return person
+    return None
+
+
 async def fetch_contact_card(
     user_id: UUID, *, target_key: str, search_name: str
 ) -> ContactCard | None:
@@ -266,19 +298,57 @@ async def fetch_contact_card(
     if not target_key:
         return None
     async with open_category_client("contacts", user_id) as opened:
-        client = opened.client
-        response = await client.search_contacts(
-            search_name,
-            max_results=_SEARCH_MAX_RESULTS,
-            use_cache=True,
-            fields=_CARD_FIELDS,
+        person = await _matched_person(
+            opened.client, target_key=target_key, search_name=search_name
         )
-    for result in response.get("results") or []:
-        person = result.get("person") if isinstance(result, dict) else None
-        if not isinstance(person, dict):
-            continue
-        name = _display_name(person)
-        if fold_name(name) != target_key:
-            continue  # the provider's idea of "close", not ours
-        return _to_card(person, name)
-    return None
+    return None if person is None else _to_card(person, _display_name(person))
+
+
+@dataclass(frozen=True, slots=True)
+class RelationPhoto:
+    """A contact's photo as its provider holds it.
+
+    Attributes:
+        data: The image's bytes.
+        mime_type: Its type, the one its first bytes say.
+    """
+
+    data: bytes
+    mime_type: str
+
+
+async def fetch_contact_photo(
+    user_id: UUID, *, target_key: str, search_name: str
+) -> RelationPhoto | None:
+    """The photo the address book holds of ONE relationship (owner request 2026-12-05).
+
+    The same verified match as the card — the provider's search is a hint, the folded name
+    decides, so no one else's face is ever shown under this name — then the photo its provider
+    holds for that record: Google's own silhouette is none, an Apple card's inline image is read,
+    never what it points at. The address book is the person's own: the photo goes to their own
+    screen, never into the card's payload or its cache.
+
+    Args:
+        user_id: Owner of the address book.
+        target_key: Folded CRM name — the identity that must match EXACTLY.
+        search_name: Spelling handed to the provider search (a hint only).
+
+    Returns:
+        The photo, or None when nobody holds that identity or the record holds no photo.
+
+    Raises:
+        ProviderNotConfigured: When no contacts connector is usable.
+    """
+    if not target_key:
+        return None
+    async with open_category_client("contacts", user_id) as opened:
+        person = await _matched_person(
+            opened.client, target_key=target_key, search_name=search_name
+        )
+        resource = str(person.get("resourceName") or "") if person else ""
+        if not resource:
+            return None
+        photo = await opened.client.get_contact_photo(resource)
+    if photo is None:
+        return None
+    return RelationPhoto(data=bytes(photo.data), mime_type=str(photo.mime_type))

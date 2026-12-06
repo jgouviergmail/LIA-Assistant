@@ -3,13 +3,14 @@
 /**
  * The « News » destination: the person's sources read in their language.
  *
- * Laid out as the Media section is (owner, 2026-12-01): the title and the views share ONE
- * line, the page's sentence waits for a wider screen, and the first screen is the articles'.
- * The views — everything, the person's subjects, their categories where the instance files
- * articles under some, what they kept — are the address's, with what narrows them
- * (`lib/news/navigation`); how the list is drawn, and how many articles a page holds, are the
- * device's. With the section's AI, LIA's readings of the feed stand above the bar, folded or
- * not as the person left them.
+ * Laid out as the Media section is (owner, 2026-12-01): the title and the page's acts share
+ * ONE line, the page's sentence waits for a wider screen, and the first screen is the
+ * articles'. The views — everything, the person's categories where the instance files
+ * articles under some, their subjects, what they kept — stand on their own line right above
+ * the search, as the cinema's modes do (owner, 2026-12-05); they are the address's, with what
+ * narrows them (`lib/news/navigation`); how the list is drawn, and how many articles a page
+ * holds, are the device's. With the section's AI, LIA's readings of the feed stand under the
+ * bar, right above the articles (owner, 2026-12-05), folded or not as the person left them.
  *
  * The articles a view selects are `NewsPageSelection`'s: their page, their counts and the
  * way back from an article.
@@ -17,16 +18,18 @@
 
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { SectionHeader } from '@/components/ui/section-header';
 import { LoadingAnnouncement } from '@/components/ui/loading-announcement';
 import { InfoBox } from '@/components/ui/info-box';
 import { ReadFailure } from '@/components/ui/read-failure';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bookmark, FolderTree, Newspaper, SlidersHorizontal, Tags } from '@/lib/icons';
+import { Segmented } from '@/components/ui/segmented';
+import { CheckCheck, Newspaper, SlidersHorizontal } from '@/lib/icons';
 import { accountTimezone } from '@/lib/account-timezone';
+import { formatNumber } from '@/lib/format';
 import type { CapabilityConfig } from '@/lib/capability-availability';
 import { newsCategoriesOffered } from '@/lib/news/categories';
 import { NewsUsageToday } from './NewsUsageToday';
@@ -65,9 +68,17 @@ import { useAppConfig } from '@/hooks/useAppConfig';
 import { useDeviceChoice } from '@/hooks/useDeviceChoice';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNewsLimits, useNewsPreferences, useNewsSources, useNewsTopics } from '@/hooks/useNews';
+import { useNewsMutation } from '@/hooks/useNewsMutation';
 import { languageOf } from '@/i18n/settings';
 import type { Language } from '@/i18n/settings';
-import type { NewsLimits, NewsPreferences, NewsQuery, NewsSource, NewsTopic } from '@/types/news';
+import type {
+  NewsLimits,
+  NewsPreferences,
+  NewsQuery,
+  NewsReadAll,
+  NewsSource,
+  NewsTopic,
+} from '@/types/news';
 import { NewsBarSlot } from './NewsBarSlot';
 import { NewsFeedInsights } from './NewsFeedInsights';
 import { NewsFeedSkeleton } from './NewsFeedSkeleton';
@@ -75,13 +86,6 @@ import { NewsLayoutSwitch } from './NewsLayoutSwitch';
 import { NewsPageSelection, type NewsPageSelectionProps } from './NewsPageSelection';
 import { NewsToolbar } from './NewsToolbar';
 import { useNewsVisit } from './NewsVisit';
-
-const VIEW_ICONS = {
-  all: Newspaper,
-  topics: Tags,
-  categories: FolderTree,
-  saved: Bookmark,
-} as const;
 
 /** The views offered: « my categories » only where articles are filed under categories. */
 function viewsOffered(categories: boolean): readonly NewsView[] {
@@ -128,21 +132,58 @@ function usePageSize(longest: number | undefined) {
 }
 
 /**
- * The title, the views, how the list is drawn and the way to the settings, on one line where
- * it holds.
+ * « Mark all read » (owner, 2026-12-05): every article the feed lists, read in one command and
+ * said back with its exact count. A square before the settings; a refusal is said as a notice,
+ * an icon having no room for a sentence.
+ */
+function NewsMarkAllRead({ lng }: { lng: Language }) {
+  const { t } = useTranslation();
+  const writer = useNewsMutation<undefined, NewsReadAll>('POST');
+  const failure = writer.error;
+  useEffect(() => {
+    if (failure) toast.error(t(newsErrorKey(failure)));
+  }, [failure, t]);
+  const markAll = async () => {
+    const answer = await writer.run('/news/read-all');
+    if (!answer?.value) return;
+    const { marked } = answer.value;
+    toast.success(
+      marked > 0
+        ? t('news.feed.mark_all_read_done', { count: marked, total: formatNumber(marked, lng) })
+        : t('news.feed.mark_all_read_none')
+    );
+  };
+  const label = t('news.feed.mark_all_read');
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label={label}
+      title={label}
+      isLoading={writer.loading}
+      onClick={() => void markAll()}
+      className="shrink-0"
+    >
+      <CheckCheck aria-hidden="true" />
+    </Button>
+  );
+}
+
+/**
+ * The title, how the list is drawn, « mark all read » and the way to the settings, on one line
+ * where it holds.
  */
 function NewsPageHead({
   lng,
-  views,
   headingRef,
   layout,
   layouts,
   onLayout,
 }: {
   lng: Language;
-  views: readonly NewsView[];
   headingRef: RefObject<HTMLHeadingElement | null>;
-  /** How the list is drawn; left out while there is no list to draw. */
+  /** How the list is drawn; left out while there is no list to draw (nor to mark read). */
   layout?: NewsLayout;
   /** The layouts this screen offers. */
   layouts: readonly NewsLayout[];
@@ -151,13 +192,10 @@ function NewsPageHead({
   const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
-      {/* One line where it holds. Where it does not, the ROW gives way and no label is cut or
-          pushed off screen: on a phone the layouts and the settings stand beside the title
-          and the views take the whole line under them, wrapping themselves when four names
-          are too many for it; from `sm` up the views, the layouts and the settings stand
-          together at the line's end, or on the next one. Read in this order whatever the
-          width: title, views, layouts, settings (owner, 2026-12-02: the layouts before the
-          settings, both setting the page up rather than narrowing it). */}
+      {/* One line where it holds; where it does not, the ROW gives way and nothing is cut or
+          pushed off screen. Read in this order whatever the width: title, layouts, « mark all
+          read », settings (owner, 2026-12-02: the layouts before the settings, both setting the
+          page up rather than narrowing it). */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
         <SectionHeader
           level={1}
@@ -166,26 +204,14 @@ function NewsPageHead({
           headingRef={headingRef}
           className="mr-auto shrink-0"
         />
-        <TabsList
-          aria-label={t('news.feed.views')}
-          className="order-last h-auto min-h-10 w-full flex-wrap justify-start sm:order-none sm:ml-auto sm:w-auto sm:max-w-full"
-        >
-          {views.map(view => {
-            const Icon = VIEW_ICONS[view];
-            return (
-              <TabsTrigger key={view} value={view} className="min-h-8 gap-1.5 px-3">
-                {/* The words alone on a phone: its width is the views' names'. */}
-                <Icon className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden="true" />
-                {t(`news.feed.${view}`)}
-              </TabsTrigger>
-            );
-          })}
-        </TabsList>
         {/* Together on one line; under an enlarged text at the narrowest width the settings
             take the next one, never the screen's edge. */}
         <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
           {layout ? (
-            <NewsLayoutSwitch layout={layout} layouts={layouts} onLayout={onLayout} />
+            <>
+              <NewsLayoutSwitch layout={layout} layouts={layouts} onLayout={onLayout} />
+              <NewsMarkAllRead lng={lng} />
+            </>
           ) : null}
           <Button variant="outline" size="icon" asChild className="shrink-0">
             <Link
@@ -302,14 +328,19 @@ function useNewsPageReads(
   };
 }
 
-/** What the page shows once the section is offered: LIA's readings, the bar, the articles. */
+/**
+ * What the page shows once the section is offered: the views, the bar, LIA's readings, the
+ * articles.
+ */
 function NewsPageBody({
   config,
   lng,
   limits,
   preferences,
+  views,
   filters,
   layout,
+  onView,
   onApply,
   onReset,
   headingRef,
@@ -319,8 +350,11 @@ function NewsPageBody({
   /** Read by the page, which draws its views from them too. */
   limits: ReturnType<typeof useNewsLimits>;
   preferences: ReturnType<typeof useNewsPreferences>;
+  /** The views offered; the one shown is the filters'. */
+  views: readonly NewsView[];
   filters: NewsFilters;
   layout: NewsLayout;
+  onView: (view: NewsView) => void;
   onApply: (filters: NewsFilters) => void;
   onReset: () => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -343,6 +377,36 @@ function NewsPageBody({
         retryLabel={t('common.retry')}
         onRecovered={() => headingRef.current?.focus()}
       />
+      {limits.data ? (
+        <div className="space-y-2.5">
+          {/* The views as the cinema's modes, on their own line right above the search (owner,
+              2026-12-05): chips side by side, going two by two where the row cannot hold them,
+              never a label cut. Drawn with the bar they choose for. */}
+          <Segmented
+            label={t('news.feed.views')}
+            segments={views.map(value => ({ value, label: t(`news.feed.${value}`) }))}
+            value={filters.view}
+            onChange={onView}
+            className="lg:w-[30rem]"
+          />
+          <NewsToolbar
+            filters={filters}
+            onFilters={patch => onApply({ ...filters, ...patch })}
+            search={visit.search}
+            onSearch={visit.setSearch}
+            searchLimit={limits.data.search_characters}
+            sources={sources.data ?? []}
+            topics={topics.data ?? []}
+            categoriesOffered={read.categoriesOffered}
+            favourites={preferences.data?.favourite_categories ?? []}
+            curated={read.curated}
+            actsRef={setBarActs}
+            reset={onReset}
+          />
+        </div>
+      ) : null}
+      {/* LIA's readings stand right above the articles, under the bar (owner, 2026-12-05). Here,
+          outside the selection the bar's filters remount: a new filter never reads them again. */}
       {aiRecords && filters.view !== 'saved' ? (
         <NewsFeedInsights
           key={`${user?.id}:${lng}`}
@@ -351,22 +415,6 @@ function NewsPageBody({
           comparisonLimit={limits.data?.comparison_articles}
           dayHours={limits.data?.assist_day_hours}
           allowed={newsAiAvailable(config)}
-        />
-      ) : null}
-      {limits.data ? (
-        <NewsToolbar
-          filters={filters}
-          onFilters={patch => onApply({ ...filters, ...patch })}
-          search={visit.search}
-          onSearch={visit.setSearch}
-          searchLimit={limits.data.search_characters}
-          sources={sources.data ?? []}
-          topics={topics.data ?? []}
-          categoriesOffered={read.categoriesOffered}
-          favourites={preferences.data?.favourite_categories ?? []}
-          curated={read.curated}
-          actsRef={setBarActs}
-          reset={onReset}
         />
       ) : null}
       <NewsBarSlot.Provider value={barActs}>
@@ -410,12 +458,12 @@ export function NewsPage() {
   const wide = useMediaQuery(NEWS_MAGAZINE_QUERY);
   const layout = newsLayoutDrawn(chosen, wide);
   const heading = useRef<HTMLHeadingElement>(null);
-  // Read here: the views the head offers depend on them, as the body's filters do.
+  // Read here: the views offered depend on them, as the body's filters do.
   const records = config !== null && newsRecordsAvailable(config);
   const limits = useNewsLimits(records);
   const preferences = useNewsPreferences(records);
   const views = viewsOffered(
-    // A view the address already names stays drawn: its tab is where the reader stands.
+    // A view the address already names stays drawn: its chip is where the reader stands.
     filters.view === 'categories' || newsCategoriesOffered(limits.data, preferences.data)
   );
   const apply = (next: NewsFilters) => router.replace(newsPageHref(lng, next), { scroll: false });
@@ -423,8 +471,8 @@ export function NewsPage() {
     visit.setSearch('');
     apply({ ...newsFiltersFrom(new URLSearchParams()), view: filters.view });
   };
-  const chooseView = (value: string) => {
-    const view: NewsView = NEWS_VIEWS.find(known => known === value) ?? 'all';
+  const chooseView = (view: NewsView) => {
+    if (view === filters.view) return;
     if (view === 'categories') {
       // « My categories » opens on the favourites alone: no filter follows into it, and
       // the favourites are the categories it shows as chosen (owner, 2026-12-02).
@@ -444,22 +492,17 @@ export function NewsPage() {
     });
   };
   return (
-    <Tabs
-      value={filters.view}
-      onValueChange={chooseView}
-      className="min-w-0 space-y-3 pb-10 sm:space-y-4"
-    >
+    <div className="min-w-0 space-y-3 pb-10 sm:space-y-4">
       <NewsPageHead
         lng={lng}
-        views={views}
         headingRef={heading}
         // Offered with the list it draws: a section not served has none.
         layout={records ? layout : undefined}
         layouts={newsLayoutsOffered(wide)}
         onLayout={setLayout}
       />
-      {/* The views share one panel: what a tab controls is this region, whichever is chosen. */}
-      <TabsContent value={filters.view} className="mt-0 space-y-3 sm:space-y-4">
+      {/* One region: the views, their bar and the chosen view's articles, whichever it is. */}
+      <div className="space-y-3 sm:space-y-4">
         {config === null ? (
           <>
             <LoadingAnnouncement />
@@ -473,14 +516,16 @@ export function NewsPage() {
             lng={lng}
             limits={limits}
             preferences={preferences}
+            views={views}
             filters={filters}
             layout={layout}
+            onView={chooseView}
             onApply={apply}
             onReset={reset}
             headingRef={heading}
           />
         )}
-      </TabsContent>
-    </Tabs>
+      </div>
+    </div>
   );
 }

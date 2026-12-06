@@ -17,12 +17,12 @@
  * last one ticked; below `lg` it is shown only once the person asked to select.
  * Its own acts never need a pointer to reveal them (`RowActions`). Laid out in full,
  * they start at the left of the line of the checkbox, above the sender, and leave the
- * lines of the message the whole width; a row narrowed by the open reader and a phone's
- * row are drawn alike: the acts fold in a menu at the end of the first line, centred on
- * its time, the delete kept beside it; one line keeps them at its end too. From `lg`, with a
- * mouse, the row itself can be dragged to a folder of the pane: only its pointer
- * listeners, never dnd-kit's button role, which would nest the link; the keyboard
- * and the phone have « Move to ».
+ * lines of the message the whole width; a row narrowed by the open reader folds them in a
+ * menu at the end of the first line, centred on its time, the delete kept beside it; one
+ * line keeps them at its end too. A phone draws a row of its own (`MessagePhoneRow`, owner
+ * request 2026-12-05), chosen by the list. From `lg`, with a mouse, the row itself can be
+ * dragged to a folder of the pane: only its pointer listeners, never dnd-kit's button role,
+ * which would nest the link; the keyboard and the phone have « Move to ».
  */
 import { useDraggable } from '@dnd-kit/core';
 import Link from 'next/link';
@@ -43,6 +43,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 're
 
 import { Checkbox } from '@/components/ui/checkbox';
 import { RowActions, type RowAction } from '@/components/ui/row-actions';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -84,10 +85,11 @@ export interface MessageRowProps {
   /** What the folder offers (`movesFrom`). */
   moves: MailMoves;
   onStar: (message: MailSummary, starred: boolean) => void;
-  onSend: (message: MailSummary, act: MailSendAct) => void;
+  /** Its promise, when it has one, settles once the act did (a slide waits for it). */
+  onSend: (message: MailSummary, act: MailSendAct) => void | Promise<unknown>;
   /** Opens the folder picker. */
   onMove: (message: MailSummary) => void;
-  onForever: (message: MailSummary) => void;
+  onForever: (message: MailSummary) => void | Promise<unknown>;
   /** From `lg`, with a mouse, the row can be dragged to a folder. */
   draggable?: boolean;
   /** The row stands for several messages of a conversation. */
@@ -104,11 +106,8 @@ export interface MessageRowProps {
  * `py-3` and half the sender's 24 px line): the other lines run on under.
  */
 const OVER_THE_FIRST_LINE = 'absolute right-4 top-6 -translate-y-1/2';
-const OVER_THE_FIRST_LINE_ON_A_PHONE =
-  'max-sm:absolute max-sm:right-4 max-sm:top-6 max-sm:-translate-y-1/2';
-/** The room that line leaves them: a compact square (28 px) or a phone's (40 px) each, and a gap. */
+/** The room that line leaves them: a compact square (28 px) each, and a gap. */
 const CLEAR_OF_THE_ACTS = 'pr-[calc(var(--row-acts)*2rem)]';
-const CLEAR_OF_THE_ACTS_ON_A_PHONE = 'max-sm:pr-[calc(var(--row-acts)*2.75rem)]';
 /**
  * The sender and the time, together. Marks that leave them less than their width stand on a line
  * of their own, before them, never squeeze the name out (`marksBefore`, 2026-12-03).
@@ -123,13 +122,10 @@ const SENDER_AND_WHEN = 'flex flex-1 items-baseline gap-2';
 const KEPT_BESIDE_FEW_MARKS = 'min-w-[min(100%,6.25rem)]';
 const KEPT_BESIDE_MANY_MARKS = 'min-w-[min(100%,8rem)]';
 /**
- * Beside the open message and on a phone an earlier day's label stands in two lines of 12 px:
- * together exactly the sender's 24-px line, so the row keeps its height and its acts stay
- * centred on it.
+ * Beside the open message an earlier day's label stands in two lines of 12 px: together exactly
+ * the sender's 24-px line, so the row keeps its height and its acts stay centred on it.
  */
 const WHEN_STACKED = 'flex flex-col items-end self-center leading-3';
-const WHEN_STACKED_ON_A_PHONE =
-  'max-sm:flex max-sm:flex-col max-sm:items-end max-sm:self-center max-sm:leading-3';
 
 /** Whether Shift was held: a checkbox's change comes from its click. */
 function shifted(event: Event): boolean {
@@ -255,6 +251,213 @@ export function MessageRow({
   );
 }
 
+/**
+ * A message on a phone (owner request 2026-12-05), drawn as the inbox analysis draws a mail
+ * (`AnalysisCards`) without the category's picture before it: who wrote over their address, when
+ * beside them — its time over its day — then the « ⋮ » at the head's end, centred on it, holding
+ * every act, the delete included (owner, 2026-12-05 evening): the quick cleanup is a slide of the
+ * row, either way (`ui/swipe-row`), which runs the delete its « ⋮ » holds. Only the head shares its
+ * width with the « ⋮ »: what the row says of itself opens the subject's line, and the subject and
+ * two lines of the mail read to the row's edge, under it (audit 2026-11-06). Unread, a dot stands
+ * in the row's margin so the name keeps its address's edge. The selection's checkbox opens the
+ * row, as everywhere.
+ */
+export function MessagePhoneRow({
+  lng,
+  message,
+  note,
+  when,
+  open,
+  selected,
+  selectable,
+  labelName,
+  href,
+  onOpen,
+  onToggle,
+  onRead,
+  moves,
+  onStar,
+  onSend,
+  onMove,
+  onForever,
+  conversation = false,
+  replyMark,
+  made,
+  linkRef,
+}: MessageRowProps) {
+  const { t } = useTranslation(lng);
+  const name = message.sender ? addressLabel(message.sender) : t('workbench.mail.unknown_sender');
+  // The address under the name, as the analysis shows it; a sender with no name is its address.
+  const address = message.sender?.name ? message.sender.address : null;
+  const subject = message.subject || t('workbench.mail.no_subject');
+  const unread = !message.is_read;
+  const actions = rowActions(message, subject, moves, t, {
+    onRead,
+    onStar,
+    onSend,
+    onMove,
+    onForever,
+  });
+  const chips = chipsOf(message, labelName, note);
+  return (
+    <SwipeRow onSwipe={swipeDeletion(message, moves, onSend, onForever)} surfaceClassName="bg-card">
+      {/* A margin of its own for the unread dot, 10 px clear of the name (owner, 2026-12-05: the
+          dot stood too close to the sender), so every row's name keeps its address's edge. */}
+      <div className={cn(rowClass(open, selected, false, false, false), 'gap-2.5 pl-7')}>
+        {selectable && (
+          <Checkbox
+            checked={selected}
+            onChange={event => onToggle(message, shifted(event.nativeEvent))}
+            aria-label={t('workbench.mail.select_message', { sender: name, subject })}
+            className="mt-2.5"
+          />
+        )}
+        <Link
+          ref={link => linkRef(message.id, link)}
+          href={href}
+          scroll={false}
+          data-mail-row=""
+          aria-current={open ? 'true' : undefined}
+          onClick={event => {
+            if (!isPlainClick(event)) return;
+            event.preventDefault();
+            onOpen(message);
+          }}
+          className="flex min-w-0 flex-1 flex-col gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <PhoneHead lng={lng} message={message} when={when} name={name} address={address} />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <RowMarks
+                lng={lng}
+                message={message}
+                compact={false}
+                roomy={false}
+                conversation={conversation}
+                replyMark={replyMark}
+                made={made}
+              />
+              <span className={cn('min-w-0 flex-1 truncate text-sm', unread && 'font-semibold')}>
+                {subject}
+              </span>
+            </span>
+            {message.snippet && (
+              <span className="line-clamp-2 text-sm text-muted-foreground">{message.snippet}</span>
+            )}
+            <RowChips chips={chips} />
+          </span>
+        </Link>
+        {/* Centred on the head (its 36 px from the row's 12 px top, under a 40 px square), at the
+          row's edge: the « ⋮ », every act folded in it. */}
+        <div className="absolute right-2 top-2.5 flex items-center">
+          <RowActions
+            actions={actions.map(action => ({ ...action, pinned: false }))}
+            menuLabel={t('workbench.mail.row_actions', { subject })}
+          />
+        </div>
+      </div>
+    </SwipeRow>
+  );
+}
+
+/**
+ * What a slide of a phone's row runs: the delete its « ⋮ » holds — the trash, or where the folder
+ * restores (the trash itself) the delete for good, which asks first. None where neither is offered.
+ */
+function swipeDeletion(
+  message: MailSummary,
+  moves: MailMoves,
+  onSend: MessageRowProps['onSend'],
+  onForever: MessageRowProps['onForever']
+): (() => unknown) | null {
+  if (!moves.restore) return () => onSend(message, 'trash');
+  return moves.forever ? () => onForever(message) : null;
+}
+
+/**
+ * Who wrote and when, a phone's row's head: the unread dot in the row's margin centred on the
+ * NAME (owner, 2026-11-05: the name's line is the head's top one under an address, its middle
+ * without one), the name over its address, the time over its day, and at its end the room the
+ * « ⋮ » takes.
+ */
+function PhoneHead({
+  lng,
+  message,
+  when,
+  name,
+  address,
+}: {
+  lng: Language;
+  message: MailSummary;
+  when: MailWhen | null;
+  name: string;
+  address: string | null;
+}) {
+  const { t } = useTranslation(lng);
+  const unread = !message.is_read;
+  return (
+    <>
+      {unread && <span className="sr-only">{t('workbench.mail.unread')}</span>}
+      {unread && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute left-2.5 size-2 -translate-y-1/2 rounded-full bg-primary',
+            address ? 'top-[1.375rem]' : 'top-[1.875rem]'
+          )}
+        />
+      )}
+      <span className="flex min-h-9 min-w-0 items-center gap-2.5 pr-[2.625rem]">
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate text-sm leading-5', unread && 'font-semibold')}>
+            {name}
+          </span>
+          {address && (
+            <span className="block truncate text-xs leading-4 text-muted-foreground">
+              {address}
+            </span>
+          )}
+        </span>
+        <PhoneWhen message={message} when={when} unread={unread} />
+      </span>
+    </>
+  );
+}
+
+/** When a phone's row arrived: its time over its day, as the analysis' cards say it. */
+function PhoneWhen({
+  message,
+  when,
+  unread,
+}: {
+  message: MailSummary;
+  when: MailWhen | null;
+  unread: boolean;
+}) {
+  if (!when) return null;
+  return (
+    <time dateTime={message.received_at ?? undefined} className="shrink-0 text-right">
+      <span
+        className={cn(
+          'block text-sm leading-5 tabular-nums',
+          unread ? 'font-semibold text-primary' : 'text-muted-foreground'
+        )}
+      >
+        {when.time}
+      </span>
+      {/* A space a reader hears between the two lines. */}
+      {when.day && (
+        <>
+          {' '}
+          <span className="block whitespace-nowrap text-xs leading-4 text-muted-foreground">
+            {when.day}
+          </span>
+        </>
+      )}
+    </time>
+  );
+}
+
 /** How many squares the folded acts take on the first line: the « ⋮ », and the delete kept beside it. */
 function foldedSquares(actions: readonly RowAction[]): number {
   return actions.filter(action => action.pinned).length + 1;
@@ -290,7 +493,7 @@ function actsPlace(compact: boolean, narrow: boolean, roomy: boolean, stacked: b
     compact ? 'items-start' : 'items-center',
     roomy && 'sm:items-center',
     stacked && 'sm:order-2',
-    !compact && (narrow ? OVER_THE_FIRST_LINE : OVER_THE_FIRST_LINE_ON_A_PHONE)
+    !compact && narrow && OVER_THE_FIRST_LINE
   );
 }
 
@@ -413,7 +616,7 @@ function rowActions(
       label: said('workbench.mail.row_archive'),
       menuText: t('workbench.mail.archive'),
       icon: Archive,
-      onSelect: () => onSend(message, 'archive'),
+      onSelect: () => void onSend(message, 'archive'),
       on: moves.archive,
     },
     {
@@ -421,7 +624,7 @@ function rowActions(
       label: said('workbench.mail.row_restore'),
       menuText: t('workbench.mail.restore'),
       icon: ArchiveRestore,
-      onSelect: () => onSend(message, 'restore'),
+      onSelect: () => void onSend(message, 'restore'),
       on: moves.restore,
     },
     {
@@ -429,7 +632,7 @@ function rowActions(
       label: said('workbench.mail.row_not_spam'),
       menuText: t('workbench.mail.not_spam'),
       icon: Inbox,
-      onSelect: () => onSend(message, 'not_spam'),
+      onSelect: () => void onSend(message, 'not_spam'),
       on: moves.notSpam,
     },
     {
@@ -445,7 +648,7 @@ function rowActions(
       label: said('workbench.mail.row_report_spam'),
       menuText: t('workbench.mail.report_spam'),
       icon: OctagonAlert,
-      onSelect: () => onSend(message, 'spam'),
+      onSelect: () => void onSend(message, 'spam'),
       on: moves.spam,
     },
     {
@@ -454,7 +657,7 @@ function rowActions(
       menuText: t('workbench.mail.delete_forever'),
       icon: Trash2,
       tone: 'destructive',
-      onSelect: () => onForever(message),
+      onSelect: () => void onForever(message),
       on: moves.forever,
       // The delete a folded row keeps beside its « ⋮ » where nothing goes to the trash.
       pinned: moves.restore,
@@ -465,7 +668,7 @@ function rowActions(
       menuText: t('workbench.mail.trash'),
       icon: Trash2,
       tone: 'destructive',
-      onSelect: () => onSend(message, 'trash'),
+      onSelect: () => void onSend(message, 'trash'),
       on: !moves.restore,
       // Always in reach, folded or not (owner request 2026-11-27).
       pinned: true,
@@ -529,7 +732,8 @@ function Sender({ shown, column = false }: { shown: RowShown; column?: boolean }
         <span
           aria-hidden="true"
           className={cn(
-            'mr-2 inline-block h-2 w-2 rounded-full align-middle',
+            // 10 px clear of the name (owner, 2026-12-05: 8 px read as touching it).
+            'mr-2.5 inline-block h-2 w-2 rounded-full align-middle',
             shown.unread && 'bg-primary'
           )}
         />
@@ -540,10 +744,10 @@ function Sender({ shown, column = false }: { shown: RowShown; column?: boolean }
 }
 
 /**
- * When it arrived: its time, then its day unless today. Beside the open message and on a phone
- * the day stands under the time, the two centred on the first line: beside it, an earlier day's
- * label (« 11:07 PM yesterday ») took that whole line and left the sender no room, at 320 px and
- * in the list folded beside the reader at 1280 px (measured 2026-11-29).
+ * When it arrived: its time, then its day unless today. Beside the open message the day stands
+ * under the time, the two centred on the first line: beside it, an earlier day's label (« 11:07 PM
+ * yesterday ») took that whole line and left the sender no room in the list folded beside the
+ * reader at 1280 px (measured 2026-11-29; a phone's row has its own, `PhoneWhen`).
  */
 function When({
   shown,
@@ -562,7 +766,7 @@ function When({
       dateTime={shown.message.received_at ?? undefined}
       className={cn(
         'shrink-0 whitespace-nowrap text-xs tabular-nums',
-        day && (narrow ? WHEN_STACKED : WHEN_STACKED_ON_A_PHONE),
+        day && narrow && WHEN_STACKED,
         strong ? 'font-semibold text-primary' : 'text-muted-foreground'
       )}
     >
@@ -571,7 +775,7 @@ function When({
       {day && (
         <>
           {' '}
-          <span className={narrow ? undefined : 'ml-0.5 max-sm:ml-0'}>{day}</span>
+          <span className={narrow ? undefined : 'ml-0.5'}>{day}</span>
         </>
       )}
     </time>
@@ -602,10 +806,7 @@ function ComfortableLines({
     <>
       <span
         style={{ '--row-acts': acts } as CSSProperties}
-        className={cn(
-          'flex min-w-0 flex-wrap items-baseline gap-x-2',
-          narrow ? CLEAR_OF_THE_ACTS : CLEAR_OF_THE_ACTS_ON_A_PHONE
-        )}
+        className={cn('flex min-w-0 flex-wrap items-baseline gap-x-2', narrow && CLEAR_OF_THE_ACTS)}
       >
         {marks}
         <span
@@ -619,19 +820,25 @@ function ComfortableLines({
       {message.snippet && (
         <span className="truncate text-sm text-muted-foreground">{message.snippet}</span>
       )}
-      {chips.length > 0 && (
-        <span className="mt-1 flex flex-wrap gap-1">
-          {chips.map(chip => (
-            <span
-              key={chip.id}
-              className="inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-[11px] font-semibold text-primary"
-            >
-              {chip.name}
-            </span>
-          ))}
-        </span>
-      )}
+      <RowChips chips={chips} />
     </>
+  );
+}
+
+/** LIA's word on the row's kind and the person's labels, as chips; nothing when there is none. */
+function RowChips({ chips }: { chips: { id: string; name: string }[] }) {
+  if (chips.length === 0) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {chips.map(chip => (
+        <span
+          key={chip.id}
+          className="inline-flex h-5 items-center rounded-full bg-primary/10 px-2 text-[11px] font-semibold text-primary"
+        >
+          {chip.name}
+        </span>
+      ))}
+    </span>
   );
 }
 

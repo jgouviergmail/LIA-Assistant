@@ -397,9 +397,9 @@
     },
     "f.media": {
       "name": "Medios",
-      "role": "La programación de TV de tu país y las películas en cartelera, en tu idioma: esta noche, la parrilla, una emisión completa, una película y su tráiler. Recibir un recordatorio, añadirla a tu agenda, guardarla en tu lista; LIA te avisa cuando una película de tu lista se emite en la tele. La tercera pestaña, Stream, reúne películas y series de plataformas de streaming para el país elegido.",
+      "role": "La programación de TV de tu país y las películas en cartelera, en tu idioma: esta noche, la parrilla, una emisión completa, una película y su tráiler. Recibir un recordatorio, añadirla a tu agenda, guardarla en tu lista; LIA te avisa cuando una película de tu lista se emite en la tele. La tercera pestaña, Stream, reúne películas y series de plataformas de streaming para el país elegido. Si lo pides, LIA dice por qué ver una obra a partir de lo que dicen de ella los sitios especializados, cada punto citando su página.",
       "goal": "Elegir qué ver en TV, en el cine o en una plataforma con datos fechados y de fuentes identificadas.",
-      "src": "2b0fda1843f7"
+      "src": "50a2714f176e"
     },
     "f.nativeavatar": {
       "name": "Compañeros nativos animados",

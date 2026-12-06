@@ -5,15 +5,13 @@
     "core/exceptions.py": 839,
     "domains/agents/api/service.py": 874,
     "domains/agents/display/components/base.py": 880,
-    "domains/agents/drafts/service.py": 705,
     "domains/agents/nodes/response_node.py": 2153,
     "domains/agents/orchestration/parallel_executor.py": 1854,
     "domains/agents/orchestration/semantic_validator.py": 832,
-    "domains/agents/orchestration/validator.py": 1023,
-    "domains/agents/registry/agent_registry.py": 779,
+    "domains/agents/orchestration/validator.py": 871,
     "domains/agents/semantic/core_types.py": 811,
     "domains/agents/services/golden_patterns.py": 696,
-    "domains/agents/services/orchestration/service.py": 687,
+    "domains/agents/services/orchestration/service.py": 654,
     "domains/agents/services/plan_pattern_learner.py": 639,
     "domains/agents/services/query_analyzer_service.py": 950,
     "domains/agents/services/smart_planner_service.py": 1051,
@@ -32,8 +30,8 @@
     "domains/connectors/router.py": 1173,
     "domains/connectors/service.py": 1362,
     "domains/conversations/repository.py": 651,
-    "domains/psyche/engine.py": 874,
+    "domains/psyche/engine.py": 860,
     "domains/psyche/service.py": 901,
-    "infrastructure/observability/metrics_agents.py": 784
+    "infrastructure/observability/metrics_agents.py": 744
   }
 }

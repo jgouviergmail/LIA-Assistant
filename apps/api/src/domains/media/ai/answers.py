@@ -47,10 +47,26 @@ class SearchFilters(OutputSchema):
     )
 
 
-class WorkBrief(OutputSchema):
-    """Why a film or a programme may be worth the person's time."""
+class CitedLine(OutputSchema):
+    """One thing a page says of the work, with the words it says it in."""
 
-    brief: str = Field(description="Two or three sentences.")
+    text: str = Field(description="What the page says, in the reader's language.")
+    page: int = Field(description="The number of the page it comes from, as listed.")
+    quote: str = Field(description="The page's own words it rests on, copied exactly.")
+
+
+class WorkWhy(OutputSchema):
+    """Why a film or a programme may be worth the person's time, from what is said of it."""
+
+    pitch: str = Field(description="Why it is worth watching: what it is, never its plot again.")
+    reception: list[CitedLine] = Field(
+        default_factory=list, description="What critics and viewers say of it, page by page."
+    )
+    anecdotes: list[CitedLine] = Field(
+        default_factory=list, description="Anecdotes of its making, page by page."
+    )
+    career: str = Field(default="", description="Its director's career, from the facts given.")
+    tips: list[str] = Field(default_factory=list, description="How to make the most of it.")
 
 
 class TranslatedText(OutputSchema):
@@ -59,4 +75,11 @@ class TranslatedText(OutputSchema):
     text: str = Field(description="The translation alone, plain.")
 
 
-__all__ = ["PickReason", "SearchFilters", "TonightReasons", "TranslatedText", "WorkBrief"]
+__all__ = [
+    "CitedLine",
+    "PickReason",
+    "SearchFilters",
+    "TonightReasons",
+    "TranslatedText",
+    "WorkWhy",
+]

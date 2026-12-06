@@ -31,6 +31,7 @@ import {
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { PRESSED_FILL_CLASS } from '@/components/ui/button-variants';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PaneSeparator } from '@/components/ui/pane-separator';
 import { useAppConfig } from '@/hooks/useAppConfig';
@@ -446,7 +447,7 @@ function ReadyMail({ lng, tool, limits, drive }: ReadyMailProps) {
                 trashing={draftActs.trashing}
                 whenOf={whenOf}
                 onOpen={draft => void draftActs.openDraft(draft.id)}
-                onTrash={draft => void draftActs.trashDraft(draft.id)}
+                onTrash={draft => draftActs.trashDraft(draft.id)}
               />
             ) : (
               <MessagesColumn
@@ -738,15 +739,8 @@ interface MailHeaderActionsProps {
   onCompose: () => void;
 }
 
-/**
- * A square of the header row that stays down while it is on, filled so the eye sees it:
- * `aria-pressed` alone says it to a reader only.
- */
-const TOGGLE = cn(
-  WORKBENCH_HEADER_ICON,
-  'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground',
-  'aria-pressed:hover:bg-primary/90'
-);
+/** A square of the header row that stays down while it is on (`PRESSED_FILL_CLASS`). */
+const TOGGLE = cn(WORKBENCH_HEADER_ICON, PRESSED_FILL_CLASS);
 
 /** The list's two toggles, and below `lg` the selection mode and « New email ». */
 function MailHeaderActions({
@@ -967,9 +961,9 @@ function MessagesColumn({
             starred
           )
         }
-        onSend={(message, act) => void sending.send(idsOf(message), act)}
+        onSend={(message, act) => sending.send(idsOf(message), act)}
         onMove={message => sending.startMove(idsOf(message))}
-        onForever={message => void sending.forever(idsOf(message))}
+        onForever={message => sending.forever(idsOf(message))}
         draggable={draggable}
         onClearSearch={() => onSearch(EMPTY_MAIL_SEARCH)}
         linkRef={linkRef}

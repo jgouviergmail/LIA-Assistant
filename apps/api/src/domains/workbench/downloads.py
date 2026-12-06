@@ -17,13 +17,14 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from time import monotonic
-from typing import Any, Final
+from typing import Any
 from uuid import UUID, uuid4
 
 import structlog
 from fastapi import Response
 
 from src.core.constants import (
+    DOWNLOAD_POLICY,
     REDIS_KEY_WORKBENCH_DOWNLOAD_PREFIX,
     WORKBENCH_DOWNLOAD_CLAIM_TTL_SECONDS,
     WORKBENCH_DOWNLOAD_RETRY_AFTER_SECONDS,
@@ -36,9 +37,6 @@ from src.infrastructure.cache.redis import get_redis_cache
 from src.infrastructure.locks.redis_claim import release_claim, try_claim
 
 logger = structlog.get_logger(__name__)
-
-#: A download is a document nothing may run or load.
-DOWNLOAD_POLICY: Final = "default-src 'none'; sandbox"
 
 
 @asynccontextmanager

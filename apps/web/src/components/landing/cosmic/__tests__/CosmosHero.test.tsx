@@ -51,14 +51,13 @@ describe('CosmosHero — promise and registration note', () => {
     expect(queryByText('landing.hero.home_value')).not.toBeInTheDocument();
   });
 
-  it('states the registration conditions under the three proof items', async () => {
-    const { getByText } = render(await CosmosHero({ lng: 'fr' }));
-    const note = getByText('landing.hero.home_access_note');
+  it('ends on its three proof items: no code link, no registration note (owner, 2026-12-05)', async () => {
+    const { getByText, queryByText } = render(await CosmosHero({ lng: 'fr' }));
     for (const proof of ['proof_origin', 'proof_accounts', 'proof_control']) {
-      expect(getByText(`landing.hero.${proof}`).compareDocumentPosition(note)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING
-      );
+      expect(getByText(`landing.hero.${proof}`)).toBeInTheDocument();
     }
+    expect(queryByText('landing.hero.home_code_link')).toBeNull();
+    expect(queryByText('landing.hero.home_access_note')).toBeNull();
   });
 });
 
@@ -103,6 +102,18 @@ describe('CosmosHero — guided demo CTA', () => {
     expect(
       getByTestId('hero-cta-presentation').compareDocumentPosition(getByTestId('hero-cta-demo'))
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('calls to action under the three proofs (owner, 2026-12-05)', async () => {
+    variantMock.mockReturnValue('guided');
+    const { getByTestId, getByText } = render(await CosmosHero({ lng: 'fr' }));
+    for (const proof of ['proof_origin', 'proof_accounts', 'proof_control']) {
+      for (const call of ['hero-cta-presentation', 'hero-cta-demo']) {
+        expect(getByText(`landing.hero.${proof}`).compareDocumentPosition(getByTestId(call))).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING
+        );
+      }
+    }
   });
 
   it('keeps the GitHub link without a redundant Star action', async () => {

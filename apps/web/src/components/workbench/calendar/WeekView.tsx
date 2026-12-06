@@ -5,7 +5,11 @@
  * « Agenda » in « Semaine »): seven days, or one in the day view.
  *
  * Every hour of the day is drawn and the grid opens on the morning, on the
- * hour of « now » when today is shown, marked by a line that keeps time; timed
+ * hour of « now » and today's column when today is shown (owner, 2026-12-05: a phone's week
+ * scrolls sideways, and opened on Monday whatever the day), and comes back to them when the view
+ * is brought to a range holding today; another range keeps the hour the person scrolled to. The
+ * hours stand in a column that never leaves the view, whichever way the grid scrolls, under the
+ * band of the days that never leaves it either. « Now » is marked by a line that keeps time; timed
  * events sit in columns where they overlap and a cluster past the budget is
  * counted (« +N », a link to that day in the agenda) — `lib/workbench/calendar/
  * layout`. An event across midnight is drawn on each day it touches. A click on
@@ -21,7 +25,14 @@
  * room so every day's name and number stand at the same height.
  */
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, type CSSProperties, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react';
 
 import { DayWeather } from '@/components/weather/DayWeather';
 import type { CalendarWeather } from '@/hooks/useWeatherDays';
@@ -74,23 +85,51 @@ function columnsOf(days: readonly string[]): CSSProperties {
   return { gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` };
 }
 
+/**
+ * What stays put whichever way the grid scrolls: the column of the hours (and the corners above
+ * it), on the card's ground so that what passes under it is hidden.
+ */
+const PINNED_LEFT = 'sticky left-0 bg-card';
+
+/** How far the grid scrolls sideways to show `day`'s column first, right of the hours. */
+function columnOffset(grid: HTMLElement, day: string): number {
+  const column = grid.querySelector<HTMLElement>(`[data-band-day="${day}"]`);
+  const hours = grid.querySelector<HTMLElement>('[data-band-corner]');
+  if (!column || !hours) return 0;
+  return Math.max(0, column.offsetLeft - hours.offsetWidth);
+}
+
 export function WeekView(props: WeekViewProps) {
   const { lng, days, today, zone, weather } = props;
   const { t } = useTranslation(lng);
   const scroller = useRef<HTMLDivElement>(null);
   const clock = useWallClock(zone);
   const nowHour = days.includes(clock.date) ? Number(clock.time.slice(0, 2)) : null;
-  const openingHour = useRef(nowHour === null ? MORNING : Math.max(0, nowHour - 1));
+  const opened = useRef(false);
+  // Read when the range changes, never followed minute by minute: the person's own scroll stays.
+  const anchor = useEffectEvent((grid: HTMLDivElement) => {
+    const showsToday = days.includes(today);
+    if (!opened.current || showsToday) {
+      grid.scrollTop = (nowHour === null ? MORNING : Math.max(0, nowHour - 1)) * HOUR_PX;
+    }
+    opened.current = true;
+    grid.scrollLeft = showsToday ? columnOffset(grid, today) : 0;
+  });
+  const range = `${days[0] ?? ''}/${days.length}`;
   useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = openingHour.current * HOUR_PX;
-  }, []);
+    if (scroller.current) anchor(scroller.current);
+  }, [range]);
   const heading = new Intl.DateTimeFormat(getIntlLocale(lng), {
     weekday: 'short',
     timeZone: 'UTC',
   });
   return (
     // Bounded on a phone too, so the grid scrolls inside itself and opens on the morning.
-    <div ref={scroller} className="min-h-0 flex-1 overflow-auto max-lg:max-h-[70dvh]">
+    <div
+      ref={scroller}
+      data-week-grid=""
+      className="min-h-0 flex-1 overflow-auto max-lg:max-h-[70dvh]"
+    >
       <div className={cn(days.length > 1 && 'min-w-[44rem]')}>
         {/* The days and the all-day row stay in sight while the hours scroll under them.
             A phone's day view names its day once, in the toolbar above (owner request
@@ -100,9 +139,13 @@ export function WeekView(props: WeekViewProps) {
             className={cn('grid border-b', days.length === 1 && 'max-sm:hidden')}
             style={columnsOf(days)}
           >
-            <span aria-hidden="true" />
+            <span aria-hidden="true" data-band-corner="" className={cn(PINNED_LEFT, 'z-[1]')} />
             {days.map(day => (
-              <div key={day} className="@container flex flex-col items-center py-2 text-center">
+              <div
+                key={day}
+                data-band-day={day}
+                className="@container flex flex-col items-center py-2 text-center"
+              >
                 <span className="block text-xs text-muted-foreground">
                   {heading.format(new Date(`${day}T00:00:00Z`))}
                 </span>
@@ -173,7 +216,14 @@ function AllDayRow({
   };
   return (
     <div className="grid border-b" style={columnsOf(days)}>
-      <span className="px-1 py-1.5 text-right text-[11px] text-muted-foreground">{label}</span>
+      <span
+        className={cn(
+          PINNED_LEFT,
+          'z-[1] px-1 py-1.5 text-right text-[11px] text-muted-foreground'
+        )}
+      >
+        {label}
+      </span>
       <div className="relative" style={{ gridColumn: '2 / -1' }}>
         {onSlot && (
           <div className="absolute inset-0 grid" style={dayColumns}>
@@ -251,7 +301,8 @@ function TimedGrid({
   const timed = useMemo(() => events.filter(event => !event.all_day), [events]);
   const grid = (
     <div className="grid" style={columnsOf(days)}>
-      <div aria-hidden="true">
+      {/* Above the events and the line of « now », under the band of the days. */}
+      <div aria-hidden="true" data-hours="" className={cn(PINNED_LEFT, 'z-[3]')}>
         {HOURS.map(hour => (
           <div key={hour} className="relative text-right" style={{ height: HOUR_PX }}>
             {hour > 0 && (

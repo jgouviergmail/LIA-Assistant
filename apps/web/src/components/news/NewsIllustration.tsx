@@ -86,8 +86,10 @@ export function NewsIllustration({
           onLoad={() => setPainted(src)}
           onError={() => setFailed(src)}
           className={cn(
-            // A picture taller than its frame keeps its upper part: a face, a headline.
-            'relative h-full w-full object-cover object-[50%_30%] transition-opacity duration-300 motion-reduce:transition-none',
+            // A picture taller than its frame keeps its upper part: a face, a headline. It is
+            // out of the flow: a picture never sizes its frame (owner, 2026-12-05: a portrait
+            // photograph made a list row taller than the words beside it).
+            'absolute inset-0 h-full w-full object-cover object-[50%_30%] transition-opacity duration-300 motion-reduce:transition-none',
             painted === src ? 'opacity-100' : 'opacity-0'
           )}
         />

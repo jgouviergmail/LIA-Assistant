@@ -10,9 +10,13 @@ import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountLifetime } from '@/hooks/useApplicationAccountLifetime';
 import { publishApplicationResources } from '@/lib/application-resources';
 import { cn } from '@/lib/utils';
+import { WORKBENCH_HEADER_WORDED_ICON, WORKBENCH_HEADER_WORDS } from '@/lib/workbench/tools';
 
-/** Refresh data and refresh names are separate, explicit operations. */
-export function SmsIdentityRefresh() {
+/**
+ * Refresh data and refresh names are separate, explicit operations. On a tool's header row
+ * (`compact`) the act is a square, its words for the ear and from `xl` for the eye.
+ */
+export function SmsIdentityRefresh({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { isCurrent } = useApplicationAccountLifetime(user?.id);
@@ -37,10 +41,19 @@ export function SmsIdentityRefresh() {
       if (isCurrent()) setBusy(false);
     }
   };
+  const label = t('sms.refresh_names');
   return (
-    <Button variant="outline" aria-disabled={busy} aria-busy={busy} onClick={() => void refresh()}>
+    <Button
+      variant="outline"
+      size={compact ? 'sm' : 'default'}
+      className={compact ? WORKBENCH_HEADER_WORDED_ICON : undefined}
+      title={compact ? label : undefined}
+      aria-disabled={busy}
+      aria-busy={busy}
+      onClick={() => void refresh()}
+    >
       <BookUser className={cn('h-4 w-4', busy && 'motion-safe:animate-pulse')} aria-hidden="true" />
-      {t('sms.refresh_names')}
+      <span className={compact ? WORKBENCH_HEADER_WORDS : undefined}>{label}</span>
     </Button>
   );
 }

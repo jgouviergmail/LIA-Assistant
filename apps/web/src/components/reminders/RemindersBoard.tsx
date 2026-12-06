@@ -57,6 +57,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { RowActions } from '@/components/ui/row-actions';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useReminders, type Reminder, type ReminderCreate } from '@/hooks/useReminders';
 import { useAuth } from '@/hooks/useAuth';
 import { useHandoff } from '@/hooks/useHandoff';
@@ -75,8 +76,8 @@ import type { RecurrenceSpec } from '@/types/recurrence';
 export interface RemindersBoardProps {
   lng: Language;
   /**
-   * Where the frame draws the act the board leads with, when it has a header of its own.
-   * Left out, the act stays beside the count.
+   * Where the frame draws the act the board leads with, when it has a header of its own: the
+   * act comes at the height of a header's buttons. Left out, the act stays beside the count.
    */
   heading?: (parts: { primary: ReactNode }) => ReactNode;
 }
@@ -261,23 +262,25 @@ function AccountReminders({ lng, heading }: RemindersBoardProps) {
 
   const pendingDeletion = reminders.find(r => r.id === deletingId) ?? null;
 
-  const create = (
-    <Button size="sm" onClick={openCreate}>
-      <BellPlus className="h-4 w-4 mr-1" />
+  // In a header the act is as tall as the buttons beside it (owner, 2026-12-05: « New reminder »
+  // stood lower than the search); beside the count it keeps the line's small size.
+  const create = (size: 'default' | 'sm') => (
+    <Button size={size} onClick={openCreate}>
+      <BellPlus aria-hidden="true" />
       {t('reminders.create')}
     </Button>
   );
 
   return (
     <>
-      {heading?.({ primary: create })}
+      {heading?.({ primary: create('default') })}
       <ReminderList
         lng={lng}
         reminders={reminders}
         total={total}
         loading={loading}
         initialLoading={initialLoading}
-        create={heading ? null : create}
+        create={heading ? null : create('sm')}
         onEdit={openEdit}
         onDelete={setDeletingId}
       />
@@ -410,7 +413,12 @@ function ReminderRow({
   const { t } = useTranslation();
 
   return (
-    <li className="rounded-lg border bg-background p-4 flex items-start justify-between gap-2">
+    // A finger slides it aside, either way, to ask its delete (owner, 2026-12-05).
+    <SwipeRow
+      onSwipe={() => onDelete(reminder.id)}
+      className="rounded-lg"
+      surfaceClassName="flex items-start justify-between gap-2 rounded-lg border bg-background p-4"
+    >
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium break-words">{reminder.content}</p>
         {/* The sentence the SERVER composed: the browser never re-reads a
@@ -441,7 +449,7 @@ function ReminderRow({
           },
         ]}
       />
-    </li>
+    </SwipeRow>
   );
 }
 

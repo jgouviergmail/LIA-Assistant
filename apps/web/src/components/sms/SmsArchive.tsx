@@ -12,7 +12,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { SmsSearchForm } from './SmsSearchForm';
 import { SmsArchiveActions } from './SmsArchiveActions';
 import { SmsArchiveResults, SmsArchivePager } from './SmsArchiveResults';
-import type { SmsQuery, SmsSenderPage } from '@/types/sms';
+import type { SmsArchiveMode, SmsQuery, SmsSenderPage } from '@/types/sms';
 import type { Language } from '@/i18n/settings';
 interface Props {
   lng: Language;
@@ -21,6 +21,12 @@ interface Props {
   enabled?: boolean;
   renderResults?: (content: ReactNode) => ReactNode;
   onFiltersChange?: () => void;
+  /**
+   * The grouping, held by the page that draws its toggles in its own header (the SMS page, owner
+   * 2026-12-05); left out, the archive holds it and offers it as chips beside its search.
+   */
+  mode?: SmsArchiveMode;
+  onModeChange?: (mode: SmsArchiveMode) => void;
 }
 export function SmsArchive(props: Props) {
   const { user } = useAuth();
@@ -49,13 +55,24 @@ function archiveProjection(
   };
 }
 /** Own filters, cursor invalidation and the mutually exclusive archive queries. */
-function useArchiveState(limit: number, enabled: boolean) {
+function useArchiveState(
+  limit: number,
+  enabled: boolean,
+  held?: { mode: SmsArchiveMode; onChange: (mode: SmsArchiveMode) => void }
+) {
   const { user } = useAuth();
   // The archive opens on what arrived last, day by day (owner request 2026-11-14);
-  // the grouping by sender is one chip away.
-  const [mode, setMode] = useState<'day' | 'sender'>('day');
+  // the grouping by sender is one press away.
+  const [ownMode, setOwnMode] = useState<SmsArchiveMode>('day');
+  const mode = held?.mode ?? ownMode;
   const [filters, setFilters] = useState<SmsQuery>({});
   const [trail, setTrail] = useState<string[]>([]);
+  // Another grouping starts from its first page, whoever changed it.
+  const [listedMode, setListedMode] = useState(mode);
+  if (listedMode !== mode) {
+    setListedMode(mode);
+    setTrail([]);
+  }
   const cursor = trail.at(-1);
   const filtered = !!(filters.query || filters.from_ts || filters.to_ts);
   const queryMessages = mode === 'day' || filtered;
@@ -103,10 +120,12 @@ function useArchiveState(limit: number, enabled: boolean) {
       setFilters(query);
       setTrail([]);
     },
-    changeMode: (value: 'day' | 'sender') => {
-      setMode(value);
-      setTrail([]);
+    changeMode: (value: SmsArchiveMode) => {
+      if (held) held.onChange(value);
+      else setOwnMode(value);
     },
+    /** Whether the page holds the grouping (and draws its toggles itself). */
+    held: Boolean(held),
     previous: () => setTrail(value => value.slice(0, -1)),
     next: (cursor: string) => setTrail(value => [...value, cursor]),
     refresh: queryMessages ? list.refresh : refreshSenders,
@@ -120,11 +139,17 @@ function AccountSmsArchive({
   enabled = true,
   renderResults,
   onFiltersChange,
+  mode,
+  onModeChange,
 }: Props) {
   const { t } = useTranslation();
   const { user } = useAuth();
   const timezone = accountTimezone(user);
-  const archive = useArchiveState(limit, enabled);
+  const archive = useArchiveState(
+    limit,
+    enabled,
+    mode && onModeChange ? { mode, onChange: onModeChange } : undefined
+  );
   const { current, loading, ...content } = archive.projection;
   const results = (
     <>
@@ -174,18 +199,22 @@ function AccountSmsArchive({
           archive.changeFilters(query);
           onFiltersChange?.();
         }}
-        chips={(['day', 'sender'] as const).map(value => (
-          <FilterChip
-            key={value}
-            active={archive.mode === value}
-            label={t(`sms.by_${value}`)}
-            icon={value === 'day' ? CalendarDays : Users}
-            onToggle={() => {
-              archive.changeMode(value);
-              onFiltersChange?.();
-            }}
-          />
-        ))}
+        chips={
+          archive.held
+            ? undefined
+            : (['day', 'sender'] as const).map(value => (
+                <FilterChip
+                  key={value}
+                  active={archive.mode === value}
+                  label={t(`sms.by_${value}`)}
+                  icon={value === 'day' ? CalendarDays : Users}
+                  onToggle={() => {
+                    archive.changeMode(value);
+                    onFiltersChange?.();
+                  }}
+                />
+              ))
+        }
       />
       {renderResults ? renderResults(results) : results}
     </section>

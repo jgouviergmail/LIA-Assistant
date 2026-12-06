@@ -307,6 +307,16 @@ test('edits bookmarked Word text with a real caret, retains native Undo after sa
   await expect(panel).toBeVisible();
   const header = await page.locator('.lia-dashboard-header').boundingBox();
   expect((await panel.boundingBox())!.y).toBeCloseTo(header!.height, 0);
+  // Two lines of commands, the rest a scroll away (owner, 2026-12-05): the history and the zoom,
+  // then the first commands; the panel no longer takes the text's room above the keyboard.
+  const lines = panel.locator('[data-format-lines]');
+  const shown = await lines.evaluate(node => ({
+    height: node.clientHeight,
+    scrolls: node.scrollHeight > node.clientHeight,
+    overflow: getComputedStyle(node).overflowY,
+  }));
+  expect(shown).toEqual({ height: 100, scrolls: true, overflow: 'auto' });
+  expect((await panel.boundingBox())!.height).toBeLessThan(200);
   await page.mouse.click(190, 680);
   await expect(panel).toBeVisible();
   await panel.getByRole('button', { name: 'Fermer', exact: true }).click();
@@ -578,7 +588,10 @@ test('restores an immutable native revision while history is open and edits the 
   await page.goto(`${origin}/fr/dashboard/writing/${id}`, { waitUntil: 'domcontentloaded' });
   const body = page.getByRole('textbox', { name: 'Contenu', exact: true });
   await expect(body).toBeVisible({ timeout: 60000 });
-  await body.click({ position: { x: 110, y: 110 } });
+  // In the middle of the text's column: at 1280×720 the companion, fixed at the window's
+  // bottom-left, covers the page's left edge (measured 2026-12-05 once the content's name joined
+  // the zoom's row and the page rose by its line). The click only gives the editor the keyboard.
+  await body.click({ position: { x: 360, y: 110 } });
   await page.keyboard.press('Control+Home');
   await page.keyboard.type('SAVED ');
   await expect.poll(() => writes.length, { timeout: 20000 }).toBe(1);
@@ -590,7 +603,7 @@ test('restores an immutable native revision while history is open and edits the 
   await expect(page.getByRole('button', { name: /^Version 3 ·/ })).toBeVisible();
   await page.getByRole('tab', { name: 'Éditer', exact: true }).click();
   await expect(body).toBeVisible({ timeout: 60000 });
-  await body.click({ position: { x: 110, y: 110 } });
+  await body.click({ position: { x: 360, y: 110 } });
   await page.keyboard.press('Control+Home');
   await page.keyboard.type('RESTORED ');
   await expect.poll(() => writes.length, { timeout: 20000 }).toBe(2);

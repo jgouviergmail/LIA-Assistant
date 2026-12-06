@@ -6,8 +6,9 @@ What must hold:
   by the SAME folding the CRM buckets on, so a fuzzy provider match can never
   put someone else's card (and someone else's addresses) under this name;
 - the card carries EVERYTHING the address book holds about the person — a card
-  showing two fields out of ten is a card the reader stops trusting — minus the
-  photo, which is an identity decision rather than a data one;
+  showing two fields out of ten is a card the reader stops trusting — but the
+  photo, which has a door of its own (owner request 2026-12-05) under the same
+  verified match;
 - a date the address book stores without a year keeps that year missing;
 - an absent connector and an empty address book are different answers.
 """
@@ -360,4 +361,72 @@ class TestBoundaries:
         patcher, client = _patched([_person()])
         with patcher:
             assert await fetch_contact_card(USER_ID, target_key="", search_name="x") is None
+        client.search_contacts.assert_not_awaited()
+
+
+def _photo_client(person: dict, photo: object | None):
+    """A contacts client finding `person`, and holding `photo` for it."""
+    import contextlib
+
+    client = SimpleNamespace(
+        search_contacts=AsyncMock(return_value={"results": [{"person": person}]}),
+        get_contact_photo=AsyncMock(return_value=photo),
+    )
+
+    @contextlib.asynccontextmanager
+    async def _open(category, user_id):
+        yield CategoryClient(client=client, connector_type=None)
+
+    return patch("src.domains.relations.providers.contacts.open_category_client", _open), client
+
+
+class TestPhoto:
+    """The photo has a door of its own (owner request 2026-12-05): the card's verified match,
+    then the photo its provider holds — never someone else's face, never a guess."""
+
+    async def test_reads_the_photo_of_the_verified_contact(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_photo
+
+        photo = SimpleNamespace(data=b"\x89PNG\r\n\x1a\n-image", mime_type="image/png")
+        person = {"resourceName": "people/c1", "names": [{"displayName": "Gérard Dupont"}]}
+        patcher, client = _photo_client(person, photo)
+        with patcher:
+            found = await fetch_contact_photo(
+                USER_ID, target_key="gerard dupont", search_name="Gérard"
+            )
+        client.get_contact_photo.assert_awaited_once_with("people/c1")
+        assert found is not None
+        assert (found.data, found.mime_type) == (photo.data, "image/png")
+
+    async def test_a_fuzzy_provider_match_shows_no_face(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_photo
+
+        person = {"resourceName": "people/c2", "names": [{"displayName": "Gérard Dupontel"}]}
+        patcher, client = _photo_client(person, SimpleNamespace(data=b"x", mime_type="image/png"))
+        with patcher:
+            found = await fetch_contact_photo(
+                USER_ID, target_key="gerard dupont", search_name="Gérard"
+            )
+        assert found is None
+        client.get_contact_photo.assert_not_awaited()
+
+    @pytest.mark.parametrize("resource", ["people/c3", ""])
+    async def test_a_record_without_photo_or_without_identity_has_none(self, resource: str) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_photo
+
+        person = {"resourceName": resource, "names": [{"displayName": "Gérard Dupont"}]}
+        patcher, client = _photo_client(person, None)
+        with patcher:
+            found = await fetch_contact_photo(
+                USER_ID, target_key="gerard dupont", search_name="Gérard"
+            )
+        assert found is None
+        assert client.get_contact_photo.await_count == (1 if resource else 0)
+
+    async def test_an_empty_name_asks_nothing(self) -> None:
+        from src.domains.relations.providers.contacts import fetch_contact_photo
+
+        patcher, client = _photo_client({}, None)
+        with patcher:
+            assert await fetch_contact_photo(USER_ID, target_key="", search_name="") is None
         client.search_contacts.assert_not_awaited()

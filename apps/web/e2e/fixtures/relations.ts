@@ -1,4 +1,5 @@
 import type { MockRoute } from './api-mock';
+import { gradientPng } from './gradient-png';
 
 /**
  * The card's own records on one line (owner request 2026-10-24), exactly as
@@ -324,5 +325,19 @@ export const relationsData: MockRoute[] = [
     // No connector here, so the card offers no call.
     url: /\/api\/v1\/connectors\?fresh=true$/,
     json: { connectors: [] },
+  },
+  {
+    // AFTER the catch-all (LIFO): the contact's photo the address book holds (owner request
+    // 2026-12-05). Gérard has one, a picture built on the spot; nobody else has any.
+    url: /\/api\/v1\/relations\/photo\?/,
+    handler: route => {
+      const name = new URL(route.request().url()).searchParams.get('name');
+      return name === 'Gérard Dupont'
+        ? route.fulfill({
+            contentType: 'image/png',
+            body: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]),
+          })
+        : route.fulfill({ status: 404, json: { detail: 'not_found' } });
+    },
   },
 ];

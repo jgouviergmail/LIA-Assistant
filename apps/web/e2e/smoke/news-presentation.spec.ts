@@ -124,7 +124,7 @@ for (const lng of ['en', 'fr', 'de', 'es', 'it', 'zh'] as const) {
     expect(clipped).toEqual([]);
     // No label of the views or of a filter runs out of its own control.
     const escapedLabels = await page
-      .locator('main [role="tab"], main [role="region"] button')
+      .locator('main [role="group"][data-cells] button, main [role="region"] button')
       .evaluateAll(controls =>
         controls
           .filter(control => {

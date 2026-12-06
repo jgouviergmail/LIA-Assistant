@@ -4,8 +4,9 @@ from collections.abc import Sequence
 
 from src.core.constants import NEWS_AI_ANSWER_MAX_BYTES
 from src.core.i18n_types import canonical_language
-from src.domains.news.ai.quotes import locate_quote
+from src.core.quote_location import locate_quote
 from src.domains.news.ai.schemas import (
+    NEWS_CONTEXT_DIMENSIONS,
     AdmittedNewsAnswer,
     NewsAIAnswer,
     NewsAIQuote,
@@ -109,7 +110,8 @@ def _allowed_kinds(snapshot: NewsAssistSnapshot) -> set[str]:
         allowed.add("explanation")
     if snapshot.action == NewsAssistKind.EXPLAIN:
         # What may follow is read from the words supplied; the public context needs pages.
-        allowed.add("outlook")
+        # The article decoded for the expert (2026-12-05) rests on its own words.
+        allowed.update(("outlook", "decoding"))
         if snapshot.web is not None and snapshot.web.sources:
             allowed.add("context")
     if snapshot.action == NewsAssistKind.COMPARE:
@@ -133,7 +135,7 @@ def _points(answer: NewsAIAnswer, snapshot: NewsAssistSnapshot) -> None:
             raise NewsAnswerRefused("news_ai_comparison_needs_sources")
         if point.kind == "context" and cited <= articles:
             raise NewsAnswerRefused("news_ai_context_needs_web_source")
-        if point.kind in ("reported", "explanation") and not cited & articles:
+        if point.kind in ("reported", "explanation", "decoding") and not cited & articles:
             raise NewsAnswerRefused("news_ai_point_needs_article")
 
 
@@ -166,6 +168,38 @@ def _matches(answer: NewsAIAnswer, snapshot: NewsAssistSnapshot) -> None:
         seen.add(identity)
 
 
+def _dimension(word: str | None) -> str | None:
+    """A dimension as listed; another word is ``other``, never a refusal of the answer."""
+    if word is None or not word.strip():
+        return None
+    folded = word.strip().lower()
+    return folded if folded in NEWS_CONTEXT_DIMENSIONS else "other"
+
+
+def with_named_dimensions(answer: NewsAIAnswer) -> NewsAIAnswer:
+    """The answer with every dimension spelled as listed (mechanically repaired, ADR-184).
+
+    Args:
+        answer: The validated answer.
+
+    Returns:
+        The same answer, each point's and insight's dimension one of
+        ``NEWS_CONTEXT_DIMENSIONS`` or none.
+    """
+    return answer.model_copy(
+        update={
+            "points": [
+                point.model_copy(update={"dimension": _dimension(point.dimension)})
+                for point in answer.points
+            ],
+            "insights": [
+                insight.model_copy(update={"dimension": _dimension(insight.dimension)})
+                for insight in answer.insights
+            ],
+        }
+    )
+
+
 async def validate_news_answer(
     answer: NewsAIAnswer, snapshot: NewsAssistSnapshot
 ) -> AdmittedNewsAnswer:
@@ -194,7 +228,7 @@ async def validate_news_answer(
         ):
             raise NewsAnswerRefused("news_ai_prose_language")
     return AdmittedNewsAnswer(
-        answer,
+        with_named_dimensions(answer),
         len(snapshot.evidence.documents),
         snapshot.evidence.total,
         tuple(document.scope for document in snapshot.evidence.documents),

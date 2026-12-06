@@ -191,7 +191,10 @@ describe('the listing', () => {
     expect(screen.queryByRole('button', { name: /^common\.filters(?!_)/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'media.stream.search_close' }));
     await screen.findByRole('button', { name: 'Le Film' });
-    expect(screen.getByRole('button', { name: 'common.search' })).toHaveFocus();
+    // No button asks the search (Enter does): the keyboard goes back to « Filters », never to the
+    // field where typing would begin.
+    expect(screen.queryByRole('button', { name: 'common.search' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^common\.filters(?!_)/ })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Action' })).toHaveAttribute('aria-pressed', 'true');
     expect(cinemaReads().at(-1)?.genres).toEqual([28]);
   });
@@ -313,11 +316,12 @@ describe('the listing', () => {
     );
   });
 
-  it('says when TMDB lists more than was read, and names the week of the releases', async () => {
+  it('says when TMDB lists more than was read, never the week the selection names', async () => {
     answerPage = () => cinemaPage({ view: 'this_week', complete: false });
     renderPanel('this_week');
     expect(await screen.findByText('media.cinema.cut')).toBeInTheDocument();
-    expect(screen.getByText(/^media\.cinema\.week/)).toHaveTextContent('"start":"25 nov."');
+    // « Releases of the week » says its week already (owner, 2026-12-05).
+    expect(screen.queryByText(/^media\.cinema\.week/)).toBeNull();
   });
 
   it('grows by pages and states how many it holds', async () => {

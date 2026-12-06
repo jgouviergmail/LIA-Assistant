@@ -280,3 +280,36 @@ change, the idle delay without renders), `useWritingSelection.test.tsx`, `Writin
 render per keystroke), `native-editor.test.ts`, `native-open.test.ts` (the semantic copy unnamed);
 in the browser, `e2e/smoke/writing-proposal.spec.ts` (revisions on the page) and
 `e2e/smoke/writing-native.spec.ts` (a heading outlined, never words, one document named).
+
+## The Format panel on a phone, and the content's header on the zoom's row amendment — 2026-12-05
+
+Owner requests: « on a phone, arrange the Format buttons more aesthetically », then « no need to
+show the sections' titles, they cost height; centre the Insert buttons », and, on a computer,
+« Content and its label (no capital) side by side, left-aligned, on the zoom's row ».
+
+- **A Word document's Format panel on a phone** (`WordFormatBar.PhoneFormat`) lays its commands
+  in rows of cells of one size across the panel: the text's eight (four on the narrowest phone),
+  its three lists, the paragraph's six, its two lists, then the insertions, centred. The groups
+  are named for the ear alone (a visible caption took the panel's height). The history and the
+  zoom run across the panel's top, history at the start, zoom at the end, a line under them; every
+  command is a 40 px target. A Markdown or text document's panel is one grid of equal cells (two
+  rows of seven).
+- **On a computer, a Word document's header joins the zoom's row** (`WritingToolbarLead`): the
+  content's name and its saving state side by side at the row's start, read as one phrase (the
+  state starts in lower case), the history and the zoom keeping the bar's middle where it is wide
+  enough. A phone keeps the header above its page.
+
+Evidence: `WritingEditorTools.test.tsx`, `WordFormatBar` tests; in the browser
+`e2e/smoke/writing-native.spec.ts` (the phone's panel).
+
+## A phone's Format panel shows two lines amendment — 2026-12-05 (b)
+
+Owner request: « format a trop de hauteur … entre le menu de format et le clavier, il ne me reste
+qu'une toute petite bande de visibilité sur le texte. Je propose que format n'affiche que deux
+lignes et que cela soit scrollable. » On a phone the Format panel's commands stand in a region two
+lines of 40 px tall (`WritingToolSlot`, `data-format-lines`, 100 px with the room that keeps a
+focus ring whole), the rest a scroll away; in the native editor those two lines are the history
+and the zoom, then the first commands (their divider tightened to 6 px). The other panels keep
+their height.
+
+Evidence: `writing-native.spec.ts` (the region 100 px tall and scrolling, the panel under 200 px).

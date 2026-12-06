@@ -8,6 +8,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import { fireEvent, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import type { CalendarEvent, CalendarSearchAnswer } from '@/lib/workbench/types';
 
@@ -43,7 +44,13 @@ const ANSWER: CalendarSearchAnswer = {
   truncated: false,
 };
 
-function Screen({ calendarIds = ['primary', 'team'] }: { calendarIds?: readonly string[] }) {
+function Screen({
+  calendarIds = ['primary', 'team'],
+  onSwipe,
+}: {
+  calendarIds?: readonly string[];
+  onSwipe?: (event: CalendarEvent) => Promise<unknown>;
+}) {
   const searching = useCalendarSearch(calendarIds);
   return (
     <>
@@ -54,6 +61,7 @@ function Screen({ calendarIds = ['primary', 'team'] }: { calendarIds?: readonly 
         searching={searching}
         hrefOf={event => `/open/${event.id}`}
         linkRef={() => undefined}
+        onSwipe={onSwipe}
       >
         <p>the view</p>
       </SearchOrView>
@@ -173,5 +181,28 @@ describe('searching the calendars', () => {
     expect(await screen.findByText('workbench.calendar.search_none')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /retry|try again/i })).not.toBeInTheDocument();
     expect(api.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('a found event a finger slides aside (owner request 2026-12-05)', () => {
+  beforeEach(() => {
+    api.get.mockReset();
+    api.get.mockResolvedValue(ANSWER);
+  });
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('asks its delete when slid %s', async (_way, by) => {
+    const onSwipe = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(<Screen onSwipe={onSwipe} />);
+    search('budget');
+    const link = await screen.findByRole('link', { name: /Budget review/ });
+
+    slideFinger(link.closest('[data-swipe-surface]') as HTMLElement, SLIDE_START.x + by);
+
+    await waitFor(() =>
+      expect(onSwipe).toHaveBeenCalledWith(expect.objectContaining({ id: 'e1' }))
+    );
   });
 });

@@ -31,13 +31,15 @@ export async function PersonalContextSection({ lng }: { lng: string }) {
       className="landing-section scroll-mt-24 py-12 sm:py-20"
     >
       <div className="mx-auto max-w-6xl gutter-page">
-        <div>
-          <h2 id="personal-context-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
+        {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+        <div className="text-center">
+          <h2
+            id="personal-context-title"
+            className="text-3xl font-bold tracking-tight mobile:text-4xl"
+          >
             {t('landing.context.title')}
           </h2>
-          <p className="mt-4 leading-7 text-muted-foreground">
-            {t('landing.context.sub')}
-          </p>
+          <p className="mt-4 leading-7 text-muted-foreground">{t('landing.context.sub')}</p>
         </div>
         <dl className="mt-8 grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
           {CONTEXT_SOURCES.map(({ key, icon: Icon }) => (

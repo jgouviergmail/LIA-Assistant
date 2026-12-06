@@ -23,6 +23,7 @@ import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { keepShot } from '../fixtures/evidence';
+import { slideFinger } from '../fixtures/touch';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import { theatreWorkspace } from '../fixtures/training';
 import { EARLIER_GOAL, REVIEW_OVERALL, reviewAttempt } from '../fixtures/theatre-review';
@@ -791,9 +792,13 @@ const NIGHT_ROWS: typeof ROWS = ROWS.map(row => ({
 }));
 
 /**
- * Owner adjustments (2026-11-27), measured: beside the open message and on a phone a row is drawn
- * alike — what it carries before the sender, its time before its day, its delete and its « ⋮ »
- * at the end of the first line, centred on that time, whatever the label says.
+ * Owner adjustments (2026-11-27), measured: beside the open message a row carries what it says of
+ * itself before the sender, its time before its day, its delete and its « ⋮ » at the end of the
+ * first line, centred on that time, whatever the label says. A phone draws its own row (owner,
+ * 2026-12-05), as the inbox analysis draws a mail: the name over its address, the time over its
+ * day beside them, then the « ⋮ » centred on them, every act in it, the delete included (owner,
+ * 2026-12-05 evening: a slide of the row is the quick one); what the row says of itself opens the
+ * subject's line, which reads to the row's edge under it.
  */
 for (const sample of [
   { width: 1280, theme: 'light' },
@@ -806,6 +811,7 @@ for (const sample of [
     mockApi,
   }) => {
     await page.setViewportSize({ width: sample.width, height: 900 });
+    const phone = sample.width < 640;
     await page.clock.setFixedTime(PARIS_NIGHT);
     await prepareTheme(page, sample.theme);
     await authenticate({ timezone: 'Europe/Paris' });
@@ -820,12 +826,20 @@ for (const sample of [
       const line = rowOf(page, subject);
       await expect(line.locator('time')).toHaveText(label);
       const time = await boxOf(line.locator('time'));
-      const drop = await boxOf(line.getByRole('button', { name: `Delete: ${subject}` }));
       const menu = await boxOf(line.getByRole('button', { name: `Actions: ${subject}` }));
-      expect(Math.abs(middleOf(drop) - middleOf(time))).toBeLessThanOrEqual(2);
+      // The « ⋮ » on the first line, centred on the time, at every width.
       expect(Math.abs(middleOf(menu) - middleOf(time))).toBeLessThanOrEqual(2);
-      expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
-      expect(drop.x + drop.width).toBeLessThanOrEqual(menu.x);
+      if (phone) {
+        // On a phone the delete is in the « ⋮ »: no square beside it.
+        await expect(line.getByRole('button', { name: `Delete: ${subject}` })).toBeHidden();
+        expect(time.x + time.width).toBeLessThanOrEqual(menu.x);
+      } else {
+        // Wider, the delete stays beside the « ⋮ », centred on the time too.
+        const drop = await boxOf(line.getByRole('button', { name: `Delete: ${subject}` }));
+        expect(Math.abs(middleOf(drop) - middleOf(time))).toBeLessThanOrEqual(2);
+        expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
+        expect(drop.x + drop.width).toBeLessThanOrEqual(menu.x);
+      }
       // The label never takes the sender's place: at 320 px yesterday's left it none.
       const who = await boxOf(line.getByText(sender, { exact: true }).locator('xpath=..'));
       expect(who.width).toBeGreaterThanOrEqual(40);
@@ -835,10 +849,24 @@ for (const sample of [
     const row = rowOf(page, 'Committee agenda for Thursday');
     const files = await boxOf(row.getByRole('img', { name: 'Has attachments' }));
     const star = await boxOf(row.getByRole('img', { name: 'Starred' }));
-    const sender = await boxOf(row.getByText('Camille Martin'));
+    // Before the sender on its line; on a phone, before the subject on the subject's line.
+    const beside = await boxOf(
+      phone ? row.getByText('Committee agenda for Thursday') : row.getByText('Camille Martin')
+    );
     expect(files.x + files.width).toBeLessThanOrEqual(star.x);
-    expect(star.x + star.width).toBeLessThanOrEqual(sender.x);
-    expect(Math.abs(middleOf(files) - middleOf(sender))).toBeLessThanOrEqual(3);
+    expect(star.x + star.width).toBeLessThanOrEqual(beside.x);
+    expect(Math.abs(middleOf(files) - middleOf(beside))).toBeLessThanOrEqual(3);
+    if (phone) {
+      // The unread dot stands in the row's margin, 10 px clear of the name (owner, 2026-12-05).
+      const name = await boxOf(row.getByText('Camille Martin'));
+      const dot = await row.evaluate(element => {
+        const mark = element.querySelector('span.rounded-full.bg-primary');
+        const box = mark?.getBoundingClientRect();
+        return box ? { x: box.x, width: box.width } : null;
+      });
+      if (dot) expect(name.x - (dot.x + dot.width)).toBeGreaterThanOrEqual(9);
+      await keepShot(page, `mail-phone-row-${sample.width}-${sample.theme}.png`);
+    }
 
     // A message of an earlier day tells its time, then its day.
     await expect(rowOf(page, 'Re: Mountain weekend').locator('time')).toHaveText(
@@ -896,12 +924,16 @@ for (const sample of [
     expect(boxes[2].x + boxes[2].width).toBeLessThanOrEqual(files.x + 0.5);
     // On the sender's line where it leaves the sender room, else on a line of their own before
     // it: five marks never squeeze the name out (at 320 px it was gone, 59 px at 390 px, 19 px
-    // beside the open message at 1280 px, 2026-12-03).
+    // beside the open message at 1280 px, 2026-12-03). A phone's row gives the name its whole
+    // line and opens the subject's line with them (owner, 2026-12-05).
     expect(sender.width).toBeGreaterThanOrEqual(64);
+    const subject = await boxOf(first.getByText('Committee agenda for Thursday'));
     for (const box of boxes) {
       const sameLine = Math.abs(middleOf(box) - middleOf(sender)) <= 3;
       const lineBefore = box.y + box.height <= sender.y + 1;
-      expect(sameLine || lineBefore).toBe(true);
+      const subjectLine =
+        sample.width < 640 && Math.abs(middleOf(box) - middleOf(subject)) <= 3 && box.x < subject.x;
+      expect(sameLine || lineBefore || subjectLine).toBe(true);
     }
     await expect(
       rowOf(page, 'Minutes — sprint review 22').getByRole('img', {
@@ -990,10 +1022,16 @@ for (const width of [390, 320, 1280]) {
     const who = await boxOf(line.getByText('Camille Martin', { exact: true }));
     const what = await boxOf(line.getByText(subject, { exact: true }));
     const time = await boxOf(line.locator('time'));
-    const drop = await boxOf(line.getByRole('button', { name: `Delete: ${subject}` }));
+    // From `sm` the delete stands among the row's acts; a phone keeps it in the row's « ⋮ »
+    // (owner, 2026-12-05: its row slides to delete it).
+    const acts = await boxOf(
+      width < 640
+        ? line.getByRole('button', { name: `Actions: ${subject}` })
+        : line.getByRole('button', { name: `Delete: ${subject}` })
+    );
     // In full: the subject stands on its own line under the sender, the time before the acts.
     expect(what.y).toBeGreaterThanOrEqual(who.y + who.height - 1);
-    expect(time.x + time.width).toBeLessThanOrEqual(drop.x);
+    expect(time.x + time.width).toBeLessThanOrEqual(acts.x);
     await expectNoOverflow(page, `rows in full at ${width}px`);
   });
 }
@@ -1123,6 +1161,53 @@ for (const sample of [
     await expect(sample.mark ? act : mark).toBeHidden();
   });
 }
+
+/**
+ * On a phone a row's delete is in its « ⋮ », and a slide of the row, either way, is the quick one
+ * (owner, 2026-12-05): past a third of the row the mail goes to the trash and the row leaves; a
+ * short slide comes back, opening and deleting nothing. A real finger: Chromium's touch input.
+ */
+test.describe('on a phone, a slide of a mail', () => {
+  test.use({ hasTouch: true });
+
+  test('either way puts it in the trash, a short one doing nothing', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    const played = await playTheApi(mockApi);
+    await page.goto('/en/dashboard/tools/mail');
+    await waitForHydration(page, 'a[data-mail-row]');
+
+    const first = rowOf(page, 'Committee agenda for Thursday');
+    await first.getByRole('button', { name: 'Actions: Committee agenda for Thursday' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await slideFinger(page, first, -60);
+    await expect(first).toBeVisible();
+    await expect(first.locator('[data-swipe-surface]')).not.toHaveAttribute('style', /translateX/);
+    expect(played.moves).toEqual([]);
+    expect(new URL(page.url()).searchParams.get('id')).toBeNull();
+
+    await slideFinger(page, first, -160);
+    await expect.poll(() => played.moves.length).toBe(1);
+    expect(played.moves[0]).toMatchObject({ message_ids: ['m1'], to: 'system:trash' });
+    await expect(page.getByText('Committee agenda for Thursday', { exact: true })).toHaveCount(0);
+
+    const second = rowOf(page, 'Your October statement is available');
+    await slideFinger(page, second, 160);
+    await expect.poll(() => played.moves.length).toBe(2);
+    expect(played.moves[1]).toMatchObject({ message_ids: ['m2'], to: 'system:trash' });
+    await expect(
+      page.getByText('Your October statement is available', { exact: true })
+    ).toHaveCount(0);
+    expect(new URL(page.url()).searchParams.get('id')).toBeNull();
+    await expectNoOverflow(page, 'the mail list after two slides');
+  });
+});
 
 test('a selection is trashed and what could not be is said', async ({
   page,
@@ -1816,17 +1901,18 @@ test('a row’s menu on a phone says what it does, not which message again', asy
 
   await page.goto('/en/dashboard/tools/mail');
   await waitForHydration(page, 'a[data-mail-row]');
-  // The delete stays beside the « ⋮ », one tap away; the menu names the others in words.
+  // The delete joined the « ⋮ » (owner, 2026-12-05: the row slides to delete it): the row
+  // draws no delete of its own, and the menu names every act in words, the delete among them.
   await expect(
     rowOf(page, 'Committee agenda for Thursday').getByRole('button', {
       name: 'Delete: Committee agenda for Thursday',
     })
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.getByRole('button', { name: 'Actions: Committee agenda for Thursday' }).click();
 
   const lines = await page.getByRole('menuitem').allTextContents();
   expect(lines).toContain('Archive');
-  expect(lines).not.toContain('Delete');
+  expect(lines).toContain('Delete');
   expect(lines.filter(line => line.includes('Committee agenda'))).toEqual([]);
 });
 
@@ -2391,13 +2477,17 @@ for (const width of [390, 360]) {
     await expectSameCentre(images, frame);
     await expectSameEnd(original, frame);
     await expectUnder(answers, text);
-    // Owner request (2026-11-06): where the page ends, one answer per line, the whole width.
+    // Where the page ends, the same three glyphs as above the message, side by side in one
+    // frame as tall (owner, 2026-12-05; one answer per line since 2026-11-06).
     const ending = reader.getByRole('group', { name: 'Answer the message' }).last();
-    await expectStackedWhole(
+    await expectOnOneLine(
       ending.getByRole('button', { name: 'Reply', exact: true }),
       ending.getByRole('button', { name: 'Reply all' }),
       ending.getByRole('button', { name: 'Forward' })
     );
+    const [top, foot] = [await boxOf(answers), await boxOf(ending)];
+    expect(Math.abs(top.height - foot.height), 'the two bars as tall').toBeLessThanOrEqual(1);
+    expect(Math.abs(top.width - foot.width), 'the two bars as wide').toBeLessThanOrEqual(1);
     await expect(reader.getByRole('navigation', { name: 'Answer the message' })).toBeHidden();
     await expectInside(reader, reader.getByRole('button', { name: 'More actions' }));
     await expectNoOverflow(page, `the message at ${width}px`);

@@ -20,7 +20,7 @@ import { MessageSquarePlus, MessageSquareText, Settings } from '@/lib/icons';
 
 import { SmsArchiveErasure } from '@/components/sms/SmsArchiveErasure';
 import { SmsArchiveSection } from '@/components/sms/SmsArchiveSection';
-import { SmsArchiveActions } from '@/components/sms/SmsArchiveActions';
+import { SmsArchiveActions, SmsArchiveViews } from '@/components/sms/SmsArchiveActions';
 import { SmsBlockedSenders } from '@/components/sms/SmsBlockedSenders';
 import { SmsComposeDialog } from '@/components/sms/SmsComposeDialog';
 import { SmsConfirmation } from '@/components/sms/SmsConfirmation';
@@ -40,7 +40,7 @@ import { publishApplicationResources } from '@/lib/application-resources';
 import { settingsSectionHref } from '@/lib/settings-sections';
 import { smsAvailable, smsSendingAvailable } from '@/lib/sms/availability';
 import { accountTimezone } from '@/lib/account-timezone';
-import type { SmsSendingStatus } from '@/types/sms';
+import type { SmsArchiveMode, SmsSendingStatus } from '@/types/sms';
 
 /** A link's `?to=`: one number in E.164, prefilled in « New SMS » — never sent by itself. */
 const LINK_LINE = /^\+[1-9]\d{6,14}$/;
@@ -52,6 +52,8 @@ export interface SmsHeading {
   primary: ReactNode;
   /** The re-read of the list, when the page offers it. */
   refresh: ReactNode;
+  /** « By day » and « By sender », right of the re-reads (owner, 2026-12-05). */
+  views: ReactNode;
 }
 
 export function SmsWorkspace({
@@ -75,20 +77,34 @@ export function SmsWorkspace({
   const status = sending.status.data;
   const to = useLinkedLine();
   const [composing, setComposing] = useState(to !== null);
+  // The archive's grouping, toggled from the header (owner, 2026-12-05).
+  const [archiveMode, setArchiveMode] = useState<SmsArchiveMode>('day');
   // The page's acts need the section offered and an account to act for.
   const account = offered ? owner : undefined;
   const primary = account ? (
     <NewSmsAction lng={lng} status={status} onOpen={() => setComposing(true)} />
   ) : null;
+  // On a frame's header row (« Tools ») the re-reads are squares, as every tool's « Refresh ».
   const refresh = account ? (
-    <SmsArchiveActions onRefresh={() => publishApplicationResources(account, new Set(['sms']))} />
+    <SmsArchiveActions
+      compact={Boolean(heading)}
+      onRefresh={() => publishApplicationResources(account, new Set(['sms']))}
+    />
+  ) : null;
+  const views = account ? (
+    <SmsArchiveViews mode={archiveMode} onChange={setArchiveMode} compact={Boolean(heading)} />
   ) : null;
   return (
     <SmsSendingProvider value={status}>
       <div className="min-w-0 space-y-6">
-        <SmsHead lng={lng} heading={heading} primary={primary} refresh={refresh} />
+        <SmsHead lng={lng} heading={heading} primary={primary} refresh={refresh} views={views} />
         {offered ? (
-          <SmsViews key={owner ?? 'signed-out'} lng={lng} />
+          <SmsViews
+            key={owner ?? 'signed-out'}
+            lng={lng}
+            mode={archiveMode}
+            onModeChange={setArchiveMode}
+          />
         ) : (
           config && <EmptyState icon={MessageSquareText} description={t('sms.not_offered')} />
         )}
@@ -121,14 +137,16 @@ function SmsHead({
   heading,
   primary,
   refresh,
+  views,
 }: {
   lng: Language;
   heading: ((parts: SmsHeading) => ReactNode) | undefined;
   primary: ReactNode;
   refresh: ReactNode;
+  views: ReactNode;
 }) {
   const { t } = useTranslation(lng, 'translation');
-  if (heading) return <>{heading({ title: t('sms.title'), primary, refresh })}</>;
+  if (heading) return <>{heading({ title: t('sms.title'), primary, refresh, views })}</>;
   return (
     <SectionHeader
       level={1}
@@ -140,6 +158,7 @@ function SmsHead({
           <div className="flex flex-wrap items-center gap-2">
             {primary}
             {refresh}
+            {views}
           </div>
         ) : null
       }
@@ -177,7 +196,15 @@ function NewSmsAction({
   );
 }
 
-function SmsViews({ lng }: { lng: Language }) {
+function SmsViews({
+  lng,
+  mode,
+  onModeChange,
+}: {
+  lng: Language;
+  mode: SmsArchiveMode;
+  onModeChange: (mode: SmsArchiveMode) => void;
+}) {
   const { t } = useTranslation(lng, 'translation');
   const { user } = useAuth();
   const blocked = useSmsBlockedSenders();
@@ -198,12 +225,13 @@ function SmsViews({ lng }: { lng: Language }) {
         value={{
           busy: actions.busy,
           request: scope => {
-            if ('message_ids' in scope) void actions.eraseMessage(scope.message_ids[0]);
-            else void actions.propose('sms_messages.delete', scope);
+            // One message settles when it is erased: a slid row waits for it (2026-12-05).
+            if ('message_ids' in scope) return actions.eraseMessage(scope.message_ids[0]);
+            void actions.propose('sms_messages.delete', scope);
           },
         }}
       >
-        <SmsArchiveSection lng={lng} />
+        <SmsArchiveSection lng={lng} mode={mode} onModeChange={onModeChange} />
       </SmsErasureProvider>
       <SmsBlockedSenders blocked={blocked} actions={actions} />
       <SmsArchiveErasure actions={actions} timezone={accountTimezone(user)} />

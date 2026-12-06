@@ -71,8 +71,13 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.search),
 }));
 vi.mock('@/hooks/useMediaQuery', () => ({
+  // A maximum width asks whether the screen is a phone: the opposite of « desktop » here.
   useMediaQuery: (query: string) =>
-    query === '(min-width: 1280px)' ? media.sideBySide : media.desktop,
+    query === '(min-width: 1280px)'
+      ? media.sideBySide
+      : query.startsWith('(max-width')
+        ? !media.desktop
+        : media.desktop,
 }));
 vi.mock('@/hooks/useAppConfig', async importOriginal => ({
   ...(await importOriginal<typeof import('@/hooks/useAppConfig')>()),

@@ -20,7 +20,7 @@ describe('catalog hints derive their count from the catalog', () => {
       const t = vi.fn((key: string, options?: Record<string, unknown>) =>
         typeof options?.count === 'number' ? `${options.count} cards` : key
       );
-      render(<ChapterSection t={t} chapter={chapter} reverse={false} visual={null} />);
+      render(<ChapterSection t={t} chapter={chapter} visual={null} />);
       expect(screen.getByText(`${chapter.catalog.length} cards`)).toBeInTheDocument();
       expect(t).toHaveBeenCalledWith(`landing.chapters.${chapter.key}.catalog_hint`, {
         count: chapter.catalog.length,

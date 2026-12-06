@@ -10,9 +10,10 @@
  * doctrine: verbs return `{ ok }`, never leave state to a post-await read).
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-import { apiClient } from '@/lib/api-client';
+import { ApiError, apiClient } from '@/lib/api-client';
+import { AuthContext } from '@/lib/auth';
 import { relationReadEndpoint, relationQuerySeparator } from '@/lib/relations-routing';
 import { useApiMutation } from '@/hooks/useApiMutation';
 import { useApplicationAccountQuery } from '@/hooks/useApplicationAccountQuery';
@@ -304,8 +305,8 @@ export interface ContactValue {
  * omission: names, emails, phones, postal addresses, birthday, biography and
  * organization come from all three providers; `relations`, `links`,
  * `important_dates` and `messaging` exist only on Google, and come back empty
- * elsewhere. The photo is deliberately absent — a third party's likeness is an
- * identity decision, not a data-completeness one.
+ * elsewhere. The photo is not carried here: it has a door of its own
+ * (`GET /relations/photo`, `useRelationPhoto`), owner decision 2026-12-05.
  */
 export interface ContactCard {
   display_name: string;
@@ -762,4 +763,55 @@ export function useRelationDebrief(
     building: building || data?.status === 'building',
     rebuild: useCallback(() => run(true), [run]),
   };
+}
+
+/**
+ * The photos asked during this page's life, by account and name: each asked once and kept in
+ * memory alone (the API answers `no-store`). A failure other than « no photo » leaves the entry,
+ * so the next avatar to show that person asks again.
+ */
+const relationPhotos = new Map<string, Promise<string | null>>();
+
+function readRelationPhoto(key: string, name: string): Promise<string | null> {
+  const known = relationPhotos.get(key);
+  if (known) return known;
+  const read = apiClient.getBlob('/relations/photo', { params: { name } }).then(
+    // Only a picture is a face: anything else is no photo.
+    blob => (blob.type.startsWith('image/') ? URL.createObjectURL(blob) : null),
+    (error: unknown) => {
+      if (!(error instanceof ApiError && error.status === 404)) relationPhotos.delete(key);
+      return null;
+    }
+  );
+  relationPhotos.set(key, read);
+  return read;
+}
+
+/**
+ * The contact's photo of one relationship (owner request 2026-12-05), or null: the initials stay.
+ *
+ * Asked once its avatar is on screen (`visible`), through the API as a blob — no provider address
+ * reaches the page — and kept for the page's life: a list scrolled back and forth asks each photo
+ * once, a card and its detail share it. No photo, no contacts connector, a refusal: nothing is
+ * said, the initials are the answer.
+ *
+ * @param name - The relationship as the CRM displays it.
+ * @param visible - Its avatar is on screen.
+ */
+export function useRelationPhoto(name: string, visible: boolean): string | null {
+  // Read without demanding a session: an avatar drawn outside one (a preview) keeps its initials.
+  const owner = useContext(AuthContext)?.user?.id;
+  const key = owner ? JSON.stringify([owner, name]) : null;
+  const [shown, setShown] = useState<{ key: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!key || !visible) return;
+    let live = true;
+    void readRelationPhoto(key, name).then(url => {
+      if (live) setShown({ key, url });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, name, visible]);
+  return shown?.key === key ? shown.url : null;
 }

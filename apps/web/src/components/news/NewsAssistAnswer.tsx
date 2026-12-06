@@ -8,11 +8,14 @@
  * - « the essentials » (a digest): a briefing — one line per sentence, beside the picture of
  *   the article the point rests on, with the sources it names;
  * - « in brief »: the article's facts and figures, as a list;
- * - « explain »: three parts — the subject's context (what public searches found around it,
- *   each point naming the page it comes from, opened outside LIA), what the article says,
- *   and where it may lead — then one sentence on what became of the research. In the first
- *   and the last, what the MODEL adds of its own (what it knows, the scenarios it foresees)
- *   stands apart from what is quoted, in a frame that says whose words these are;
+ * - « explain » (the owner's method, 2026-12-05): three parts — the subject's context, by
+ *   the dimension each piece tells (history, politics, the economy…: what public searches found
+ *   around it, each point naming the page it comes from, opened outside LIA); the information
+ *   itself, said plainly for a newcomer, as the article states it, then decoded for the expert;
+ *   and where it may lead — then one sentence on what became of the research. What the MODEL
+ *   adds of its own (what it knows, its reading between the lines, the consequences and
+ *   scenarios it foresees, what to follow, its expert view) stands apart from what is quoted,
+ *   in a frame that says whose words these are;
  * - a comparison: its points under what the sources agree on, where they differ and what one
  *   leaves out;
  * - an answer to a question: its paragraphs.
@@ -37,26 +40,48 @@ import {
   BrainCircuit,
   CheckCheck,
   CircleOff,
+  Coins,
+  Cpu,
   ExternalLink,
+  FlaskConical,
+  Gavel,
   Globe,
+  Globe2,
+  History,
+  Landmark,
+  Layers,
+  Leaf,
   Lightbulb,
   Newspaper,
+  Palette,
   Quote,
+  ScanSearch,
   Split,
   Telescope,
+  Users,
   type LucideIcon,
 } from '@/lib/icons';
 import {
   assistUsage,
+  contextByDimension,
   explanationParts,
-  openableUrl,
+  informationBlocks,
   pointsByKind,
   quotedArticles,
   quotedPages,
+  type NewsExplanationGroup,
   type NewsExplanationPart,
+  type NewsInformationBlock,
 } from '@/lib/news/assist';
 import { newsArticleHref } from '@/lib/news/navigation';
-import type { NewsAIInsight, NewsAIPoint, NewsAIQuote, NewsAssistView } from '@/types/news';
+import { openableUrl } from '@/lib/web-address';
+import type {
+  NewsAIInsight,
+  NewsAIPoint,
+  NewsAIQuote,
+  NewsAssistView,
+  NewsContextDimension,
+} from '@/types/news';
 import { NewsBriefPoint } from './NewsBriefPoint';
 
 const KIND_ICONS: Record<NewsAIPoint['kind'], LucideIcon> = {
@@ -65,6 +90,7 @@ const KIND_ICONS: Record<NewsAIPoint['kind'], LucideIcon> = {
   omission: CircleOff,
   reported: Quote,
   explanation: Lightbulb,
+  decoding: ScanSearch,
   context: Globe,
   outlook: Telescope,
 };
@@ -73,6 +99,33 @@ const PART_ICONS: Record<NewsExplanationPart, LucideIcon> = {
   context: Globe,
   outlook: Telescope,
 };
+const DIMENSION_ICONS: Record<NewsContextDimension, LucideIcon> = {
+  historical: History,
+  political: Landmark,
+  geopolitical: Globe2,
+  economic: Coins,
+  social: Users,
+  technological: Cpu,
+  scientific: FlaskConical,
+  legal: Gavel,
+  environmental: Leaf,
+  cultural: Palette,
+  other: Layers,
+};
+const BLOCK_ICONS: Record<NewsInformationBlock, LucideIcon> = {
+  plain: Lightbulb,
+  reported: Quote,
+  decoding: ScanSearch,
+};
+/** The model's own words, in their reading order whatever order it wrote them in. */
+const INSIGHT_ORDER: readonly NewsAIInsight['kind'][] = [
+  'knowledge',
+  'between_lines',
+  'impact',
+  'scenario',
+  'to_watch',
+  'expert_view',
+];
 const CHIP =
   'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -303,7 +356,7 @@ function Facts({ value, lng, passages }: LayoutProps) {
  */
 function Insights({ items }: { items: readonly NewsAIInsight[] }) {
   const { t } = useTranslation();
-  const kinds = [...new Set(items.map(item => item.kind))];
+  const kinds = INSIGHT_ORDER.filter(kind => items.some(item => item.kind === kind));
   return (
     <>
       {kinds.map(kind => (
@@ -386,22 +439,125 @@ function WebNote({ value, quoted }: { value: NewsAssistView; quoted: boolean }) 
   );
 }
 
-/** « Explain »: the subject's context, what the article says, and where it may lead. */
-function Explanation(layout: LayoutProps) {
+/** A part's sub-heading: a dimension of the context, a block of the information. */
+function SubHeading({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
+  return (
+    <h5 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <Icon className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+      {title}
+    </h5>
+  );
+}
+
+/** Points, then what the model adds of its own to them. */
+function Pieces({
+  points,
+  insights = [],
+  ...layout
+}: LayoutProps & { points: readonly NewsAIPoint[]; insights?: readonly NewsAIInsight[] }) {
+  return (
+    <>
+      {points.length > 0 ? (
+        <ul className="space-y-3">
+          {points.map((point, index) => (
+            <Point key={index} point={point} {...layout} />
+          ))}
+        </ul>
+      ) : null}
+      {insights.length > 0 ? <Insights items={insights} /> : null}
+    </>
+  );
+}
+
+/** Points under a sub-heading, then what the model adds of its own to them. */
+function SubGroup({
+  icon,
+  title,
+  plain = false,
+  ...pieces
+}: LayoutProps & {
+  icon: LucideIcon;
+  title: string;
+  points: readonly NewsAIPoint[];
+  insights?: readonly NewsAIInsight[];
+  /** Said for a newcomer: set on a tinted ground, read first. */
+  plain?: boolean;
+}) {
+  return (
+    <div className={plain ? 'space-y-2 rounded-lg bg-primary/5 px-3 py-2.5' : 'space-y-2'}>
+      <SubHeading icon={icon} title={title} />
+      <Pieces {...pieces} />
+    </div>
+  );
+}
+
+/**
+ * One part of an explanation: the context by its dimensions, the information in its blocks
+ * with the model's reading between the lines, the outlook with the model's own views.
+ */
+function ExplanationPart({ group, ...layout }: LayoutProps & { group: NewsExplanationGroup }) {
   const { t } = useTranslation();
+  const Icon = PART_ICONS[group.part];
+  let body;
+  if (group.part === 'context') {
+    const dimensions = contextByDimension(group.points, group.insights);
+    // « Other angles » is other than a named dimension: a context naming none (an answer
+    // written before 2026-12-05) reads as it did, without a sub-heading.
+    body = dimensions.some(({ dimension }) => dimension !== 'other') ? (
+      dimensions.map(dimension => (
+        <SubGroup
+          key={dimension.dimension}
+          icon={DIMENSION_ICONS[dimension.dimension]}
+          title={t(`news.ai.dimensions.${dimension.dimension}`)}
+          points={dimension.points}
+          insights={dimension.insights}
+          {...layout}
+        />
+      ))
+    ) : (
+      <Pieces points={group.points} insights={group.insights} {...layout} />
+    );
+  } else if (group.part === 'article') {
+    body = (
+      <>
+        {informationBlocks(group.points).map(block => (
+          <SubGroup
+            key={block.block}
+            icon={BLOCK_ICONS[block.block]}
+            title={t(`news.ai.explanation.${block.block}`)}
+            points={block.points}
+            plain={block.block === 'plain'}
+            {...layout}
+          />
+        ))}
+        {group.insights.length > 0 ? <Insights items={group.insights} /> : null}
+      </>
+    );
+  } else {
+    body = <Pieces points={group.points} insights={group.insights} {...layout} />;
+  }
+  return (
+    <section className="space-y-3">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        {t(`news.ai.parts.${group.part}`)}
+      </h4>
+      {body}
+    </section>
+  );
+}
+
+/**
+ * « Explain »: the subject's context by its dimensions, the information said plainly then
+ * decoded, and where it may lead (the owner's method, 2026-12-05).
+ */
+function Explanation(layout: LayoutProps) {
   const answer = layout.value.answer;
   const parts = explanationParts(answer?.points ?? [], answer?.insights ?? []);
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {parts.map(group => (
-        <Group
-          key={group.part}
-          icon={PART_ICONS[group.part]}
-          title={t(`news.ai.parts.${group.part}`)}
-          points={group.points}
-          insights={group.insights}
-          {...layout}
-        />
+        <ExplanationPart key={group.part} group={group} {...layout} />
       ))}
       {/* Whether a PAGE was quoted: the model's own words on the context quote none. */}
       <WebNote

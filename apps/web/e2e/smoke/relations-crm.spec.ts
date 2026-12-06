@@ -9,6 +9,8 @@
  * `?intent=` (ADR-173).
  */
 import { test, expect, openListFilters, type MockRoute } from '../fixtures';
+import { keepShot } from '../fixtures/evidence';
+import { gradientPng } from '../fixtures/gradient-png';
 
 const NAME = 'Gérard Dupont';
 
@@ -195,6 +197,19 @@ function buildRoutes(relations = OVERVIEW.relations) {
     { url: '**/api/v1/relations/overview-scope', method: 'GET', json: OVERVIEW_SCOPE },
     { url: '**/api/v1/relations/overview-scope', method: 'PUT', json: OVERVIEW_SCOPE },
     { url: '**/api/v1/relations/*/context', method: 'GET', json: CONTEXT },
+    {
+      // AFTER the catch-all (LIFO): the photo the address book holds (owner request
+      // 2026-12-05) — Gérard has one, built on the spot; nobody else has any.
+      url: /\/api\/v1\/relations\/photo\?/,
+      method: 'GET',
+      handler: route =>
+        new URL(route.request().url()).searchParams.get('name') === NAME
+          ? route.fulfill({
+              contentType: 'image/png',
+              body: gradientPng(96, 96, [70, 120, 200], [230, 170, 120]),
+            })
+          : route.fulfill({ status: 404, json: { detail: 'not_found' } }),
+    },
   ];
   return routes;
 }
@@ -208,6 +223,33 @@ async function openSection(page: import('@playwright/test').Page, title: string)
 }
 
 test.describe('relations CRM (N-09)', () => {
+  for (const width of [1280, 390]) {
+    test(`a card shows its contact's photo, else its initials, at ${width}px`, async ({
+      page,
+      authenticate,
+      mockApi,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await authenticate({ language: 'fr' });
+      await mockApi(buildRoutes());
+      await page.goto('/fr/dashboard/relations');
+      await expect(page.getByText(NAME)).toBeVisible({ timeout: 30_000 });
+      // The address book holds Gérard's face (owner request 2026-12-05): his card shows it,
+      // drawn whole in its circle.
+      const face = page.locator('[data-relation-photo="shown"] img').first();
+      await expect(face).toBeVisible();
+      await expect(face).toHaveJSProperty('complete', true);
+      expect(await face.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(96);
+      // Marie Leroy's holds none: her initials stay, never an empty circle.
+      await expect(page.getByText('ML', { exact: true }).first()).toBeVisible();
+      await keepShot(page, `relations-photo-${width}.png`);
+      // The detail opens on the same face.
+      await page.getByRole('button', { name: new RegExp(`^${NAME}`) }).click();
+      await expect(page.locator('[data-relation-photo="shown"] img')).not.toHaveCount(0);
+      await keepShot(page, `relations-photo-detail-${width}.png`);
+    });
+  }
+
   for (const width of [390, 1280]) {
     test(`keeps search, sort and quick filters usable with two relations at ${width}px`, async ({
       page,

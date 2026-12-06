@@ -18,6 +18,7 @@ from src.domains.news.api_access import NewsUser, read_rate, reader_context, wri
 from src.domains.news.api_schemas import (
     NewsJobView,
     NewsPreferencesCommand,
+    NewsReadAllView,
     NewsSourcePatchCommand,
     NewsSourceView,
     NewsStateCommand,
@@ -164,6 +165,14 @@ async def article_state(article_id: UUID, body: NewsStateCommand, user: NewsUser
             expected_version=body.expected_version,
         )
         return NewsStateView.model_validate(row)
+
+
+@router.post("/read-all", response_model=NewsReadAllView, dependencies=_WRITE)
+async def read_all(user: NewsUser) -> NewsReadAllView:
+    """Mark every article the feed lists read at its shown revision: one explicit command."""
+    async with get_db_context() as db:
+        marked = await NewsReading(db).mark_all_read(user.id, now=datetime.now(UTC))
+    return NewsReadAllView(marked=marked)
 
 
 @router.get("/preferences", response_model=NewsPreferencesView)

@@ -8,6 +8,7 @@ import type { Language } from '@/i18n/settings';
 import { Disclosure } from '@/components/ui/disclosure';
 import { SmsArchive } from '@/components/sms/SmsArchive';
 import { SmsFocusedMessage } from '@/components/sms/SmsFocusedMessage';
+import type { SmsArchiveMode } from '@/types/sms';
 
 const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -16,7 +17,16 @@ const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * notification or a card named (`?message=`) shown first and focused. A value
  * that is not a message id is never read.
  */
-export function SmsArchiveSection({ lng }: { lng: Language }) {
+export function SmsArchiveSection({
+  lng,
+  mode,
+  onModeChange,
+}: {
+  lng: Language;
+  /** The grouping the page's header toggles (owner, 2026-12-05). */
+  mode: SmsArchiveMode;
+  onModeChange: (mode: SmsArchiveMode) => void;
+}) {
   const { t } = useTranslation(lng, 'translation');
   const params = useSearchParams();
   const message = params.get('message');
@@ -37,12 +47,20 @@ export function SmsArchiveSection({ lng }: { lng: Language }) {
     setPreviousFocused(focused);
     if (focused) setOpen(true);
   }
+  // Another grouping asked from the header opens what it lists, as a filter does.
+  const [previousMode, setPreviousMode] = useState(mode);
+  if (previousMode !== mode) {
+    setPreviousMode(mode);
+    setOpen(true);
+  }
   return (
     <SmsArchive
       lng={lng}
       heading={false}
       enabled={open}
       onFiltersChange={() => setOpen(true)}
+      mode={mode}
+      onModeChange={onModeChange}
       renderResults={content => (
         <Disclosure
           key={focused ?? 'archive'}

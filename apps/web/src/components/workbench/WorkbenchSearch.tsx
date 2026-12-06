@@ -131,7 +131,6 @@ export function WorkbenchSearch({ lng, availability }: WorkbenchSearchProps) {
               enterKeyHint="search"
               onChange={event => setTyped(event.target.value)}
             />
-            <Button type="submit">{t('workbench.search.go')}</Button>
             <Button
               type="button"
               variant="ghost"

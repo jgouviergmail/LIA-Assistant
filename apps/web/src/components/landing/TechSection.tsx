@@ -130,13 +130,12 @@ export async function TechSection({ lng }: TechSectionProps) {
     <section id="technology" className="landing-section py-24 bg-card" aria-labelledby="tech-title">
       <div className="max-w-7xl mx-auto gutter-page">
         <FadeInOnScroll>
-          <div className="mb-10">
+          {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+          <div className="mb-10 text-center">
             <h2 id="tech-title" className="text-3xl mobile:text-4xl font-bold tracking-tight mb-4">
               {t('landing.engineering.title')}
             </h2>
-            <p className="leading-7 text-muted-foreground">
-              {t('landing.engineering.sub')}
-            </p>
+            <p className="leading-7 text-muted-foreground">{t('landing.engineering.sub')}</p>
           </div>
         </FadeInOnScroll>
 

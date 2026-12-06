@@ -903,7 +903,8 @@ for (const sample of [
     });
     const radio = main.getByRole('heading', { name: 'Hermetic Home Radio', exact: true });
     await expect(radio, 'one station card is mounted on home').toHaveCount(1);
-    const radioFrame = radio.locator('xpath=ancestor::div[4]');
+    const radioFrame = radio.locator('xpath=ancestor::div[3]');
+    // The station's waves are its command (owner, 2026-12-05): no button in words beside them.
     const radioAction = radioFrame.getByRole('button', {
       name: translated(sample.locale, 'radio.header.start'),
       exact: true,
@@ -927,13 +928,15 @@ for (const sample of [
     expect(dateBox.y + dateBox.height).toBeLessThanOrEqual(radioBox.y + 1);
     expect(servicesBox.y + servicesBox.height).toBeLessThanOrEqual(radioBox.y + 1);
     expect(radioBox.y + radioBox.height).toBeLessThanOrEqual(shortcutsBox.y + 1);
-    const radioActionBox = await box(radioAction);
+    const [radioActionBox, radioNameBox] = await Promise.all([box(radioAction), box(radio)]);
     const doors = servicesBox.x + servicesBox.width - chatBox.x;
-    expect(
-      Math.abs(radioActionBox.width - (sharing ? doors : servicesBox.width)),
-      'radio and the doors have the same width'
-    ).toBeLessThanOrEqual(1);
+    await expect(radioFrame.getByRole('button')).toHaveCount(1);
+    expect(radioActionBox.width, 'the waves are a touch target').toBeGreaterThanOrEqual(44);
     expect(radioActionBox.height).toBeGreaterThanOrEqual(44);
+    expect(
+      radioActionBox.x + radioActionBox.width,
+      'the waves open the card, the station named beside them'
+    ).toBeLessThanOrEqual(radioNameBox.x + 1);
     expect(servicesBox.height).toBeGreaterThanOrEqual(44);
     expect(
       await radioFrame.evaluate(
@@ -1915,7 +1918,7 @@ for (const width of [390, 360]) {
     await readyHome(page, 'fr');
 
     await expectOnOneLine(
-      page.getByRole('link', { name: 'Ouvrir le Chat' }),
+      page.getByRole('link', { name: 'Discussion', exact: true }),
       page.getByRole('link', { name: 'Services', exact: true })
     );
 
@@ -1947,7 +1950,7 @@ test('the two doors stand one above the other beside the greeting from `lg`', as
   await readyHome(page, 'fr');
 
   await expectUnder(
-    page.getByRole('link', { name: 'Ouvrir le Chat' }),
+    page.getByRole('link', { name: 'Discussion', exact: true }),
     page.getByRole('link', { name: 'Services', exact: true })
   );
 });

@@ -182,7 +182,9 @@ async function capture(page, input) {
   );
   const captures = [];
   for (const definition of input.definitions) {
-    const dashboardUrl = `${input.baseUrl}/d/${definition.uid}/${definition.uid}?orgId=1&from=now-6h&to=now&timezone=utc&refresh=`;
+    // The light theme, asked of Grafana itself: the account's own preference is not the
+    // landing's (the captures of 2026-11-28 came out dark under a « Grafana light » label).
+    const dashboardUrl = `${input.baseUrl}/d/${definition.uid}/${definition.uid}?orgId=1&from=now-6h&to=now&timezone=utc&refresh=&theme=light`;
     await page.goto(dashboardUrl, { waitUntil: 'domcontentloaded' });
     const closeMenu = page.getByRole('button', { name: /Close menu|Close navigation/ }).first();
     if (await closeMenu.isVisible()) await closeMenu.click();
@@ -195,6 +197,20 @@ async function capture(page, input) {
       await page.getByText(definition.collapse, { exact: true }).first().click();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(4000);
+    // A white ground (owner, 2026-12-05): the light theme's grey canvas, wherever it is painted,
+    // turns white; the panels keep their own white and their edge.
+    const painted = await page.evaluate(() => {
+      const canvas = getComputedStyle(document.body).backgroundColor;
+      let count = 0;
+      for (const node of [document.body, ...document.body.querySelectorAll('*')]) {
+        if (getComputedStyle(node).backgroundColor !== canvas) continue;
+        node.style.setProperty('background-color', '#ffffff', 'important');
+        count += 1;
+      }
+      return { canvas, count };
+    });
+    if (!painted.count) throw new Error('Grafana canvas not found');
+    await page.waitForTimeout(500);
     const empty = await page
       .getByText('No data', { exact: true })
       .filter({ visible: true })
@@ -235,7 +251,7 @@ async function capture(page, input) {
     queryModes,
     blocked,
     locale: 'en',
-    theme: 'Grafana light',
+    theme: 'Grafana light, white ground',
     viewport: { width: 1600, height: 1200 },
   };
 }

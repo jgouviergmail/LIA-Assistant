@@ -29,8 +29,6 @@ import {
 } from '@/hooks/useMedia';
 import { useFocusKeeper } from '@/hooks/useFocusKeeper';
 import { Info, RefreshCw, Search, Ticket } from '@/lib/icons';
-import { languageOf } from '@/i18n/settings';
-import { shortDate } from '@/lib/media/format';
 import { cn } from '@/lib/utils';
 import {
   type CinemaCut,
@@ -53,6 +51,7 @@ import type { MediaOpenRequest } from './open-request';
 import { WatchlistView } from './WatchlistView';
 import { WatchlistUnread } from './WatchlistUnread';
 import { POSTER_GRID } from './poster-layout';
+import { panelFocusFallbacks } from './MediaFilters';
 import { MediaTitleField } from './MediaQueryBar';
 import { CinemaTitleResults } from './CinemaTitleResults';
 import { SAVED_WORK_GRID } from './SavedWorkRow';
@@ -138,20 +137,6 @@ function CinemaSlice({
   return <>{render(slice.data.items, false)}</>;
 }
 
-function WeekLine({ page }: { page: CinemaPage }) {
-  const { t, i18n } = useTranslation();
-  const lang = languageOf(i18n.language);
-  if (page.view !== 'this_week' || !page.week_start || !page.week_end) return null;
-  return (
-    <p className="text-sm text-muted-foreground">
-      {t('media.cinema.week', {
-        start: shortDate(page.week_start, lang),
-        end: shortDate(page.week_end, lang),
-      })}
-    </p>
-  );
-}
-
 function Unread({
   page,
   failed,
@@ -190,12 +175,14 @@ function Unread({
   );
 }
 
-/** What a listing says beside its films: the week it covers, a cut, films it could not place. */
+/**
+ * What a listing says beside its films: a cut, films it could not place. The week the releases
+ * cover is not said: the selection's name already does (owner, 2026-12-05).
+ */
 function ListingNotes({ page }: { page: CinemaPage }) {
   const { t } = useTranslation();
   return (
     <>
-      <WeekLine page={page} />
       {!page.complete ? (
         <InfoBox role="status" className="flex items-start gap-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -393,9 +380,7 @@ export function CinemaPanel({
 }: CinemaPanelProps) {
   const { t } = useTranslation();
   const region = useRef<HTMLDivElement>(null);
-  useFocusKeeper(region, {
-    fallbacks: () => [region.current?.querySelector<HTMLButtonElement>('button[type="submit"]')],
-  });
+  useFocusKeeper(region, { fallbacks: () => panelFocusFallbacks(region.current) });
   const [title, setTitle] = useState('');
   const [query, setQuery] = useState('');
   const { view, cut, setCut, chooseView, applySearch } = useCinemaChoices(
@@ -444,7 +429,7 @@ export function CinemaPanel({
                   }}
                   onSearch={() => setQuery(title.trim())}
                   label={t('media.cinema.search_label')}
-                  placeholder={t('media.cinema.search_placeholder')}
+                  placeholder={t('common.search')}
                 />
               ) : null
             }

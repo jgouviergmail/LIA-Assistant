@@ -18,7 +18,6 @@ import { expectNoOverflow, prepareTheme } from './overflow-report';
 import {
   boxOf,
   expectInside,
-  expectLinesCentredIn,
   expectNoZoomOnFocus,
   expectOnOneLine,
   expectSameEnd,
@@ -738,7 +737,7 @@ test('a very narrow phone keeps every act of an event whole at larger text', asy
       document.documentElement.style.fontSize = value;
     }, size);
     for (const act of await acts.all()) await expectInside(detail, act);
-    await expectInside(detail, detail.getByRole('button', { name: 'Calendar' }));
+    await expectInside(detail, detail.getByRole('button', { name: 'Calendar', exact: true }));
   }
 });
 
@@ -767,7 +766,7 @@ for (const width of [390, 360, 320]) {
     const move = detail.getByRole('button', { name: 'Move to…' });
     const ask = detail.getByRole('button', { name: 'Ask LIA' });
     await expectOnOneLine(
-      detail.getByRole('button', { name: 'Calendar' }),
+      detail.getByRole('button', { name: 'Calendar', exact: true }),
       detail.getByRole('button', { name: 'Edit', exact: true }),
       detail.getByRole('button', { name: 'Duplicate' }),
       move,
@@ -1009,7 +1008,8 @@ test('the keyboard opens an event and gets its link back when it closes', async 
   await link.focus();
   await page.keyboard.press('Enter');
 
-  const close = page.getByRole('button', { name: 'Calendar' });
+  // « Calendar » leads back; « Calendars », the header's square, opens the list.
+  const close = page.getByRole('button', { name: 'Calendar', exact: true });
   await expect(close).toBeFocused();
   await expectNoOverflow(page, 'event at 390px');
   await page.keyboard.press('Enter');
@@ -1035,23 +1035,31 @@ for (const width of [390, 360, 320]) {
     const search = page.getByRole('button', { name: 'Search across your tools' });
     const refresh = page.getByRole('button', { name: 'Refresh' });
     const event = page.getByRole('button', { name: 'New event' }).first();
-    await expectOnOneLine(search, refresh, event);
+    // The calendars are a square of the header row, right of « Refresh » (owner, 2026-12-05).
+    const calendars = page.getByRole('button', { name: 'Calendars' });
+    await expectOnOneLine(search, refresh, calendars, event);
+    expect((await boxOf(calendars)).x, 'the calendars right of « Refresh »').toBeGreaterThan(
+      (await boxOf(refresh)).x
+    );
     await expectSameStart(search, tool);
     await expectSameEnd(event, tool);
     await expect(tool.getByText(/Europe\/Paris/)).toHaveCount(0);
-    // Today starts the line, what is shown ends it, and the search takes all the room it can.
+    // Today starts the line, what is shown ends it; the search takes what the views leave it,
+    // the views at its right (owner, 2026-12-05), on its line from 360 px. Enter asks: the
+    // search has no button of its own.
     const today = tool.getByRole('button', { name: 'Today' });
     const shown = tool.getByRole('heading', { level: 2 });
     const searching = tool.getByRole('search');
-    const calendars = tool.getByRole('button', { name: 'Calendars' });
+    const views = tool.getByRole('group', { name: 'View' });
     await expectSameStart(today, searching);
-    await expectSameEnd(shown, calendars);
-    await expectOnOneLine(searching, calendars);
+    if (width >= 360) {
+      await expectOnOneLine(searching, views);
+      await expectSameEnd(shown, views);
+    }
     const box = await boxOf(tool.getByRole('searchbox'));
     const field = await boxOf(searching);
     expect(box.x, 'the field starts the search').toBeLessThanOrEqual(field.x + 1);
-    expect((await boxOf(calendars)).x - (field.x + field.width)).toBeLessThanOrEqual(9);
-    await expectLinesCentredIn(tool, tool.getByRole('group', { name: 'View' }));
+    await expect(tool.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
 
     await page.getByRole('link').filter({ hasText: 'Weekly sync' }).first().click();
     const detail = page.getByRole('article', { name: 'Weekly sync' });
@@ -1061,7 +1069,7 @@ for (const width of [390, 360, 320]) {
     const remove = detail.getByRole('button', { name: 'Delete' });
     const ask = detail.getByRole('button', { name: 'Ask LIA' });
     await expectOnOneLine(
-      detail.getByRole('button', { name: 'Calendar' }),
+      detail.getByRole('button', { name: 'Calendar', exact: true }),
       edit,
       series,
       copy,
@@ -1347,10 +1355,8 @@ for (const width of [1440, 1280, 390, 320]) {
       tool.getByRole('button', { name: 'Previous week' }),
       tool.getByRole('button', { name: 'Next week' }),
       tool.getByRole('searchbox', { name: 'Search events' }),
-      tool.getByRole('button', { name: 'Search', exact: true }),
       tool.getByRole('group', { name: 'View' }),
     ];
-    if (width < 1024) controls.push(tool.getByRole('button', { name: 'Calendars' }));
     const heights = await Promise.all(controls.map(async control => (await boxOf(control)).height));
     expect(
       Math.max(...heights) - Math.min(...heights),
@@ -1374,5 +1380,48 @@ for (const width of [1440, 1280, 390, 320]) {
     }
     await expectNoOverflow(page, `calendar bar at ${width}px`);
     await page.screenshot({ path: testInfo.outputPath(`calendar-bar-${width}.png`) });
+  });
+}
+
+/* THE HOURS (owner, 2026-12-05): they never leave the view, whichever way the grid scrolls, and
+   the week opens on today's column and the hour of « now ». */
+for (const width of [390, 1280]) {
+  test(`the week opens on today and now, its hours always in sight, at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 844 });
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    await page.goto(`/en/dashboard/tools/calendar?view=week&day=${TODAY}`);
+    await waitForHydration(page, 'button');
+    const tool = page.getByRole('region', { name: 'Calendar' });
+    const grid = tool.locator('[data-week-grid]');
+    const hours = grid.locator('[data-hours]');
+    await expect(grid.locator(`[data-band-day="${TODAY}"]`)).toBeVisible();
+
+    // Opened on today's column, right of the hours, and on the hour of « now ».
+    const [frame, ruler, today] = [
+      await boxOf(grid),
+      await boxOf(hours),
+      await boxOf(grid.locator(`[data-band-day="${TODAY}"]`)),
+    ];
+    expect(today.x, 'today right of the hours').toBeGreaterThanOrEqual(ruler.x + ruler.width - 1);
+    expect(today.x + today.width, 'today in sight').toBeLessThanOrEqual(frame.x + frame.width + 1);
+    const now = await boxOf(grid.locator('[data-now-line]'));
+    expect(now.y, 'now in sight').toBeGreaterThan(frame.y);
+    expect(now.y, 'now in sight').toBeLessThan(frame.y + frame.height);
+
+    // Scrolled to the far end both ways, the hours stand at the grid's left edge.
+    await grid.evaluate(node => {
+      node.scrollLeft = node.scrollWidth;
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect
+      .poll(async () => Math.abs((await boxOf(hours)).x - frame.x), { message: 'hours pinned' })
+      .toBeLessThanOrEqual(1);
+    await expectNoOverflow(page, `the week's hours at ${width}px`);
+    await page.screenshot({ path: testInfo.outputPath(`calendar-hours-${width}.png`) });
   });
 }

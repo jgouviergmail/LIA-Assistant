@@ -10,7 +10,7 @@
  * pass one is said so, never silently dropped, what a draft already holds counting
  * too. Nothing is uploaded here.
  */
-import { Check, Paperclip, Search } from '@/lib/icons';
+import { Check, Paperclip } from '@/lib/icons';
 import { useId, useState, type FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -99,16 +99,9 @@ export function AttachablePicker({
             value={words}
             onChange={event => setWords(event.target.value)}
             placeholder={t('workbench.mail.files.search_placeholder')}
+            enterKeyHint="search"
             className="flex-1"
           />
-          <Button
-            type="submit"
-            variant="outline"
-            size="icon"
-            aria-label={t('workbench.mail.search')}
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-          </Button>
         </form>
         {page.loading ? (
           <div className="space-y-2">

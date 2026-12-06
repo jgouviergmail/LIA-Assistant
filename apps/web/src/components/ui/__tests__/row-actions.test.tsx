@@ -294,3 +294,20 @@ describe('RowActions — blocked actions', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RowActions — a phone alone (owner request 2026-12-05)', () => {
+  it('draws the named ⋮ alone, no icon that no width shows, and hides from sm', async () => {
+    const onDelete = vi.fn();
+    const user = userEvent.setup();
+    const { container } = renderWithProviders(
+      <RowActions phoneOnly actions={makeActions({ onDelete })} menuLabel="Actions — Standup" />
+    );
+    expect(screen.queryByRole('button', { name: 'Edit Standup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete Standup' })).toBeNull();
+    expect(container.firstElementChild?.className).toMatch(/(^|\s)sm:hidden(\s|$)/);
+
+    await user.click(screen.getByRole('button', { name: 'Actions — Standup' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete Standup' }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+});

@@ -14,12 +14,14 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
 import { callHref, type ShownEvent } from '@/lib/workbench/calendar/events';
 import { longDay, timeLabel } from '@/lib/workbench/calendar/format';
 import { daySegments } from '@/lib/workbench/calendar/layout';
+import type { CalendarEvent } from '@/lib/workbench/types';
 
 import { CalendarSwatch } from './EventChip';
 
@@ -35,6 +37,8 @@ export interface AgendaViewProps {
   hrefOf: (event: ShownEvent) => string;
   /** Hands each event's link to the drill-down focus. */
   linkRef: (key: string, element: HTMLElement | null) => void;
+  /** A slide of an event's row, either way, asks its delete (owner, 2026-12-05). */
+  onSwipe?: (event: CalendarEvent) => Promise<unknown>;
 }
 
 export interface AgendaEntry {
@@ -74,6 +78,7 @@ export function AgendaView({
   focusDay,
   hrefOf,
   linkRef,
+  onSwipe,
 }: AgendaViewProps) {
   const { t } = useTranslation(lng);
   const list = useRef<HTMLDivElement>(null);
@@ -116,6 +121,7 @@ export function AgendaView({
             openId={openId}
             hrefOf={hrefOf}
             linkRef={linkRef}
+            onSwipe={onSwipe}
           />
         </section>
       ))}
@@ -129,10 +135,23 @@ interface AgendaEntriesProps {
   openId: string | null;
   hrefOf: (event: ShownEvent) => string;
   linkRef: (key: string, element: HTMLElement | null) => void;
+  /** A slide of an event's row, either way, asks its delete (owner, 2026-12-05). */
+  onSwipe?: (event: CalendarEvent) => Promise<unknown>;
 }
 
-/** A day's rows: each a link to its event, its call a link of its own beside it. */
-export function AgendaEntries({ lng, entries, openId, hrefOf, linkRef }: AgendaEntriesProps) {
+/**
+ * A day's rows: each a link to its event, its call a link of its own beside it. A row of a
+ * calendar's event slides, either way, to ask its delete; a due task's row does not (it is no
+ * event of a calendar).
+ */
+export function AgendaEntries({
+  lng,
+  entries,
+  openId,
+  hrefOf,
+  linkRef,
+  onSwipe,
+}: AgendaEntriesProps) {
   const { t } = useTranslation(lng);
   return (
     <ul className="space-y-1.5">
@@ -140,7 +159,12 @@ export function AgendaEntries({ lng, entries, openId, hrefOf, linkRef }: AgendaE
         const call = callHref(event.conference_url);
         const summary = event.summary || t('workbench.calendar.no_title');
         return (
-          <li key={event.key} className="flex items-start gap-1">
+          <SwipeRow
+            key={event.key}
+            onSwipe={onSwipe && !event.href ? () => onSwipe(event) : null}
+            className="rounded-lg"
+            surfaceClassName="flex items-start gap-1 bg-card"
+          >
             <Link
               ref={element => linkRef(event.key, element)}
               href={hrefOf(event)}
@@ -180,7 +204,7 @@ export function AgendaEntries({ lng, entries, openId, hrefOf, linkRef }: AgendaE
                 <Video className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
-          </li>
+          </SwipeRow>
         );
       })}
     </ul>

@@ -95,11 +95,26 @@ export interface RowActionsProps {
    * text beside them.
    */
   compact?: boolean;
+  /**
+   * The « ⋮ » below `sm`, and nothing from `sm` up: a row whose acts stand in a detail one press
+   * away there (a task, owner request 2026-12-05). No icon is drawn that no width shows.
+   */
+  phoneOnly?: boolean;
   className?: string;
 }
 
-/** One action as an icon button: a handler, a download or a page of the application. */
-function ActionIcon({ action, className: place }: { action: RowAction; className?: string }) {
+/**
+ * One action as an icon button: a handler, a download or a page of the application. Exported for
+ * a row that sets one act apart from its « ⋮ » (a phone's mail row keeps its delete at its lower
+ * corner, owner request 2026-12-05).
+ */
+export function RowActionIcon({
+  action,
+  className: place,
+}: {
+  action: RowAction;
+  className?: string;
+}) {
   const Icon = action.icon;
   const glyph = action.loading ? (
     <LoadingSpinner size="default" aria-hidden="true" />
@@ -152,20 +167,28 @@ function ActionIcon({ action, className: place }: { action: RowAction; className
  */
 const COMPACT_SQUARE = 'h-7 w-7';
 
-export function RowActions({ actions, menuLabel, compact, className }: RowActionsProps) {
+export function RowActions({
+  actions,
+  menuLabel,
+  compact,
+  phoneOnly,
+  className,
+}: RowActionsProps) {
   const pinned = actions.filter(action => action.pinned);
   const folded = actions.filter(action => !action.pinned);
   return (
-    <div className={cn('flex shrink-0 items-center gap-1', className)}>
+    <div className={cn('flex shrink-0 items-center gap-1', phoneOnly && 'sm:hidden', className)}>
       {/* sm+: every action one tap away, none hidden behind a hover. */}
-      <div className={cn('hidden gap-1', !compact && 'sm:flex')}>
-        {folded.map(action => (
-          <ActionIcon key={action.key} action={action} />
-        ))}
-      </div>
+      {!phoneOnly && (
+        <div className={cn('hidden gap-1', !compact && 'sm:flex')}>
+          {folded.map(action => (
+            <RowActionIcon key={action.key} action={action} />
+          ))}
+        </div>
+      )}
       {/* Drawn once, at every width: last of the row from sm, beside the ⋮ below. */}
       {pinned.map(action => (
-        <ActionIcon key={action.key} action={action} className={cn(compact && COMPACT_SQUARE)} />
+        <RowActionIcon key={action.key} action={action} className={cn(compact && COMPACT_SQUARE)} />
       ))}
 
       {/* Phone: one ⋮ → a menu, not a full-screen dialog. */}

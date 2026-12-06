@@ -9,7 +9,7 @@ import { webcrypto } from 'node:crypto';
 import { generateUUID } from '@/lib/utils';
 import type { RequestConfig } from '@/lib/api-client';
 import type { MediaAIReceipt, MediaOperation } from '@/types/media-ai';
-import { renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
+import { renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import { ApiError } from '@/lib/api-client';
 import type {
   SearchResponse,
@@ -419,6 +419,142 @@ describe('why watch it', () => {
     const brief = await screen.findByRole('region', { name: 'media.ai.why.title' });
     expect(brief).toHaveTextContent(/media\.ai\.cost\.label/);
     expect(brief).not.toHaveTextContent('media.ai.cost.held');
+  });
+
+  it('compiles the critics, the anecdotes and the makers beside their sources (owner, 2026-12-05)', async () => {
+    post.mockResolvedValue({
+      usage: null,
+      held: true,
+      answer: {
+        brief: 'A satire that has lost none of its bite.',
+        reception: [
+          { text: 'The critics praise a cult film.', page: 1, quote: 'a gleeful darkness' },
+        ],
+        anecdotes: [{ text: 'A 138-day shoot.', page: 2, quote: 'The shoot lasted 138 days.' }],
+        career: 'From music videos to a style of his own.',
+        careers: [
+          {
+            tmdb_id: 7467,
+            name: 'David Fincher',
+            role: 'director',
+            works: [
+              {
+                kind: 'movie',
+                tmdb_id: 807,
+                title: 'Se7en',
+                year: 1995,
+                rating: 8.37,
+                votes: 21000,
+                role: 'director',
+              },
+            ],
+            works_total: 12,
+          },
+        ],
+        tips: ['See it in its original version.'],
+        sources: [
+          {
+            number: 1,
+            site: 'The Critic',
+            kind: 'critic',
+            url: 'https://critic.example/review',
+            title: 'A review',
+            read: 'page',
+          },
+          {
+            number: 2,
+            site: 'The Reference',
+            kind: 'reference',
+            url: 'https://reference.example/film',
+            title: 'The film',
+            read: 'excerpt',
+          },
+        ],
+        research: 'used',
+      },
+    });
+    const { user } = renderWithProviders(<WhyWatch work={{ film: 550 }} />);
+
+    await user.click(screen.getByRole('button', { name: 'media.ai.why.ask' }));
+
+    const brief = await screen.findByRole('region', { name: 'media.ai.why.title' });
+    const critics = within(brief).getByRole('region', { name: 'media.ai.why.reception' });
+    expect(critics).toHaveTextContent('The critics praise a cult film.');
+    // The site's own words, then the site, opening its page outside LIA.
+    expect(within(critics).getByText('a gleeful darkness')).toBeInTheDocument();
+    expect(within(critics).getByRole('link', { name: /The Critic/ })).toHaveAttribute(
+      'href',
+      'https://critic.example/review'
+    );
+    const anecdotes = within(brief).getByRole('region', { name: 'media.ai.why.anecdotes' });
+    expect(within(anecdotes).getByRole('link', { name: /The Reference/ })).toBeInTheDocument();
+    const makers = within(brief).getByRole('region', { name: 'media.ai.why.behind_the_camera' });
+    expect(makers).toHaveTextContent('From music videos to a style of his own.');
+    // TMDB's own pages: the director's, then each of their other works'.
+    expect(
+      within(makers).getByRole('link', { name: /media\.ai\.why\.other_works/ })
+    ).toHaveAttribute('href', 'https://www.themoviedb.org/person/7467');
+    expect(within(makers).getByRole('link', { name: /Se7en/ })).toHaveAttribute(
+      'href',
+      'https://www.themoviedb.org/movie/807'
+    );
+    // The exact total beyond the list.
+    expect(makers).toHaveTextContent('media.ai.why.more_works');
+    expect(within(brief).getByRole('region', { name: 'media.ai.why.tips' })).toHaveTextContent(
+      'See it in its original version.'
+    );
+    // A research that was used says nothing of itself.
+    expect(brief).not.toHaveTextContent('media.ai.why.research_');
+  });
+
+  it('never links an address a browser should not open, and still names the site', async () => {
+    post.mockResolvedValue({
+      usage: null,
+      held: true,
+      answer: {
+        brief: 'Worth it.',
+        reception: [
+          { text: 'A critic praises it.', page: 1, quote: 'a gleeful darkness' },
+          // The same page's same words twice: two points still, each drawn.
+          { text: 'Another reading of it.', page: 1, quote: 'a gleeful darkness' },
+        ],
+        sources: [
+          {
+            number: 1,
+            site: 'The Critic',
+            kind: 'critic',
+            url: 'javascript:alert(1)',
+            title: 'A review',
+            read: 'page',
+          },
+        ],
+        research: 'used',
+      },
+    });
+    const { user } = renderWithProviders(<WhyWatch work={{ film: 550 }} />);
+
+    await user.click(screen.getByRole('button', { name: 'media.ai.why.ask' }));
+
+    const brief = await screen.findByRole('region', { name: 'media.ai.why.title' });
+    const critics = within(brief).getByRole('region', { name: 'media.ai.why.reception' });
+    expect(within(critics).queryByRole('link')).toBeNull();
+    expect(within(critics).getAllByText(/The Critic/)).toHaveLength(2);
+    expect(within(critics).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('says when the specialised sites could not be read', async () => {
+    post.mockResolvedValue({
+      usage: null,
+      held: true,
+      answer: { brief: 'Worth it.', research: 'unavailable' },
+    });
+    const { user } = renderWithProviders(<WhyWatch work={{ film: 550 }} />);
+
+    await user.click(screen.getByRole('button', { name: 'media.ai.why.ask' }));
+
+    const brief = await screen.findByRole('region', { name: 'media.ai.why.title' });
+    expect(brief).toHaveTextContent('media.ai.why.research_unavailable');
+    expect(within(brief).queryByRole('region', { name: 'media.ai.why.reception' })).toBeNull();
   });
 
   it('names a broadcast by its channel and its start', async () => {

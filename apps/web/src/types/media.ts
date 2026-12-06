@@ -517,8 +517,60 @@ export interface StreamSearchFilters {
   title_words: string | null;
 }
 
+/** One thing a specialised page says of a work, held to its own words (2026-12-05). */
+export interface WhyCited {
+  text: string;
+  /** Its page's number among the answer's `sources`. */
+  page: number;
+  quote: string;
+}
+
+/** A page of a specialised site the brief cites. */
+export interface WhySource {
+  number: number;
+  site: string;
+  kind: 'critic' | 'aggregator' | 'reference';
+  url: string;
+  title: string;
+  /** Whether the page itself was read, or only what a search showed of it. */
+  read: 'page' | 'excerpt';
+}
+
+/** One of a maker's other works, as TMDB lists it. */
+export interface WhyCareerWork {
+  kind: 'movie' | 'tv';
+  tmdb_id: number;
+  title: string;
+  year: number | null;
+  rating: number | null;
+  votes: number | null;
+  role: 'director' | 'creator';
+}
+
+/** A director's (or a series creator's) other works, from TMDB. */
+export interface WhyCareer {
+  tmdb_id: number;
+  name: string;
+  role: 'director' | 'creator';
+  works: WhyCareerWork[];
+  /** Every other work they directed or created: the list shows the most noted. */
+  works_total: number;
+}
+
+/** Why watch it: compiled from critics and references, never the synopsis again. */
+export interface WhyAnswer {
+  brief: string;
+  reception?: WhyCited[];
+  anecdotes?: WhyCited[];
+  career?: string;
+  careers?: WhyCareer[];
+  tips?: string[];
+  sources?: WhySource[];
+  research?: 'used' | 'empty' | 'unavailable' | 'disabled' | null;
+}
+
 export interface WhyResponse extends MediaAiCosted {
-  answer: { brief: string };
+  answer: WhyAnswer;
 }
 
 export interface TranslationResponse extends MediaAiCosted {

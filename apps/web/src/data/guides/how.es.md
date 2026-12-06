@@ -4,7 +4,7 @@
 
 **Versión**: 6.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.2.0
+**Aplicación**: LIA v6.2.1
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---

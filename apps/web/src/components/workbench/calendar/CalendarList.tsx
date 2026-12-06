@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { cn } from '@/lib/utils';
+import { WORKBENCH_HEADER_ICON } from '@/lib/workbench/tools';
 import type { WorkbenchCalendar } from '@/lib/workbench/types';
 
 import { CalendarSwatch } from './EventChip';
@@ -85,9 +87,16 @@ export function CalendarListMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5 lg:hidden">
+        {/* A square on the header row, right of « Refresh » (owner, 2026-12-05); from `lg` the
+            calendars stand in their own column. */}
+        <Button
+          variant="outline"
+          size="icon"
+          className={cn(WORKBENCH_HEADER_ICON, 'lg:hidden')}
+          aria-label={t('workbench.calendar.calendars_menu')}
+          title={t('workbench.calendar.calendars_menu')}
+        >
           <Layers className="h-4 w-4" aria-hidden="true" />
-          {t('workbench.calendar.calendars_menu')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">

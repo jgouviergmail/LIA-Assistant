@@ -8,8 +8,6 @@ import { ProductScene } from '../demo/ProductScene';
 import { PRODUCT_DEMO_KEY as KEY, PRODUCT_SCENES } from '../demo/scenes';
 import { buildLocalizedPath } from '@/utils/i18n-path-utils';
 
-const HOME_KEY = 'landing.home_product_demo';
-
 const locale = vi.hoisted(() => ({ language: 'keys' }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -219,28 +217,4 @@ describe('ProductScene', () => {
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
     }
   );
-
-  it('offers the real approval card only for the completed homepage call illustration', () => {
-    const { rerender } = render(<ProductScene sceneId="call" home phase={0} />);
-    expect(
-      screen.queryByRole('button', { name: 'chat.hitl.actions.confirm' })
-    ).not.toBeInTheDocument();
-
-    rerender(<ProductScene sceneId="call" home />);
-    expect(screen.getByRole('button', { name: 'chat.hitl.actions.confirm' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'chat.hitl.actions.cancel' })).toBeVisible();
-    expect(screen.getByText(`${HOME_KEY}.approval_hint`)).toBeVisible();
-    expect(screen.getByText(`${HOME_KEY}.illustrative`)).toBeVisible();
-  });
-
-  it('shows meeting evidence on the homepage while preserving the legacy research sources', () => {
-    const { rerender } = render(<ProductScene sceneId="research" />);
-    expect(screen.getByText(`${KEY}.sources.web`)).toBeVisible();
-    rerender(<ProductScene sceneId="research" home />);
-    expect(screen.getByText(`${HOME_KEY}.sources.transcript`)).toBeVisible();
-    expect(screen.getByText(`${HOME_KEY}.sources.notes`)).toBeVisible();
-    expect(screen.queryByText(`${HOME_KEY}.sources.web`)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
 });

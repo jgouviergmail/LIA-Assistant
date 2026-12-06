@@ -18,14 +18,16 @@ import type { KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import type { MailDensity, MailLine, MailWhen } from '@/lib/workbench/mail';
 import type { RecordSourceKind } from '@/lib/workbench/record-sources';
+import { WORKBENCH_PHONE } from '@/lib/workbench/tools';
 import type { MailSummary } from '@/lib/workbench/types';
 
-import { MessageRow, type MessageRowProps } from './MessageRow';
+import { MessagePhoneRow, MessageRow, type MessageRowProps } from './MessageRow';
 
 const ROW_LINK = 'a[data-mail-row]';
 
@@ -125,6 +127,7 @@ export function MessageList({
   linkRef,
 }: MessageListProps) {
   const { t } = useTranslation(lng);
+  const phone = useMediaQuery(WORKBENCH_PHONE);
   if (messages.loading) {
     return (
       <div className="space-y-2 p-4" aria-busy="true">
@@ -157,11 +160,13 @@ export function MessageList({
       <EmptyState icon={Inbox} title={t('workbench.mail.empty_title')} />
     );
   }
+  // A phone draws its own row, as the inbox analysis draws a mail (owner, 2026-12-05).
+  const Row = phone ? MessagePhoneRow : MessageRow;
   return (
     <div aria-busy={messages.loadingMore || undefined} className="min-h-0 flex-1 overflow-y-auto">
       <ul aria-label={t('workbench.mail.messages_title')} onKeyDown={moveFocus}>
         {lines.map(({ key, message, members }) => (
-          <MessageRow
+          <Row
             // The line's own name: a reply arriving in a conversation keeps its row mounted.
             key={key}
             lng={lng}

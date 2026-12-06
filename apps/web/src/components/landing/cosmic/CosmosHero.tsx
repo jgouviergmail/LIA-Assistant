@@ -29,12 +29,14 @@ const HERO_DATE_LOCALES: Record<string, string> = {
 const GITHUB_REPO_URL = 'https://github.com/jgouviergmail/LIA-Assistant';
 
 /** Orchestrated entrance delays (ms) — badges → title → copy → CTA → stats. */
+// In their order on the page: the three proofs come before the calls to action (owner,
+// 2026-12-05), so they rise first.
 const RISE_DELAYS = {
   badges: 0,
   title: 120,
   lede: 450,
-  cta: 650,
-  trust: 780,
+  trust: 650,
+  cta: 780,
 } as const;
 
 /** Inline entrance delay — pair with the `cosmos-rise` class. */
@@ -121,31 +123,7 @@ export async function CosmosHero({ lng }: CosmosHeroProps) {
           </div>
 
           <div className="w-full min-w-0 text-center">
-            <div
-              {...rise(RISE_DELAYS.cta)}
-              className="cosmos-rise flex flex-col sm:flex-row sm:flex-wrap gap-3 justify-center mb-3"
-            >
-              <PresentationButton label={t('landing.hero.home_cta_presentation')} />
-              {showsGuidedDemo && (
-                <Button asChild variant="outline" size="lg" className="text-base px-5 gap-2">
-                  <Link href={demoHref} data-testid="hero-cta-demo">
-                    <PlayCircle className="w-5 h-5" aria-hidden="true" />
-                    {t('landing.hero.home_cta_demo')}
-                  </Link>
-                </Button>
-              )}
-            </div>
-
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <GithubIcon className="size-4" aria-hidden="true" />
-              {t('landing.hero.home_code_link')}
-            </a>
-
+            {/* The three proofs, then the calls to action under them (owner, 2026-12-05). */}
             <div
               {...rise(RISE_DELAYS.trust)}
               className="cosmos-rise flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-4 sm:gap-y-2"
@@ -161,14 +139,20 @@ export async function CosmosHero({ lng }: CosmosHeroProps) {
               ))}
             </div>
 
-            {/* The registration conditions sit under the three proofs (owner layout,
-                2026-10-30), and rise with them. */}
-            <p
-              {...rise(RISE_DELAYS.trust)}
-              className="cosmos-rise mt-4 text-xs leading-5 text-muted-foreground"
+            <div
+              {...rise(RISE_DELAYS.cta)}
+              className="cosmos-rise mt-6 flex flex-col sm:flex-row sm:flex-wrap gap-3 justify-center"
             >
-              {t('landing.hero.home_access_note')}
-            </p>
+              <PresentationButton label={t('landing.hero.home_cta_presentation')} />
+              {showsGuidedDemo && (
+                <Button asChild variant="outline" size="lg" className="text-base px-5 gap-2">
+                  <Link href={demoHref} data-testid="hero-cta-demo">
+                    <PlayCircle className="w-5 h-5" aria-hidden="true" />
+                    {t('landing.hero.home_cta_demo')}
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>

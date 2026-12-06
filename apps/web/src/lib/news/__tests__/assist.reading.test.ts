@@ -1,6 +1,6 @@
 /** What an answer's layouts read: a point's pages, an explanation's parts, a text's sentences. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { explanationParts, openableUrl, quotedPages, sentencesOf } from '@/lib/news/assist';
+import { explanationParts, quotedPages, sentencesOf } from '@/lib/news/assist';
 import type { NewsAIPoint, NewsWebContext, NewsWebSource } from '@/types/news';
 
 const page = (id: number): NewsWebSource => ({
@@ -28,24 +28,6 @@ describe('the public pages a point quotes', () => {
   });
   it.each([null, undefined, web()])('names none where no page was read (%#)', context => {
     expect(quotedPages([quote(2)], context)).toEqual([]);
-  });
-});
-
-describe('a page’s address', () => {
-  it('is opened when it is a plain web address', () => {
-    expect(openableUrl('https://site.example/a?b=c')).toBe('https://site.example/a?b=c');
-    expect(openableUrl('http://site.example/')).toBe('http://site.example/');
-  });
-  it.each([
-    'javascript:alert(1)',
-    'data:text/html,<script>alert(1)</script>',
-    'ftp://site.example/file',
-    'https://user:secret@site.example/a',
-    '/relative/path',
-    'not an address',
-    '',
-  ])('is never a link when a browser should not open it: %s', address => {
-    expect(openableUrl(address)).toBeNull();
   });
 });
 

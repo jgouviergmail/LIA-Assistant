@@ -64,6 +64,7 @@ vi.mock('@/hooks/useAppConfig', async importOriginal => ({
   }),
 }));
 
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import { addDays } from '@/lib/workbench/calendar/zoned';
 import { handOff, setHandoffOwner } from '@/lib/workbench/handoff';
 import { dayIn } from '@/lib/workbench/tasks';
@@ -1812,6 +1813,160 @@ describe('TasksTool — a task the home opens (2026-11-07)', () => {
 
     await screen.findByRole('complementary', { name: 'workbench.tasks.detail_title' });
     expect(api.get).not.toHaveBeenCalledWith('/workbench/tasks/task', expect.anything());
+  });
+});
+
+describe('TasksTool — a row on a phone: its « ⋮ » and its slide (owner request 2026-12-05)', () => {
+  const MENU = 'workbench.tasks.row_actions';
+  const rowOf = async (title: string) =>
+    (await screen.findByText(title)).closest('li') as HTMLElement;
+  const surfaceOf = async (title: string) =>
+    (await screen.findByText(title)).closest('[data-swipe-surface]') as HTMLElement;
+  const deleted = () => api.delete.mock.calls.map(([path, config]) => [path, config?.params]);
+  const views = () => api.get.mock.calls.filter(([path]) => path === '/workbench/tasks/view');
+
+  beforeEach(() => {
+    media.desktop = false;
+    api.delete.mockResolvedValue(undefined);
+  });
+
+  it('holds what the detail bar does: done, delete, the question to LIA', async () => {
+    const { user } = screenOf();
+
+    await user.click(within(await rowOf('Task t1')).getByRole('button', { name: MENU }));
+
+    for (const name of ['workbench.tasks.mark_done', 'common.delete', 'workbench.ask.label']) {
+      expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('marks the task done from its menu, as its box does', async () => {
+    api.patch.mockImplementation((_path: string, body: { task_id: string }) =>
+      Promise.resolve(task(body.task_id, { completed: true }))
+    );
+    const { user } = screenOf();
+
+    await user.click(within(await rowOf('Task t1')).getByRole('button', { name: MENU }));
+    await user.click(await screen.findByRole('menuitem', { name: 'workbench.tasks.mark_done' }));
+
+    await waitFor(() =>
+      expect(patched('/workbench/tasks')).toEqual({ list_id: 'l1', task_id: 't1', completed: true })
+    );
+  });
+
+  it('deletes the task from its menu once the person says yes, and nothing on a no', async () => {
+    const { user } = screenOf();
+    const deleting = async () => {
+      await user.click(within(await rowOf('Task t1')).getByRole('button', { name: MENU }));
+      await user.click(await screen.findByRole('menuitem', { name: 'common.delete' }));
+    };
+
+    await deleting();
+    await answerConfirmDialog(user, false);
+    expect(api.delete).not.toHaveBeenCalled();
+
+    await deleting();
+    await answerConfirmDialog(user);
+    await waitFor(() =>
+      expect(deleted()).toEqual([['/workbench/tasks', { list_id: 'l1', task_id: 't1' }]])
+    );
+    await waitFor(() => expect(screen.queryByText('Task t1')).toBeNull());
+  });
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('deletes the task a finger slides %s, asked first', async (_way, by) => {
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf('Task t2'), SLIDE_START.x + by);
+    await answerConfirmDialog(user);
+
+    await waitFor(() =>
+      expect(deleted()).toEqual([['/workbench/tasks', { list_id: 'l1', task_id: 't2' }]])
+    );
+    await waitFor(() => expect(screen.queryByText('Task t2')).toBeNull());
+    expect(screen.getByText('Task t1')).toBeInTheDocument();
+  });
+
+  it('slides a subtask alone, its parent staying', async () => {
+    tasksPage = { items: [task('t1'), task('c1', { parent: 't1' })], next_page_token: null };
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf('Task c1'), SLIDE_START.x - 160);
+    await answerConfirmDialog(user);
+
+    await waitFor(() =>
+      expect(deleted()).toEqual([['/workbench/tasks', { list_id: 'l1', task_id: 'c1' }]])
+    );
+    expect(screen.getByText('Task t1')).toBeInTheDocument();
+  });
+
+  it('closes the task it deletes when it is the one open, and only then', async () => {
+    nav.search = 'list=l1&task=t1';
+    const { user } = screenOf();
+    await screen.findByRole('complementary', { name: 'workbench.tasks.detail_title' });
+
+    slideFinger(await surfaceOf('Task t2'), SLIDE_START.x - 160);
+    await answerConfirmDialog(user);
+    await waitFor(() => expect(screen.queryByText('Task t2')).toBeNull());
+    expect(nav.replace).not.toHaveBeenCalledWith('/en/dashboard/tools/tasks?list=l1', {
+      scroll: false,
+    });
+
+    await user.click(within(await rowOf('Task t1')).getByRole('button', { name: MENU }));
+    await user.click(await screen.findByRole('menuitem', { name: 'common.delete' }));
+    await answerConfirmDialog(user);
+    await waitFor(() =>
+      expect(nav.replace).toHaveBeenCalledWith('/en/dashboard/tools/tasks?list=l1', {
+        scroll: false,
+      })
+    );
+  });
+
+  it('keeps the task a refused delete leaves, and says the refusal', async () => {
+    api.delete.mockRejectedValue(new ApiError('nope', 403, { detail: { code: 'forbidden' } }));
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf('Task t1'), SLIDE_START.x - 160);
+    await answerConfirmDialog(user);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByText('Task t1')).toBeInTheDocument();
+  });
+
+  it("deletes a view's task in its own list, then reads the view again", async () => {
+    nav.search = 'view=today';
+    viewAnswer = { tasks: [due('d1', '2026-11-05')], truncated: false, failed: [] };
+    const { user } = screenOf();
+    const row = (await screen.findByRole('link', { name: /Due d1/ })).closest('li') as HTMLElement;
+    const before = views().length;
+
+    await user.click(within(row).getByRole('button', { name: MENU }));
+    for (const name of ['workbench.tasks.mark_done', 'workbench.ask.label']) {
+      expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('menuitem', { name: 'common.delete' }));
+    viewAnswer = { tasks: [], truncated: false, failed: [] };
+    await answerConfirmDialog(user);
+
+    await waitFor(() =>
+      expect(deleted()).toEqual([['/workbench/tasks', { list_id: 'l2', task_id: 'd1' }]])
+    );
+    await waitFor(() => expect(views().length).toBe(before + 1));
+    await waitFor(() => expect(screen.queryByText('Due d1')).toBeNull());
+  });
+
+  it("slides a view's task aside to delete it, asked first", async () => {
+    nav.search = 'view=today';
+    viewAnswer = { tasks: [due('d1', '2026-11-05')], truncated: false, failed: [] };
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf('Due d1'), SLIDE_START.x + 160);
+    await answerConfirmDialog(user, false);
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(screen.getByText('Due d1')).toBeInTheDocument();
   });
 });
 

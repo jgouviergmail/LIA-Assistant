@@ -40,9 +40,12 @@ _EXEMPT_PREFIXES = ("domains/agents/tools/", "domains/connectors/")
 #: ``calendar_access`` live in the exempt connector layer and hand back a live
 #: client, so a module going through them calls a client all the same. Walking
 #: ``clients.*`` alone let every caller of the door leave this table in silence
-#: (``calendar_access`` had done so since the moments lot).
+#: (``calendar_access`` had done so since the moments lot). ``public_search`` is
+#: the public web search a section's act reads (2026-12-05): it records nothing,
+#: its caller does.
 _IMPORT = re.compile(
-    r"from src\.domains\.connectors\.(?:clients\.(\w+)|(active_client|calendar_access)) import"
+    r"from src\.domains\.connectors\."
+    r"(?:clients\.(\w+)|(active_client|calendar_access|public_search)) import"
 )
 
 #: What a recorder names when the read happens INSIDE a turn: the authorship

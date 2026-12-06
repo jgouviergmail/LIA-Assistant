@@ -394,6 +394,38 @@ measured option, not taken here. The video (decisions 2-3) is unchanged: its
 cost follows the time spent on the page, not the scroll. Not measured yet: the
 production figures after deployment.
 
+## Amendment 2026-12-05 — the chapters wear their infographics, and the monitoring proofs are white
+
+Owner requests: « utilise les images dans … Illustrations pour remplacer les illustrations des
+chapitres de la landing page » (one per chapter, « LIA, votre agent IA personnel » for « Au-delà des
+agents »; « les illustrations pour les autres langues sont dans les sous répertoires »), then
+« refaire les captures d'écran grafana avec un fond blanc ».
+
+1. **Pre-generated, like the blog's illustrations**: `apps/web/scripts/build-chapter-illustrations.mjs`
+   reads the owner's masters (a French PNG at the root, a WebP per language in its directory, names
+   in NFC), refuses a missing one, writes WebP 640, 1024 and 1600 px under
+   `public/landing/chapters/<language>/` and a `manifest.json` recording each master's SHA-256,
+   pruning what no master names. The page asks `?v=` the first 12 hex of its master's hash
+   (`lib/landing/chapter-illustrations.ts`, the chapter ids and the six languages, English for any
+   other); `ChapterIllustration` is a plain `img` (`srcset`, `sizes`, lazy, the infographic's own
+   1672×941 ratio), never the runtime optimizer. 72 masters, 216 variants, 21 MB in the repository.
+2. **What they replace is gone**: the chapters' application captures and product scenes
+   (`CHAPTER_VIEWS`, the world campaign and its four variants), the home chapter's interactive
+   approval (`ProductApproval`, `product-result-html.ts`, `HOME_PRODUCT_DEMO_KEY`,
+   `landing.home_product_demo`) and `ProductScene`'s home result; the world capture stays the proof
+   of the pages still showing it.
+3. **The monitoring proofs are captured in Grafana's light theme on a white ground**: the captures
+   of 2026-11-28 came out dark under a « Grafana light » label — the script never asked a theme, so
+   the account's preference won. `e2e/capture/run-landing-grafana.mjs` now asks `theme=light`, then
+   paints the theme's grey canvas white wherever it is drawn (panels keep their white and their
+   edge), and its manifest says « Grafana light, white ground ». Captured on the local Grafana with
+   fictional frames (`LANDING_GRAFANA_DEMO=1`), published, then `build-capture-variants.mjs`.
+
+Evidence: `chapter-illustrations.guard.test.ts` (every width of every chapter in every language
+on disk, the manifest naming each master and nothing else, no stray file),
+`ChapterIllustration.test.tsx`, `EditorialChapters.test.tsx`,
+`gallery-sections.test.tsx` (the Grafana revision read from its manifest).
+
 ## Alternatives rejected
 
 - **Committing the renditions.** 150–220 MB per 1080p file, past GitHub's

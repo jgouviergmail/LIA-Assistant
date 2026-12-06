@@ -20,6 +20,7 @@ import { CHANGELOG_VERSION_KEYS, changelogDateKey, changelogTitleKey } from '@/l
 import { Button } from '@/components/ui/button';
 import { SearchInput } from '@/components/ui/search-input';
 import { FAQ_SECTION_ICONS, FAQ_SECTIONS } from './faq-sections';
+import { useFaqSearchDraft } from './faq-search-draft';
 import {
   AudioLines,
   Zap,
@@ -285,8 +286,38 @@ export const featureKeys = [
   'tabularAdmin',
 ];
 
+/**
+ * The FAQ's search field: it keeps what is typed, so that a keystroke draws it and not the FAQ
+ * (`useFaqSearchDraft`); the FAQ is searched on Enter.
+ */
+function FAQSearchField({
+  label,
+  clearLabel,
+  onSearch,
+}: {
+  label: string;
+  clearLabel: string;
+  onSearch: (query: string) => void;
+}) {
+  const { draft, change, submit } = useFaqSearchDraft(onSearch);
+  return (
+    <form role="search" aria-label={label} className="min-w-0 flex-1" onSubmit={submit}>
+      <SearchInput
+        value={draft}
+        onSearchChange={change}
+        debounceMs={0}
+        enterKeyHint="search"
+        placeholder={label}
+        clearLabel={clearLabel}
+      />
+    </form>
+  );
+}
+
 export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FAQContentProps) {
   const { t } = useTranslation(lng);
+  // What was searched; what is typed is the field's own (owner, 2026-12-05: the whole FAQ drawn
+  // at every keystroke made the typing lag).
   const [searchQuery, setSearchQuery] = useState('');
   const [showIntro, setShowIntro] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
@@ -370,17 +401,13 @@ export function FAQContent({ lng, onShowWelcome, showWelcomeButton = false }: FA
             </Button>
           )}
 
-          {/* Search Input */}
-          <div className="min-w-0 flex-1">
-            {/* Immediate: the matches follow each keystroke, as they always did. */}
-            <SearchInput
-              value={searchQuery}
-              onSearchChange={setSearchQuery}
-              debounceMs={0}
-              placeholder={t('faq.search.placeholder')}
-              clearLabel={t('faq.search.clear')}
-            />
-          </div>
+          {/* Searched on Enter (the search key of a phone's keyboard); an emptied field — its ×,
+              Escape, its last letter erased — leaves the search at once. */}
+          <FAQSearchField
+            label={t('faq.search.placeholder')}
+            clearLabel={t('faq.search.clear')}
+            onSearch={setSearchQuery}
+          />
         </div>
         {isSearching && (
           <p role="status" aria-live="polite" className="mt-2 text-sm text-muted-foreground">

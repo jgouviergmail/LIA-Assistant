@@ -24,7 +24,7 @@ from src.core.token_budget import count_external_tokens
 from src.domains.feature_switches import guard
 from src.domains.feature_switches.registry import PlatformCapability
 from src.domains.media.ai import llm
-from src.domains.media.ai.answers import WorkBrief
+from src.domains.media.ai.answers import WorkWhy
 from src.domains.media.ai.door import MediaAIRun
 from src.domains.media.ai.errors import MEDIA_AI_TOO_LARGE
 from src.domains.media.ai.request_context import RequestOwner, request_config, request_scope
@@ -58,13 +58,13 @@ def window(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
 
 
 def test_a_request_and_its_answer_that_fit_the_window_fit(window: dict[str, int]) -> None:
-    assert llm.fits_the_slot("media_curator", "facts " * 100, WorkBrief) is True
+    assert llm.fits_the_slot("media_curator", "facts " * 100, WorkWhy) is True
 
 
 def test_the_output_budget_counts_against_the_window(window: dict[str, int]) -> None:
     window["window"] = 4_300
 
-    assert llm.fits_the_slot("media_curator", "facts " * 100, WorkBrief) is False
+    assert llm.fits_the_slot("media_curator", "facts " * 100, WorkWhy) is False
 
 
 @pytest.mark.parametrize("prompt", ["Facts " * 2000, "漢字🙂🚀" * 2000], ids=["latin", "cjk_emoji"])
@@ -72,7 +72,7 @@ def test_frozen_window_admits_exact_boundary_and_refuses_one_token_over(prompt: 
     config = request_config("why")
     needed = (
         count_external_tokens(prompt)
-        + count_external_tokens(json.dumps(WorkBrief.model_json_schema(), ensure_ascii=False))
+        + count_external_tokens(json.dumps(WorkWhy.model_json_schema(), ensure_ascii=False))
         + config.llm.max_tokens
         + MEDIA_AI_PROMPT_OVERHEAD_TOKENS
     )
@@ -85,9 +85,9 @@ def test_frozen_window_admits_exact_boundary_and_refuses_one_token_over(prompt: 
         datetime.now(UTC),
     )
     with request_scope(owner):
-        assert llm.fits_the_slot(RUN.slot, prompt, WorkBrief)
+        assert llm.fits_the_slot(RUN.slot, prompt, WorkWhy)
     with request_scope(replace(owner, config=replace(config, window=needed - 1))):
-        assert not llm.fits_the_slot(RUN.slot, prompt, WorkBrief)
+        assert not llm.fits_the_slot(RUN.slot, prompt, WorkWhy)
 
 
 async def test_context_cannot_spend_for_another_account(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,7 +100,7 @@ async def test_context_cannot_spend_for_another_account(monkeypatch: pytest.Monk
         datetime.now(UTC),
     )
     with request_scope(owner), pytest.raises(BaseAPIException) as refused:
-        await llm.ask_media_slot(RUN, "facts", WorkBrief)
+        await llm.ask_media_slot(RUN, "facts", WorkWhy)
     assert refused.value.status_code == 409
 
 
@@ -120,7 +120,7 @@ async def test_capability_is_rechecked_before_building_the_paid_client(
 
     monkeypatch.setattr(guard, "is_capability_enabled", enabled)
     with pytest.raises(BaseAPIException) as refused:
-        await llm.ask_media_slot(RUN, "facts", WorkBrief)
+        await llm.ask_media_slot(RUN, "facts", WorkWhy)
     assert refused.value.status_code == 403
 
 
@@ -135,7 +135,7 @@ async def test_a_request_that_cannot_fit_is_refused_before_any_client(
     monkeypatch.setattr(llm, "get_llm", no_client)
 
     with pytest.raises(BaseAPIException) as refused:
-        await llm.ask_media_slot(RUN, "facts", WorkBrief)
+        await llm.ask_media_slot(RUN, "facts", WorkWhy)
 
     assert refused.value.status_code == 413
     assert refused.value.detail == {"code": MEDIA_AI_TOO_LARGE}
@@ -153,7 +153,7 @@ async def test_a_fitting_call_asks_the_run_s_slot_once_billed_to_the_account(
 
     async def structured(client: Any, messages: Any, schema: Any, provider: str, **kw: Any) -> Any:
         asked.update(client=client, schema=schema, provider=provider, **kw)
-        return WorkBrief(brief="ok")
+        return WorkWhy(pitch="ok")
 
     monkeypatch.setattr(llm, "get_llm", get_llm)
     configuration = LLMAgentConfig(
@@ -168,12 +168,12 @@ async def test_a_fitting_call_asks_the_run_s_slot_once_billed_to_the_account(
     monkeypatch.setattr(llm, "short_answer_config", lambda slot: configuration)
     monkeypatch.setattr(llm, "get_structured_output", structured)
 
-    answer = await llm.ask_media_slot(RUN, "rules\n--- DYNAMIC CONTEXT\nfacts", WorkBrief)
+    answer = await llm.ask_media_slot(RUN, "rules\n--- DYNAMIC CONTEXT\nfacts", WorkWhy)
 
-    assert answer.brief == "ok"
+    assert answer.pitch == "ok"
     assert (asked["slot"], asked["override"]) == ("media_curator", configuration)
     assert (asked["schema"], asked["provider"], asked["node_name"]) == (
-        WorkBrief,
+        WorkWhy,
         "anthropic",
         "media_curator",
     )

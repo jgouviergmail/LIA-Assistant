@@ -1,7 +1,9 @@
 import { initI18next } from '@/i18n';
+import { CHAPTER_ILLUSTRATION_SIZES } from '@/lib/landing/chapter-illustrations';
 import { FadeInOnScroll } from '../FadeInOnScroll';
 import { ARGUMENT_IDS, type ArgumentId } from '../comparison/comparison-data';
 import { ArgumentVignette } from './ArgumentVignettes';
+import { ChapterIllustration } from './ChapterIllustration';
 
 /**
  * Where each tile sits. On a wide screen the first three share the first row
@@ -17,8 +19,9 @@ const ARGUMENT_SPANS: Readonly<Record<ArgumentId, string>> = {
 };
 
 /**
- * The five arguments, after the video: a mosaic of the landing's glass cards,
- * each opened by a vignette of its own idea (`ArgumentVignettes`).
+ * The five arguments, after the video: their infographic in the reader's language (owner request
+ * 2026-12-05), then a mosaic of the landing's glass cards, each opened by a vignette of its own
+ * idea (`ArgumentVignettes`).
  */
 export async function ArgumentsSection({ lng }: { lng: string }) {
   const { t } = await initI18next(lng);
@@ -33,11 +36,23 @@ export async function ArgumentsSection({ lng }: { lng: string }) {
         <FadeInOnScroll>
           <h2
             id="arguments-title"
-            className="text-3xl font-bold tracking-tight text-foreground mobile:text-4xl"
+            // Centred on the page (owner, 2026-12-05).
+            className="text-center text-3xl font-bold tracking-tight text-foreground mobile:text-4xl"
           >
             {t('landing.arguments.title')}
           </h2>
-          <p className="mt-4 leading-7 text-muted-foreground">{t('landing.arguments.lede')}</p>
+          <p className="mt-4 text-center leading-7 text-muted-foreground">
+            {t('landing.arguments.lede')}
+          </p>
+        </FadeInOnScroll>
+
+        <FadeInOnScroll className="mt-8">
+          <ChapterIllustration
+            id="arguments"
+            lng={lng}
+            alt={t('landing.chapters.illustration_alt', { title: t('landing.arguments.title') })}
+            sizes={CHAPTER_ILLUSTRATION_SIZES}
+          />
         </FadeInOnScroll>
 
         <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">

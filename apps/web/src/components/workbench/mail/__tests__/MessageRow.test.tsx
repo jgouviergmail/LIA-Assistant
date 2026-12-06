@@ -5,13 +5,15 @@
  * a copy in the menu.
  */
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { act } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ROW_WIDTH, SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
 import type { MailMoves } from '@/lib/workbench/mail';
 import type { MailSummary } from '@/lib/workbench/types';
 
-import { MessageRow, type MessageRowProps } from '../MessageRow';
+import { MessagePhoneRow, MessageRow, type MessageRowProps } from '../MessageRow';
 
 const MESSAGE: MailSummary = {
   id: 'm1',
@@ -220,5 +222,99 @@ describe('MessageRow — its acts, folded', () => {
     await user.keyboard('{Escape}');
     await user.click(deletes[0]);
     expect(onSend).toHaveBeenCalledWith(MESSAGE, 'trash');
+  });
+});
+
+function phoneRow(change: Partial<MessageRowProps> = {}) {
+  renderWithProviders(
+    <ul>
+      <MessagePhoneRow {...propsOf({ narrow: false, ...change })} />
+    </ul>
+  );
+  const surface = screen
+    .getByRole('link', { name: /Budget meeting/ })
+    .closest<HTMLElement>('[data-swipe-surface]');
+  if (!surface) throw new Error('the phone row does not slide');
+  return surface;
+}
+
+describe('MessagePhoneRow — every act in its « ⋮ », a slide either way deletes (owner, 2026-12-05)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function measured() {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ width: ROW_WIDTH, height: 96 })
+    );
+  }
+
+  it('folds the delete into the « ⋮ » with every other act', async () => {
+    const onSend = vi.fn();
+    const user = userEvent.setup();
+    phoneRow({ onSend });
+
+    // No square of its own beside the « ⋮ »: the only one is the wide screens' row of icons
+    // (`hidden sm:flex`), which a phone never draws (its geometry: `workbench-mail.spec.ts`).
+    const squares = screen.queryAllByRole('button', {
+      name: 'workbench.mail.row_trash',
+      hidden: true,
+    });
+    expect(squares.every(square => square.closest('.hidden') !== null)).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'workbench.mail.row_actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'workbench.mail.trash' }));
+    expect(onSend).toHaveBeenCalledWith(MESSAGE, 'trash');
+  });
+
+  it.each([
+    ['left', SLIDE_START.x - 120],
+    ['right', SLIDE_START.x + 120],
+  ])('puts the mail in the trash when slid %s', async (_way, x) => {
+    measured();
+    const onSend = vi.fn(() => Promise.resolve());
+    const onOpen = vi.fn();
+    const surface = phoneRow({ onSend, onOpen });
+
+    slideFinger(surface, x);
+
+    await act(async () => undefined);
+    expect(onSend).toHaveBeenCalledWith(MESSAGE, 'trash');
+    // The slide opened nothing.
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('deletes for good where the folder restores, its question asked by the act', async () => {
+    measured();
+    const onForever = vi.fn(() => Promise.resolve());
+    const onSend = vi.fn();
+    const surface = phoneRow({
+      onForever,
+      onSend,
+      moves: { ...INBOX, archive: false, spam: false, restore: true, forever: true },
+    });
+
+    slideFinger(surface, SLIDE_START.x - 120);
+
+    await act(async () => undefined);
+    expect(onForever).toHaveBeenCalledWith(MESSAGE);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('does not slide where no delete is offered', async () => {
+    measured();
+    const onForever = vi.fn();
+    const onSend = vi.fn();
+    const surface = phoneRow({
+      onForever,
+      onSend,
+      moves: { ...INBOX, archive: false, spam: false, restore: true, forever: false },
+    });
+
+    slideFinger(surface, SLIDE_START.x - 120);
+
+    await act(async () => undefined);
+    expect(onForever).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(surface.style.transform).toBe('');
   });
 });

@@ -60,10 +60,11 @@ export function ArchitectureDiagram() {
       className="mt-10 border-t border-border pt-8 sm:pt-10"
       aria-labelledby="architecture-title"
     >
-      <div>
+      {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+      <div className="text-center">
         <h2
           id="architecture-title"
-          className="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl"
+          className="flex items-center justify-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl"
         >
           <Workflow className="size-6 shrink-0 text-primary" aria-hidden="true" />
           {a('title')}

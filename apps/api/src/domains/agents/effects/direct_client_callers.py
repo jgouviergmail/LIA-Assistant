@@ -41,6 +41,9 @@ CLIENT_CALL_RECORDERS: Final[dict[str, str]] = {
     "domains/training/research.py": "training",
     # The public search an explanation of a News article reads (owner, 2026-12-01).
     "domains/news/ai/web_context.py": "news_manual",
+    # « Why watch it » researches the specialised sites (owner, 2026-12-05): the search and the
+    # pages read are filed by the click, under its run (``media/ai/door.MediaAIClick.note``).
+    "domains/media/ai/why_research.py": "media_ai",
     # In a TURN, through ``record_treatment``: the authorship is whatever set
     # the turn in motion, so these declare a capability rather than a surface
     # (``IN_TURN_CAPABILITIES``).
@@ -210,6 +213,11 @@ NOT_A_CAPABILITY_READ: Final[dict[str, str]] = {
     ),
     # The Media section's AI (lot H): its reads are the section's own doors.
     "domains/media/ai/works.py": _MEDIA_AI_TMDB_ERROR_ONLY,
+    "domains/media/ai/why_people.py": (
+        "Reads TMDB's public page of a work's directors (or a series' creators): their "
+        "biography and their works, for « Why watch it »; it reads nobody's data, and the click "
+        "files the catalogue it read beside its decision."
+    ),
     "domains/media/ai/search.py": _MEDIA_AI_TMDB_ERROR_ONLY,
     # Tonight's picks (lot I), read by the AI's click and by the home card.
     "domains/media/tonight.py": (

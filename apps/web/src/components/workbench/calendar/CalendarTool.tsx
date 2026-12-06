@@ -61,6 +61,7 @@ import {
   WORKBENCH_SIDE_BY_SIDE,
 } from '@/lib/workbench/tools';
 import type {
+  CalendarEvent,
   CalendarEventDetail,
   DueTasks,
   WorkbenchCalendar,
@@ -79,7 +80,7 @@ import { PANE_SEPARATOR_CLASS, paneWidth, useWorkbenchPane } from '../useWorkben
 import { LabelsManager } from '../mail/LabelsManager';
 import { AgendaView } from './AgendaView';
 import type { EventDrag } from './CalendarDrag';
-import { CalendarList } from './CalendarList';
+import { CalendarList, CalendarListMenu } from './CalendarList';
 import { SearchOrView, useCalendarSearch } from './CalendarSearch';
 import { CalendarToolbar } from './CalendarToolbar';
 import { CalendarTarget } from './CalendarTarget';
@@ -171,6 +172,16 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
   const listed = withDueTasks(calendars, tasksReady, t('workbench.calendar.due_tasks_layer'));
   const open = address.open;
   const searching = useCalendarSearch(shownIds);
+  // A slide of a row asks the same question as the detail's delete (owner, 2026-12-05): the
+  // event read whole, for its series and its guests.
+  const askDelete = async (event: Pick<CalendarEvent, 'calendar_id' | 'id'>) => {
+    try {
+      setDeleting(await state.read(event.calendar_id, event.id));
+    } catch (error: unknown) {
+      const refusal = workbenchRefusal(error);
+      toast.error(refusal ? t(refusal.key, refusal.values ?? {}) : t('workbench.calendar.failed'));
+    }
+  };
   // On a large screen the person sizes the calendars and, beside the view, the detail.
   const calendarsPane = useWorkbenchPane(lng, 'calendar.calendars');
   const detailPane = useWorkbenchPane(lng, 'calendar.detail');
@@ -252,6 +263,13 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
           ]);
         }}
       >
+        <CalendarListMenu
+          lng={lng}
+          calendars={listed}
+          hidden={hidden}
+          onToggle={toggle}
+          onManage={manage}
+        />
         <span className={cn(WORKBENCH_HEADER_PRIMARY, 'lg:hidden [&>button]:min-h-10')}>
           {newEvent}
         </span>
@@ -304,10 +322,6 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
             today={today}
             todayRef={todayRef}
             address={address}
-            calendars={listed}
-            hidden={hidden}
-            onToggle={toggle}
-            onManage={manage}
             searching={searching}
             weather={weather.weather}
           />
@@ -317,6 +331,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
             searching={searching}
             hrefOf={address.eventHref}
             linkRef={linkRef}
+            onSwipe={askDelete}
           >
             <Notices lng={lng} state={state} calendars={calendars} limits={limits} due={due} />
             <ViewBody
@@ -334,6 +349,7 @@ function ReadyCalendar({ lng, tool, limits, tasksReady }: ReadyCalendarProps) {
               drag={desktop ? drag : undefined}
               moved={dropping.moved}
               weather={weather.weather}
+              onSwipe={askDelete}
             />
           </SearchOrView>
         </div>
@@ -591,14 +607,16 @@ function NewEventButton({
   onClick: () => void;
 }) {
   const { t } = useTranslation(lng);
+  // Under 360 px the header row (the search, « Refresh », the calendars' square) leaves the
+  // longest label (« Nouvel événement ») no room: the act is a square there, its words for the ear.
   return (
     <Button
-      className="justify-start gap-1.5"
+      className="justify-start gap-1.5 max-[359px]:size-10 max-[359px]:justify-center max-[359px]:px-0"
       onClick={onClick}
       aria-disabled={!writable || undefined}
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
-      {t('workbench.calendar.new_event')}
+      <span className="max-[359px]:sr-only">{t('workbench.calendar.new_event')}</span>
     </Button>
   );
 }
@@ -791,6 +809,8 @@ interface ViewBodyProps {
   moved: MovedEvent | null;
   /** The place's weather by date, drawn by the Day and Week views. */
   weather: CalendarWeather | null;
+  /** A slide of an agenda row asks its event's delete. */
+  onSwipe: (event: Pick<CalendarEvent, 'calendar_id' | 'id'>) => Promise<unknown>;
 }
 
 function ViewBody({
@@ -808,6 +828,7 @@ function ViewBody({
   drag,
   moved,
   weather,
+  onSwipe,
 }: ViewBodyProps) {
   const { t } = useTranslation(lng);
   const beyondPhone = useMediaQuery(WORKBENCH_BEYOND_PHONE);
@@ -862,11 +883,12 @@ function ViewBody({
         month={month}
         day={address.day}
         onPick={day => address.move({ day })}
+        onSwipe={onSwipe}
       />
     );
   }
   return address.view === 'agenda' ? (
-    <AgendaView {...common} focusDay={address.day} />
+    <AgendaView {...common} focusDay={address.day} onSwipe={onSwipe} />
   ) : (
     <WeekView
       {...common}

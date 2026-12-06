@@ -697,14 +697,8 @@ test('puts every Word formatting command on a first row and every selector on a 
   await expect(commands).toHaveCount(15);
   await expect(commands.last()).toHaveAccessibleName('Insérer un tableau');
   await expect(selectors).toHaveCount(5);
-  for (const width of [1440, 1280, 1024, 606, 390, 320]) {
+  for (const width of [1440, 1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width === 606) {
-      await page
-        .getByRole('navigation', { name: 'Outils du document' })
-        .getByRole('button', { name: 'Format', exact: true })
-        .click();
-    }
     const geometry = await panel.evaluate(root => {
       const boxes = (query: string) =>
         Array.from(root.querySelectorAll(query), node => node.getBoundingClientRect());
@@ -725,24 +719,62 @@ test('puts every Word formatting command on a first row and every selector on a 
     });
     expect(geometry.fits, `controls at ${width}px`).toBe(true);
     expect(geometry.stacked, `selectors under the commands at ${width}px`).toBe(true);
-    if (width >= 1024) {
-      expect(geometry.commandRows, `command rows at ${width}px`).toBe(1);
-      expect(geometry.selectorRows, `selector rows at ${width}px`).toBe(1);
-    } else {
-      const mobilePanel = page.getByRole('dialog', { name: 'Format', exact: true });
-      const heading = await mobilePanel.getByText('Format', { exact: true }).boundingBox();
-      const character = await mobilePanel
-        .getByRole('button', { name: 'Gras', exact: true })
-        .boundingBox();
-      const selector = await mobilePanel.locator('select').first().boundingBox();
-      await mobilePanel.screenshot({
-        path: test.info().outputPath(`writing-format-mobile-${width}.png`),
-      });
-      expect(character!.x, `commands at ${width}px`).toBeCloseTo(heading!.x, 0);
-      expect(selector!.x, `selectors at ${width}px`).toBeCloseTo(heading!.x, 0);
-    }
+    expect(geometry.commandRows, `command rows at ${width}px`).toBe(1);
+    expect(geometry.selectorRows, `selector rows at ${width}px`).toBe(1);
     if (width === 1280)
       await panel.screenshot({ path: test.info().outputPath('writing-format-desktop.png') });
+  }
+  // On a phone the Format panel is its own (ADR-398 amendments 2026-12-05): its commands in
+  // named groups, each a grid of cells of one size, the commands before the lists; two lines
+  // of it in sight, the rest a scroll away, so the text stays visible above the keyboard.
+  const mobilePanel = page.getByRole('dialog', { name: 'Format', exact: true });
+  for (const width of [606, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 606) {
+      await page
+        .getByRole('navigation', { name: 'Outils du document' })
+        .getByRole('button', { name: 'Format', exact: true })
+        .click();
+    }
+    // The same fifteen commands and five lists, in the panel's scrolling region (its close
+    // button stands above it).
+    const lines = mobilePanel.locator('[data-format-lines]');
+    await expect(lines.locator('button:not([aria-haspopup])')).toHaveCount(15);
+    await expect(lines.locator('select, button[aria-haspopup]')).toHaveCount(5);
+    const geometry = await mobilePanel.evaluate(root => {
+      const region = root.querySelector<HTMLElement>('[data-format-lines]');
+      const groups = Array.from(region?.querySelectorAll('[role="group"]') ?? []);
+      const boxes = (scope: Element, query: string) =>
+        Array.from(scope.querySelectorAll(query), node => node.getBoundingClientRect());
+      return {
+        region: region
+          ? { height: region.clientHeight, scrolls: region.scrollHeight > region.clientHeight }
+          : null,
+        stacked: groups.length > 0 && groups.every(group => {
+          const [buttons, lists] = [
+            boxes(group, 'button:not([aria-haspopup])'),
+            boxes(group, 'select, button[aria-haspopup]'),
+          ];
+          return (
+            lists.length === 0 ||
+            Math.max(...buttons.map(box => box.bottom)) <= Math.min(...lists.map(box => box.top))
+          );
+        }),
+        fits: boxes(root, 'button, select').every(
+          box => box.width > 0 && box.left >= 0 && box.right <= innerWidth
+        ),
+      };
+    });
+    await mobilePanel.screenshot({
+      path: test.info().outputPath(`writing-format-mobile-${width}.png`),
+    });
+    expect(geometry.fits, `controls at ${width}px`).toBe(true);
+    expect(geometry.stacked, `in each group, the lists under the commands at ${width}px`).toBe(
+      true
+    );
+    expect(geometry.region, `two lines in sight at ${width}px`).not.toBeNull();
+    expect(geometry.region!.height, `two lines in sight at ${width}px`).toBeLessThanOrEqual(100);
+    expect(geometry.region!.scrolls, `the rest a scroll away at ${width}px`).toBe(true);
   }
   await page
     .getByRole('dialog', { name: 'Format', exact: true })

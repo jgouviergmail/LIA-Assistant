@@ -668,7 +668,9 @@ test('a title lookup starts only on submit and dates an expired offer', async ({
   await page.goto('/en/dashboard/media?tab=stream');
   await page.getByRole('searchbox').fill('The searched series');
   expect(searches).toHaveLength(0);
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  // No button asks the read: Enter does (owner, 2026-12-05).
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
+  await page.getByRole('searchbox').press('Enter');
   await expect(
     page.getByRole('button', { name: 'The searched series', exact: true })
   ).toBeVisible();
@@ -678,9 +680,9 @@ test('a title lookup starts only on submit and dates an expired offer', async ({
   expect(searches[0].searchParams.get('request_id')).toMatch(/^[a-f0-9-]{36}$/);
   await page.screenshot({ path: test.info().outputPath('stream-search-dated.png') });
   await page.getByRole('button', { name: 'Close search results' }).click();
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: 'Clear the search' })).toBeFocused();
+  // The keyboard goes back to « Filters », never to the field where typing would begin.
+  await expect(page.locator('[data-focus-key="filters:button"]:visible')).toBeFocused();
+  await page.getByRole('button', { name: 'Clear the search' }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('searchbox', { name: 'Search by title' })).toBeFocused();
 });

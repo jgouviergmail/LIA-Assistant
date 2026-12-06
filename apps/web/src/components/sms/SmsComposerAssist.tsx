@@ -77,7 +77,13 @@ function joined(text: string, words: string, separator: string): string {
   return own ? `${own}${separator}${words}` : words;
 }
 
-export function SmsComposerAssist({ lng, status, inReplyTo, text, onText }: SmsComposerAssistProps) {
+export function SmsComposerAssist({
+  lng,
+  status,
+  inReplyTo,
+  text,
+  onText,
+}: SmsComposerAssistProps) {
   const { t } = useTranslation(lng);
   const { config } = useAppConfig();
   const bounds = useWritingAssistBounds();
@@ -96,7 +102,9 @@ export function SmsComposerAssist({ lng, status, inReplyTo, text, onText }: SmsC
       lines={lines}
       blank={!own}
       maxInstruction={bounds.instructionMax}
-      onApply={(answer, use) => onText(use === 'add' ? joined(text, answer.text, '\n') : answer.text)}
+      onApply={(answer, use) =>
+        onText(use === 'add' ? joined(text, answer.text, '\n') : answer.text)
+      }
       onDictated={bounds.dictates ? words => onText(joined(text, words, ' ')) : undefined}
     />
   );

@@ -162,7 +162,18 @@ ALLOWED_BEFORE_MARKER: dict[str, frozenset[str]] = {
     # origins (lot O) are the cinema's closed vocabulary, listed from its enum: the same
     # line for every request, so the file never holds a list the code could outgrow.
     "media_tonight": frozenset({"reason_max_chars"}),
-    "media_why": frozenset({"brief_max_chars"}),
+    # « Why watch it » v2 (2026-12-05): its seven bounds, constants as well.
+    "media_why": frozenset(
+        {
+            "why_pitch_chars",
+            "why_points_max",
+            "why_point_chars",
+            "why_quote_chars",
+            "why_career_chars",
+            "why_tips_max",
+            "why_tip_chars",
+        }
+    ),
     # Stream views and brands are registry vocabularies, identical across users and clicks.
     "media_search": frozenset(
         {"title_words_max_chars", "moments", "origins", "stream_views", "stream_platforms"}

@@ -168,6 +168,9 @@ let favourites: string[];
 let longest: number;
 let written: unknown[];
 let queries: Record<string, unknown>[];
+/** The « mark all read » commands the page sent, and what the server answers them. */
+let readAll: number;
+let marked: number;
 let page: (query: Record<string, unknown>) => NewsPageData;
 beforeEach(() => {
   state.ai = 'absent';
@@ -182,6 +185,8 @@ beforeEach(() => {
   favourites = [];
   longest = limits.page_size;
   queries = [];
+  readAll = 0;
+  marked = 3;
   page = query =>
     query.cursor
       ? { ...pageData, items: articles(30, 30), next_cursor: null }
@@ -214,6 +219,10 @@ beforeEach(() => {
           cost_eur: '0',
           allowance_eur: '0.25',
         });
+      if (path.endsWith('/news/read-all') && config?.method === 'POST') {
+        readAll += 1;
+        return Response.json({ marked });
+      }
       if (path.endsWith('/news/query') && config?.method === 'POST') {
         const query = JSON.parse(String(config.body)) as Record<string, unknown>;
         queries.push(query);
@@ -234,27 +243,51 @@ const mount = () =>
 const feed = () => document.querySelector('[data-news-layout]');
 
 describe('the News destination', () => {
-  it('opens on its title and its views on one line, then the articles', async () => {
+  it('opens on its title, then its views right above the search, then the articles', async () => {
     mount();
     expect(screen.getByRole('heading', { level: 1, name: 'navigation.news' })).toBeVisible();
-    const views = within(screen.getByRole('tablist', { name: 'news.feed.views' })).getAllByRole(
-      'tab'
-    );
-    expect(views.map(view => view.textContent)).toEqual([
-      'news.feed.all',
-      'news.feed.topics',
-      'news.feed.saved',
-    ]);
-    expect(views[0]).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'news.feed.settings' })).toHaveAttribute(
       'href',
       expect.stringContaining('news')
     );
     expect(await screen.findByRole('article', { name: 'Titre 0' })).toBeVisible();
+    // The views as the cinema's modes, on their own line right above the search (owner,
+    // 2026-12-05): chips, the one shown pressed.
+    const group = screen.getByRole('group', { name: 'news.feed.views' });
+    const views = within(group).getAllByRole('button');
+    expect(views.map(view => view.textContent)).toEqual([
+      'news.feed.all',
+      'news.feed.topics',
+      'news.feed.saved',
+    ]);
+    expect(views[0]).toHaveAttribute('aria-pressed', 'true');
+    // Nothing between them and the search: the bar's own line follows them.
+    expect(group.nextElementSibling).toContainElement(
+      screen.getByRole('searchbox', { name: 'news.filters.search' })
+    );
+    // Under the title's line, never among its acts: the settings, its last, come before them.
+    const settings = screen.getByRole('link', { name: 'news.feed.settings' });
+    expect(group.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(screen.getByText('news.feed.count')).toBeVisible();
     // Without the section's AI, neither LIA's readings nor « a point » are drawn.
     expect(screen.queryByRole('region', { name: 'news.ai.essentials' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'news.ai.point' })).not.toBeInTheDocument();
+  });
+
+  it('marks every article of the feed read in one command, before the settings', async () => {
+    const { user } = mount();
+    await screen.findByRole('article', { name: 'Titre 0' });
+    const markAll = screen.getByRole('button', { name: 'news.feed.mark_all_read' });
+    const settings = screen.getByRole('link', { name: 'news.feed.settings' });
+    // Before the settings, in the order the keyboard walks.
+    expect(
+      markAll.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    const read = queries.length;
+    await user.click(markAll);
+    await waitFor(() => expect(readAll).toBe(1));
+    // The page reads its articles again: their dots are the server's word.
+    await waitFor(() => expect(queries.length).toBeGreaterThan(read));
   });
 
   it('asks the feed for one page of the selection, with none of the retired filters', async () => {
@@ -287,16 +320,17 @@ describe('the News destination', () => {
     address.write('read=unread&period=week&category=economy');
     const { user } = mount();
     await screen.findByRole('article', { name: 'Titre 0' });
-    const views = within(screen.getByRole('tablist', { name: 'news.feed.views' })).getAllByRole(
-      'tab'
+    const views = within(screen.getByRole('group', { name: 'news.feed.views' })).getAllByRole(
+      'button'
     );
+    // The categories come before the subjects (owner, 2026-12-05).
     expect(views.map(view => view.textContent)).toEqual([
       'news.feed.all',
-      'news.feed.topics',
       'news.feed.categories',
+      'news.feed.topics',
       'news.feed.saved',
     ]);
-    await user.click(screen.getByRole('tab', { name: 'news.feed.categories' }));
+    await user.click(screen.getByRole('button', { name: 'news.feed.categories' }));
     expect(address.replaced.at(-1)).toBe('/fr/dashboard/news?view=categories');
     await waitFor(() =>
       expect(queries.at(-1)).toMatchObject({ my_categories: true, categories: [], read: 'all' })
@@ -399,13 +433,21 @@ describe('the News destination', () => {
     });
     const { user } = mount();
     await screen.findByRole('article', { name: 'Titre 0' });
-    expect(screen.getByText('news.feed.set_aside')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'news.feed.set_aside_show' }));
+    // ONE button at the end of the count's line, « Show 2 ads », its sentence as its tooltip
+    // (owner, 2026-12-05).
+    const show = screen.getByRole('button', { name: 'news.feed.set_aside_show' });
+    expect(show).toHaveAttribute('title', 'news.feed.set_aside');
+    expect(show.parentElement).toContainElement(screen.getByText('news.feed.count'));
+    await user.click(show);
     expect(address.replaced.at(-1)).toBe('/fr/dashboard/news?aside=1');
     await waitFor(() => expect(queries.at(-1)).toMatchObject({ set_aside: true }));
     // What was set aside is the selection now: nothing more is said to be left out, and the
     // filter can be taken away.
-    await waitFor(() => expect(screen.queryByText('news.feed.set_aside')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'news.feed.set_aside_show' })
+      ).not.toBeInTheDocument()
+    );
     const applied = screen.getByRole('group', { name: 'common.filters_applied_label' });
     expect(within(applied).getByText('news.filters.set_aside')).toBeVisible();
   });
@@ -442,7 +484,7 @@ describe('the News destination', () => {
     address.write('read=unread&hidden=1&period=week&category=sport&aside=1');
     const { user } = mount();
     await screen.findByRole('article', { name: 'Titre 0' });
-    await user.click(screen.getByRole('tab', { name: 'news.feed.saved' }));
+    await user.click(screen.getByRole('button', { name: 'news.feed.saved' }));
     // A kept copy has no reading state and carries no label: none of those filters follows.
     expect(address.replaced.at(-1)).toBe('/fr/dashboard/news?view=saved&period=week');
     await waitFor(() => expect(queries.at(-1)).toMatchObject({ surface: 'saved', read: 'all' }));
@@ -673,7 +715,7 @@ describe('the News destination', () => {
     // The point reads the page's first prepared articles, up to the published number.
     const point = screen.getByRole('button', { name: 'news.ai.point' });
     expect(point).not.toHaveAttribute('aria-disabled');
-    await user.click(screen.getByRole('tab', { name: 'news.feed.saved' }));
+    await user.click(screen.getByRole('button', { name: 'news.feed.saved' }));
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: 'news.ai.essentials' })).not.toBeInTheDocument()
     );

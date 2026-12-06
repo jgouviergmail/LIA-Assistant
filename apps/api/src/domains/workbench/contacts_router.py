@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, Form, Query, Response, UploadFile, statu
 from pydantic import StringConstraints
 
 from src.core.constants import (
+    DOWNLOAD_POLICY,
     WORKBENCH_CONTACT_PHOTO_MAX_BYTES,
     WORKBENCH_CONTACTS_IMPORT_MAX_BYTES,
     WORKBENCH_MAIL_QUERY_MAX_CHARS,
@@ -30,7 +31,7 @@ from src.domains.workbench import (
     contacts_service,
     contacts_transfer,
 )
-from src.domains.workbench.downloads import DOWNLOAD_POLICY, download_response, one_transfer
+from src.domains.workbench.downloads import download_response, one_transfer
 from src.domains.workbench.errors import TOO_LARGE, refuse
 from src.domains.workbench.ids import OptionalProviderId, ProviderId
 from src.domains.workbench.rate_limits import (

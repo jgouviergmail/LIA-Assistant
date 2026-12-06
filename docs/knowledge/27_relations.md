@@ -3,7 +3,7 @@
 ## What is the Relations page?
 Open **Relations** in the navigation bar: one card per person, aggregating what LIA already tracks — **open commitments**, **phone calls**, **memories** that mention them and **relayed messages**.
 
-Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected.
+Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected. Each card shows the person's photo when your address book holds one, otherwise their initials.
 
 ## How do favorites work?
 Tap the **star** on any card (or in the 360° sheet) — no need to open anything. Favorites keep their own band at the top of the page, and a starred person **never disappears**, even when there has been no interaction for a long while.

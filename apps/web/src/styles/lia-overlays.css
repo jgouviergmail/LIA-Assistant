@@ -170,31 +170,3 @@
     }
   }
 }
-
-/*
- * A detail that rises from the bottom of a phone (the Media section's sheets, 2026-11-27):
- * it answers the tap that opened it, once, and is still for whoever asks for less motion.
- */
-@layer components {
-  @media (max-width: 39.99rem) {
-    .lia-sheet[data-state='open'] {
-      animation: lia-sheet-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lia-sheet[data-state='open'] {
-      animation: none;
-    }
-  }
-}
-
-@keyframes lia-sheet-rise {
-  from {
-    transform: translateY(1.5rem);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}

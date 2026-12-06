@@ -24,7 +24,7 @@ function Controls({ onSearch }: { onSearch: (text: string) => void }) {
           onSearch={() => onSearch(text)}
           scope="test-search"
           label={language.t('media.cinema.search_label')}
-          placeholder={language.t('media.cinema.search_placeholder')}
+          placeholder={language.t('common.search')}
         />
       }
       actions={
@@ -54,14 +54,18 @@ it.each([
     clear: 'Effacer la recherche',
     filters: 'Filtres',
   },
-])('submits only an explicit nonempty gesture and keeps clear focus in $lng', async labels => {
+])('submits only an explicit nonempty Enter and keeps clear focus in $lng', async labels => {
   await language.changeLanguage(labels.lng);
   const searched = vi.fn();
   const { user } = renderWithProviders(<Controls onSearch={searched} />);
   const input = screen.getByRole('searchbox', { name: labels.input });
-  const submit = screen.getByRole('button', { name: labels.search });
-  expect(submit).toHaveAttribute('aria-disabled', 'true');
-  await user.click(submit);
+  // The field says « Search » alone and no button of its own asks the read (owner, 2026-12-05):
+  // Enter does, the search key of a phone's keyboard.
+  expect(input).toHaveAttribute('placeholder', labels.search);
+  expect(input).toHaveAttribute('enterkeyhint', 'search');
+  expect(screen.queryByRole('button', { name: labels.search })).toBeNull();
+  await user.click(input);
+  await user.keyboard('{Enter}');
   expect(searched).not.toHaveBeenCalled();
   await user.type(input, 'Moon');
   expect(searched).not.toHaveBeenCalled();

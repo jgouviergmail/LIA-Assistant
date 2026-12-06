@@ -27,6 +27,7 @@ from src.domains.news.factcheck.schemas import (
     NewsFactEvidenceDraft,
     NewsFactGap,
     NewsFactResearch,
+    NewsFactSignalDraft,
     NewsFactVerdictDraft,
 )
 from src.domains.news.factcheck.settlement import admit_claims, settle_fact_check
@@ -81,6 +82,15 @@ def _claims(unit: NewsUnit) -> str:
                 domains=[FactDomain.SCIENCE],
                 sources=["cochrane", "pubmed"],
                 queries=["découverte scientifique"],
+            )
+        ],
+        # What the article says that is no fact to check (owner's method, 2026-12-05).
+        signals=[
+            NewsFactSignalDraft(
+                kind="opinion",
+                block=block.id,
+                quote=block.text[:30],
+                why="Une appréciation, rapportée comme telle.",
             )
         ],
     )
@@ -192,6 +202,7 @@ async def test_the_second_act_verifies_the_claims_of_the_first_and_researches_on
     assert listed.action == NewsAssistKind.CLAIMS and listed.answer is None
     assert listed.claims is not None and listed.claims.listed == 1
     assert listed.claims.claims[0].sources == ("cochrane", "pubmed")
+    assert [signal.kind for signal in listed.claims.signals] == ["opinion"]
 
     # Another account's first act is not found; another act is not a list of claims.
     with pytest.raises(BaseAPIException) as foreign:
@@ -214,6 +225,8 @@ async def test_the_second_act_verifies_the_claims_of_the_first_and_researches_on
         assert frozen is not None and frozen.fact is not None
         assert frozen.fact.claims_job == first.job_id
         assert frozen.fact.research.documents[0].source == "cochrane"
+        # What the first act flagged travels with its claims, frozen with the plan.
+        assert frozen.fact.signals == listed.claims.signals and frozen.fact.signals_cut == 0
         operations = set(
             await db.scalars(select(NewsJob.operation).where(NewsJob.user_id == owner))
         )
@@ -229,6 +242,7 @@ async def test_the_second_act_verifies_the_claims_of_the_first_and_researches_on
         assert settled.verdict == "confirmed" and settled.confidence == "high"
         assert settled.evidence[0].date == "2026"
         assert [gap.reason for gap in view.fact.research.gaps] == ["no_result"]
+        assert view.fact.signals == listed.claims.signals
         assert view.job.usage.final and view.job.usage.billed_eur > 0
         history = await read_assist_history(db, context, NewsAssistHistoryQuery(refs=(ref,)))
         assert {entry.action for entry in history.items} == {

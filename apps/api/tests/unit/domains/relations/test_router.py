@@ -247,3 +247,90 @@ class TestRouteDeclarationOrder:
             router_module.rate_limit_relation_debrief
             is not router_module.rate_limit_relation_context
         )
+
+
+@pytest.mark.unit
+class TestPhotoEndpoint:
+    """The contact's photo (owner request 2026-12-05): an image, or a 404 — never a guess."""
+
+    async def test_serves_the_photo_of_the_folded_name_kept_by_no_cache(self) -> None:
+        from src.domains.relations.providers.contacts import RelationPhoto
+        from src.domains.relations.router import get_relation_photo
+
+        photo = RelationPhoto(data=b"\xff\xd8\xff-jpeg", mime_type="image/jpeg")
+        user = _user()
+        fetch = AsyncMock(return_value=photo)
+        with patch("src.domains.relations.router.fetch_contact_photo", fetch):
+            response = await get_relation_photo(name="Gérard Dupont", current_user=user)
+        fetch.assert_awaited_once_with(
+            user.id, target_key="gerard dupont", search_name="Gérard Dupont"
+        )
+        assert response.body == photo.data
+        assert response.media_type == "image/jpeg"
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+    @pytest.mark.parametrize("unplugged", [False, True])
+    async def test_no_photo_and_no_address_book_answer_404(self, unplugged: bool) -> None:
+        from src.core.exceptions import BaseAPIException
+        from src.domains.relations.providers.client import ProviderNotConfigured
+        from src.domains.relations.router import get_relation_photo
+
+        fetch = (
+            AsyncMock(side_effect=ProviderNotConfigured("contacts"))
+            if unplugged
+            else AsyncMock(return_value=None)
+        )
+        with (
+            patch("src.domains.relations.router.fetch_contact_photo", fetch),
+            pytest.raises(BaseAPIException) as refused,
+        ):
+            await get_relation_photo(name="Gérard Dupont", current_user=_user())
+        assert refused.value.status_code == 404
+
+    async def test_the_provider_sections_off_ask_no_provider(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from src.core.config import settings
+        from src.core.exceptions import BaseAPIException
+        from src.domains.relations.router import get_relation_photo
+
+        monkeypatch.setattr(settings, "relations_provider_sections_enabled", False)
+        fetch = AsyncMock()
+        with (
+            patch("src.domains.relations.router.fetch_contact_photo", fetch),
+            pytest.raises(BaseAPIException) as refused,
+        ):
+            await get_relation_photo(name="Gérard Dupont", current_user=_user())
+        fetch.assert_not_awaited()
+        assert refused.value.status_code == 404
+
+    def test_declared_before_the_catch_all_on_a_budget_of_its_own(self) -> None:
+        from src.domains.relations import router as router_module
+
+        paths = [getattr(route, "path", "") for route in served_routes(router)]
+        assert paths.index("/relations/photo") < paths.index("/relations/{name}")
+        route = next(route for route in served_routes(router) if route.path == "/relations/photo")
+        guards = {
+            getattr(dependency.call, "__name__", "") for dependency in route.dependant.dependencies
+        }
+        assert "rate_limit_dependency" in guards
+        assert router_module.rate_limit_relation_photo is not (
+            router_module.rate_limit_relation_context
+        )
+
+    def test_a_name_asked_is_bounded_as_a_relationship_s_name(self) -> None:
+        """A name past what a relationship holds is refused before any provider read."""
+        from src.core.constants import RELATION_NAME_MAX_CHARS
+
+        bounds = {}
+        for path in ("/relations/photo", "/relations/lookup/name"):
+            route = next(route for route in served_routes(router) if route.path == path)
+            field = next(field for field in route.dependant.query_params if field.name == "name")
+            bounds[path] = [
+                meta.max_length for meta in field.field_info.metadata if hasattr(meta, "max_length")
+            ]
+        assert bounds == {
+            "/relations/photo": [RELATION_NAME_MAX_CHARS],
+            "/relations/lookup/name": [RELATION_NAME_MAX_CHARS],
+        }

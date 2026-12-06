@@ -8,15 +8,17 @@
  */
 
 import type { LLMUsage } from '@/types/llm-usage';
-import type {
-  NewsAIInsight,
-  NewsAIPoint,
-  NewsAIQuote,
-  NewsAssistView,
-  NewsEvidenceArticle,
-  NewsJob,
-  NewsWebContext,
-  NewsWebSource,
+import {
+  NEWS_CONTEXT_DIMENSIONS,
+  type NewsAIInsight,
+  type NewsAIPoint,
+  type NewsAIQuote,
+  type NewsAssistView,
+  type NewsContextDimension,
+  type NewsEvidenceArticle,
+  type NewsJob,
+  type NewsWebContext,
+  type NewsWebSource,
 } from '@/types/news';
 
 /** Where an answer stands for its reader. */
@@ -111,21 +113,6 @@ export function quotedPages(
 }
 
 /**
- * A public page's address, when a browser may open it: a plain web address, holding no
- * credentials. The server keeps no other; the screen that links it checks again.
- */
-export function openableUrl(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  return parsed.username || parsed.password ? null : parsed.href;
-}
-
-/**
  * The three parts of an explanation, in reading order (owner, 2026-12-02): the context of
  * the subject, the subject itself as the article tells it, then where it may lead.
  */
@@ -142,7 +129,11 @@ export interface NewsExplanationGroup {
 /** The part the model's own words belong to: what it knows is context, what it foresees is outlook. */
 const INSIGHT_PART: Record<NewsAIInsight['kind'], NewsExplanationPart> = {
   knowledge: 'context',
+  between_lines: 'article',
+  impact: 'outlook',
   scenario: 'outlook',
+  to_watch: 'outlook',
+  expert_view: 'outlook',
 };
 
 /**
@@ -162,6 +153,54 @@ export function explanationParts(
     points: points.filter(point => partOf(point) === part),
     insights: insights.filter(insight => INSIGHT_PART[insight.kind] === part),
   })).filter(group => group.points.length > 0 || group.insights.length > 0);
+}
+
+/** A dimension as listed; none, or another word, is `other`. */
+export function dimensionOf(word: string | null | undefined): NewsContextDimension {
+  return NEWS_CONTEXT_DIMENSIONS.find(dimension => dimension === word) ?? 'other';
+}
+
+/** One dimension of a subject's context: what pages say of it, then what the model knows. */
+export interface NewsContextDimensionGroup {
+  dimension: NewsContextDimension;
+  points: NewsAIPoint[];
+  insights: NewsAIInsight[];
+}
+
+/**
+ * A subject's context by the dimension each piece tells (the owner's method, 2026-12-05), in
+ * the listed order — history before politics before the economy… —, a piece that names none
+ * under `other`, last. Nothing is dropped: every piece is under exactly one dimension.
+ */
+export function contextByDimension(
+  points: readonly NewsAIPoint[],
+  insights: readonly NewsAIInsight[] = []
+): NewsContextDimensionGroup[] {
+  return NEWS_CONTEXT_DIMENSIONS.map(dimension => ({
+    dimension,
+    points: points.filter(point => dimensionOf(point.dimension) === dimension),
+    insights: insights.filter(insight => dimensionOf(insight.dimension) === dimension),
+  })).filter(group => group.points.length > 0 || group.insights.length > 0);
+}
+
+/** The blocks the information itself is told in, in their reading order. */
+export const INFORMATION_BLOCKS = ['plain', 'reported', 'decoding'] as const;
+export type NewsInformationBlock = (typeof INFORMATION_BLOCKS)[number];
+
+/**
+ * The information itself in its blocks: said plainly for a newcomer (`explanation`), what the
+ * article states (`reported`, and any other kind of point so nothing is dropped), then decoded
+ * for the expert (`decoding`).
+ */
+export function informationBlocks(
+  points: readonly NewsAIPoint[]
+): { block: NewsInformationBlock; points: NewsAIPoint[] }[] {
+  const blockOf = (point: NewsAIPoint): NewsInformationBlock =>
+    point.kind === 'explanation' ? 'plain' : point.kind === 'decoding' ? 'decoding' : 'reported';
+  return INFORMATION_BLOCKS.map(block => ({
+    block,
+    points: points.filter(point => blockOf(point) === block),
+  })).filter(group => group.points.length > 0);
 }
 
 /**

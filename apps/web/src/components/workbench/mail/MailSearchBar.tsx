@@ -135,9 +135,6 @@ export function MailSearchBar({
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         )}
-        <Button type="submit" variant="outline" size="icon" aria-label={t('workbench.mail.search')}>
-          <Search className="h-4 w-4" aria-hidden="true" />
-        </Button>
         <Button
           type="button"
           variant="outline"

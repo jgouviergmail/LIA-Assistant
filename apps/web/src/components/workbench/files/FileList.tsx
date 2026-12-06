@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import type { WorkbenchPageState } from '@/hooks/useWorkbenchPage';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -67,10 +68,12 @@ export interface FileListProps {
   linkRef: (id: string, element: HTMLElement | null) => void;
   /** Sets an item's star, on a drive that keeps them. */
   onStar?: (item: WorkbenchDriveItem) => void;
+  /** A slide of a row, either way, deletes it — asked first (owner, 2026-12-05). */
+  onSwipe?: (item: WorkbenchDriveItem) => Promise<unknown>;
 }
 
 export function FileList(props: FileListProps) {
-  const { lng, list, emptyKey, onStar } = props;
+  const { lng, list, emptyKey, onStar, onSwipe } = props;
   const { t } = useTranslation(lng);
   if (list.loading) {
     return (
@@ -105,21 +108,24 @@ export function FileList(props: FileListProps) {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <ul>
         {list.items.map(item => (
-          <li
+          <SwipeRow
             key={item.id}
-            className="flex items-center border-b hover:bg-muted has-[[aria-current=true]]:bg-primary/10"
+            onSwipe={onSwipe ? () => onSwipe(item) : null}
+            surfaceClassName="bg-card"
           >
-            <Checkbox
-              checked={props.selected.has(item.id)}
-              onChange={event => props.onToggle(item, shifted(event.nativeEvent))}
-              aria-label={t('workbench.files.select_item', {
-                name: item.name || t('workbench.files.no_name'),
-              })}
-              className="ml-4"
-            />
-            <FileRow {...props} item={item} />
-            {onStar && <StarButton lng={lng} item={item} onStar={onStar} />}
-          </li>
+            <div className="flex items-center border-b hover:bg-muted has-[[aria-current=true]]:bg-primary/10">
+              <Checkbox
+                checked={props.selected.has(item.id)}
+                onChange={event => props.onToggle(item, shifted(event.nativeEvent))}
+                aria-label={t('workbench.files.select_item', {
+                  name: item.name || t('workbench.files.no_name'),
+                })}
+                className="ml-4"
+              />
+              <FileRow {...props} item={item} />
+              {onStar && <StarButton lng={lng} item={item} onStar={onStar} />}
+            </div>
+          </SwipeRow>
         ))}
       </ul>
       {list.error ? (

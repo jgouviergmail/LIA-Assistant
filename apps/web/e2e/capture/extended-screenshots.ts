@@ -428,12 +428,12 @@ async function capture(
           .getByRole('button', { name: input.copy['workbench.search.open'], exact: true })
           .click();
         await searchDialog.waitFor();
-        await searchDialog
-          .getByRole('searchbox', { name: input.copy['workbench.search.label'] })
-          .fill('Atlas delivery');
-        await searchDialog
-          .getByRole('button', { name: input.copy['workbench.search.go'], exact: true })
-          .click();
+        const words = searchDialog.getByRole('searchbox', {
+          name: input.copy['workbench.search.label'],
+        });
+        await words.fill('Atlas delivery');
+        // Enter asks: the search has no button of its own (owner, 2026-12-05).
+        await words.press('Enter');
         await searchDialog.getByText('Supplier proposal.pdf', { exact: true }).waitFor();
       };
       await searchTools();

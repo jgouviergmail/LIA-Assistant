@@ -134,14 +134,34 @@ export const explainView: NewsAssistView = {
     absent: false,
     groups: [],
     matches: [],
+    // The owner's method (2026-12-05): the context by dimension, the information said plainly
+    // then decoded, the model's reading between the lines, a broadened outlook. The model's
+    // own views are written out of their reading order: the page orders them.
     insights: [
+      {
+        kind: 'expert_view',
+        text: 'A long local series is worth more than many short ones: it is the standard others will be measured against.',
+      },
       {
         kind: 'knowledge',
         text: 'A shoreline moves with tides, storms and sediment supply, so a single survey says little: only a long series separates a trend from a season.',
+        dimension: 'environmental',
+      },
+      {
+        kind: 'between_lines',
+        text: 'By insisting on one place, the team answers in advance those who would read a global trend into it.',
+      },
+      {
+        kind: 'to_watch',
+        text: 'Whether the regional coastal survey renews its funding next year.',
       },
       {
         kind: 'scenario',
         text: 'If neighbouring coasts publish comparable series, a regional pattern could be tested within a few years.',
+      },
+      {
+        kind: 'impact',
+        text: 'Coastal planners may wait for longer series before redrawing their maps.',
       },
       {
         kind: 'scenario',
@@ -160,9 +180,15 @@ export const explainView: NewsAssistView = {
         quotes: [{ article: 1, block: 'ocean', quote: ASSIST_QUOTES[1] }],
       },
       {
+        kind: 'decoding',
+        text: 'Twelve years of a single place is a baseline, not a verdict: its value is in what others can compare with it.',
+        quotes: [{ article: 1, block: 'ocean', quote: ASSIST_QUOTES[1] }],
+      },
+      {
         kind: 'context',
         text: 'According to coastal-institute.example, series this long are rare: fewer than one coastline in twenty has one.',
         quotes: [{ article: 2, block: 'web_excerpt', quote: explainPage.blocks[0].text }],
+        dimension: 'scientific',
       },
       {
         kind: 'outlook',

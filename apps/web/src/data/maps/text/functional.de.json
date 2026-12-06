@@ -397,9 +397,9 @@
     },
     "f.media": {
       "name": "Medien",
-      "role": "Das TV-Programm deines Landes und die Filme im Kino, in deiner Sprache: heute Abend, das Raster, eine ganze Sendung, ein Film und sein Trailer. Dich erinnern lassen, es in deinen Kalender eintragen, es auf deiner Liste behalten; LIA sagt dir Bescheid, wenn ein Film deiner Liste im Fernsehen läuft. Der dritte Tab, Stream, zeigt Filme und Serien auf Streamingplattformen für das gewählte Land.",
+      "role": "Das TV-Programm deines Landes und die Filme im Kino, in deiner Sprache: heute Abend, das Raster, eine ganze Sendung, ein Film und sein Trailer. Dich erinnern lassen, es in deinen Kalender eintragen, es auf deiner Liste behalten; LIA sagt dir Bescheid, wenn ein Film deiner Liste im Fernsehen läuft. Der dritte Tab, Stream, zeigt Filme und Serien auf Streamingplattformen für das gewählte Land. Auf Wunsch sagt LIA, warum sich ein Werk lohnt, anhand dessen, was spezialisierte Seiten darüber sagen, jeder Punkt mit der Seite, die er zitiert.",
       "goal": "Anhand datierter Quellen entscheiden, was du im Fernsehen, im Kino oder auf einer Plattform ansehen möchtest.",
-      "src": "2b0fda1843f7"
+      "src": "50a2714f176e"
     },
     "f.nativeavatar": {
       "name": "Animierte native Begleiter",

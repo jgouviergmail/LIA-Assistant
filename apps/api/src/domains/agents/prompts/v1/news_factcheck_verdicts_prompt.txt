@@ -17,6 +17,7 @@ For each claim
 - context: what changes the reading of the fact: the scope of a statistic, the definition used, the method, what changed since publication. Empty when nothing does.
 - confidence: high, medium or low, with confidence_reason in one sentence: the number of concordant sources, their quality, their freshness.
 - unverified: what stays uncertain and why (no passage, a divergence between sources, an undated value). Empty when everything was settled.
+- correction: when the verdict is false, mostly_false or disputed, or the claim is imprecise, the exact information as the passages state it — its value with its unit, its period and its scope —, in one or two sentences naming the source it comes from. Empty when the claim is confirmed or when no passage settles it.
 - Never present a plausible hypothesis as a verified fact.
 
 What to keep in mind, by domain
@@ -24,5 +25,5 @@ What to keep in mind, by domain
 
 Output limits: follow every type, bound and required field in this schema.
 - One verdict per supplied claim, at most {verdicts_max}.
-- At most {evidence_per_claim} passages per verdict. Each quote: at most {quote_chars} characters. Each fact and each confidence_reason: at most {field_chars} characters. Each value and each date: at most {value_chars} characters. Each context and each unverified: at most {text_chars} characters.
+- At most {evidence_per_claim} passages per verdict. Each quote: at most {quote_chars} characters. Each fact and each confidence_reason: at most {field_chars} characters. Each value and each date: at most {value_chars} characters. Each context, each unverified and each correction: at most {text_chars} characters.
 {answer_schema}

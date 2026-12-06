@@ -45,6 +45,15 @@ FactReading = Literal["page", "excerpt"]
 #: Why a chosen source gave a claim nothing (the blind spots, computed, never model-written).
 FactGapReason = Literal["search_failed", "no_result", "not_searched", "timed_out"]
 FactResearchStatus = Literal["used", "empty", "unavailable", "disabled"]
+#: What the article says that is no checked fact (owner's method, 2026-12-05).
+FactSignalKind = Literal["opinion", "unsupported", "loaded_wording", "influence", "imprecision"]
+FACT_SIGNAL_KINDS: tuple[FactSignalKind, ...] = (
+    "opinion",
+    "unsupported",
+    "loaded_wording",
+    "influence",
+    "imprecision",
+)
 
 _Query = Annotated[str, Field(min_length=1, max_length=NEWS_FACT_QUERY_MAX_CHARS)]
 
@@ -82,14 +91,34 @@ class NewsFactClaimDraft(OutputSchema):
     )
 
 
+class NewsFactSignalDraft(OutputSchema):
+    """A statement of the article that is no fact to check, flagged with why.
+
+    Read leniently: a kind off the list is set aside by the code, a long reason cut — never
+    the whole paid answer refused for one signal.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+    kind: str = Field(
+        description="opinion, unsupported, loaded_wording, influence or imprecision, as listed"
+    )
+    block: str = Field(description="Supplied identifier of the article block that says it")
+    quote: str = Field(description="The article's exact words")
+    why: str = Field(description="Why it is flagged, in the reader's language")
+
+
 class NewsClaimsAnswer(OutputSchema):
-    """The claims of an article, the most important first."""
+    """The claims of an article, the most important first, and what else it flags."""
 
     model_config = ConfigDict(extra="forbid")
     language: str = Field(description="Exact requested canonical target language")
     claims: list[NewsFactClaimDraft] = Field(
         max_length=NEWS_FACT_CLAIMS_LISTED_MAX,
         description="Every testable claim found, most important first; empty when there is none",
+    )
+    signals: list[NewsFactSignalDraft] = Field(
+        default_factory=list,
+        description="What the article says that is no fact to check, the most telling first",
     )
 
 
@@ -143,6 +172,11 @@ class NewsFactVerdictDraft(OutputSchema):
         max_length=NEWS_FACT_TEXT_MAX_CHARS,
         description="What stays uncertain and why; empty when everything was settled",
     )
+    correction: str = Field(
+        default="",
+        description="When the claim is wrong, disputed or imprecise: the exact information as "
+        "the passages state it, with its value and its period; empty otherwise",
+    )
 
 
 class NewsFactCheckAnswer(OutputSchema):
@@ -169,6 +203,16 @@ class NewsFactClaim(BaseModel):
     queries: tuple[str, ...] = Field(min_length=1, description="Targeted search words")
 
 
+class NewsFactSignal(BaseModel):
+    """A flagged statement the code kept: its words are in the article, its kind is listed."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: FactSignalKind = Field(description="What it is")
+    block: str = Field(description="The article block that says it")
+    quote: str = Field(description="The article's own words, as the article spells them")
+    why: str = Field(description="Why it is flagged, cut on a word")
+
+
 class NewsClaimsResult(BaseModel):
     """What the first act found, with exact counts of what a check will and will not verify."""
 
@@ -184,6 +228,17 @@ class NewsClaimsResult(BaseModel):
         ge=0, description="Listed claims whose quotation the article does not hold"
     )
     capped: bool = Field(description="The list reached its own bound: the article may hold more")
+    signals: tuple[NewsFactSignal, ...] = Field(
+        default=(), description="What the article says that is no fact to check, kept"
+    )
+    signals_withdrawn: int = Field(
+        default=0, ge=0, description="Signals the code set aside: words not found, kind unlisted"
+    )
+    signals_cut: int = Field(
+        default=0,
+        ge=0,
+        description="Signals kept beyond the bound and left out: the most telling are shown",
+    )
 
 
 class NewsFactDocument(BaseModel):
@@ -240,6 +295,13 @@ class NewsFactInputs(BaseModel):
         min_length=1, max_length=NEWS_FACT_CLAIMS_CHECKED_MAX, description="Claims to verify"
     )
     research: NewsFactResearch = Field(description="What the reference sources returned")
+    signals: tuple[NewsFactSignal, ...] = Field(
+        default=(),
+        description="What the first act flagged beside its claims: shown with the verdicts",
+    )
+    signals_cut: int = Field(
+        default=0, ge=0, description="What the first act left out beyond the bound, said again"
+    )
 
 
 class NewsFactSourceView(BaseModel):
@@ -302,6 +364,10 @@ class NewsFactVerdict(BaseModel):
     confidence_stated: FactConfidence | None = Field(description="What the model wrote")
     confidence_reason: str | None = Field(default=None, description="The model's one sentence")
     unverified: str | None = Field(default=None, description="What stays uncertain, and why")
+    correction: str | None = Field(
+        default=None,
+        description="The exact information as the kept passages state it, when there is one to give",
+    )
 
 
 class NewsFactCheckResult(BaseModel):

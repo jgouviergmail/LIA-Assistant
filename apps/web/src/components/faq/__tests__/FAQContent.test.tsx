@@ -55,14 +55,20 @@ const CONTENT: Record<string, string> = {
     'Approbations avec <b>re-authentification step-up</b> pour les actions sensibles.',
 };
 
+// A spy: what the FAQ draws is what it asks to be translated, so a keystroke that draws the
+// FAQ again is seen (owner report 2026-12-05: the typing lagged).
 const { translate } = vi.hoisted(() => ({
-  translate: (key: string, params?: Record<string, unknown>) => {
+  translate: vi.fn((key: string, params?: Record<string, unknown>) => {
     const value = key in CONTENT ? CONTENT[key] : key;
     return params
       ? value.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(params[name] ?? ''))
       : value;
-  },
+  }),
 }));
+
+/** How many times a section's title was drawn. */
+const drawn = (section: string) =>
+  translate.mock.calls.filter(([key]) => key === `faq.sections.${section}.title`).length;
 
 // Overrides the global stub for this file only: real text is what makes the
 // search, the stripping and the highlighting observable.
@@ -118,8 +124,9 @@ const question = (label: string) => screen.queryByRole('button', { name: label }
 /** The "nothing found" wording appears twice: summary line + empty card. */
 const noResults = (pattern: RegExp | string) => screen.getAllByText(pattern);
 
+/** The FAQ is searched on Enter alone (owner, 2026-12-05): the typing is not searched. */
 async function search(user: ReturnType<typeof render>['user'], query: string) {
-  await user.type(searchBox(), query);
+  await user.type(searchBox(), `${query}{Enter}`);
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -358,6 +365,26 @@ it('states editorial fold state and places changelog before introduction', () =>
   expect(changelog).toHaveAttribute('aria-expanded', 'false');
   expect(intro).toHaveAttribute('aria-expanded', 'false');
   expect(changelog.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('draws the FAQ again on Enter alone, never at a keystroke', async () => {
+  const { user } = render();
+  const before = drawn('chat');
+  await user.type(searchBox(), 'préférence');
+  // Ten letters typed, the field drawn ten times: not one section with it.
+  expect(drawn('chat')).toBe(before);
+  await user.keyboard('{Enter}');
+  expect(drawn('chat')).toBeGreaterThan(before);
+});
+
+it('searches on Enter alone, never while the words are typed', async () => {
+  const { user } = render();
+  await user.type(searchBox(), 'préférence');
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  expect(question('Comment gérer ma préférence ?')).toHaveAttribute('aria-expanded', 'false');
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('status')).toHaveTextContent('1 résultat(s)');
+  expect(question('Comment gérer ma préférence ?')).toHaveAttribute('aria-expanded', 'true');
 });
 
 it('opens matching answers on successive searches and restores browse folds', async () => {

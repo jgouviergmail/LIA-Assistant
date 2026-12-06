@@ -1,12 +1,19 @@
+'use client';
+
 /**
- * RelationAvatar — deterministic initials avatar for the personal CRM.
+ * RelationAvatar — a relationship's face in the personal CRM.
  *
- * No photos exist in this domain (names come from loops/calls/stars), so the
- * avatar is the visual anchor: up to two initials on a tint derived stably
- * from the name — the same person keeps the same color across visits and
- * surfaces. Decorative (the name is always rendered next to it).
+ * The contact's photo when the person's address book holds one (owner request 2026-12-05): asked
+ * once the avatar is on screen, through the API (`useRelationPhoto`), never before — a long list
+ * asks only for the faces it shows. Until it arrives, and for everyone without one, up to two
+ * initials on a tint derived stably from the name: the same person keeps the same colour across
+ * visits and surfaces. Decorative either way (the name is always rendered next to it). A square
+ * with rounded corners, never a circle, as every contact's face (owner, 2026-12-05).
  */
 
+import { useEffect, useRef, useState, type RefObject } from 'react';
+
+import { useRelationPhoto } from '@/hooks/useRelations';
 import { cn } from '@/lib/utils';
 
 /**
@@ -45,6 +52,26 @@ export function relationInitials(name: string): string {
   return letters.join('') || '?';
 }
 
+/** Whether the element has been on screen once: the photo is asked from then on. */
+function useSeen<T extends Element>(): [RefObject<T | null>, boolean] {
+  const node = useRef<T>(null);
+  // Where the browser cannot tell (an engine without the observer), it is taken as seen.
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const element = node.current;
+    if (seen || !element) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setSeen(true);
+        observer.disconnect();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [seen]);
+  return [node, seen];
+}
+
 export function RelationAvatar({
   name,
   size = 'md',
@@ -55,18 +82,35 @@ export function RelationAvatar({
   size?: 'md' | 'lg';
   className?: string;
 }) {
+  const [node, seen] = useSeen<HTMLSpanElement>();
+  const read = useRelationPhoto(name, seen);
+  // A picture the browser cannot draw is no photo: the initials come back, never an empty frame.
+  const [broken, setBroken] = useState<string | null>(null);
+  const photo = read && read !== broken ? read : null;
   const tint = TINTS[nameHash(name) % TINTS.length];
   return (
     <span
+      ref={node}
       aria-hidden="true"
+      data-relation-photo={photo ? 'shown' : undefined}
       className={cn(
-        'flex shrink-0 select-none items-center justify-center rounded-full font-semibold',
+        'flex shrink-0 select-none items-center justify-center overflow-hidden rounded-lg font-semibold',
         size === 'lg' ? 'h-14 w-14 text-lg' : 'h-10 w-10 text-sm',
-        tint,
+        !photo && tint,
         className
       )}
     >
-      {relationInitials(name)}
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a blob of the API's own answer
+        <img
+          src={photo}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={() => setBroken(photo)}
+        />
+      ) : (
+        relationInitials(name)
+      )}
     </span>
   );
 }

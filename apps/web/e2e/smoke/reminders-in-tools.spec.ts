@@ -124,6 +124,13 @@ for (const width of [390, 1280]) {
     await expect(main.getByRole('heading', { level: 1 })).toHaveText(['Rappels']);
     const create = page.getByRole('button', { name: 'Nouveau rappel', exact: true });
     await expect(create).toHaveCount(1);
+    // As tall as the search before it, at the row's right end, a phone included (owner,
+    // 2026-12-05).
+    const search = page.getByRole('button', { name: 'Chercher dans tes outils', exact: true });
+    const [searchBox, createBox] = [(await search.boundingBox())!, (await create.boundingBox())!];
+    expect(Math.round(createBox.height)).toBe(Math.round(searchBox.height));
+    expect(createBox.x + createBox.width).toBeGreaterThan(width - 40);
+    await keepShot(page, `tools-reminders-head-${width}.png`);
     await expect(main.getByText('2 rappels', { exact: true })).toBeVisible();
 
     // The act opens the reminders' own form; what is typed is what is written.

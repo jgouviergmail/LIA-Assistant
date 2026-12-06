@@ -117,19 +117,20 @@ export function useFileTrash({
     }
   };
 
-  const named = (file: WorkbenchFileDetail) => ({
+  // The open file's detail, or a row's item: its id and its name are all a question needs.
+  const named = (file: Pick<WorkbenchFileDetail, 'name'>) => ({
     name: file.name || t('workbench.files.no_name'),
   });
   const ticked = () => [...selected];
 
   return {
-    trashOpen: (file: WorkbenchFileDetail) =>
+    trashOpen: (file: Pick<WorkbenchFileDetail, 'id' | 'name'>) =>
       toTrash([file.id], t('workbench.files.trash_title', named(file))),
     trashTicked: () =>
       toTrash(ticked(), t('workbench.files.trash_many_title', { count: selected.size })),
     restoreOpen: (file: WorkbenchFileDetail) => restore([file.id]),
     restoreTicked: () => restore(ticked()),
-    deleteOpen: (file: WorkbenchFileDetail) =>
+    deleteOpen: (file: Pick<WorkbenchFileDetail, 'id' | 'name'>) =>
       forGood([file.id], t('workbench.files.delete_title', named(file))),
     deleteTicked: () =>
       forGood(ticked(), t('workbench.files.delete_many_title', { count: selected.size })),

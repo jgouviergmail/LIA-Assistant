@@ -47,14 +47,20 @@ const CONTENT: Record<string, string> = {
   'faq.sections.privacy.questions.q1.answer': '<p>Oui, au repos et en transit.</p>',
 };
 
+// A spy: what the FAQ draws is what it asks to be translated, so a keystroke that draws the
+// FAQ again is seen (owner report 2026-12-05: the typing lagged).
 const { translate } = vi.hoisted(() => ({
-  translate: (key: string, params?: Record<string, unknown>) => {
+  translate: vi.fn((key: string, params?: Record<string, unknown>) => {
     const value = key in CONTENT ? CONTENT[key] : key;
     return params
       ? value.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(params[name] ?? ''))
       : value;
-  },
+  }),
 }));
+
+/** How many times a section's title was drawn. */
+const drawn = (section: string) =>
+  translate.mock.calls.filter(([key]) => key === `faq.sections.${section}.title`).length;
 
 vi.mock('@/i18n/client', () => ({
   useTranslation: () => ({
@@ -114,10 +120,29 @@ describe('PublicFAQContent — browsing', () => {
 });
 
 describe('PublicFAQContent — search', () => {
+  it('draws the FAQ again on Enter alone, never at a keystroke', async () => {
+    const { user } = render();
+    const before = drawn('privacy');
+    await user.type(searchBox(), 'chiffrees');
+    // Nine letters typed, the field drawn nine times: not one section with it.
+    expect(drawn('privacy')).toBe(before);
+    await user.keyboard('{Enter}');
+    expect(drawn('privacy')).toBeGreaterThan(before);
+  });
+
+  it('gives the keyboard back to the field when its × clears it', async () => {
+    const { user } = render();
+    await user.type(searchBox(), 'chiffrees{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Effacer' }));
+    expect(searchBox()).toHaveValue('');
+    expect(searchBox()).toHaveFocus();
+    expect(screen.queryByText(/résultat/)).not.toBeInTheDocument();
+  });
+
   it('filters accent-insensitively, counts results and auto-opens matches', async () => {
     const { user } = render();
 
-    await user.type(searchBox(), 'chiffrees');
+    await user.type(searchBox(), 'chiffrees{Enter}');
 
     expect(screen.getByText('1 résultat(s)')).toBeInTheDocument();
     const match = screen.getByText(/Mes données sont-elles/);
@@ -130,7 +155,7 @@ describe('PublicFAQContent — search', () => {
   it('matches inside answers and highlights the original accented text', async () => {
     const { user } = render();
 
-    await user.type(searchBox(), 'sebastien');
+    await user.type(searchBox(), 'sebastien{Enter}');
 
     // The grouped answer matched through its text: flat rendering + highlight.
     const mark = document.querySelector('mark');
@@ -144,7 +169,7 @@ describe('PublicFAQContent — search', () => {
   it('shows the empty state and recovers when the query is cleared', async () => {
     const { user } = render();
 
-    await user.type(searchBox(), 'zzzznothing');
+    await user.type(searchBox(), 'zzzznothing{Enter}');
     expect(screen.getAllByText(/Aucun résultat pour/).length).toBeGreaterThanOrEqual(1);
 
     await user.click(screen.getByTitle('Effacer'));

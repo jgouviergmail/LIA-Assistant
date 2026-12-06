@@ -3,7 +3,8 @@
 /**
  * One page of the feed, drawn in the layout the device chose.
  *
- * - `list`: rows in one framed list, parted by hairlines — the densest reading;
+ * - `list`: rows in one framed list, parted by hairlines — the densest reading; a phone's rows
+ *   are their words alone;
  * - `cards`: a grid of cards, each picture across its card;
  * - `magazine`, on a wide screen only: the page composed as a front page on one sheet
  *   (`NewsMagazine`, owner 2026-12-03).
@@ -14,9 +15,10 @@
 
 import { useTranslation } from 'react-i18next';
 import { InfoBox } from '@/components/ui/info-box';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type { Language } from '@/i18n/settings';
 import { sameLanguage } from '@/lib/language-match';
-import type { NewsLayout } from '@/lib/news/presentation';
+import { NEWS_PHONE_QUERY, type NewsLayout } from '@/lib/news/presentation';
 import type { NewsItem, NewsPageData } from '@/types/news';
 import { NewsArticleRow, NewsArticleTile, type NewsArticleProps } from './NewsArticleCard';
 import { NewsMagazine } from './NewsMagazine';
@@ -37,11 +39,13 @@ interface NewsFeedProps {
 type Shared = Omit<NewsArticleProps, 'item' | 'eager'>;
 
 function Rows({ items, shared }: { items: readonly NewsItem[]; shared: Shared }) {
+  // A phone's row is its words alone (owner, 2026-12-05): no picture is even asked for.
+  const phone = useMediaQuery(NEWS_PHONE_QUERY);
   return (
     <ul className="min-w-0 divide-y overflow-hidden rounded-surface border bg-card">
       {items.map((item, index) => (
         <li key={item.id} className="min-w-0">
-          <NewsArticleRow item={item} eager={index < EAGER_PICTURES} {...shared} />
+          <NewsArticleRow item={item} eager={index < EAGER_PICTURES} phone={phone} {...shared} />
         </li>
       ))}
     </ul>

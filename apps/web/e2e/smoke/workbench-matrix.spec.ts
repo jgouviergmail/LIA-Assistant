@@ -419,7 +419,9 @@ test('the search holds on a phone, and gives the focus back to its button', asyn
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'Search across your tools' });
   await dialog.getByRole('searchbox').fill('committee');
-  await dialog.getByRole('button', { name: 'Search', exact: true }).click();
+  // Enter asks: the search has no button of its own (owner, 2026-12-05).
+  await expect(dialog.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0);
+  await dialog.getByRole('searchbox').press('Enter');
   await expect(dialog.getByRole('link', { name: /Committee agenda/ })).toBeVisible();
 
   await expectNoOverflow(page, 'search 320px');

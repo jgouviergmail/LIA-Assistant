@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import time
 import urllib.robotparser
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -135,4 +136,35 @@ class RobotsCache:
         return _Entry(None, now + _DOUBT_TTL_S)
 
 
-__all__ = ["RobotsCache", "RobotsVerdict"]
+#: One cache per crawler identity and event loop: a loop that ends takes its caches with it.
+_LOOP_CACHES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, RobotsCache]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def loop_robots(user_agent: str) -> RobotsCache:
+    """The robots.txt cache every read of one crawler identity shares on the running loop.
+
+    A cache built for each read keeps nothing, so each read became two requests to the
+    publisher; one per loop is one per worker in production.
+
+    Args:
+        user_agent: The identity the reads announce, and robots.txt is read for.
+
+    Returns:
+        The cache of that identity, created at the loop's first read.
+
+    Raises:
+        RuntimeError: Called outside a running event loop.
+    """
+    loop = asyncio.get_running_loop()
+    caches = _LOOP_CACHES.get(loop)
+    if caches is None:
+        caches = _LOOP_CACHES[loop] = {}
+    cache = caches.get(user_agent)
+    if cache is None:
+        cache = caches[user_agent] = RobotsCache(user_agent=user_agent)
+    return cache
+
+
+__all__ = ["RobotsCache", "RobotsVerdict", "loop_robots"]

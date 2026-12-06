@@ -35,7 +35,10 @@ export async function PositioningSection({ lng }: { lng: string }) {
           </h2>
           <div className="mt-8 space-y-5">
             <div className="overflow-hidden rounded-2xl border border-border/70 bg-background/80 shadow-sm">
-              <MarketBand marks={['openclaw', 'hermes']} text={t('landing.positioning.market_agents')} />
+              <MarketBand
+                marks={['openclaw', 'hermes']}
+                text={t('landing.positioning.market_agents')}
+              />
               <MarketBand marks={['muse']} text={t('landing.positioning.market_cloud')} divided />
             </div>
 

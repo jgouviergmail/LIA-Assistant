@@ -19,6 +19,7 @@ import {
   waitFor,
   within,
 } from '@/__tests__/test-utils';
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import type {
   WorkbenchAvailability,
@@ -1216,6 +1217,37 @@ describe('ContactsTool — panes sized by hand', () => {
     expect(pane?.style.getPropertyValue('--pane-w')).toMatch(/^\d+px$/);
     fireEvent.keyDown(separator, { key: 'Enter' });
     expect(pane?.style.getPropertyValue('--pane-w')).toBe('');
+  });
+});
+
+describe('ContactsTool — a row a finger slides aside (owner request 2026-12-05)', () => {
+  const surfaceOf = async (name: RegExp) =>
+    (await screen.findByRole('link', { name })).closest('[data-swipe-surface]') as HTMLElement;
+  const deleted = () => api.delete.mock.calls.map(([path, config]) => [path, config?.params]);
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('deletes the contact slid %s, once the person says yes', async (_way, by) => {
+    api.delete.mockResolvedValue(undefined);
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf(/Ana Lima/), SLIDE_START.x + by);
+    await answerConfirmDialog(user);
+
+    await waitFor(() => expect(deleted()).toEqual([['/workbench/contacts', { id: ANA.id }]]));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('workbench.contacts.deleted'));
+  });
+
+  it('deletes nothing on a no, and the row comes back', async () => {
+    const { user } = screenOf();
+    const surface = await surfaceOf(/Ana Lima/);
+
+    slideFinger(surface, SLIDE_START.x - 160);
+    await answerConfirmDialog(user, false);
+
+    expect(api.delete).not.toHaveBeenCalled();
+    await waitFor(() => expect(surface.style.transform).toBe(''));
   });
 });
 

@@ -990,7 +990,7 @@
       "google_api_cost": "Google API cost"
     },
     "actions": {
-      "open_chat": "Open Chat",
+      "open_chat": "Conversation",
       "services": "Services",
       "settings": "Settings",
       "view_details": "View details",
@@ -8180,6 +8180,10 @@
       "rule": "Horizontal rule",
       "outdent": "Decrease indent",
       "customColor": "Custom color",
+      "groups": {
+        "text": "Text",
+        "paragraph": "Paragraph"
+      },
       "colors": {
         "black": "Black",
         "gray": "Gray",
@@ -9170,7 +9174,7 @@
     "try_example": "Try this example: {{example}}",
     "show_welcome": "Show welcome guide",
     "search": {
-      "placeholder": "Search the FAQ...",
+      "placeholder": "Search the FAQ (Enter)",
       "results_count": "{{count}} result(s) found",
       "no_results": "No results for \"{{query}}\"",
       "no_results_hint": "Try different keywords",
@@ -9398,7 +9402,7 @@
         },
         "spaces": {
           "title": "🧩 Spaces beside the chat",
-          "description": "Six spaces sit beside the conversation, outside its graph. Writing's proposals arrive as tracked changes on the revision LIA read, written once you accept. News shows your sources in your language and checks an article's facts against declared references. Media reads TV guides from declared sources, cinema and streaming from TMDB. The Theatre, the Language Quarter and Focus feed no memory or journal. Every paid call is reserved before it leaves."
+          "description": "Six spaces sit beside the conversation, outside its graph. Writing proposes tracked changes on the revision LIA read, written once you accept. News reads your sources in your language, explains an article and checks its facts against declared references. Media reads TV guides from declared sources, films from TMDB and what critics say of them. The Theatre, the Language Quarter and Focus feed no memory or journal. Every paid call is reserved first."
         },
         "interactivePages": {
           "title": "🖥️ Interactive pages",
@@ -9500,6 +9504,26 @@
       "meta_title": "Version history — LIA, open-source personal AI assistant",
       "meta_description": "Every LIA release in plain words, version by version: new features, improvements and fixes of the open-source personal AI assistant you host yourself.",
       "versions": {
+        "v6_2_1": {
+          "title": "v6.2.1 — 👆 The Tools at your fingertip, an AI that reads before it explains",
+          "date": "December 6, 2026",
+          "count": "13",
+          "items": {
+            "i1": "👆 <b>Slide to delete, in the Tools</b> — On a touch screen, slide a mail, a draft, an event, a contact, a file, a task, a reminder or an SMS to the left or to the right: past a third of its width the bin grows, let go to delete it. Wherever deleting asks for a confirmation, the slide asks too, and deleting stays in the row’s <b>⋮</b> menu. The lights keep their switches.",
+            "i2": "⋮ <b>A menu for every task, on a phone</b> — A task’s row now has its <b>⋮</b>: mark it done or reopen it, delete it, or hand it to LIA, without opening it.",
+            "i3": "⌨️ <b>Search with Enter</b> — Every search of the <b>Tools</b> starts when you press Enter, with no button beside the field; on a phone, the keyboard shows its search key. The FAQ’s search works the same way, and typing in it is fluid again.",
+            "i4": "🗓️ <b>Your calendar opens on now</b> — The <b>Day</b> and <b>Week</b> views open on today and on the current hour, come back to them when you return to today, and keep their hours in sight however far you scroll.",
+            "i5": "📱 <b>The Tools, made for the phone</b> — A mail ends on its three answers as icons, as above the message; the calendar’s views stand beside its search and your calendars open from the header; <b>By day</b> and <b>By sender</b> sit beside <b>Refresh names</b> on the SMS page; a contact’s photo is a rounded square, in the Tools and in <b>Relations</b>.",
+            "i6": "🎬 <b>« Why watch it? » reads what is said of a work</b> — Instead of retelling the synopsis, LIA searches specialised film sites for the work’s reception and the anecdotes of its making, reads their pages and writes its director’s career, with links to their other works on TMDB. Every point quotes the page it comes from; an answer already written is shown at once and costs nothing.",
+            "i7": "🧭 <b>« Explain » goes deeper</b> — The explanation of an article now gives its context angle by angle (historical, political, economic…), the information said plainly then decoded by an expert’s eye with a reading between the lines, and what comes next: impacts, scenarios, what to follow and an expert’s view.",
+            "i8": "🔎 <b>« Check the facts » also flags how it is said</b> — Opinions, unsupported claims, loaded wording, attempts at influence and imprecisions are pointed out with the article’s exact words and why, and a claim that is not confirmed comes with the accurate information when the sources give it. The check opens on a summary of what it found.",
+            "i9": "✅ <b>Mark all as read, in News</b> — One press marks every article of your feed as read, and LIA tells you how many; an article that arrives afterwards stays unread.",
+            "i10": "📰 <b>News, easier to read</b> — The views sit right above the search, <b>My categories</b> among them; a list’s picture never makes its row taller than its words; and <b>LIA and this article</b>, beside the text, stays in sight and scrolls on its own.",
+            "i11": "🖼️ <b>Your contacts’ faces in Relations</b> — When your contact book holds a photo of the person, <b>Relations</b> shows it; otherwise, their initials.",
+            "i12": "🎞️ <b>Media, on one line</b> — <b>My genres</b> is a heart between the search and the filters, a title is searched with Enter, the bar stays on one line, and a detail opens centred on a phone too.",
+            "i13": "✍️ <b>Room to write, on a phone</b> — In <b>Writing</b>, the Format panel shows two lines of commands and scrolls for the rest, so the text stays in sight above the keyboard. And on the home page, touching the radio card’s waves starts or stops the radio."
+          }
+        },
         "v6_2_0": {
           "title": "v6.2.0 — 👁️ Eyes for Live, figures for Writing",
           "date": "December 5, 2026",
@@ -12942,7 +12966,7 @@
           },
           "q31": {
             "question": "How do I send SMS to LIA and control their use?",
-            "answer": "In <strong>Settings → SMS</strong>, after Meetings, create and confirm a token for your phone. An iPhone Shortcuts automation then sends each SMS to LIA by HTTPS POST, in the format below. Reuse the same event ID and payload for retries.<br><br><strong>📤 The request:</strong><br>• <code>POST https://your-lia-domain/api/v1/ingest/message</code><br>• headers: <code>Authorization: Bearer pi_…</code> (the token created in LIA) and <code>Content-Type: application/json</code><br>• body: one JSON object per SMS; an array of objects, <code>{\"data\": [...]}</code> or one object per line (NDJSON) sends a batch<br><br><strong>📋 The fields:</strong><br>• <code>sender</code> (required): who sent it — number, address or name<br>• <code>date</code> (required): ISO 8601 text <strong>with a timezone</strong>, for example <code>2026-10-19T09:30:00+02:00</code>; a date in the future is rejected<br>• <code>body</code> (required): the text of the SMS<br>• <code>o</code> (required): the origin, in letters, digits, <code>-</code> or <code>_</code> — for example <code>iphone</code><br>• <code>event_id</code> (optional, recommended): a UUID created once per SMS and reused on every retry<br>• <code>date_kind</code> (optional): <code>received</code> when the date really is the reception time, <code>captured</code> when it is the time the shortcut ran, <code>unknown</code> otherwise (the default)<br>• <code>schema_version</code> (optional): <code>1</code><br>An unknown field gets the SMS rejected.<br><br><strong>💡 Example:</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"The meeting moved to 10:30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ The response:</strong><br>A single SMS returns <code>201</code> when stored, <code>200</code> when it was already received or is set aside (a recognized access secret, a blocked sender), <code>409</code> when the same <code>event_id</code> arrives with different content and <code>422</code> when the format needs fixing. In a batch, each SMS gets its own verdict in <code>items</code>.<br><br>Your SMS remain in LIA until you delete them. You consult them, block a sender and delete them from <strong>Tools › SMS</strong>, right after the mailbox. <strong>Assistant</strong> access starts disabled, independently of ingestion and immediate reception push. The <strong>Immediate push for each new SMS</strong> switch sits at the top of this page. Proactive notifications also have their own My SMS source and hours. Recognized access secrets are excluded before storage; the heuristic cannot recognize all private text.<br><br>Personal export includes readable SMS. Erasure invalidates hosted exports but cannot recall downloaded copies, earlier chats or separately retained knowledge. LIA receives only what Shortcuts sends; verify iOS trigger criteria and permissions on the phone."
+            "answer": "In <strong>Settings → SMS</strong>, after Meetings, create and confirm a token for your phone. An iPhone Shortcuts automation then sends each SMS to LIA by HTTPS POST, in the format below. Reuse the same event ID and payload for retries.<br><br><strong>📤 The request:</strong><br>• <code>POST https://your-lia-domain/api/v1/ingest/message</code><br>• headers: <code>Authorization: Bearer pi_…</code> (the token created in LIA) and <code>Content-Type: application/json</code><br>• body: one JSON object per SMS; an array of objects, <code>{\"data\": [...]}</code> or one object per line (NDJSON) sends a batch<br><br><strong>📋 The fields:</strong><br>• <code>sender</code> (required): who sent it — number, address or name<br>• <code>date</code> (required): ISO 8601 text <strong>with a timezone</strong>, for example <code>2026-10-19T09:30:00+02:00</code>; a date in the future is rejected<br>• <code>body</code> (required): the text of the SMS<br>• <code>o</code> (required): the origin, in letters, digits, <code>-</code> or <code>_</code> — for example <code>iphone</code><br>• <code>event_id</code> (optional, recommended): a UUID created once per SMS and reused on every retry<br>• <code>date_kind</code> (optional): <code>received</code> when the date really is the reception time, <code>captured</code> when it is the time the shortcut ran, <code>unknown</code> otherwise (the default)<br>• <code>schema_version</code> (optional): <code>1</code><br>An unknown field gets the SMS rejected.<br><br><strong>💡 Example:</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"The meeting moved to 10:30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ The response:</strong><br>A single SMS returns <code>201</code> when stored, <code>200</code> when it was already received or is set aside (a recognized access secret, a blocked sender), <code>409</code> when the same <code>event_id</code> arrives with different content and <code>422</code> when the format needs fixing. In a batch, each SMS gets its own verdict in <code>items</code>.<br><br>Your SMS remain in LIA until you delete them. You consult them, block a sender and delete them from <strong>Tools › SMS</strong>, right after the mailbox. <strong>By day</strong> and <strong>By sender</strong>, beside <strong>Refresh names</strong>, group them. <strong>Assistant</strong> access starts disabled, independently of ingestion and immediate reception push. The <strong>Immediate push for each new SMS</strong> switch sits at the top of this page. Proactive notifications also have their own My SMS source and hours. Recognized access secrets are excluded before storage; the heuristic cannot recognize all private text.<br><br>Personal export includes readable SMS. Erasure invalidates hosted exports but cannot recall downloaded copies, earlier chats or separately retained knowledge. LIA receives only what Shortcuts sends; verify iOS trigger criteria and permissions on the phone."
           },
           "q32": {
             "question": "Can LIA write my e-mails the way I write them?",
@@ -13182,7 +13206,7 @@
         "questions": {
           "q1": {
             "question": "What is the Relations page?",
-            "answer": "Open <strong>Relations</strong> in the navigation bar: one card per person, aggregating what LIA already tracks — <strong>open commitments</strong>, <strong>phone calls</strong>, <strong>memories</strong> that mention them and <strong>relayed messages</strong>. Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected."
+            "answer": "Open <strong>Relations</strong> in the navigation bar: one card per person, aggregating what LIA already tracks — <strong>open commitments</strong>, <strong>phone calls</strong>, <strong>memories</strong> that mention them and <strong>relayed messages</strong>. Opening a card shows the 360° sheet, whose first section is where you launch a 360° recap in the chat. It is a lens over existing data: nothing new is collected. Each card shows the person’s photo when your address book holds one, otherwise their initials."
           },
           "q2": {
             "question": "How do favorites work?",
@@ -14544,7 +14568,7 @@
         "questions": {
           "q1": {
             "question": "What does the Home page show?",
-            "answer": "The Home page opens on <strong>your day</strong>, from top to bottom:<br>• the <strong>date</strong> as its title, in your time zone — it changes at midnight<br>• a welcome card with <strong>LIA’s living face</strong> (the small portrait switches to the other avatar in one click), a greeting LIA writes for you with its cost, and <strong>Open Chat</strong> and <strong>Services</strong><br>• the <strong>radio</strong>, when your instance offers it<br>• a few hints you can dismiss — the getting-started checklist, installing the app<br>• <strong>My shortcuts</strong>: Help, Capabilities, LIA World (when your instance offers it), Registers, Settings<br>• <strong>My dashboard</strong>: <strong>LIA’s briefing</strong>, then the cards of your day<br>• <strong>What LIA achieved</strong> this billing period: useful results confirmed, successful actions, successful routines, commitments closed<br>• <strong>Usage Statistics</strong>: your usage limits, if any, and a <strong>Consumption</strong> table — messages, tokens (input, output, cached), Google API calls and cost, for the period and in total<br><br>If the briefing cannot load, the radio and your shortcuts stay available."
+            "answer": "The Home page opens on <strong>your day</strong>, from top to bottom:<br>• the <strong>date</strong> as its title, in your time zone — it changes at midnight<br>• a welcome card with <strong>LIA’s living face</strong> (the small portrait switches to the other avatar in one click), a greeting LIA writes for you with its cost, and <strong>Conversation</strong> and <strong>Services</strong><br>• the <strong>radio</strong>, when your instance offers it<br>• a few hints you can dismiss — the getting-started checklist, installing the app<br>• <strong>My shortcuts</strong>: Help, Capabilities, LIA World (when your instance offers it), Registers, Settings<br>• <strong>My dashboard</strong>: <strong>LIA’s briefing</strong>, then the cards of your day<br>• <strong>What LIA achieved</strong> this billing period: useful results confirmed, successful actions, successful routines, commitments closed<br>• <strong>Usage Statistics</strong>: your usage limits, if any, and a <strong>Consumption</strong> table — messages, tokens (input, output, cached), Google API calls and cost, for the period and in total<br><br>If the briefing cannot load, the radio and your shortcuts stay available."
           },
           "q2": {
             "question": "Which cards are on My dashboard, and what can I do from them?",
@@ -14826,7 +14850,7 @@
           },
           "q2": {
             "question": "How do I start, pause and stop the radio, and when does it stop by itself?",
-            "answer": "<strong>▶️ Start:</strong> press <strong>Start the radio</strong> in the header, on the Home card or on the Radio page. The Radio page also sets this session’s <strong>Automatic stop</strong> (as in your settings, after a number of minutes, or none) and <strong>Listening in company</strong>. The station’s music starts right away and the bar tells you when the first voice should arrive.<br><br><strong>⏯️ While it plays:</strong> a bar under the header follows you on every page — the station, what is on air, the minutes left, the cost so far, <strong>Pause</strong>, <strong>Stop</strong> and <strong>Transcript and sources</strong>. Your keyboard’s or headset’s play/pause key works too. Starting the radio again, even on another device, replaces the session under way. <strong>Next</strong> skips to the next programme at once — or lets the music play until it is ready — as does your headset’s “next” key; a skipped programme does not come back in a later session, and a news flash plays to its end.<br><br><strong>⏹️ It stops by itself</strong> when:<br>• the automatic stop arrives — it counts listening time, so a pause pushes it back, and the station signs off with a short farewell<br>• nobody is listening: the page was closed, or the pause lasted too long<br>• its programmes repeatedly cannot be produced<br>• a spending limit is reached<br>The bar then says why and offers <strong>Start again</strong>."
+            "answer": "<strong>▶️ Start:</strong> press <strong>Start the radio</strong> in the header or on the Radio page, or tap the waves on the Home card. The Radio page also sets this session’s <strong>Automatic stop</strong> (as in your settings, after a number of minutes, or none) and <strong>Listening in company</strong>. The station’s music starts right away and the bar tells you when the first voice should arrive.<br><br><strong>⏯️ While it plays:</strong> a bar under the header follows you on every page — the station, what is on air, the minutes left, the cost so far, <strong>Pause</strong>, <strong>Stop</strong> and <strong>Transcript and sources</strong>. Your keyboard’s or headset’s play/pause key works too. Starting the radio again, even on another device, replaces the session under way. <strong>Next</strong> skips to the next programme at once — or lets the music play until it is ready — as does your headset’s “next” key; a skipped programme does not come back in a later session, and a news flash plays to its end.<br><br><strong>⏹️ It stops by itself</strong> when:<br>• the automatic stop arrives — it counts listening time, so a pause pushes it back, and the station signs off with a short farewell<br>• nobody is listening: the page was closed, or the pause lasted too long<br>• its programmes repeatedly cannot be produced<br>• a spending limit is reached<br>The bar then says why and offers <strong>Start again</strong>."
           },
           "q3": {
             "question": "Which programmes does the radio broadcast, and how often?",
@@ -15188,7 +15212,7 @@
           },
           "q2": {
             "question": "How do I find the articles I want?",
-            "answer": "Use <strong>Latest</strong>, <strong>My topics</strong> or <strong>Saved</strong>. Search prepared titles and previews, then open <strong>Filters</strong>: reading (all, unread, read), publication (today, yesterday, last 7 days or two dates), sources, topics, original language and hidden articles. Each applied filter shows under the bar and is removed with a press. Icons draw the feed as a <strong>List</strong> or as <strong>Cards</strong> and, on a wide screen (a computer, or a tablet held landscape), as a <strong>Magazine</strong> laid out like a newspaper’s front page; that choice is kept on the device. Each article gives its source, then the time and date of publication. Under the list, <strong>Articles per page</strong> sets how many articles a page holds; the choice stays on the device. A topic's word matches where a word starts, never inside one: “vote” finds “voters”, not “devote”."
+            "answer": "Use <strong>Latest</strong>, <strong>My categories</strong> (when your instance files articles), <strong>My topics</strong> or <strong>Saved</strong>. Search prepared titles and previews, then open <strong>Filters</strong>: reading (all, unread, read), publication (today, yesterday, last 7 days or two dates), sources, topics, original language and hidden articles. Each applied filter shows under the bar and is removed with a press. Icons draw the feed as a <strong>List</strong> or as <strong>Cards</strong> and, on a wide screen (a computer, or a tablet held landscape), as a <strong>Magazine</strong> laid out like a newspaper’s front page; that choice is kept on the device. An article’s categories read above its source; in <strong>Cards</strong>, keeping it and opening its source are two icons beside them. In the <strong>List</strong>, the picture is as tall as the article beside it; on a phone the list keeps the words alone, and keeping an article or opening its source is done from the article. <strong>Mark all as read</strong>, the icon before the settings, marks every article of your feed read at once; those arriving afterwards stay unread. Each article gives its source, then the time and date of publication. Under the list, <strong>Articles per page</strong> sets how many articles a page holds; the choice stays on the device. A topic's word matches where a word starts, never inside one: “vote” finds “voters”, not “devote”."
           },
           "q3": {
             "question": "Are articles already in my language translated again?",
@@ -15196,7 +15220,7 @@
           },
           "q4": {
             "question": "Which AI features can I choose?",
-            "answer": "In <strong>Settings › News › AI assistance</strong>, independently enable three readings of your feed, prepared at each refresh from the last day’s articles (the card’s title says the exact window): <strong>the essentials</strong>, one line per sentence beside the picture of the article it rests on, the events told by several of your sources, and the articles that speak of your topics. They show at the top of the feed. Under an event, <strong>Compare the sources</strong> says what they agree on, where they differ and what one leaves out; <strong>Sum up</strong>, the sparkle button beside the search, summarises all the articles the page shows (a day, a topic, a source, a search). In an article: <strong>In brief</strong> keeps only the facts and figures; <strong>Explain</strong> makes the subject understood in three parts: its context, what the article says of it, then the outlook and the possible scenarios; <strong>Ask a question</strong> answers from the article alone. For this, LIA makes a few web searches around the article (what other publications report, the subject’s context, its outlook), with your Brave key if you connected one, otherwise with the instance’s search, and names each page it quotes, which opens outside LIA. What the model adds of its own, what it knows of the subject and the scenarios it foresees, is shown apart and labelled as such: its knowledge stops at its training date and stays fragile for recent news. Every answer cites its sources, shows its passages on request and displays its cost; they are not independent fact-checks, and the web pages quoted are not verified."
+            "answer": "In <strong>Settings › News › AI assistance</strong>, independently enable three readings of your feed, prepared at each refresh from the last day’s articles (the card’s title says the exact window): <strong>the essentials</strong>, one line per sentence beside the picture of the article it rests on, the events told by several of your sources, and the articles that speak of your topics. They show under the search bar, right above the articles. Under an event, <strong>Compare the sources</strong> says what they agree on, where they differ and what one leaves out; <strong>Sum up</strong>, the sparkle button beside the search, summarises all the articles the page shows (a day, a topic, a source, a search). In an article: <strong>In brief</strong> keeps only the facts and figures; <strong>Explain</strong> makes the subject understood in three parts: its context, what the article says of it, then the outlook and the possible scenarios; <strong>Ask a question</strong> answers from the article alone. <strong>Explain</strong> follows a method: the context by dimension (historical, political, economic, social, technological…), the information said plainly for a newcomer then decoded as an expert would read it, a reading between the lines, and an outlook (possible consequences, scenarios, what to follow) with an argued view; what comes from the model stays set apart. For this, LIA makes a few web searches around the article (what other publications report, the subject’s context, its outlook), with your Brave key if you connected one, otherwise with the instance’s search, and names each page it quotes, which opens outside LIA. What the model adds of its own, what it knows of the subject and the scenarios it foresees, is shown apart and labelled as such: its knowledge stops at its training date and stays fragile for recent news. Every answer cites its sources, shows its passages on request and displays its cost; they are not independent fact-checks, and the web pages quoted are not verified."
           },
           "q5": {
             "question": "What happens when I save an article or pause collection?",
@@ -15208,11 +15232,11 @@
           },
           "q7": {
             "question": "How do I file my articles under categories and set advertising aside?",
-            "answer": "In <strong>Settings › News › Categories and advertising</strong>, LIA files each article under one or more categories (News, International, Politics, Economy, Society, Culture, Sport, Planet, Science, Opinion, Technology, Entertainment, Health, Miscellaneous) from its title and lead, as you read them. The categories show on each article; <strong>Filters › Categories</strong> keeps one or several, and the <strong>My categories</strong> view gathers the ones you chose as favourites. <strong>Set advertising aside</strong> removes from your feed, your views and what LIA reads from them the articles judged to be advertising or sponsored (deals, shopping selections, partner content); the page says how many were set aside and lets you show them. An article not judged yet stays shown, and no category can match it: the page says so. Articles are judged by the instance’s decision provider, one request per article, paid from your daily News allowance like a translation: when its share for automatic work is spent, the rest waits for the next day. It is offered only where the administrator switched it on."
+            "answer": "In <strong>Settings › News › Categories and advertising</strong>, LIA files each article under one or more categories (News, International, Politics, Economy, Society, Culture, Sport, Planet, Science, Opinion, Technology, Entertainment, Health, Miscellaneous) from its title and lead, as you read them. The categories show on each article; <strong>Filters › Categories</strong> keeps one or several, and the <strong>My categories</strong> view gathers the ones you chose as favourites. <strong>Set advertising aside</strong> removes from your feed, your views and what LIA reads from them the articles judged to be advertising or sponsored (deals, shopping selections, partner content); a button at the end of the count’s line, <strong>Show 17 ads</strong> for instance, says how many were set aside and shows them. An article not judged yet stays shown, and no category can match it: the page says so. Articles are judged by the instance’s decision provider, one request per article, paid from your daily News allowance like a translation: when its share for automatic work is spent, the rest waits for the next day. It is offered only where the administrator switched it on."
           },
           "q8": {
             "question": "How does LIA check the facts of an article?",
-            "answer": "In an article, <strong>Check the facts</strong> makes two requests, each counted in your usage. LIA first lists the article’s checkable claims (a figure, a date, a place, a person’s act, a quotation, an event), each beside the article’s own words. It then searches, for each claim, two to four reference sources chosen for its domain (press agencies, statistics offices, official law texts, scientific reviews, public registers, climate services), reads the best pages and gives one verdict: confirmed, mostly confirmed, disputed, mostly false, false, or unverifiable as it stands. Under each verdict you read the evidence (what the passage establishes, its exact value, its date, the source with its link, whether it is a primary source and whether its page was read), the context, the confidence and what stays unverified. A verdict never says more than its evidence: “confirmed” and “false” need one primary source or two independent ones, a passage that is not found word for word in its page is set aside, and the page tells you when it said less than the model had written. One check verifies five claims at most and says how many others it found. A figure that lives only in a data table or a PDF is found by no passage and reads “unverifiable”."
+            "answer": "In an article, <strong>Check the facts</strong> makes two requests, each counted in your usage. LIA first lists the article’s checkable claims (a figure, a date, a place, a person’s act, a quotation, an event), each beside the article’s own words. It then searches, for each claim, two to four reference sources chosen for its domain (press agencies, statistics offices, official law texts, scientific reviews, public registers, climate services), reads the best pages and gives one verdict: confirmed, mostly confirmed, disputed, mostly false, false, or unverifiable as it stands. Under each verdict you read the evidence (what the passage establishes, its exact value, its date, the source with its link, whether it is a primary source and whether its page was read), the context, the confidence and what stays unverified. A verdict never says more than its evidence: “confirmed” and “false” need one primary source or two independent ones, a passage that is not found word for word in its page is set aside, and the page tells you when it said less than the model had written. When a verdict is not “confirmed”, the accurate information the evidence gives is written beside it. The check opens on its summary (verified, to correct, unverifiable) and sets apart what the article states without showing it: opinions and judgements, unsourced assertions, loaded wording, attempts to sway and imprecisions, each with the article’s own words and why it is flagged. These are neither verified facts nor errors, but passages to read with care. One check verifies five claims at most and says how many others it found. A figure that lives only in a data table or a PDF is found by no passage and reads “unverifiable”."
           },
           "q9": {
             "question": "How much did News' AI cost me today, and how do I keep it in hand?",
@@ -15231,11 +15255,11 @@
           },
           "q2": {
             "question": "How do I read the TV guide?",
-            "answer": "Four modes on one row: <strong>Live</strong>, <strong>Evening</strong> (its <strong>Prime time</strong> and its <strong>Late evening</strong>), <strong>Day</strong> (today or any covered day) and <strong>Grid</strong>. <strong>Filters</strong> opens the channels (<strong>My favourites</strong>: star a channel), the genres and the moments of the day; <strong>My genres</strong>, right under the search bar, applies the genres you prefer in one press; what is applied shows under the bar, each filter taken away by a press. <strong>Search</strong> finds a programme by its words.<br><br><strong>🕘 The hours:</strong> a TV day runs from 6 a.m. to 6 a.m.; hours are those of the guide's country, and the page says so when it is not your time zone. Open a programme to read it whole: what it is about, who directed it, its cast, who presents it, its guests, who produced it."
+            "answer": "Four modes on one row: <strong>Live</strong>, <strong>Evening</strong> (its <strong>Prime time</strong> and its <strong>Late evening</strong>), <strong>Day</strong> (today or any covered day) and <strong>Grid</strong>. <strong>Filters</strong> opens the channels (<strong>My favourites</strong>: star a channel), the genres and the moments of the day; <strong>My genres</strong>, the heart between the search and <strong>Filters</strong>, applies the genres you prefer in one press; what is applied shows under the bar, each filter taken away by a press. <strong>Search</strong> finds a programme by its words.<br><br><strong>🕘 The hours:</strong> a TV day runs from 6 a.m. to 6 a.m.; hours are those of the guide's country, and the page says so when it is not your time zone. Open a programme to read it whole: what it is about, who directed it, its cast, who presents it, its guests, who produced it."
           },
           "q3": {
             "question": "How do I browse the cinema?",
-            "answer": "Three modes: <strong>In cinemas</strong>, <strong>Coming soon</strong> and <strong>My list</strong>. In cinemas, a list picks the selection: <strong>Now showing</strong>, <strong>Out this week</strong>, <strong>Still showing</strong>, <strong>Best rated</strong> or <strong>Hidden gems</strong>. <strong>My genres</strong>, right under the search bar, applies the genres you prefer in one press; <strong>Filters</strong> narrows the films by genre and by <strong>Origin</strong>: a country — United States, France, United Kingdom, Canada, Québec, South Korea, Japan… — or a part of the world. A film opens with its synopsis, genres, length, rating, countries, who directed and produced it, its cast and a link to its trailer.<br><br><strong>Not available:</strong> cinema showtimes. Streaming offers are in <strong>Stream</strong>."
+            "answer": "Three modes: <strong>In cinemas</strong>, <strong>Coming soon</strong> and <strong>My list</strong>. In cinemas, a list picks the selection: <strong>Now showing</strong>, <strong>Out this week</strong>, <strong>Still showing</strong>, <strong>Best rated</strong> or <strong>Hidden gems</strong>. <strong>My genres</strong>, the heart between the search and <strong>Filters</strong>, applies the genres you prefer in one press; <strong>Filters</strong> narrows the films by genre and by <strong>Origin</strong>: a country — United States, France, United Kingdom, Canada, Québec, South Korea, Japan… — or a part of the world. A film opens with its synopsis, genres, length, rating, countries, who directed and produced it, its cast and a link to its trailer.<br><br><strong>Not available:</strong> cinema showtimes. Streaming offers are in <strong>Stream</strong>."
           },
           "q4": {
             "question": "How do I keep a programme or a film in mind?",
@@ -15255,7 +15279,7 @@
           },
           "q8": {
             "question": "What can the AI do in Media, and what does it cost?",
-            "answer": "If your instance offers it: <strong>Suggest my evening</strong> (a reason for each of tonight's picks), <strong>Ask in your own words</strong> (turned into filters you can change), <strong>Why watch it?</strong> and <strong>Translate</strong> a description. Only on your click; each answer shows its cost, counted in your usage, and an answer already given is served again for nothing.<br><br>Reopening or reloading an answer reads its saved outcome without a new AI call, even if AI has since been switched off. If the outcome or cost is uncertain, LIA says so; only another explicit request can start a new attempt."
+            "answer": "If your instance offers it: <strong>Suggest my evening</strong> (a reason for each of tonight's picks), <strong>Ask in your own words</strong> (turned into filters you can change), <strong>Why watch it?</strong> and <strong>Translate</strong> a description. <strong>Why watch it?</strong> does not retell the synopsis: LIA searches what specialised sites say of the work (critics, viewers' ratings, reference works), reads their pages, then gathers what the critics say and anecdotes of its making, each with its site and its exact words; it tells the director's career and lists their other works on TMDB, with tips to make the most of it. The search uses your Brave key if you connected one, else your instance's search; without one, LIA says so and writes from the work's record. Only on your click; each answer shows its cost, counted in your usage, and an answer already given is served again for nothing.<br><br>Reopening or reloading an answer reads its saved outcome without a new AI call, even if AI has since been switched off. If the outcome or cost is uncertain, LIA says so; only another explicit request can start a new attempt."
           },
           "q9": {
             "question": "Where do the guide and the films come from?",
@@ -15263,18 +15287,18 @@
           },
           "q10": {
             "question": "How do I use Stream?",
-            "answer": "Choose a selection, platform, film or series, genres and origin, or search for a title. <strong>My genres</strong>, right under the search bar, applies the genres you prefer in one press. The selections are <strong>bounded</strong>, not entire catalogues; to browse <strong>a platform’s whole catalogue</strong>, choose that platform in the filters while staying on <strong>All</strong>. You set how many titles a page holds. Every platform is shown with its logo, on the cards, in the filters and in your list. <strong>My list</strong> can be shown <strong>All together</strong> or <strong>By platform</strong>, platforms in alphabetical order; a work of your list says where it can be watched, or that its offers could not be verified. Open a work to see its description and dated offers, separated into subscription, free or ad-supported, rental and purchase. A platform’s channel add-on is not treated as its main subscription. Your favourite platforms in Settings are preferences, not subscriptions. Preparing, empty, partial and unavailable results are distinguished; use the explicit refresh when needed. Titles keep their identity and available source language; missing information is stated."
+            "answer": "Choose a selection, platform, film or series, genres and origin, or search for a title. <strong>My genres</strong>, the heart between the search and <strong>Filters</strong>, applies the genres you prefer in one press. The selections are <strong>bounded</strong>, not entire catalogues; to browse <strong>a platform’s whole catalogue</strong>, choose that platform in the filters while staying on <strong>All</strong>. You set how many titles a page holds. Every platform is shown with its logo, on the cards, in the filters and in your list. <strong>My list</strong> can be shown <strong>All together</strong> or <strong>By platform</strong>, platforms in alphabetical order; a work of your list says where it can be watched, or that its offers could not be verified. Open a work to see its description and dated offers, separated into subscription, free or ad-supported, rental and purchase. A platform’s channel add-on is not treated as its main subscription. Your favourite platforms in Settings are preferences, not subscriptions. Preparing, empty, partial and unavailable results are distinguished; use the explicit refresh when needed. Titles keep their identity and available source language; missing information is stated."
           }
         }
       },
       "workbench": {
         "title": "Tools",
         "description": "Your mail, calendar, tasks, contacts, files and lights, by your own hand with no model, and with LIA in one click when you ask.",
-        "count": "15",
+        "count": "16",
         "questions": {
           "q1": {
             "question": "What is the « Tools » section?",
-            "answer": "<strong>Tools</strong>, in the header, opens your connected services directly so you can consult them and act on them <strong>yourself</strong>, as you would in your provider's own app. What you do by hand involves no model: it costs no token and nothing in euros, answers as fast as your provider does, and does exactly what you click. A row of tools above the open one switches between them in one tap — on a phone it scrolls sideways — and the section opens on the first tool that is ready. Your SMS are a tool of this row too, right after the mailbox, when your instance offers them. Your reminders are there too, right after the tasks. On a large screen, drag the line between two panes to widen one, or double-click it to give the pane its width back; this device remembers it. <strong>Refresh</strong> reads a tool again, and coming back to the page after a while does it on its own. The open tool's pill says whose service it is, and on a computer <strong>?</strong> lists its keyboard shortcuts, which you can switch off there. <strong>Ask LIA</strong>, on a message, an event, a task, a contact or a file, opens the chat on it, ready for your words: nothing leaves until you send. <strong>Ctrl+K</strong>, or the magnifier beside the row of tools, searches your mail, calendars, contacts and files at once: each tool shows its first results, and says if it could not answer."
+            "answer": "<strong>Tools</strong>, in the header, opens your connected services directly so you can consult them and act on them <strong>yourself</strong>, as you would in your provider's own app. What you do by hand involves no model: it costs no token and nothing in euros, answers as fast as your provider does, and does exactly what you click. A row of tools above the open one switches between them in one tap — on a phone it scrolls sideways — and the section opens on the first tool that is ready. Your SMS are a tool of this row too, right after the mailbox, when your instance offers them. Your reminders are there too, right after the tasks. On a large screen, drag the line between two panes to widen one, or double-click it to give the pane its width back; this device remembers it. <strong>Refresh</strong> reads a tool again, and coming back to the page after a while does it on its own. The open tool's pill says whose service it is, and on a computer <strong>?</strong> lists its keyboard shortcuts, which you can switch off there. <strong>Ask LIA</strong>, on a message, an event, a task, a contact or a file, opens the chat on it, ready for your words: nothing leaves until you send. <strong>Ctrl+K</strong>, or the magnifier beside the row of tools, searches your mail, calendars, contacts and files at once: each tool shows its first results, and says if it could not answer. Every search of the Tools starts when you press Enter; on a phone, the keyboard shows its search key."
           },
           "q2": {
             "question": "Why is a tool listed under « To connect »?",
@@ -15286,7 +15310,7 @@
           },
           "q4": {
             "question": "What can I do with my mail and my calendar?",
-            "answer": "<strong>Mail</strong>: browse your folders (and labels with Gmail), search, read a message as text or in its original layout — shown in an isolated frame where nothing can run, its links opening in a new tab and its remote images waiting for your click, which tells the sender you opened it — mark read or unread, trash, label (Gmail), write, reply, forward with your own files attached, keep drafts, replies and forwards included, and with Gmail or Outlook set your vacation responder and filters.<br><br><strong>Calendar</strong>: Agenda, Day, Week or Month, each calendar shown or hidden, events created, changed and deleted — all-day ones and video calls where your provider supports them. In a repeating series, a change reaches that occurrence alone unless you choose the whole series; with iCloud it always reaches the series, and the screen says so. In a message's recipients and an event's guests, typing a name suggests your contacts' addresses. The addresses in a message's text and in your notes open with a click, a filter can be deleted here, and a new event goes to the default calendar of your connector's preferences. A message's row has its own actions, Shift ticks a whole range, and on a computer the next message opens after one you trash. On a large screen the reader always shows a message, the list’s first until you open another, and it stays unread until you open it yourself. The message you write stays beside the mail, which you can go on reading, and <strong>Send</strong> waits a few seconds so you can take it back. A message can become a task or an event, and its sender a contact. In the <strong>Day</strong> and <strong>Week</strong> views a line shows the time, a click on an empty slot starts an event there, and on a computer an event moves by dragging it and lengthens by its lower edge. If it has guests, the editor opens on the new time and nothing leaves until you save. <strong>Agenda</strong> lists the next thirty days, a video call opens from the event itself, an event can be duplicated, and on a phone <strong>Month</strong> shows the days with their dots, the picked day's events below. The images a message carries inside itself show on their own; only those it fetches from elsewhere wait for your click. An attachment opens in a window of the page, and a message's text prints from its menu. When a mailing list says how to leave it, <strong>Unsubscribe</strong> stands under the sender: one click after a question where the list promises it, else its own page or a message to send.<br><br><strong>Sorting your mail</strong>: archive, move to a folder (from the menu, or by dragging a row onto the folder pane on a computer), star, report as spam or not, restore from the trash; <strong>Undo</strong> on the toast brings it back. Outlook and iCloud also delete for good and empty the trash, after a confirmation, and manage your folders; Gmail deletes what stays in its trash on its own after 30 days. The inbox shows its unread count on the Mail pill, and each folder its own.<br><br><strong>Your calendar</strong>: answer an invitation from the event (accept, maybe, decline: the organiser is told), search your events, add a call to an event that has none, set a reminder, show the time as free, keep an event private, choose its time zone, send it to another calendar (on Outlook and iCloud, an event with guests or of a series stays where it is), create, rename and delete your own calendars, and see your dated tasks on their day.<br><br><strong>Writing</strong>: attach a file from your device with the button or by dropping it on the message, on a reply and a forward too. A reply shows whom it reaches, and you can change its recipients and copies. A new message saves itself when you stop writing; a reply or a forward is kept with <strong>Draft</strong>, in its conversation, to finish from your drafts. A draft keeps its files. <strong>Formatting</strong> adds bold, italic, lists and links; what you paste arrives as plain words. Your <strong>signature</strong>, in the mailbox settings, closes your messages and those LIA prepares for you, where you read it on the card. With Gmail, choose the address a message leaves from when your mailbox has several. A message shows its <strong>conversation</strong> above its text, and the list can group each conversation into one line. An event can repeat, and a change or a deletion can reach the whole series. An Outlook connection made before these settings asks to be reconnected once for them."
+            "answer": "<strong>Mail</strong>: browse your folders (and labels with Gmail), search, read a message as text or in its original layout — shown in an isolated frame where nothing can run, its links opening in a new tab and its remote images waiting for your click, which tells the sender you opened it — mark read or unread, trash, label (Gmail), write, reply, forward with your own files attached, keep drafts, replies and forwards included, and with Gmail or Outlook set your vacation responder and filters.<br><br><strong>Calendar</strong>: Agenda, Day, Week or Month, each calendar shown or hidden, events created, changed and deleted — all-day ones and video calls where your provider supports them. In a repeating series, a change reaches that occurrence alone unless you choose the whole series; with iCloud it always reaches the series, and the screen says so. In a message's recipients and an event's guests, typing a name suggests your contacts' addresses. The addresses in a message's text and in your notes open with a click, a filter can be deleted here, and a new event goes to the default calendar of your connector's preferences. A message's row has its own actions, Shift ticks a whole range, and on a computer the next message opens after one you trash. On a large screen the reader always shows a message, the list’s first until you open another, and it stays unread until you open it yourself. The message you write stays beside the mail, which you can go on reading, and <strong>Send</strong> waits a few seconds so you can take it back. A message can become a task or an event, and its sender a contact. In the <strong>Day</strong> and <strong>Week</strong> views, which open on today and the current hour and keep their hours in sight however far you scroll, a line shows the time, a click on an empty slot starts an event there, and on a computer an event moves by dragging it and lengthens by its lower edge. If it has guests, the editor opens on the new time and nothing leaves until you save. <strong>Agenda</strong> lists the next thirty days, a video call opens from the event itself, an event can be duplicated, and on a phone <strong>Month</strong> shows the days with their dots, the picked day's events below. The images a message carries inside itself show on their own; only those it fetches from elsewhere wait for your click. An attachment opens in a window of the page, and a message's text prints from its menu. When a mailing list says how to leave it, <strong>Unsubscribe</strong> stands under the sender: one click after a question where the list promises it, else its own page or a message to send.<br><br><strong>Sorting your mail</strong>: archive, move to a folder (from the menu, or by dragging a row onto the folder pane on a computer), star, report as spam or not, restore from the trash; <strong>Undo</strong> on the toast brings it back. Outlook and iCloud also delete for good and empty the trash, after a confirmation, and manage your folders; Gmail deletes what stays in its trash on its own after 30 days. The inbox shows its unread count on the Mail pill, and each folder its own.<br><br><strong>Your calendar</strong>: answer an invitation from the event (accept, maybe, decline: the organiser is told), search your events, add a call to an event that has none, set a reminder, show the time as free, keep an event private, choose its time zone, send it to another calendar (on Outlook and iCloud, an event with guests or of a series stays where it is), create, rename and delete your own calendars, and see your dated tasks on their day.<br><br><strong>Writing</strong>: attach a file from your device with the button or by dropping it on the message, on a reply and a forward too. A reply shows whom it reaches, and you can change its recipients and copies. A new message saves itself when you stop writing; a reply or a forward is kept with <strong>Draft</strong>, in its conversation, to finish from your drafts. A draft keeps its files. <strong>Formatting</strong> adds bold, italic, lists and links; what you paste arrives as plain words. Your <strong>signature</strong>, in the mailbox settings, closes your messages and those LIA prepares for you, where you read it on the card. With Gmail, choose the address a message leaves from when your mailbox has several. A message shows its <strong>conversation</strong> above its text, and the list can group each conversation into one line. An event can repeat, and a change or a deletion can reach the whole series. An Outlook connection made before these settings asks to be reconnected once for them."
           },
           "q5": {
             "question": "And my tasks, contacts, files and lights?",
@@ -15331,6 +15355,10 @@
           "q15": {
             "question": "Why do I see the weather in my calendar?",
             "answer": "In <strong>Tools › Calendar</strong>, the <strong>Day</strong> and <strong>Week</strong> views show a small line above each day from today on: the expected weather, the low and the high, and the chance of rain when there is one. On a phone, the Day view puts it above the day’s name. Hovering shows the place and the weather in words. It is the weather of the <strong>Weather</strong> page: your recent position when you share it, otherwise your home, and Google’s forecast for ten days; past days and later ones have none. Nothing shows when no place is known or when your instance does not offer the weather. It is the one reading in Tools that LIA makes itself: it is counted in your usage and recorded in its registers as a reading of the Weather page, at most once per visit to the calendar, and again when you refresh."
+          },
+          "q16": {
+            "question": "How do I delete an item from a Tools list on a phone?",
+            "answer": "On a touch screen, slide the item to the left or to the right: past a third of its width the bin grows; let go to delete it. The gesture works in every <strong>Tools</strong> list except the lights: mails, drafts and the inbox analysis (to the trash; in the trash, deleted for good after a confirmation), calendar events, contacts, files, tasks, reminders and SMS. Wherever deleting asks for a confirmation, the slide asks too. Deleting also stays in the row’s <strong>⋮</strong> menu; on a phone every task now has its own: mark it done or reopen it, delete it, or hand it to LIA. On a phone, an SMS of a list is erased by its slide: its button stays for the keyboard and screen readers."
           }
         }
       },
@@ -15497,7 +15525,7 @@
           },
           "q3": {
             "question": "How does editing work, and is my work saved?",
-            "answer": "You write straight into the page, and <strong>saving is automatic</strong>: a few seconds after your last keystroke, the status reads “Saved”. <strong>Save now</strong> forces it; switching tabs or following a link saves too.<br><br><strong>✍️ By format:</strong><br>• text and Markdown: a formatting bar and <strong>Find and replace</strong>; in Markdown, <strong>Document outline</strong> leads to each heading<br>• Word: a real page, as on paper, with bold, colors, headings, lists, tables and pictures; zoom is set above the page, and <strong>Formatting</strong> also holds inserting a picture or a table and the page orientation<br>• Word, a link: <strong>Link</strong> in <strong>Formatting</strong> makes a link of the selected words, or writes linked words at the cursor; on a link, the same button changes its address or takes it off<br><br><strong>📱 On a phone,</strong> a bar at the bottom of the screen carries the <strong>Format</strong> and <strong>LIA</strong> buttons, and <strong>Insert</strong> in Markdown: each opens its panel at the top of the screen, and the panel stays open while you select or scroll.<br><br><strong>⚠️ If saving fails</strong> (connection, a limit reached, a newer version opened elsewhere), your draft stays on screen and the status says why: you can try again or, when a newer version exists, look at it and take it instead. If you leave the page at that moment, a question asks you to confirm."
+            "answer": "You write straight into the page, and <strong>saving is automatic</strong>: a few seconds after your last keystroke, the status reads “Saved”. <strong>Save now</strong> forces it; switching tabs or following a link saves too.<br><br><strong>✍️ By format:</strong><br>• text and Markdown: a formatting bar and <strong>Find and replace</strong>; in Markdown, <strong>Document outline</strong> leads to each heading<br>• Word: a real page, as on paper, with bold, colors, headings, lists, tables and pictures; zoom is set above the page, and <strong>Formatting</strong> also holds inserting a picture or a table and the page orientation<br>• Word, a link: <strong>Link</strong> in <strong>Formatting</strong> makes a link of the selected words, or writes linked words at the cursor; on a link, the same button changes its address or takes it off<br><br><strong>📱 On a phone,</strong> a bar at the bottom of the screen carries the <strong>Format</strong> and <strong>LIA</strong> buttons, and <strong>Insert</strong> in Markdown: each opens its panel at the top of the screen, and the panel stays open while you select or scroll. In a Word document, <strong>Format</strong> lays its commands out in rows of same-size buttons across the panel — the text’s, the paragraph’s, then the insertions, centred — with no title taking height. On a computer, <strong>Content</strong> and the saving state read side by side at the start of the zoom’s row.<br><br><strong>⚠️ If saving fails</strong> (connection, a limit reached, a newer version opened elsewhere), your draft stays on screen and the status says why: you can try again or, when a newer version exists, look at it and take it instead. If you leave the page at that moment, a question asks you to confirm."
           },
           "q4": {
             "question": "What can LIA do on my document?",
@@ -16143,6 +16171,14 @@
       "camera_witness": {
         "title": "A camera that says it is on",
         "desc": "In a Live session the camera is off at every start. Turned on, a preview and a red dot stay in view, and it turns itself off when the session sleeps, when you leave the page or when the connection drops."
+      },
+      "slide_to_delete": {
+        "title": "Slide a row away",
+        "desc": "On a touch screen, slide a mail, a task or a file aside and it goes: past a third of the row the bin grows, and a delete that asks still asks. The same act stays in the row's menu, in every list of the Tools but the lights."
+      },
+      "week_opens_now": {
+        "title": "Your week opens on now",
+        "desc": "The Day and Week views open on today and the current hour, and come back to them when you return to today. However far a phone's week scrolls sideways, the hours stay pinned at its edge."
       }
     },
     "scenes": {
@@ -16623,6 +16659,16 @@
         "show": "Show my camera to LIA",
         "sees": "LIA sees your camera",
         "asleep": "On standby — camera off"
+      },
+      "slide_to_delete": {
+        "quote": "Quote to send",
+        "newsletter": "Weekly newsletter",
+        "lunch": "Lunch on Friday",
+        "trashed": "Moved to the trash"
+      },
+      "week_opens_now": {
+        "today": "Today",
+        "now": "Now"
       }
     },
     "craft": {
@@ -17716,7 +17762,7 @@
       "title_line2_highlight": "LIA",
       "title_line2_after": " keeps up.",
       "title_line3": "You decide.",
-      "subtitle_top": "Your open-source personal AI assistant, ready to self-host.",
+      "subtitle_top": "Your free, open-source personal AI assistant, ready to self-host.",
       "subtitle_line1": "Prepare for conversations. Listen to your day. Coordinate with the people around you.",
       "subtitle_line2": "Your sources, memory and commitments come together to help you move forward.",
       "subtitle_line3": "In one web app, with approval for sensitive actions.",
@@ -17735,8 +17781,6 @@
       "proof_accounts": "One server, separate accounts",
       "proof_control": "Approve sensitive actions",
       "home_cta_primary": "Create my account",
-      "home_access_note": "Sign-up by email: you confirm your address, then the administrator activates your account (automatically on a demo instance).",
-      "home_code_link": "The code and setup guide",
       "home_cta_demo": "See LIA in action",
       "home_cta_presentation": "Presentation"
     },
@@ -18188,7 +18232,7 @@
       },
       "workbench": {
         "title": "Tools: your services, by your own hand",
-        "description": "Open Tools when you would rather do it yourself. Your mail sorts on Gmail, Outlook and iCloud, with a moment to take a message back. Your calendars answer invitations and repeat events on the three providers, your tasks gather under Today, Overdue and Coming up, your contacts keep their photo, groups and vCard. Your files live on Google Drive or OneDrive, and a PDF, a Word file or a spreadsheet reads in the page. Your SMS sit right after the mail and your reminders after the tasks, both kept by LIA. Ctrl+K searches them all and says what it could not reach. By hand no AI is called, and what you do stays yours, out of LIA’s registers. Yellow stars ask LIA to sum up, write, translate or fill a form: one click, a proposal to read, the cost shown. Nearly all of it can be asked in conversation too, with a card as soon as it reaches someone else."
+        "description": "Open Tools when you would rather do it yourself. Your mail sorts on Gmail, Outlook and iCloud, with a moment to take a message back. Your calendars answer invitations and repeat events on the three providers, your tasks gather under Today, Overdue and Coming up, your contacts keep their photo, groups and vCard. Your files live on Google Drive or OneDrive, and a PDF, a Word file or a spreadsheet reads in the page. Your SMS sit right after the mail and your reminders after the tasks, both kept by LIA. Ctrl+K searches them all and says what it could not reach; on a touch screen, a finger slides a row aside to delete it. By hand no AI is called, and what you do stays yours, out of LIA’s registers. Yellow stars ask LIA to sum up, write, translate or fill a form: one click, a proposal to read, the cost shown. Nearly all of it can be asked in conversation too, with a card as soon as it reaches someone else."
       },
       "tools_mail": {
         "title": "Mail: sort, write, take back",
@@ -18236,7 +18280,7 @@
       },
       "media_cinema": {
         "title": "The films in cinemas, in your language",
-        "description": "Now showing, out this week, still showing, best rated or hidden gems: the films come from TMDB with their synopsis, genres, length, rating, cast and trailer, in your language when it exists, and a synopsis that only exists in another language says so. Filter by genre and by origin, a country or a part of the world. Four AI buttons, used only when you click them, suggest your evening, take a request in your own words, explain why a film is worth seeing or translate a description."
+        "description": "Now showing, out this week, still showing, best rated or hidden gems: the films come from TMDB with their synopsis, genres, length, rating, cast and trailer, in your language when it exists, and a synopsis that only exists in another language says so. Filter by genre and by origin, a country or a part of the world. Four AI buttons, used only when you click them, suggest your evening, take a request in your own words, explain why a film is worth seeing from what specialised film sites say of it, or translate a description."
       },
       "media_watchlist": {
         "title": "Your film and series lists",
@@ -18248,7 +18292,7 @@
       },
       "news_ai": {
         "title": "LIA reads the news with you",
-        "description": "The essentials of the last 24 hours, one line per point beside the article it quotes; the events several of your sources tell, to compare; a point on the page you are reading. On an article, In brief keeps the facts and figures, Explain makes the subject understood from three angles of web research, and Ask a question answers from the text. Every answer quotes its passages, and the day's cost of each function shows at the foot of the page, with its switch."
+        "description": "The essentials of the last 24 hours, one line per point beside the article it quotes; the events several of your sources tell, to compare; a point on the page you are reading. On an article, In brief keeps the facts and figures, Explain gives the context angle by angle, decodes the information with a reading between the lines and draws its outlook, from four angles of web research, and Ask a question answers from the text. Every answer quotes its passages, and the day's cost of each function shows at the foot of the page, with its switch."
       },
       "weather": {
         "title": "Weather: where you are, only what matters",
@@ -18260,7 +18304,7 @@
       },
       "news_factcheck": {
         "title": "An article's facts, checked",
-        "description": "Check the facts lists an article's testable claims, searches two to four reference sources of each claim's domain among twenty-four declared ones, reads the closest pages and gives each claim one of six verdicts with its evidence, its context, a confidence and what stays unverified. The rules belong to the code, not to the model: nothing is called confirmed or false without a primary source or two independent ones."
+        "description": "Check the facts lists an article's testable claims, searches two to four reference sources of each claim's domain among twenty-four declared ones, reads the closest pages and gives each claim one of six verdicts with its evidence, its context, a confidence and what stays unverified. The rules belong to the code, not to the model: nothing is called confirmed or false without a primary source or two independent ones. When a claim is wrong or imprecise, it gives the accurate information the sources state; it sets apart opinions, unsourced assertions, loaded wording and attempts to sway."
       },
       "media_stream": {
         "title": "Stream: your country's platforms",
@@ -18565,8 +18609,7 @@
         "places": "Google Places · inspect a complete place card with opening hours and practical details.",
         "maps": "Google Maps · inspect a location with its map and address.",
         "routes": "Routes · read a walking itinerary with its map, distance and travel time.",
-        "meetings_list": "Meetings list · browse recordings and reports with their processing states.",
-        "world": "LIA World · a shared house and garden, your avatar and companion."
+        "meetings_list": "Meetings list · browse recordings and reports with their processing states."
       }
     },
     "presentation": {
@@ -18632,6 +18675,7 @@
       "backstage_label": "Backstage",
       "catalog_label": "Everything LIA can do here",
       "how_prefix": "Under the hood:",
+      "illustration_alt": "Infographic: {{title}}",
       "c1": {
         "bubble": "The quote changed. The email explains why. The minutes record what was agreed.",
         "title": "Before, during and after your conversations.",
@@ -19778,142 +19822,9 @@
       "title": "Start with what would truly help you.",
       "subtitle": "A project to prepare, a day to organize, an assistant to host: explore LIA and choose the workflow that suits you.",
       "button": "Create my account",
-      "note_beta": "Sign-up by email: you confirm your address, then the administrator activates your account (automatically on a demo instance). Optional services depend on your configuration.",
+      "note_beta": "Optional services depend on your configuration.",
       "philosophy_link": "Or read our philosophy first",
       "install_link": "Or install my own LIA"
-    },
-    "home_product_demo": {
-      "meta_description": "Six situations from one everyday life: Claire’s project, your Radio, a commitment to Marc, a call, a meeting and dinner with Sarah.",
-      "example": "Fictional example",
-      "context": "LIA brings the useful context together",
-      "illustrative": "Illustrative scenario: fictional people, data and outcomes.",
-      "sources": {
-        "space": "Your documents",
-        "mail": "Your emails",
-        "meeting": "Your meeting",
-        "calendar": "Your calendar",
-        "commitment": "Your commitments",
-        "news": "The news",
-        "routine": "Your routine",
-        "project": "Your project",
-        "preferences": "Your preferences",
-        "approval": "Your approval",
-        "web": "The web",
-        "comparison": "The research",
-        "peer": "Connected LIA",
-        "scope": "Approved access",
-        "transcript": "The transcript",
-        "notes": "Notes to review"
-      },
-      "scenes": {
-        "decision": {
-          "title": "Claire’s project",
-          "summary": "Documents, the latest email and the meeting inform one decision.",
-          "request": "Prepare my Atlas catch-up with Claire. The project sheet says €240 and her latest email €270: what needs confirming?",
-          "source_1": "Atlas sheet · €240",
-          "source_2": "Latest email · €270",
-          "source_3": "Discount · unclear passage",
-          "result_title": "Your catch-up with Claire is prepared",
-          "result_1": "€240",
-          "result_2": "€270",
-          "result_3": "Two questions ready for Claire: “Which price applies to Atlas, €240 or €270? Is the discount mentioned in the meeting confirmed?”",
-          "evidence_1": "Project sheet",
-          "evidence_2": "Claire’s latest email",
-          "guardrail": "The discrepancy needs checking; no price is selected and no message is sent."
-        },
-        "day": {
-          "title": "My Radio",
-          "summary": "One programme connects your day and the topics you care about.",
-          "request": "From my dashboard, I choose a personal programme and world news: Atlas, my commitments, mobility and culture.",
-          "source_1": "Personal + world programme",
-          "source_2": "Claire and the commitment to Marc",
-          "source_3": "Mobility and culture · selected sources",
-          "result_title": "Your programme outline",
-          "result_1": "Atlas: Claire’s price needs confirmation",
-          "result_2": "Marc: committee at 2 pm, original commitment at 3 pm",
-          "result_3": "Then: mobility and culture news, with source articles",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Fictional program, with no audio here. In the app, LIA reads only the personal sources you have authorized."
-        },
-        "watch": {
-          "title": "My commitment",
-          "summary": "A new email is checked against what you had promised.",
-          "request": "An already configured routine watches Marc’s new emails about the Atlas committee.",
-          "source_1": "Original commitment · 3 pm",
-          "source_2": "Marc moves the committee to 2 pm",
-          "source_3": "Configured watch · new emails",
-          "result_title": "The change and a reply to review",
-          "result_1": "Committee moved to 2 pm",
-          "result_2": "Your commitment was for 3 pm. Check the new time before making another promise.",
-          "result_3": "Unsent draft: “Hi Marc, I’ve noted the committee at 2 pm. My original commitment was for 3 pm. Which items do you need for this meeting?”",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Watch turned on at your request, at the instance’s pace; the signal doesn’t decide for you."
-        },
-        "call": {
-          "title": "A phone call",
-          "summary": "A call prepared around your constraints, approved by you, then summarised.",
-          "request": "Call Les Jardins restaurant to ask for a table for two on Thursday at 8 pm, outside if possible.",
-          "source_1": "Free after 7 pm",
-          "source_2": "Two · terrace",
-          "source_3": "Before the call",
-          "result_title": "A specific proposal before the call",
-          "result_1": "Thursday · 8 pm",
-          "result_2": "2 people",
-          "result_3": "Ask for a table for two on Thursday at 8 pm, outside if available. Do not accept another time without checking with me.",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "The call starts only after you confirm, if telephony is configured.",
-          "arg_when": "When",
-          "arg_party": "Guests",
-          "arg_goal": "Objective",
-          "arg_callee": "Recipient",
-          "arg_phone": "Phone",
-          "preview_html": "<div class=\"lia-card lia-draft\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--indigo\"><span style=\"font-size:var(--lia-text-lg)\">📞</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__title\">Les Jardins (Demo)</div></div></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Callee</strong>: Les Jardins (Demo)</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Phone</strong>: +1 202 555 0100</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">info</span><span><strong>Objective</strong>: Ask for a table for two on Thursday at 8 pm, outside if available. Do not accept another time without checking with me.</span></div></div>"
-        },
-        "research": {
-          "title": "My meeting",
-          "summary": "Minutes keep decisions, action items and passages that need checking.",
-          "request": "Prepare minutes for my Atlas meeting with Claire from the transcript. Keep the unclear discount passage visible.",
-          "source_1": "Atlas meeting · Claire",
-          "source_2": "Quoted price · €270",
-          "source_3": "Discount · unclear wording",
-          "result_title": "Minutes you can correct",
-          "result_1": "Continue the comparison at the quoted €270, without final approval.",
-          "result_2": "Clarify the discount terms with Claire.",
-          "result_3": "The discount passage remains unclear: review the transcript and correct the minutes.",
-          "evidence_1": "Sources consulted",
-          "evidence_2": "Project requirements",
-          "guardrail": "Fictional summary to review; no task, indexing or attachment is created here."
-        },
-        "relay": {
-          "title": "Dinner with Sarah",
-          "summary": "The availability each person agrees to share makes it possible to prepare an invitation.",
-          "request": "Find a time tomorrow evening to have dinner with Sarah at Les Jardins. Prepare the invitation for me to review.",
-          "source_1": "Sarah · accepted connection, same instance",
-          "source_2": "Authorized availability only",
-          "source_3": "Your calendar · free tomorrow at 7:30 pm",
-          "result_title": "Your invitation is ready to review",
-          "result_1": "Tomorrow · 7:30 pm",
-          "result_2": "You and Sarah · free in the consulted time ranges",
-          "result_3": "Unsent draft: “Hi Sarah, does tomorrow at 7:30 pm at Les Jardins work for you?” No table or calendar slot is booked.",
-          "evidence_1": "Shared time",
-          "evidence_2": "Shared availability",
-          "guardrail": "Accepted connection on the same instance; no general access to Sarah’s data."
-        }
-      },
-      "card_details": "Open the project details",
-      "document_name": "Meeting minutes · Atlas project",
-      "document_format": "Draft to review and correct · fictional example",
-      "approval_hint": "Try confirming: this demo makes no call.",
-      "approval_confirmed": "Simulated confirmation. In the app, the call could then begin; here, nothing was carried out.",
-      "approval_cancelled": "Simulated refusal: no call was made.",
-      "approval_reset": "Review the proposal again",
-      "approval_edited": "Simulated edit request. In the app, LIA prepares a new draft; here, the preview stays fictional and no call is made.",
-      "meeting_decisions": "Next decision",
-      "meeting_actions": "Recorded action item",
-      "meeting_uncertainty": "Passage to check"
     },
     "home_feature_descriptions": {
       "meetings": "Record a meeting from the app, choose the minutes format, then review the structured minutes prepared by the configured engines. Correct the decisions and the tasks mentioned, download a PDF to share or receive it by email. LIA is supposed to flag gaps and unattributed remarks: review the minutes anyway. Once the minutes are indexed in your enabled knowledge, LIA can find them in conversation, and you can track down a decision by searching the full document. The processing cost is shown, and availability depends on the instance’s capabilities and services.",
@@ -21278,7 +21189,7 @@
   "story": {
     "meta": {
       "title": "Story — Directing an AI That Codes | LIA",
-      "description": "How I built LIA: about 100% of the code written by an AI under my direction, 104,740 tests, 400 ADRs, a 7.9/10 technical audit. The complete field report."
+      "description": "How I built LIA: about 100% of the code written by an AI under my direction, 104,901 tests, 400 ADRs, a 7.9/10 technical audit. The complete field report."
     },
     "breadcrumb": "Story",
     "hero": {
@@ -24103,6 +24014,7 @@
     "empty": "No SMS in this selection.",
     "by_day": "By day",
     "by_sender": "By sender",
+    "views": "Group the SMS",
     "erase_message": "Delete this SMS",
     "erase_sender": "Delete this sender’s SMS",
     "erase_day": "Delete this day’s SMS",
@@ -25451,6 +25363,7 @@
       "new_subtask": "New subtask",
       "new_subtask_placeholder": "Add a subtask…",
       "mark_done": "Mark as done",
+      "row_actions": "Actions — {{title}}",
       "reopen_action": "Reopen",
       "delete_task_title": "Delete “{{title}}”?",
       "delete_task_description": "The task is deleted at the provider. This cannot be undone.",
@@ -25582,7 +25495,6 @@
       },
       "search_label": "Search your mail",
       "search_placeholder": "Search (e.g. from:ana budget)",
-      "search": "Search",
       "search_clear": "Clear the search",
       "chip_unread": "Unread",
       "chip_attachments": "Attachment",
@@ -26229,7 +26141,6 @@
       "answer_note": "The organiser is told.",
       "answered": "Answer sent to the organiser",
       "search_label": "Search events",
-      "search_go": "Search",
       "search_clear": "Back to the calendar",
       "search_results": "Events found",
       "search_none": "No event matches, a year on each side of today.",
@@ -26277,7 +26188,6 @@
       "new_contact": "New contact",
       "search_label": "Search the contacts",
       "search_placeholder": "A name, an address, a number",
-      "search": "Search",
       "filter_label": "Show",
       "all": "All my contacts",
       "other": "Other contacts (met by e-mail)",
@@ -26416,7 +26326,6 @@
     "files": {
       "search_label": "Search Drive",
       "search_placeholder": "A file name",
-      "search": "Search",
       "full_text": "Search inside the files too",
       "results": "Results for “{{q}}” across Drive",
       "clear_search": "Back to the folder",
@@ -26656,7 +26565,6 @@
       "title": "Search across your tools",
       "description": "Your mail, your calendars around today, your contacts, and your files by name.",
       "label": "Words to look for",
-      "go": "Search",
       "done": "Search finished",
       "none_here": "Nothing found here",
       "nowhere": "No tool could be searched.",
@@ -27904,7 +27812,6 @@
       },
       "origin_unread_one": "The origin of {{count}} film could not be read: it is not in this selection.",
       "origin_unread_other": "The origin of {{count}} films could not be read: they are not in this selection.",
-      "week": "Week of {{start}} to {{end}}",
       "film": {
         "release": "Out on {{date}}",
         "release_limited": "Limited release on {{date}}",
@@ -27943,7 +27850,6 @@
       "attribution": "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
       "attribution_link": "TMDB, The Movie Database",
       "search_label": "Search for a film",
-      "search_placeholder": "Film title…",
       "search_scope": "Title search includes all films, beyond the selection currently in cinemas.",
       "search_cut": "{{shown}} of {{total}} matches shown. Refine the title to narrow the results.",
       "search_empty": "No films match this title."
@@ -27990,7 +27896,19 @@
       },
       "why": {
         "ask": "Why watch it?",
-        "title": "Why watch it"
+        "title": "Why watch it",
+        "reception": "What the critics say",
+        "anecdotes": "Anecdotes",
+        "behind_the_camera": "Behind the camera",
+        "other_works": "{{name}}’s other works on TMDB",
+        "more_works_one": "and {{total}} more on TMDB",
+        "more_works_other": "and {{total}} more on TMDB",
+        "series": "series",
+        "rating": "{{rating}}/10 on TMDB",
+        "tips": "Make the most of it",
+        "research_empty": "No page of a specialised site was found: this text rests on the work’s own record.",
+        "research_unavailable": "The specialised sites could not be read: this text rests on the work’s own record.",
+        "research_disabled": "No web search is offered here: this text rests on the work’s own record."
       },
       "translate": {
         "ask": "Translate into {{language}}",
@@ -28077,7 +27995,6 @@
       },
       "watchlist_empty": "Keep a film or series from its poster. Your list stays here even when an offer ends.",
       "search_label": "Search by title",
-      "search_placeholder": "A film or series title",
       "search_close": "Close search results",
       "search_cut": "Offers checked for {{count}} titles. More titles may exist.",
       "detail_title": "Film or series",
@@ -28365,6 +28282,10 @@
       "unsearchable": "Awaiting translation and excluded from text matching: {{count}}.",
       "language_pending": "Preparing this view in your language.",
       "settings": "News settings",
+      "mark_all_read": "Mark all as read",
+      "mark_all_read_done_one": "{{total}} article marked as read",
+      "mark_all_read_done_other": "{{total}} articles marked as read",
+      "mark_all_read_none": "Everything was already read.",
       "add_source": "Add a source",
       "no_saved_help": "Keep an article with its bookmark: its text stays here even after it leaves the feed.",
       "count_one": "{{total}} article · {{unread}} unread",
@@ -28379,7 +28300,8 @@
       "no_categories": "No favourite category yet",
       "no_categories_help": "Choose your categories in the News settings: this view will gather the articles filed under them.",
       "choose_categories": "Choose my categories",
-      "set_aside_show": "Show them",
+      "set_aside_show_one": "Show {{total}} ad",
+      "set_aside_show_other": "Show {{total}} ads",
       "unlabelled_one": "{{total}} article not filed yet cannot appear here.",
       "unlabelled_other": "{{total}} articles not filed yet cannot appear here.",
       "set_aside_one": "{{total}} advertisement set aside from this selection.",
@@ -28528,9 +28450,9 @@
       "essentials_earlier_other": "Written more than {{count}} hours ago: nothing newer yet.",
       "article_hint": "“In brief” keeps only the facts and figures. “Explain” makes the subject understood: its context, what the article says of it and where it may lead, with web searches and what the model knows itself.",
       "parts": {
-        "article": "What the article says",
+        "article": "The information",
         "context": "The subject’s context",
-        "outlook": "Outlook and scenarios"
+        "outlook": "Outlook"
       },
       "web": {
         "pages": "Web pages quoted",
@@ -28556,7 +28478,33 @@
         "knowledge": "What the model knows of the subject",
         "knowledge_note": "The model’s own knowledge, which stops at its training date and is not verified here: fragile for recent news.",
         "scenario": "Scenarios the model foresees",
-        "scenario_note": "The model’s projections: neither facts nor sourced forecasts."
+        "scenario_note": "The model’s projections: neither facts nor sourced forecasts.",
+        "between_lines": "Between the lines, as the model reads it",
+        "between_lines_note": "The model’s reading of what the article implies without saying it: an interpretation, not a fact.",
+        "impact": "Possible consequences, as the model sees them",
+        "impact_note": "The model’s projections: neither facts nor sourced forecasts.",
+        "to_watch": "Worth following, according to the model",
+        "to_watch_note": "What the model thinks worth following; any date it gives is yours to check.",
+        "expert_view": "The model’s view",
+        "expert_view_note": "The model’s own argued opinion: neither a fact nor a consensus."
+      },
+      "explanation": {
+        "plain": "In plain words",
+        "reported": "What the article says",
+        "decoding": "Decoding"
+      },
+      "dimensions": {
+        "historical": "History",
+        "political": "Politics",
+        "geopolitical": "Geopolitics",
+        "economic": "Economy",
+        "social": "Society",
+        "technological": "Technology",
+        "scientific": "Science",
+        "legal": "Law",
+        "environmental": "Environment",
+        "cultural": "Culture",
+        "other": "Other angles"
       }
     },
     "layout": {
@@ -28655,7 +28603,34 @@
         "unavailable": "The web search did not answer: nothing could be verified.",
         "empty": "The reference sources consulted returned nothing on these claims."
       },
-      "open_source": "Open the page of {{source}} (new tab)"
+      "open_source": "Open the page of {{source}} (new tab)",
+      "correction": "The accurate information",
+      "summary": {
+        "label": "The check at a glance",
+        "verified_one": "{{count}} verified fact",
+        "verified_other": "{{count}} verified facts",
+        "to_correct_one": "{{count}} to correct",
+        "to_correct_other": "{{count}} to correct",
+        "unverifiable_one": "{{count}} unverifiable",
+        "unverifiable_other": "{{count}} unverifiable",
+        "signals_one": "{{count}} passage to read with care",
+        "signals_other": "{{count}} passages to read with care"
+      },
+      "signals": {
+        "title": "What the article states without showing it",
+        "intro": "Neither verified facts nor errors: passages to read with care, spotted by LIA in the article’s own words.",
+        "withdrawn_one": "{{count}} passage set aside: its words are not in the article.",
+        "withdrawn_other": "{{count}} passages set aside: their words are not in the article.",
+        "cut_one": "{{count}} more passage was left out: LIA shows the {{shown}} most telling.",
+        "cut_other": "{{count}} more passages were left out: LIA shows the {{shown}} most telling.",
+        "kinds": {
+          "opinion": "Opinions and judgements",
+          "unsupported": "Unsourced assertions",
+          "loaded_wording": "Loaded wording",
+          "influence": "Attempts to sway",
+          "imprecision": "Imprecisions"
+        }
+      }
     },
     "usage": {
       "note": "Translating articles from another language has no switch: your daily News allowance bounds it.",

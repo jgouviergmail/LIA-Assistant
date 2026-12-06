@@ -6,7 +6,7 @@
 
 **Version**: 4.0
 **Last Updated**: 2026-11-01
-**Compatibility**: LIA v6.2.0
+**Compatibility**: LIA v6.2.1
 
 ## Table of Contents
 
@@ -85,7 +85,7 @@ For ElevenLabs and Fish Audio speech, `ELEVENLABS_TTS_MAX_CONCURRENCY` and `FISH
 | UI languages | 6 — fr, en, es, de, it, zh |
 | Prometheus metrics | 690 |
 | Grafana dashboards | 35 |
-| Built-in FAQ knowledge base | 655 questions in six languages; the English help corpus is indexed at startup |
+| Built-in FAQ knowledge base | 656 questions in six languages; the English help corpus is indexed at startup |
 
 ### Technical Architecture
 

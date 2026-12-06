@@ -8,15 +8,8 @@ The cache belongs to the running event loop, the one its lock waits on: one loop
 in production, so one cache per worker; a loop that ends takes its cache with it.
 """
 
-import asyncio
-import weakref
-
 from src.core.constants import NEWS_USER_AGENT
-from src.infrastructure.web_content.robots import RobotsCache
-
-_CACHES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, RobotsCache] = (
-    weakref.WeakKeyDictionary()
-)
+from src.infrastructure.web_content.robots import RobotsCache, loop_robots
 
 
 def news_robots() -> RobotsCache:
@@ -28,11 +21,7 @@ def news_robots() -> RobotsCache:
     Raises:
         RuntimeError: Called outside a running event loop.
     """
-    loop = asyncio.get_running_loop()
-    cache = _CACHES.get(loop)
-    if cache is None:
-        cache = _CACHES[loop] = RobotsCache(user_agent=NEWS_USER_AGENT)
-    return cache
+    return loop_robots(NEWS_USER_AGENT)
 
 
 __all__ = ["news_robots"]

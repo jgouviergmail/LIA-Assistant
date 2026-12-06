@@ -9,10 +9,12 @@ own: an unserved country, a film TMDB does not know, a broadcast the guide no lo
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import NoReturn
+from typing import Literal, NoReturn
 from zoneinfo import ZoneInfo
+
+import structlog
 
 from src.core.exceptions import (
     raise_external_service_fetch_error,
@@ -25,13 +27,21 @@ from src.domains.connectors.clients.tmdb_client import TmdbError
 from src.domains.media.ai.door import MediaAISection
 from src.domains.media.ai.facts import broadcast_lines, detail_lines, stream_lines
 from src.domains.media.ai.schemas import WorkRequest
-from src.domains.media.cinema import FilmDetail
+from src.domains.media.ai.why_people import CareerKind, CareerPerson
+from src.domains.media.ai.why_research import WhySubject
+from src.domains.media.cinema import FilmDetail, Person
 from src.domains.media.cinema_service import CinemaUnavailable, read_film_detail
 from src.domains.media.countries import country
 from src.domains.media.stream_details import read_work_detail
 from src.domains.media.tv_guide import guide_snapshot, read_broadcast
 from src.domains.media.tv_sources import tv_source
 from src.domains.media.tv_windows import within_reach
+
+logger = structlog.get_logger(__name__)
+
+#: What became of a broadcast's film on TMDB, as the register files it: read, could not be
+#: read, or never opened because the instance's TMDB is off (nothing filed, ADR-280).
+type MatchedFilmRead = Literal["read", "failed", "off"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +53,57 @@ class WorkRead:
         text: Its synopsis (a film) or its whole description (a broadcast), if any.
         text_language: ISO 639-1 code of the language that text is written in.
         ends_at: When a broadcast ends: nothing about it is worth keeping past that.
+        subject: What « Why watch it » searches the specialised sites for.
+        people: Whose careers « Why watch it » reads on TMDB (its directors, a series' creators).
+        tmdb_work: The work on TMDB, left out of its makers' « other works ».
+        matched_film: A broadcast's film on TMDB: its directors are read by « Why watch it »
+            alone (``matched_film_people``), never for a translation.
     """
 
     lines: list[str]
     text: str | None
     text_language: str | None
     ends_at: datetime | None = None
+    subject: WhySubject = field(kw_only=True)
+    people: tuple[CareerPerson, ...] = ()
+    tmdb_work: tuple[CareerKind, int] | None = None
+    matched_film: int | None = None
+
+
+def careers_of(
+    people: tuple[Person, ...], role: Literal["director", "creator"]
+) -> tuple[CareerPerson, ...]:
+    """The people of a credit whose careers TMDB can read: those it names by id."""
+    return tuple(
+        CareerPerson(tmdb_id=person.tmdb_id, name=person.name, role=role)
+        for person in people
+        if person.tmdb_id is not None
+    )
+
+
+async def matched_film_people(
+    tmdb_id: int, *, code: str, language: Language
+) -> tuple[tuple[CareerPerson, ...], MatchedFilmRead]:
+    """A broadcast's film's directors, as TMDB names them. Never raises.
+
+    Args:
+        tmdb_id: The film the broadcast was matched to.
+        code: The country the work is read for.
+        language: The reader's language, canonical.
+
+    Returns:
+        Its directors TMDB names by id (none when it names none, or no longer holds the film),
+        and what became of the read: a failure is said as one, never as « no director », and
+        a TMDB the instance switched off was never opened.
+    """
+    try:
+        detail = await read_film_detail(tmdb_id, country_code=code, language=language)
+    except CinemaUnavailable:
+        return (), "off"
+    except Exception as error:
+        logger.info("media_why_matched_film_unread", error_type=type(error).__name__)
+        return (), "failed"
+    return (careers_of(detail.directors, "director") if detail is not None else ()), "read"
 
 
 def tmdb_failed(error: TmdbError) -> NoReturn:
@@ -119,10 +174,39 @@ async def read_work(
             tmdb_failed(error)
         if typed is None:
             raise_not_found_or_unauthorized("media_work")
-        return WorkRead(stream_lines(typed), typed.work.overview, typed.work.overview_language)
+        series = typed.work.ref.kind == "tv"
+        release = typed.work.release_date
+        return WorkRead(
+            stream_lines(typed),
+            typed.work.overview,
+            typed.work.overview_language,
+            subject=WhySubject(
+                typed.work.title,
+                release.year if release else None,
+                tuple(person.name for person in (typed.creators if series else typed.directors)),
+            ),
+            people=(
+                careers_of(typed.creators, "creator")
+                if series
+                else careers_of(typed.directors, "director")
+            ),
+            tmdb_work=("tv" if series else "movie", typed.work.ref.tmdb_id),
+        )
     if reference.film is not None:
         detail = await _film(reference.film, code, language)
-        return WorkRead(detail_lines(detail), detail.film.overview, detail.overview_language)
+        release = detail.film.release_date
+        return WorkRead(
+            detail_lines(detail),
+            detail.film.overview,
+            detail.overview_language,
+            subject=WhySubject(
+                detail.film.title,
+                release.year if release else None,
+                tuple(person.name for person in detail.directors),
+            ),
+            people=careers_of(detail.directors, "director"),
+            tmdb_work=("movie", detail.film.tmdb_id),
+        )
     channel, start = reference.channel, reference.start
     if channel is None or start is None:  # the request's own validator refuses this shape
         raise_unprocessable_entity("name a broadcast by its channel and its start", field="start")
@@ -141,8 +225,19 @@ async def read_work(
         credits=found.credits,
     )
     # The list's synopsis is a cut of the description: the description is the text, whole.
+    matched = found.broadcast.film
     return WorkRead(
-        lines, found.description, iso_639_1_code(source.language), ends_at=found.broadcast.stop_at
+        lines,
+        found.description,
+        iso_639_1_code(source.language),
+        ends_at=found.broadcast.stop_at,
+        subject=WhySubject(
+            (matched.title if matched and matched.title else None) or found.broadcast.title,
+            (matched.year if matched else None) or found.broadcast.year,
+            tuple(found.credits.get("director", ())),
+        ),
+        tmdb_work=("movie", matched.tmdb_id) if matched else None,
+        matched_film=matched.tmdb_id if matched else None,
     )
 
 

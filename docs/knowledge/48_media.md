@@ -12,7 +12,7 @@ Media gathers your country's **TV guide**, the **films showing at the cinema** a
 
 The **TV** tab offers four modes on one row: **Live** (what is on now, with how much is left), **Evening** (each channel's main programme, with its two parts: **Prime time** and **Late evening**), **Day** (a whole TV day: today, tomorrow or any day the guide covers) and **Grid** (every channel on a timeline, with **Jump to now**). Every programme of a list is one card of the same shape — its picture, its channel, its title, what it is about, its hours, its genre and its length — and a programme on air says so on its picture.
 
-**🔎 To narrow it:** **Filters** opens the channels (**My favourites**: star a channel to keep it there), the genres (Film, Series, Documentary, News, Sport…; **My genres** applies the ones you prefer in one press) and the moments of the day (Morning to Night). What is applied is shown under the bar, each filter taken away by a press, and **Show everything** clears them all. **Search** finds a programme by its words.
+**🔎 To narrow it:** **Filters** opens the channels (**My favourites**: star a channel to keep it there), the genres (Film, Series, Documentary, News, Sport…) — **My genres**, the heart between the search and **Filters**, applies the ones you prefer in one press — and the moments of the day (Morning to Night). What is applied is shown under the bar, each filter taken away by a press, and **Show everything** clears them all. **Search** finds a programme by its words.
 
 **🕘 The hours:** a TV day runs from 6 a.m. to 6 a.m., as TV guides count it, so a film at 0:30 still belongs to the evening before. Hours are those of the guide's country; when it is not your own time zone, the page says whose time it shows.
 
@@ -22,7 +22,7 @@ The **TV** tab offers four modes on one row: **Live** (what is on now, with how 
 
 The **Cinema** tab offers three modes: **In cinemas**, **Coming soon** and **My list**. In cinemas, a list picks the selection: **Now showing**, **Out this week**, **Still showing**, **Best rated** (films rated by enough people) or **Hidden gems**. A film opens with its synopsis, genres, length, rating, release date, the countries it comes from, who directed and produced it, its cast and a link to its trailer.
 
-**🔎 To narrow it:** **Filters** narrows the films by genre (**My genres** in one press) and by **Origin**: a country — United States, France, United Kingdom, Canada, Québec, China, South Korea, Japan, India, Russia, Italy, Spain, Germany — or a part of the world (Europe, United States and Canada, Latin America, Asia, Africa, Oceania). A film made by several countries is found under each of them. When a film's origin could not be read, the page says how many films were left out rather than hiding them silently.
+**🔎 To narrow it:** **Filters** narrows the films by genre (**My genres**, the heart before **Filters**, in one press) and by **Origin**: a country — United States, France, United Kingdom, Canada, Québec, China, South Korea, Japan, India, Russia, Italy, Spain, Germany — or a part of the world (Europe, United States and Canada, Latin America, Asia, Africa, Oceania). A film made by several countries is found under each of them. When a film's origin could not be read, the page says how many films were left out rather than hiding them silently.
 
 **⚠️ What it does not have:** cinema showtimes (no source gives them). Streaming offers live in the **Stream** tab. A synopsis that only exists in another language says so.
 
@@ -42,7 +42,7 @@ Yes, if you turn it on: **Settings › Media › Alerts › Tell me when a film 
 
 ## Can I tell Media which genres I prefer?
 
-Yes: **Settings › Media › Preferred genres** keeps the genres you prefer on TV and at the cinema. **My genres**, in the filters of the guide and of the cinema, then applies them in one press.
+Yes: **Settings › Media › Preferred genres** keeps the genres you prefer on TV and at the cinema. **My genres**, the heart between the search and **Filters** in the guide, the cinema and Stream, then applies them in one press.
 
 ## What does the home card show?
 
@@ -60,7 +60,7 @@ If your instance offers it, four buttons call an AI model, only when you click t
 
 • **Suggest my evening**: tonight's picks with a reason for each (the picks themselves are chosen without AI)
 • **Ask in your own words**: « a comedy on tonight », turned into filters you see and can change
-• **Why watch it?**: a short brief built only from the programme's or the film's facts
+• **Why watch it?**: not the synopsis again, but what is said of the work: LIA searches specialised sites (critics, viewers' ratings, reference works), reads their pages and gathers what the critics say and anecdotes of its making, each with its site and its exact words; it tells the director's career, lists their other works on TMDB, and gives tips to make the most of it. The search uses your Brave key if you connected one, else your instance's search; without one, LIA says so and writes from the work's record
 • **Translate into…**: a description written by the guide in another language than yours
 
 **💶 Cost:** each answer shows what it cost, and is counted in your usage like any other; an answer already given is served again for nothing. LIA never calls a model on its own in Media. Reopening or reloading an answer reads its saved outcome without a new call, even if AI has since been switched off; an uncertain outcome is said, and only another explicit request starts a new attempt. At the foot of the page, **AI use today** gives the day's calls, tokens and cost of each of these buttons.
@@ -79,6 +79,6 @@ Your country, favourite channels and platforms and your lists are yours: they ar
 
 ## How do I use Stream?
 
-The **Stream** tab brings together the films and series of the streaming platforms of your country. Choose a selection — **All**, **Recent releases**, **Top rated** or **Hidden gems** —, a platform, films or series, genres and origin, or search for a title; **My genres**, right under the search bar, applies the genres you prefer in one press. The selections are bounded, not entire catalogues: to browse **a platform's whole catalogue**, choose that platform in the filters while staying on **All**, and it is read page by page, its offers verified as you go. You set how many titles a page holds (up to 100).
+The **Stream** tab brings together the films and series of the streaming platforms of your country. Choose a selection — **All**, **Recent releases**, **Top rated** or **Hidden gems** —, a platform, films or series, genres and origin, or search for a title (Enter starts it); **My genres**, the heart between the search and **Filters**, applies the genres you prefer in one press. The selections are bounded, not entire catalogues: to browse **a platform's whole catalogue**, choose that platform in the filters while staying on **All**, and it is read page by page, its offers verified as you go. You set how many titles a page holds (up to 100).
 
 Every platform is shown with its logo, on the cards, in the filters and in your list. Open a work to see its description and dated offers, kept apart as subscription, free or ad-supported, rental and purchase; a platform's channel add-on is not treated as its main subscription. Stream keeps its own **My list**, apart from the Cinema's, shown **All together** or **By platform** (platforms in alphabetical order); a work of your list says where it can be watched, or that its offers could not be verified. Your favourite platforms in **Settings › Media › Stream** are preferences, not subscriptions. Preparing, empty, partial and unavailable results are told apart, with an explicit refresh when you need one.

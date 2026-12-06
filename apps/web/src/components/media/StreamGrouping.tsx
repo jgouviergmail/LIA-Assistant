@@ -18,10 +18,14 @@ import { useDeviceChoice } from '@/hooks/useDeviceChoice';
 import { languageOf } from '@/i18n/settings';
 import { CircleHelp, CircleOff } from '@/lib/icons';
 import { formatNumber } from '@/lib/format';
-import { groupByPlatform, type PlatformGroupKey, type PlatformStanding } from '@/lib/media/platforms';
+import {
+  groupByPlatform,
+  type PlatformGroupKey,
+  type PlatformStanding,
+} from '@/lib/media/platforms';
 import { STREAM_GROUPINGS, type StreamGrouping, type StreamPlatform } from '@/types/media-stream';
 import { PlatformLogo, usePlatformLogo } from './PlatformMark';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 
 export const STREAM_GROUPING_KEY = 'lia_media_stream_grouping';
 
@@ -108,7 +112,11 @@ export function PlatformGroups<T>({
   return (
     <div className="space-y-6">
       {groups.map(group => (
-        <section key={group.key} aria-labelledby={`stream-group-${group.key}`} className="space-y-3">
+        <section
+          key={group.key}
+          aria-labelledby={`stream-group-${group.key}`}
+          className="space-y-3"
+        >
           <h3
             id={`stream-group-${group.key}`}
             className="flex items-center gap-2 text-sm font-semibold"

@@ -9,7 +9,12 @@ The owner's method names what a verdict may rest on; these functions hold it:
 - « confirmed » and « false » need one primary source or two independent ones; with less the
   verdict is lowered one step and says so; with nothing left it is « unverifiable »;
 - a confidence is capped by the same evidence;
-- a date is shown only when the passage or its page's title carries its year.
+- a date is shown only when the passage or its page's title carries its year;
+- a flagged statement (an opinion, an assertion with nothing to back it, a loaded wording,
+  an attempt to sway, an imprecision) is kept when its words are in the block it names
+  and its kind is listed, at most ``NEWS_FACT_SIGNALS_MAX``, the most telling first: what is
+  set aside and what lies beyond the bound are both counted; a correction is kept when a
+  verdict short of « confirmed » still rests on kept passages (owner's method, 2026-12-05).
 
 Nothing here rejects a whole answer for one weak item: what cannot be kept is removed, what
 remains is shown with the count of what was removed (ADR-184: repair before reporting).
@@ -19,13 +24,18 @@ import re
 from collections.abc import Mapping, Sequence
 
 from src.core.constants import (
+    NEWS_AI_QUOTE_MAX_CHARS,
     NEWS_FACT_CLAIMS_CHECKED_MAX,
     NEWS_FACT_CLAIMS_LISTED_MAX,
     NEWS_FACT_QUERIES_PER_CLAIM_MAX,
+    NEWS_FACT_SIGNAL_WHY_MAX_CHARS,
+    NEWS_FACT_SIGNALS_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MIN,
+    NEWS_FACT_TEXT_MAX_CHARS,
 )
-from src.domains.news.ai.quotes import locate_quote
+from src.core.quote_location import locate_quote
+from src.core.text_clip import clip_on_word
 from src.domains.news.ai.validation import NewsAnswerRefused
 from src.domains.news.factcheck.registry import (
     EVIDENTIAL,
@@ -35,6 +45,7 @@ from src.domains.news.factcheck.registry import (
     sources_of,
 )
 from src.domains.news.factcheck.schemas import (
+    FACT_SIGNAL_KINDS,
     FactConfidence,
     FactLowering,
     FactVerdict,
@@ -48,6 +59,8 @@ from src.domains.news.factcheck.schemas import (
     NewsFactEvidence,
     NewsFactEvidenceDraft,
     NewsFactInputs,
+    NewsFactSignal,
+    NewsFactSignalDraft,
     NewsFactVerdict,
     NewsFactVerdictDraft,
 )
@@ -105,6 +118,28 @@ def _admitted(
     )
 
 
+def _signal(draft: NewsFactSignalDraft, blocks: Mapping[str, str]) -> NewsFactSignal | None:
+    """A flagged statement as the code keeps it, or None: unlisted kind, words not found.
+
+    A kind spelled with capitals, spaces or hyphens is read as listed (« Loaded wording »):
+    a mechanical repair (ADR-184); a kind off the list is set aside. The quote is the article's
+    own spelling, cut on a word to the bound the prompt publishes, its ellipsis saying so.
+    """
+    spelled = "_".join(draft.kind.replace("-", " ").lower().split())
+    kind = next((listed for listed in FACT_SIGNAL_KINDS if listed == spelled), None)
+    text = blocks.get(draft.block)
+    literal = locate_quote(text, draft.quote) if text is not None else None
+    why = " ".join(draft.why.split())
+    if kind is None or literal is None or not why:
+        return None
+    return NewsFactSignal(
+        kind=kind,
+        block=draft.block,
+        quote=clip_on_word(literal, NEWS_AI_QUOTE_MAX_CHARS),
+        why=clip_on_word(why, NEWS_FACT_SIGNAL_WHY_MAX_CHARS),
+    )
+
+
 def admit_claims(
     answer: NewsClaimsAnswer, article_blocks: Sequence[NewsBlock], *, language: str
 ) -> NewsClaimsResult:
@@ -132,6 +167,7 @@ def admit_claims(
         if claim is not None:
             admitted.append(claim)
     checked = tuple(admitted[:NEWS_FACT_CLAIMS_CHECKED_MAX])
+    signals = [kept for draft in answer.signals if (kept := _signal(draft, blocks)) is not None]
     return NewsClaimsResult(
         language=language,
         claims=checked,
@@ -140,6 +176,9 @@ def admit_claims(
         unchecked=len(admitted) - len(checked),
         withdrawn=len(answer.claims) - len(admitted),
         capped=len(answer.claims) >= NEWS_FACT_CLAIMS_LISTED_MAX,
+        signals=tuple(signals[:NEWS_FACT_SIGNALS_MAX]),
+        signals_withdrawn=len(answer.signals) - len(signals),
+        signals_cut=max(len(signals) - NEWS_FACT_SIGNALS_MAX, 0),
     )
 
 
@@ -234,6 +273,9 @@ def _settle(
     kept = _kept_evidence(draft.evidence, documents)
     resting = [document for _, document in kept]
     verdict, lowered = _settled_verdict(draft.verdict, resting)
+    # Something to correct, and passages left to correct it with: never a value from nowhere.
+    correction = " ".join(draft.correction.split())
+    corrected = verdict not in ("confirmed", "unverifiable") and bool(kept) and bool(correction)
     return NewsFactVerdict(
         claim=claim.id,
         verdict=verdict,
@@ -246,6 +288,7 @@ def _settle(
         confidence_stated=draft.confidence,
         confidence_reason=draft.confidence_reason.strip() or None,
         unverified=draft.unverified.strip() or None,
+        correction=clip_on_word(correction, NEWS_FACT_TEXT_MAX_CHARS) if corrected else None,
     )
 
 

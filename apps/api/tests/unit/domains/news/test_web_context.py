@@ -67,10 +67,15 @@ def covered(links: Sequence[WebLink]) -> list[tuple[NewsResearchAngle, Sequence[
     return [("coverage", links)]
 
 
-#: The three searches of a French title, in the order they run.
+#: The four searches of a French title, in the order they run (analysis since 2026-12-05).
 QUERIES = [
     f"{TITLE} {words}".strip()
-    for words in ("", "contexte explications", "analyse perspectives scénarios")
+    for words in (
+        "",
+        "contexte explications",
+        "décryptage enjeux analyse",
+        "analyse perspectives scénarios",
+    )
 ]
 
 
@@ -323,7 +328,8 @@ class TestTheReading:
         assert reading.context.status == "used" and reading.failed is False
         assert [(source.id, source.angle) for source in reading.context.sources] == [
             (2, "background"),
-            (3, "outlook"),
+            (3, "analysis"),
+            (4, "outlook"),
         ]
         # Every search asked is said, the failed one included.
         assert reading.context.queries == tuple(QUERIES)

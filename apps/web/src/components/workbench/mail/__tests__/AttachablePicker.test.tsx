@@ -156,8 +156,9 @@ describe('AttachablePicker', () => {
     await user.click(screen.getByRole('button', { name: 'workbench.mail.files.next' }));
     await screen.findByText('c.pdf');
 
-    await user.type(screen.getByRole('searchbox'), '  invoice  ');
-    await user.click(screen.getByRole('button', { name: 'workbench.mail.search' }));
+    // On Enter, with no button of its own (owner, 2026-12-05).
+    expect(screen.queryByRole('button', { name: 'workbench.mail.search' })).toBeNull();
+    await user.type(screen.getByRole('searchbox'), '  invoice  {Enter}');
 
     await waitFor(() => expect(lastRead()).toEqual({ q: 'invoice', offset: 0 }));
   });

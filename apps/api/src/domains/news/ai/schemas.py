@@ -259,12 +259,36 @@ class NewsAIQuote(OutputSchema):
     )
 
 
+#: The dimensions an explanation's context is told by (the owner's method, 2026-12-05). A
+#: point or an insight names one; any other word is read as ``other``, never refused.
+NEWS_CONTEXT_DIMENSIONS: tuple[str, ...] = (
+    "historical",
+    "political",
+    "geopolitical",
+    "economic",
+    "social",
+    "technological",
+    "scientific",
+    "legal",
+    "environmental",
+    "cultural",
+    "other",
+)
+
+
 class NewsAIPoint(OutputSchema):
     """A sourced observation or clearly marked explanation; never an assertion of truth."""
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal[
-        "reported", "explanation", "context", "outlook", "agreement", "difference", "omission"
+        "reported",
+        "explanation",
+        "decoding",
+        "context",
+        "outlook",
+        "agreement",
+        "difference",
+        "omission",
     ] = Field(description="How this point relates to the source texts")
     text: str = Field(
         min_length=1,
@@ -276,6 +300,10 @@ class NewsAIPoint(OutputSchema):
         max_length=NEWS_AI_QUOTES_PER_POINT_MAX,
         description="Supporting source quotations",
     )
+    dimension: str | None = Field(
+        default=None,
+        description="For a point of context: the dimension it tells, as listed; none otherwise",
+    )
 
 
 class NewsAIInsight(OutputSchema):
@@ -286,14 +314,22 @@ class NewsAIInsight(OutputSchema):
     """
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["knowledge", "scenario"] = Field(
-        description="knowledge: background the model knows of the subject; scenario: an "
-        "evolution it foresees"
+    kind: Literal["knowledge", "between_lines", "impact", "scenario", "to_watch", "expert_view"] = (
+        Field(
+            description="knowledge: background the model knows of the subject; between_lines: what "
+            "the article implies without saying it; impact: a possible consequence; scenario: an "
+            "evolution it foresees; to_watch: an event or a decision to follow; expert_view: its "
+            "own expert opinion on the question"
+        )
     )
     text: str = Field(
         min_length=1,
         max_length=NEWS_AI_POINT_MAX_CHARS,
         description="Local-language statement, worded as the model's own",
+    )
+    dimension: str | None = Field(
+        default=None,
+        description="For knowledge of the background: the dimension it tells, as listed",
     )
 
 

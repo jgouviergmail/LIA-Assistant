@@ -23,7 +23,8 @@ export async function PromiseSection({ lng }: { lng: string }) {
       />
       <div className="relative mx-auto max-w-6xl gutter-page">
         <FadeInOnScroll>
-          <div>
+          {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+          <div className="text-center">
             <p className="text-sm font-medium text-primary">{t('landing.promise.eyebrow')}</p>
             <h2
               id="landing-promise-title"
@@ -31,9 +32,7 @@ export async function PromiseSection({ lng }: { lng: string }) {
             >
               {t('landing.promise.title')}
             </h2>
-            <p className="mt-5 leading-7 text-muted-foreground">
-              {t('landing.promise.lead')}
-            </p>
+            <p className="mt-5 leading-7 text-muted-foreground">{t('landing.promise.lead')}</p>
           </div>
         </FadeInOnScroll>
 

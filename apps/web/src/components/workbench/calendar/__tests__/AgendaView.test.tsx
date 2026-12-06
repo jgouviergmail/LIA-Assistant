@@ -9,8 +9,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
+import { act, renderWithProviders, screen, waitFor, within } from '@/__tests__/test-utils';
 import type { ShownEvent } from '@/lib/workbench/calendar/events';
+import type { CalendarEvent } from '@/lib/workbench/types';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/fr/dashboard/tools/calendar',
@@ -43,7 +45,15 @@ function event(key: string, overrides: Partial<ShownEvent>): ShownEvent {
 
 function agenda(
   events: ShownEvent[],
-  { openId = null, focusDay = null }: { openId?: string | null; focusDay?: string | null } = {}
+  {
+    openId = null,
+    focusDay = null,
+    onSwipe,
+  }: {
+    openId?: string | null;
+    focusDay?: string | null;
+    onSwipe?: (event: CalendarEvent) => Promise<unknown>;
+  } = {}
 ) {
   const linkRef = vi.fn();
   const rendered = renderWithProviders(
@@ -57,6 +67,7 @@ function agenda(
       focusDay={focusDay}
       hrefOf={item => `/event/${item.id}`}
       linkRef={linkRef}
+      onSwipe={onSwipe}
     />
   );
   return { ...rendered, linkRef };
@@ -158,5 +169,25 @@ describe('AgendaView', () => {
 
     expect(scrolled).toHaveBeenCalledWith(300);
     expect(page).not.toHaveBeenCalled();
+  });
+});
+
+describe('AgendaView — a row a finger slides aside (owner request 2026-12-05)', () => {
+  const surfaceOf = (name: RegExp) =>
+    screen.getByRole('link', { name }).closest('[data-swipe-surface]') as HTMLElement;
+
+  it("asks the delete of a calendar's event, never of a dated task drawn there", async () => {
+    const onSwipe = vi.fn().mockResolvedValue(undefined);
+    const standup = event('standup', {});
+    agenda([standup, event('rent', { summary: 'Pay rent', href: '/tasks?task=rent' })], {
+      onSwipe,
+    });
+
+    slideFinger(surfaceOf(/Pay rent/), SLIDE_START.x - 160);
+    await act(async () => undefined);
+    expect(onSwipe).not.toHaveBeenCalled();
+
+    slideFinger(surfaceOf(/standup/), SLIDE_START.x + 160);
+    await waitFor(() => expect(onSwipe).toHaveBeenCalledWith(standup));
   });
 });

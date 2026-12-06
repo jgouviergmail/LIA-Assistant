@@ -52,6 +52,7 @@ const rows: RelationSummary[] = Array.from({ length: 12 }, (_, index) => ({
   is_peer: index % 2 === 0,
 }));
 vi.mock('@/hooks/useRelations', () => ({
+  useRelationPhoto: () => null,
   useRelationsOverview: () => ({
     smsAvailable: false,
     relations: overview.hideFirst ? rows.slice(1) : rows,

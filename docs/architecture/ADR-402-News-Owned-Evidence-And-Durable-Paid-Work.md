@@ -95,7 +95,7 @@ Owner report, on a development instance: « no AI feature of News seems to work 
 3. **The titles' pass examines several articles and keeps its place.** It took one article per account and per pass, the newest, and stopped behind a translation that waited or that no budget paid: an article needing no model stayed « being prepared ». It now examines `NEWS_METADATA_SCAN_ARTICLES` articles, resumes after the last one examined (`news_preferences.translation_scan_at`, `translation_scan_id`) and wraps to the newest; the first article that needs a model is offered to the paid door, and once that door holds a translation or says no, the rest is shown where it needs none (`ensure_original`). Paid translation stays one at a time per account.
 4. **A headline follows its article.** Measured on that reader's feed: 105 articles, every publisher declaring French, every lead identified as French, and 19 headlines sent to a paid model to be « translated » into French, because the identifier proposed French for them below its verdict's confidence. Where words of the article were positively identified in the reader's language, an unsettled headline follows them; a foreign candidate at the corroboration floor is still translated, a weaker one yields only where the publisher's tag agrees too. After the change the same feed is shown whole with no model call.
 
-Two things an act's quotations gained with it: a quotation that differs from its passage by typography alone (an apostrophe, a non-breaking space, a line break) is that passage, and is stored as the source spells it (`ai/quotes.py`); and an answer that was billed and refused says which rule refused it, by its code alone (`news_paid_answer_unusable`).
+Two things an act's quotations gained with it: a quotation that differs from its passage by typography alone (an apostrophe, a non-breaking space, a line break) is that passage, and is stored as the source spells it (`ai/quotes.py`, since 2026-12-05 `core/quote_location.py`, shared with Media); and an answer that was billed and refused says which rule refused it, by its code alone (`news_paid_answer_unusable`).
 
 What stays to be arbitrated, unchanged here: an answer is still refused whole for one quotation its text does not hold (on that instance, 8 paid acts of 31 ended so); and an unknown call's reservation still weighs on every later day's allowance, a reservation being measured at 27 to 200 times the call's real cost.
 
@@ -300,6 +300,147 @@ refused), `test_refusal_levels.py`, `test_images.py`; on PostgreSQL,
 resume when the person raises the budget), `test_budget.py` (the day's judgements in every
 admission), `test_metadata_scan.py` (a pass admits its window up to the queue),
 `test_news_retention.py` (an archive item is never created, and is when a horizon reaches it).
+
+## Amendment 2026-12-05 (o) — the page reads as the person asked: its views, its rows, its acts
+
+Owner requests of 2026-12-05, each applied where it reads (one ADR, one batch):
+
+1. **The views** are the cinema's modes (`components/ui/segmented.tsx`): chips, the one shown
+   pressed, in the order « Latest », « My categories » (where articles are filed), « My
+   topics », « Saved », on their own line right above the search (the title's line keeps the
+   page's acts), drawn with the bar they choose for; they share one row while their words fit,
+   then go two by two, never a label cut. The Radix tabs are gone; the views' region is the
+   page's.
+2. **« Mark all as read »**, a square before the settings: `POST /news/read-all` marks every
+   article the feed lists read at the revision it shows, in ONE statement under the owner's lock
+   (`NewsReading.mark_all_read`: `INSERT … SELECT … ON CONFLICT DO UPDATE`, only the live
+   articles of the person's subscriptions first seen up to the command, hidden ones included).
+   An article already read where it stands keeps its version; every changed state moves its
+   version, so a reader holding the former one is refused (CAS). The exact count comes back
+   (`NewsReadAllView.marked`), said in a notice; `news_changed` re-reads the open pages. Proven on
+   PostgreSQL (`tests/integration/domains/news/test_read_states.py`: a later arrival stays
+   unread, a correction is read at its current revision, a second command changes nothing,
+   another account is untouched).
+3. **LIA's readings** (« the essentials ») stand under the bar, right above the articles,
+   mounted outside the selection the bar's filters remount, so a filter never reads them again.
+4. **The list**: from `sm` the picture is as tall as the words beside it (a column of 11rem, 13rem
+   from `lg`, never under 6.5rem high); on a phone the row is its words alone — no picture is
+   even asked for, and keeping or opening the source is done from the article
+   (`NEWS_PHONE_QUERY`, asked as a maximum so an unmeasured screen draws the full row).
+5. **A card** carries its keep and source icons beside its categories and its source, centred on
+   those two lines: the foot under the summary is gone (its marks follow the summary).
+6. **The categories read above the source**, in the list, the cards and the reader.
+7. **The advertising set aside** is ONE button at the end of the count's line, « Show 17 ads »
+   (`news.feed.set_aside_show_*`, plural), the former sentence its tooltip.
+8. **The search field** shows « Search » alone; its name keeps « Search the articles ».
+
+Evidence: `NewsPage.test.tsx` (the views' order and pressed state, right above the search and
+after the title's acts, the command before the settings and the page read again, the ads'
+button on the count's line); on PostgreSQL `test_read_states.py`; in the browser
+`news-categories.spec.ts` (order, the ads' button beside the count), `news-feed-controls.spec.ts`
+(the views between the title's line and the search, at 390 and 1280 px),
+`news-presentation.spec.ts`.
+
+## Amendment 2026-12-05 (p) — « Explain » and « Check the facts » follow the owner's method
+
+The owner's method, verbatim in substance: *explain* — the context the information belongs to
+(historical, economic, political, social, technological or any other relevant one); the
+information itself for a newcomer as for an expert, with an expert's decoding of what it means
+and a reading between the lines; a broadened perspective — its possible outcome, its impacts or
+consequences, the events to follow — and an expert's view. *Check the facts* — tell verified,
+factual information from opinions, unfounded statements, false information, loaded wording,
+attempts at influence and imprecisions in the article, and correct them by cross-checking
+trusted sites to deliver the exact information.
+
+1. **The explanation's policy is ``cited_evidence_v4``.** Its research adds a fourth angle,
+   ``analysis`` (what analysts make of it, ``core/i18n_news_research``), within
+   ``NEWS_AI_WEB_SOURCES_MAX`` = 12 pages and ``NEWS_AI_WEB_SEARCH_SECONDS``. Its form
+   (``news_assist_forms.txt``) asks three parts: the CONTEXT, points of kind ``context``
+   quoting a page and insights of kind ``knowledge``, each naming its ``dimension``
+   (``NEWS_CONTEXT_DIMENSIONS``: historical, political, geopolitical, economic, social,
+   technological, scientific, legal, environmental, cultural, other — any other word is
+   repaired to ``other``, never a refusal, ADR-184); the INFORMATION, one point of kind
+   ``explanation`` for a newcomer, points of kind ``reported``, then points of the new kind
+   ``decoding`` — the expert's reading, resting on the article's own words like a reported
+   point (``news_ai_point_needs_article``) — and insights of kind ``between_lines``; the
+   PERSPECTIVE, points of kind ``outlook`` and insights of kinds ``impact``, ``scenario``,
+   ``to_watch`` and one ``expert_view``. ``NEWS_AI_INSIGHTS_MAX`` is 12 (only an explanation
+   carries insights); ``NEWS_AI_POINTS_MAX`` stays 8 for every act. An answer written before
+   reads as it did.
+2. **The explanation's screen** (``NewsAssistAnswer``): the context under one sub-heading per
+   dimension, in the listed order (``contextByDimension``) — a context naming no dimension
+   (an answer written before) reads as it did, under no « other angles » —; the information
+   in its blocks — « in plain words » on a tinted ground, « what the article says », « decoding »
+   (``informationBlocks``) — and the model's reading between the lines framed as its own; the
+   outlook's frames in a fixed reading order whatever the model's (impact, scenario, to
+   follow, its view). Every frame says whose words these are.
+3. **The fact-check's first act also flags** (``news_factcheck_claims_prompt``): ``signals``
+   of five kinds — ``opinion``, ``unsupported``, ``loaded_wording``, ``influence``,
+   ``imprecision`` — each with its block, the article's exact words and why. Read leniently
+   and held by the code (``settlement._signal``): kept when its words are in the block it names
+   (``core/quote_location``) and its kind is listed — capitals, spaces or hyphens are a
+   spelling, mechanically repaired —, its quote the article's own spelling cut on a word to the
+   bound the prompt publishes (``NEWS_AI_QUOTE_MAX_CHARS``, its ellipsis saying so), its reason
+   cut on a word (``NEWS_FACT_SIGNAL_WHY_MAX_CHARS``); what is set aside is counted (``signals_withdrawn``). At
+   most ``NEWS_FACT_SIGNALS_MAX`` are kept, the most telling first as the model lists them; what
+   lies beyond the bound is counted and said (``signals_cut``), never silently dropped. An
+   imprecision whose exact value can be checked is also listed as a claim. The second act
+   carries them (``NewsFactInputs.signals``, ``signals_cut``), so its screen shows them
+   beside the verdicts. A signal is never a verdict on its truth.
+4. **A verdict corrects**: ``correction`` — the exact information as the passages state it,
+   with its value, period and scope — is kept only when the settled verdict is short of
+   « confirmed » and still rests on kept passages; a correction with nothing left to rest on
+   is dropped, never shown (« false information » is the verdict, the correction its fix).
+5. **The fact-check's screen** opens on its summary (verified, to correct, unverifiable,
+   passages to read with care — every passage flagged, the ones left out included), gives « the
+   accurate information » beside a verdict that has one, and sets the signals apart by kind, in
+   the owner's order, each with its words and why, saying how many it left out.
+6. **One vocabulary in two languages**: the dimensions, the model's kinds of addition and the
+   kinds of flagged passage are the API's; ``test_news_ai_frontend_sync.py`` holds the page's
+   copies to them, in order, and each to a name in the six languages.
+7. **A reference source holds its path prefix as whole segments**: « ec.europa.eu/eurostat »
+   held « /eurostatistics/… » too. One reading now decides whether a page belongs to a declared
+   site, for these sources and Media's specialised sites alike
+   (``web_content/urls.declared_site_holds``, ``test_declared_site_holds.py``).
+
+No new paid call: each act stays one model call; the explanation's research makes one more
+search. Evidence: ``tests/unit/domains/news/test_ai_explanation_web.py`` (decoding rests on
+the article and is the explanation's alone, dimensions repaired, the model's own kinds),
+``test_factcheck.py`` (signals kept and set aside, a kind repaired, the cut counted, a
+correction kept or dropped), ``tests/integration/domains/news/test_fact_check.py`` (the first
+act's signals frozen with the second act's plan and shown with its verdicts),
+``test_news_ai_frontend_sync.py`` (the vocabularies), ``test_web_context.py`` (four
+angles); ``NewsAssistAnswer.test.tsx`` (dimensions, a context naming none, blocks, outlook
+order), ``NewsFactCheck.method.test.tsx`` (summary and its exact counts, correction, signals
+and their cut in both acts).
+
+## Amendment 2026-12-05 (q) — a picture never makes its row taller than its words
+
+Owner report: « Vue liste : certaines vignettes ont une hauteur qui dépasse le standard que nous
+avons fixé » — (o) item 4 set the picture as tall as the words beside it. Two things made a row
+taller than that:
+
+1. **The picture sized its frame**: the `<img>` stood in the flow (`h-full` of a frame whose height
+   the grid was still computing reads as `auto`), so a portrait or square photograph at 176 px of
+   width counted its own height — up to three times the words'. It is now out of the flow
+   (`absolute inset-0`, `NewsIllustration`): a frame is sized by its place (its ratio in a card, a
+   brief or the reader; the words beside it in a row), never by its picture.
+2. **A mark lengthened the words**: what the article's state adds (an advertisement, a correction
+   since it was read, an unreadable text) lies on a second line of the row's grid, under the words
+   and beside no picture (`ArticleMarks`), the acts centred over both lines.
+
+Evidence: in the browser `news-feed-controls.spec.ts` (every picture served as a portrait
+photograph, at 768 and 1280 px: each row's frame within 1 px of its words, or the 6.5rem floor,
+the corrected article's mark shown).
+
+## Amendment 2026-12-05 (r) — LIA's help beside an article scrolls on its own
+
+Owner report: « pour scroller vers le bas je dois scroller tout en bas de l'article ». Beside the
+text (from `@4xl`) the help stayed in sight but was as tall as its answers, so its end came only
+with the article's. It is now held to the window under the header (`max-h: 100dvh − 6rem`) and
+scrolls on its own, without carrying the page (`overscroll-contain`), still sticky.
+
+Evidence: `news-assists.spec.ts` (sticky, `overflow-y: auto`, the window's height less 96 px).
 
 ## Operational references
 

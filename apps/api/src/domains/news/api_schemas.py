@@ -61,6 +61,12 @@ class NewsStateView(BaseModel):
     hidden: bool = Field(description="Explicit visibility choice.")
 
 
+class NewsReadAllView(BaseModel):
+    """What « mark all read » changed: an exact count, zero when everything was read already."""
+
+    marked: int = Field(ge=0, description="Articles whose state changed to read.")
+
+
 class NewsDiscoveryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str = Field(

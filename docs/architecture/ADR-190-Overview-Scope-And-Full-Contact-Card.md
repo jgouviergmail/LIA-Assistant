@@ -122,8 +122,9 @@ messageries. Trois règles :
   providers ; la fonction est lue dans `occupations` (Google) *ou* dans le
   `title` de l'organisation (Apple, Graph) — sans quoi elle n'apparaîtrait
   jamais hors Google.
-- **La photo est délibérément absente.** C'est le portrait d'un tiers :
-  l'afficher est une décision d'identité, pas une question de complétude.
+- **La photo n'est pas dans la fiche.** C'était le portrait d'un tiers, écarté
+  comme décision d'identité ; le propriétaire a tranché autrement le 2026-12-05 (voir
+  l'amendement) : elle a sa propre porte, jamais la charge utile de la fiche.
 
 L'anniversaire est une **chaîne**, pas une date : `--MM-DD` (la notation de la
 RFC 6350) quand le carnet ne porte pas d'année. Parser cela en date
@@ -174,3 +175,30 @@ inviterait le modèle à conclure « il n'a aucune famille enregistrée ».
 - **Reconstruire l'adresse postale depuis ses parties** : imposerait l'ordre
   d'un pays à tous les carnets. Les trois providers pré-formatent déjà
   `formattedValue`.
+
+## Amendement 2026-12-05 — la photo du contact est montrée
+
+Demande du propriétaire : « relations : afficher l'image du contact quand elle est
+disponible ». L'arbitrage produit que §5 et les « Alternatives écartées » laissaient ouvert est
+tranché : le carnet d'adresses est celui de la personne, la photo lui est montrée, sur son
+écran.
+
+- **Une porte à elle** : `GET /relations/photo?name=…` (déclarée avant `/{name}`), servie par
+  `providers/contacts.fetch_contact_photo` — la même correspondance vérifiée par `fold_name` que
+  la fiche (jamais le visage d'un autre sous ce nom), puis la photo que le fournisseur tient
+  (`get_contact_photo` des trois clients : la silhouette de Google n'en est pas une, l'image
+  d'une carte Apple est lue, jamais ce qu'elle désigne). Réponse `no-store`, `nosniff`, sans
+  exécution ; 404 sans contact, sans photo, sans connecteur ou sections fournisseur coupées.
+- **Rien n'est tenu pendant l'attente** : ni session de requête (`…_for_stream`), ni
+  transaction ; un budget de débit à elle (`RELATIONS_PHOTO_RATE_LIMIT_*`), jamais celui des
+  lectures 360°.
+- **La fiche ne la porte pas** : ni sa charge utile, ni son cache Redis, ni un prompt.
+- **Le web la demande quand l'avatar est à l'écran** (`useRelationPhoto`), en blob, gardée en
+  mémoire le temps de la page ; une réponse qui n'est pas une image, ou une image illisible,
+  rend les initiales, jamais un cercle vide.
+
+Preuves : `tests/unit/domains/relations/providers/test_contacts.py` (la photo du contact vérifié,
+aucune pour une correspondance approximative), `tests/unit/domains/relations/test_router.py`
+(image servie sans cache, 404, sections coupées sans appel, budget propre) ; dans le navigateur,
+`e2e/smoke/relations-crm.spec.ts` (une photo pour l'un, les initiales pour l'autre, au bureau
+et au téléphone).

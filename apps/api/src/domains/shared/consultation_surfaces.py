@@ -291,7 +291,17 @@ CONSULTATION_SURFACES: Final[Mapping[str, ConsultationSurface]] = {
         key="media_ai",
         prefix="media_ai:",
         source="user",
-        domains={"tonight": "broadcast", "guide": "broadcast", "film": "film", "series": "series"},
+        domains={
+            "tonight": "broadcast",
+            "guide": "broadcast",
+            "film": "film",
+            "series": "series",
+            # « Why watch it » searches the specialised sites (2026-12-05): the person's own
+            # Brave key, else the instance's search, then the closest pages read.
+            "brave": "brave",
+            "searxng": "web_search",
+            "page": "web_fetch",
+        },
     ),
     # The inbox analysis (2026-11-24): a read of the mailbox that opened new mail, for a
     # person who turned the analysis on (their instruction, deferred), and what a brief read

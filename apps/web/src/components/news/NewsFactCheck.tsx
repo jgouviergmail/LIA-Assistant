@@ -14,6 +14,12 @@
  * confidence it lowered says so and why, a passage it set aside is counted, a source that
  * gave nothing is named. Every word is drawn as text; a page's address is a link only when a
  * browser may open it.
+ *
+ * The owner's method (2026-12-05) adds what tells facts from the rest: the check opens on its
+ * summary (verified, to correct, unverifiable, flagged), a verdict short of « confirmed » gives
+ * the exact information its passages state, and what the article says that is no checked fact
+ * — opinions, assertions with nothing to back them, loaded wording, attempts to sway,
+ * imprecisions — is shown by kind, each with the article's own words and why.
  */
 
 import { useEffect, useRef } from 'react';
@@ -25,22 +31,31 @@ import { useHandOnLeave } from '@/hooks/useHandOnLeave';
 import type { Language } from '@/i18n/settings';
 import { formatNumber } from '@/lib/format';
 import {
+  CircleCheck,
+  CircleHelp,
   ExternalLink,
+  Flag,
   Gauge,
   ListChecks,
+  Megaphone,
+  MessageSquare,
+  PenLine,
   Puzzle,
+  Ruler,
   ScanSearch,
+  Tag,
   Target,
   TriangleAlert,
   type LucideIcon,
 } from '@/lib/icons';
-import { openableUrl } from '@/lib/news/assist';
+import { openableUrl } from '@/lib/web-address';
 import { factGapsOf, factSourceOf } from '@/lib/news/fact-check';
 import type {
   NewsAssistView,
   NewsFactClaim,
   NewsFactDocument,
   NewsFactEvidence,
+  NewsFactSignal,
   NewsFactVerdict,
   NewsFactVerdictValue,
 } from '@/types/news';
@@ -65,6 +80,138 @@ const VERDICT_TONE: Record<NewsFactVerdictValue, NonNullable<BadgeProps['variant
   false: 'destructive',
   unverifiable: 'outline',
 };
+
+/** What the article says that is no checked fact, in the owner's order. */
+const SIGNAL_KINDS: readonly NewsFactSignal['kind'][] = [
+  'opinion',
+  'unsupported',
+  'loaded_wording',
+  'influence',
+  'imprecision',
+];
+const SIGNAL_ICONS: Record<NewsFactSignal['kind'], LucideIcon> = {
+  opinion: MessageSquare,
+  unsupported: CircleHelp,
+  loaded_wording: Tag,
+  influence: Megaphone,
+  imprecision: Ruler,
+};
+/** How the summary counts a verdict: verified, to correct, or unverifiable. */
+const VERDICT_SUMMARY: Record<NewsFactVerdictValue, 'verified' | 'to_correct' | 'unverifiable'> = {
+  confirmed: 'verified',
+  mostly_confirmed: 'verified',
+  disputed: 'to_correct',
+  mostly_false: 'to_correct',
+  false: 'to_correct',
+  unverifiable: 'unverifiable',
+};
+/** The summary's counts, in their reading order. */
+const SUMMARY_KEYS = ['verified', 'to_correct', 'unverifiable', 'signals'] as const;
+const SUMMARY_TONE = {
+  verified: 'success',
+  to_correct: 'destructive',
+  unverifiable: 'outline',
+  signals: 'info',
+} as const satisfies Record<string, NonNullable<BadgeProps['variant']>>;
+
+/**
+ * What the article says that is no checked fact, by kind (owner's method, 2026-12-05): each
+ * passage in the article's own words, with why it is flagged. Never a verdict on its truth.
+ */
+function Signals({
+  signals = [],
+  withdrawn = 0,
+  cut = 0,
+}: {
+  /** Absent on a list made before them (2026-12-05): read as none, like the counts. */
+  signals?: readonly NewsFactSignal[];
+  withdrawn?: number;
+  /** Kept beyond the bound and left out: said, never silently dropped. */
+  cut?: number;
+}) {
+  const { t } = useTranslation();
+  if (signals.length === 0 && withdrawn === 0) return null;
+  const kinds = SIGNAL_KINDS.filter(kind => signals.some(signal => signal.kind === kind));
+  return (
+    <section className="space-y-3" aria-label={t('news.fact.signals.title')}>
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Flag className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        {t('news.fact.signals.title')}
+      </h3>
+      {signals.length > 0 ? (
+        <p className="text-xs text-muted-foreground">{t('news.fact.signals.intro')}</p>
+      ) : null}
+      {kinds.map(kind => {
+        const Icon = SIGNAL_ICONS[kind];
+        const items = signals.filter(signal => signal.kind === kind);
+        return (
+          <div
+            key={kind}
+            role="group"
+            aria-label={t(`news.fact.signals.kinds.${kind}`)}
+            className="space-y-1.5"
+          >
+            <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide">
+              <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              {t(`news.fact.signals.kinds.${kind}`)}
+            </h4>
+            <ul className="space-y-2">
+              {items.map(signal => (
+                <li
+                  key={`${signal.block}:${signal.quote}`}
+                  className="space-y-1 rounded-lg border bg-background p-3 text-sm"
+                >
+                  <q className="italic leading-relaxed">{signal.quote}</q>
+                  <p className="leading-relaxed text-muted-foreground">{signal.why}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {cut > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t('news.fact.signals.cut', { count: cut, shown: signals.length })}
+        </p>
+      ) : null}
+      {withdrawn > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t('news.fact.signals.withdrawn', { count: withdrawn })}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** The check at a glance: what it verified, what it corrects, what it could not settle. */
+function FactSummary({
+  verdicts,
+  signals,
+}: {
+  verdicts: readonly NewsFactVerdict[];
+  signals: number;
+}) {
+  const { t } = useTranslation();
+  const counts = {
+    verified: verdicts.filter(item => VERDICT_SUMMARY[item.verdict] === 'verified').length,
+    to_correct: verdicts.filter(item => VERDICT_SUMMARY[item.verdict] === 'to_correct').length,
+    unverifiable: verdicts.filter(item => VERDICT_SUMMARY[item.verdict] === 'unverifiable').length,
+    signals,
+  };
+  const shown = SUMMARY_KEYS.filter(key => counts[key] > 0);
+  if (shown.length === 0) return null;
+  return (
+    <ul aria-label={t('news.fact.summary.label')} className="flex flex-wrap gap-1.5">
+      {shown.map(key => (
+        <li key={key}>
+          <Badge variant={SUMMARY_TONE[key]}>
+            {t(`news.fact.summary.${key}`, { count: counts[key] })}
+          </Badge>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** A part of a verdict under its own titled line: an icon in the theme colour, never grey. */
 function Part({
@@ -160,6 +307,11 @@ export function NewsFactClaims({
           {note}
         </p>
       ))}
+      <Signals
+        signals={found.signals}
+        withdrawn={found.signals_withdrawn}
+        cut={found.signals_cut}
+      />
       {count > 0 && chain ? <Handover chain={chain} job={job} /> : null}
       <NewsAssistFacts value={value} lng={lng} />
     </div>
@@ -303,6 +455,17 @@ function Verdict({
         </div>
       </div>
       <VerdictLine settled={settled} />
+      {settled.correction ? (
+        <Part icon={PenLine} title={t('news.fact.correction')}>
+          <p className="rounded-lg border border-success/40 bg-success/5 px-3 py-2 leading-relaxed">
+            <CircleCheck
+              className="mr-1.5 inline size-4 -translate-y-px text-success"
+              aria-hidden="true"
+            />
+            {settled.correction}
+          </p>
+        </Part>
+      ) : null}
       <EvidencePart settled={settled} value={value} />
       {settled.context ? (
         <Part icon={Puzzle} title={t('news.fact.context')}>
@@ -421,8 +584,12 @@ export function NewsFactVerdicts({ value, lng }: { value: NewsAssistView; lng: L
   const fact = value.fact;
   if (!check || !fact) return null;
   const research = fact.research;
+  const signals = fact.signals ?? [];
+  const cut = fact.signals_cut ?? 0;
   return (
     <div className="min-w-0 space-y-3 break-words [overflow-wrap:anywhere]">
+      {/* Every passage flagged is counted, the ones left out beyond the bound included. */}
+      <FactSummary verdicts={check.verdicts} signals={signals.length + cut} />
       <ol className="space-y-3">
         {fact.claims.map(claim => {
           const settled = check.verdicts.find(verdict => verdict.claim === claim.id);
@@ -436,6 +603,7 @@ export function NewsFactVerdicts({ value, lng }: { value: NewsAssistView; lng: L
           ? t('news.fact.research.used', { count: research.searches })
           : t(`news.fact.research.${research.status}`)}
       </p>
+      <Signals signals={signals} cut={cut} />
       <NewsAssistFacts value={value} lng={lng} />
     </div>
   );

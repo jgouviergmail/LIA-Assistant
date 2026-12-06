@@ -30,6 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { RetryButton } from '@/components/ui/retry-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { focusKeyProps, useFocusKeeper } from '@/hooks/useFocusKeeper';
 import type { WorkbenchItemState } from '@/hooks/useWorkbenchItem';
 import { useTranslation } from '@/i18n/client';
@@ -54,6 +55,7 @@ import type {
 import { CompletedSwitch } from './CompletedSwitch';
 import { TaskDueChip } from './TaskDueChip';
 import { TaskListBadge } from './TaskListBadge';
+import { TaskRowMenu, type TaskRowActs } from './TaskRowMenu';
 import type { ViewCompletion } from './useViewCompletion';
 
 /** The task open beside the view: its id alone would name another list's task. */
@@ -82,6 +84,8 @@ export interface TaskViewPaneProps {
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   /** The view's title: what takes the focus back when the task that was open left the view. */
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** What a row offers beyond its tick: its « ⋮ » on a phone, and its slide (2026-12-05). */
+  acts?: TaskRowActs<ViewTask>;
 }
 
 /** A stretch a view draws under its own title: the timeline's, or what is done. */
@@ -238,7 +242,7 @@ function ViewStretch({
 }
 
 function ViewRows({ tasks, ...props }: TaskViewPaneProps & { tasks: readonly ViewTask[] }) {
-  const { lng, lists, today, open, hrefOf, completion, linkRef } = props;
+  const { lng, lists, today, open, hrefOf, completion, linkRef, acts } = props;
   if (tasks.length === 0) return null;
   return (
     <ul>
@@ -255,6 +259,7 @@ function ViewRows({ tasks, ...props }: TaskViewPaneProps & { tasks: readonly Vie
           href={hrefOf(task)}
           onToggle={completion.toggle}
           linkRef={linkRef}
+          acts={acts}
         />
       ))}
     </ul>
@@ -274,6 +279,7 @@ interface ViewRowProps {
   href: string;
   onToggle: (task: ViewTask, completed: boolean) => void;
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
+  acts?: TaskRowActs<ViewTask>;
 }
 
 function ViewRow({
@@ -287,51 +293,70 @@ function ViewRow({
   href,
   onToggle,
   linkRef,
+  acts,
 }: ViewRowProps) {
   const { t } = useTranslation(lng);
   const title = task.title || t('workbench.tasks.untitled');
   const key = viewTaskKey(task);
   return (
-    <li className={cn('flex items-start gap-3 border-b px-4 py-2.5', open && 'bg-primary/10')}>
-      <Checkbox
-        {...focusKeyProps('tick', key)}
-        className="mt-0.5"
-        checked={done}
-        aria-disabled={busy || undefined}
-        aria-label={t(done ? 'workbench.tasks.reopen' : 'workbench.tasks.complete', { title })}
-        onChange={event => {
-          if (!busy) onToggle(task, event.currentTarget.checked);
-        }}
-      />
-      <Link
-        {...focusKeyProps('task', key)}
-        ref={link => linkRef(task.id, link)}
-        href={href}
-        scroll={false}
-        aria-current={open ? 'true' : undefined}
-        className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span
-          className={cn(
-            'block break-words text-sm',
-            done ? 'text-muted-foreground line-through' : 'text-foreground'
-          )}
+    <SwipeRow onSwipe={acts ? () => acts.remove(task) : null} surfaceClassName="bg-card">
+      {/* The open task's tint lies on the line: the sliding surface under it stays opaque. */}
+      <div className={cn('flex items-start gap-3 border-b px-4 py-2.5', open && 'bg-primary/10')}>
+        <Checkbox
+          {...focusKeyProps('tick', key)}
+          className="mt-0.5"
+          checked={done}
+          aria-disabled={busy || undefined}
+          aria-label={t(done ? 'workbench.tasks.reopen' : 'workbench.tasks.complete', { title })}
+          onChange={event => {
+            if (!busy) onToggle(task, event.currentTarget.checked);
+          }}
+        />
+        <Link
+          {...focusKeyProps('task', key)}
+          ref={link => linkRef(task.id, link)}
+          href={href}
+          scroll={false}
+          aria-current={open ? 'true' : undefined}
+          className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {title}
-        </span>
-        {(task.due || listName) && (
-          <span className="mt-1 flex flex-wrap items-center gap-2">
-            {task.due && (
-              <TaskDueChip
-                lng={lng}
-                due={task.due}
-                tone={dueTone({ due: task.due, completed: done }, today)}
-              />
+          <span
+            className={cn(
+              'block break-words text-sm',
+              done ? 'text-muted-foreground line-through' : 'text-foreground'
             )}
-            {listName && <TaskListBadge name={listName} label={t('workbench.tasks.list_label')} />}
+          >
+            {title}
           </span>
+          {(task.due || listName) && (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              {task.due && (
+                <TaskDueChip
+                  lng={lng}
+                  due={task.due}
+                  tone={dueTone({ due: task.due, completed: done }, today)}
+                />
+              )}
+              {listName && (
+                <TaskListBadge name={listName} label={t('workbench.tasks.list_label')} />
+              )}
+            </span>
+          )}
+        </Link>
+        {acts && (
+          <TaskRowMenu
+            lng={lng}
+            title={title}
+            done={done}
+            busy={busy}
+            onToggle={() => {
+              if (!busy) onToggle(task, !done);
+            }}
+            onDelete={() => void acts.remove(task)}
+            onAsk={() => acts.ask(task)}
+          />
         )}
-      </Link>
-    </li>
+      </div>
+    </SwipeRow>
   );
 }

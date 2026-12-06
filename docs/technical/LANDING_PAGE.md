@@ -2,7 +2,7 @@
 
 > Architecture, composants, i18n, SEO et patterns de la vitrine publique de LIA.
 >
-> Derniere revision : **démonstration produit partagée et lecture progressive** — six scènes contextuelles communes au hero, aux cas d’usage et aux chapitres ; catalogue visuel hiérarchisé sans perte de contenu ; explications d’ingénierie à la demande, dans l’identité « LIA Cosmos » (ADR-181).
+> Dernière révision : **infographies des chapitres et lecture centrée** (propriétaire, 2026-12-05) — chaque chapitre est illustré par son infographie, dans la langue de la page ; grands titres et sous-titres centrés ; comparatif allégé ; les trois preuves du hero avant ses actions. Avant : démonstration produit partagée et lecture progressive, dans l’identité « LIA Cosmos » (ADR-181).
 
 La carte « décision dans des limites claires » présente la bascule JEV comme
 facultative : LIA fournit les choix permis, vérifie le résultat et garde les
@@ -31,12 +31,13 @@ latence ni de certification réglementaire.
 La landing est le point d’entrée public de LIA. La démonstration suit une intention jusqu’à son résultat :
 une demande, les éléments de contexte utiles, puis ce que la personne récupère. Les six scènes sont des
 **exemples illustratifs**, pas des sessions réelles ni une mesure de temps ou de coût. Elles sont définies une
-seule fois et réutilisées dans le hero, le parcours de cas d’usage et les illustrations des chapitres.
+seule fois et réutilisées dans le hero et le parcours de cas d’usage ; les chapitres sont illustrés par leurs
+infographies (propriétaire, 2026-12-05).
 
 Trois niveaux de lecture :
 
 1. **Le résultat** : choisir une situation, voir ce que LIA rapproche et ce qu’elle produit ; les chapitres
-   développent les bénéfices avec la même illustration, puis viennent les fonctions courantes.
+   développent les bénéfices, chacun sous son infographie, puis viennent les fonctions courantes.
 2. **Le détail à la demande** : chaque chapitre ouvre un catalogue visuel. Un index de capacités mène à une
    illustration et à une description complète à la fois. Les explications « Ce qui rend cela possible » se
    déplient séparément ; elles relient les choix techniques à leur utilité.
@@ -57,6 +58,10 @@ Principes non negociables :
   occupe toute la largeur que sa section lui donne (aucun `max-w` de lecture sur le texte de l'accueil) ;
   titres de section `text-3xl` puis `mobile:text-4xl`, chapeaux en taille de base `leading-7`, titres de
   cartes `text-lg font-semibold`, textes de cartes `text-sm leading-6`.
+- **Titres centrés** (propriétaire, 2026-12-05) : chaque grand titre de section et son sous-titre sont centrés
+  horizontalement, sur toute la largeur de la section (chapitres, positionnement, promesses, contexte
+  personnel, fonctions courantes, plateforme, ingénierie, comparatif, « Au-delà des agents ») ; les cartes,
+  les tuiles et les textes longs gardent leur alignement à gauche.
 - **Regle d'or des chiffres** : toute statistique publique vit dans `constants.ts` (`LANDING_STATS`), source canonique
   documentee. Le score d'audit (`auditScore`) n'est affiche par aucune bande de la landing ; les textes qui le
   citent (README, guides story/how, reponse FAQ `getting_started.q7`, `story.meta.description` ×6) le suivent,
@@ -81,7 +86,7 @@ le récit et son catalogue dans `editorial/`, l’habillage dans `cosmic/`.
 | ------------------------ | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `demo/scenes.ts`         | data        | `PRODUCT_SCENES` déclare les six identifiants, leurs icônes, leurs sources de contexte et leurs clés i18n. Autorité commune au lecteur, aux cas d’usage et aux chapitres.                                                                             |
 | `demo/scene-tones.ts`    | data        | Accents cohérents par scène : repère du chapitre, sélection et résultat partagent le même ton, avec variantes contrastées claires et sombres.                                                                                                         |
-| `demo/ProductScene.tsx`  | Client      | Illustration d’une scène : demande, sources, résultat et limite explicite. `phase` choisit le niveau de révélation ; omise, elle donne directement l’état complet utilisé par les chapitres. `ProductResult` adapte la forme du résultat au scénario. |
+| `demo/ProductScene.tsx`  | Client      | Illustration d’une scène du hero : demande, sources, résultat et limite explicite. `phase` choisit le niveau de révélation ; omise, elle donne directement l’état complet. Les chapitres ne la montrent plus depuis le 2026-12-05 (leurs infographies). |
 | `demo/useProductDemo.ts` | Client hook | Révélation en trois phases de la scène choisie ; s’arrête sur le résultat. Pause, reprise, relecture, changement de scène, arrêt hors du viewport, nettoyage des temporisateurs et observation de `prefers-reduced-motion`.                           |
 | `InteractiveChatMockup`  | Client      | Navigation nommée dans les six scènes, étapes de lecture, pause/relecture et explication dépliable du bénéfice. Le hero fournit son propre CTA (`withCta={false}`) ; la page de démonstration conserve celui du lecteur.                              |
 
@@ -102,8 +107,8 @@ et l’ancien moteur du mockup ont été remplacés par ce rendu commun.
 | Composant                                  | Type             | Description                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `chapters-data.ts`                         | data             | Configuration des chapitres, association `scene` partagée avec les liens des cas d’usage, ordre éditorial des capacités, `BASICS_CATALOG`, `BASICS_CHIPS`, `FEATURE_ICONS` et inventaire `REQUIRED_FEATURE_KEYS`. Les capacités différenciantes précèdent les fonctions courantes ; le compte est dérivé du code. |
-| `EditorialChapters`                        | Server           | Orchestre les chapitres déclarés sous l’ancre historique `features`, avec leurs scènes ou captures (`CHAPTER_CAPTURES`). Le chapitre `tools` ouvre la série ; `connect` conserve le relais entre assistantes ; `world` présente la capture du Monde et son répertoire de lieux. |
-| `ChapterSection`                           | Server           | Titre du chapitre sur toute la largeur, au-dessus des deux colonnes (décision du propriétaire, 2026-11-15) ; puis sous-titre, bénéfices courts en tuiles (une par bénéfice, la couleur du chapitre sur une barre, mosaïque à deux colonnes dès `sm`, une dernière tuile impaire sur toute la rangée ; propriétaire, 2026-11-15), illustration partagée, explication « Ce qui rend cela possible » en `<details>`, puis catalogue dépliable. Les détails techniques restent disponibles dans le même dépliant. |
+| `EditorialChapters`                        | Server           | Orchestre les chapitres déclarés sous l’ancre historique `features`, chacun sous son infographie dans la langue de la page (`ChapterIllustration`, `lib/landing/chapter-illustrations.ts` ; propriétaire, 2026-12-05). Le chapitre `tools` ouvre la série ; `connect` renvoie au Monde ; `world` garde son répertoire de lieux. |
+| `ChapterSection`                           | Server           | Une seule colonne (propriétaire, 2026-12-05) : surtitre, titre et sous-titre centrés sur toute la largeur, l’infographie, puis les bénéfices courts en tuiles (une par bénéfice, la couleur du chapitre sur une barre ; deux colonnes dès `sm`, trois ou quatre dès `lg` selon leur nombre, une dernière tuile impaire sur toute la rangée entre `sm` et `lg`), l’explication « Ce qui rend cela possible » en `<details>`, puis le catalogue dépliable. |
 | `FeatureCatalog`                           | Server           | Traduit les titres, descriptions complètes, légendes et noms de commandes avant de transmettre ces données sérialisables à `FeatureExplorer`. Réutilise les textes `landing.features.*`.                                                                                                                          |
 | `FeatureExplorer`                          | Client           | Index de titres iconisés en deux colonnes, de hauteur bornée et défilable ; un panneau détaillé visible à la fois, avec illustration, texte intégral et boutons précédent/suivant. L’ordre vient du catalogue du chapitre. Tous les panneaux textuels restent dans le DOM.                                        |
 | `FeatureScenes.ts` / `FeatureIllustration` | data / rendu SVG | Correspondance explicite entre chaque capacité et une famille d’illustration. Le SVG décoratif du panneau actif représente son usage ou son résultat ; sa légende est localisée séparément.                                                                                                                       |
@@ -123,10 +128,21 @@ Le remaniement conserve l’inventaire complet de `REQUIRED_FEATURE_KEYS`, sans 
 courantes. Une présentation plus compacte ne raccourcit ni ne supprime les descriptions. Le compteur de chaque
 catalogue est calculé depuis sa liste, jamais recopié dans la traduction.
 
+Chaque chapitre s’ouvre sur son infographie (`ChapterIllustration`, propriétaire 2026-12-05) :
+les images fournies par le propriétaire, une par chapitre et par langue, préparées une fois par
+`scripts/build-chapter-illustrations.mjs` en WebP 640, 1024 et 1600 px sous
+`public/landing/chapters/<langue>/` (`manifest.json` : empreinte de chaque fichier, servie en
+`?v=`). La liste des chapitres illustrés et des langues est `lib/landing/chapter-illustrations.ts` ;
+une langue sans image prend l’anglais. Elles remplacent les captures d’application et les scènes
+de démonstration que les chapitres montraient (la démonstration d’approbation interactive du
+chapitre d’accueil, `ProductApproval`, est retirée avec elles) ; « Au-delà des agents » prend la
+sienne (`arguments`). Un chapitre se lit sur une colonne : surtitre, titre et sous-titre centrés,
+l’infographie sur toute la largeur, puis les bénéfices en tuiles (deux colonnes dès `sm`, trois ou
+quatre dès `lg` selon leur nombre), le dépliant « Ce qui rend cela possible » et le catalogue.
+
 Le chapitre `tools` (`c8`, `#chapter-tools`) ouvre la série : une clé `cN` est un nom
-stable, jamais une place, et le numéro affiché vit dans `num`. Il montre l’écran Outils
-sur une capture prise à la main, sur données fictives
-(`public/screenshots/proof/tools-manifest.json`), puis la carte d’ensemble `workbench`,
+stable, jamais une place, et le numéro affiché vit dans `num`. Il présente l’écran Outils,
+puis la carte d’ensemble `workbench`,
 venue du chapitre `control`, les menus de texte, une carte par outil dans l’ordre de la
 rangée des Outils (courrier, SMS, agenda, tâches, rappels, contacts, fichiers, lumières),
 puis la recherche. Il est teinté pour garder l’alternance avec la section qui le précède.
@@ -135,17 +151,16 @@ Les chapitres `inform` (`c9`, `#chapter-inform`) et `document` (`c11`,
 `#chapter-document`) reprennent les deux rubriques de l’en-tête de l’application :
 S’informer (Météo, Média, News) et Documenter (Réunions, Workboard, Connaissances,
 Rédaction). Ils viennent en 08 et 09, juste avant `practice` et `world` (décision du
-propriétaire, 2026-12-03), et s’ouvrent sur la page Média puis sur une proposition dans la
-Rédaction. L’ancien chapitre `studio`, qui mêlait la Rédaction, News et Média, est retiré :
+propriétaire, 2026-12-03). L’ancien chapitre `studio`, qui mêlait la Rédaction, News et Média, est retiré :
 sa clé `c9` porte désormais S’informer, et les cartes des réunions, du Workboard et des
 espaces de connaissances ont rejoint Documenter.
 
 Le chapitre `connect` (`c6`, `#chapter-connect`) conserve sa scène de relais entre
 assistantes et présente les connexions, les lectures autorisées, les images et les
 copies de skills, serveurs MCP et plugins. Le chapitre `world` (`c7`,
-`#chapter-world`) présente séparément le Monde de LIA. Sa capture fournie est
-copiée sans transformation ; `public/screenshots/proof/world-manifest.json`
-conserve ses dimensions, son empreinte et sa provenance. `WorldPlaces` reprend
+`#chapter-world`) présente séparément le Monde de LIA, sous son infographie ; la capture
+du Monde reste la preuve des pages qui la montrent encore (`public/screenshots/proof/world-manifest.json`
+conserve ses dimensions, son empreinte et sa provenance). `WorldPlaces` reprend
 les noms natifs `world.zones.*` et décrit les fonctions des lieux dans les six
 langues. Son test compare l’inventaire des lieux à `WORLD.zones`. Le rail et les
 compteurs de catalogue restent dérivés de `CHAPTERS` ; le lien de `/more` utilise
@@ -155,8 +170,8 @@ la même constante d’ancre du Monde.
 
 | Composant                                                                                 | Type   | Notes                                                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `cosmic/CosmosHero`                                                                       | Server | Promesse centrée, phrase d'accroche seule, présentation, démonstration guidée selon le déploiement, lien vers le code et trois preuves ; l'indication de défilement mène à `#positioning`. La constellation des briques n'est plus sur l'accueil (décision du propriétaire, 2026-11-15) : elle vit dans la carte fonctionnelle (`/maps`). |
-| `comparison/ComparisonSection` / `ComparisonExplorer`                                     | Server / Client | Comparatif sur six critères (`#comparison`), toujours en duel : LIA face à OpenClaw (par défaut), Hermes Agent ou Meta Muse, un tableau à quatre colonnes étant illisible (décision du propriétaire, 2026-11-15). Trois tuiles « LIA face à » (`aria-pressed`, noms courts, une ligne jusqu'à 320 px) choisissent le duel ; la scène pose les deux cartes de part et d'autre d'un médaillon « VS ». Tout est affiché : statut en toutes lettres, ligne de tête, punchline et faits, sans filtre de lecture ni repli (propriétaire, 2026-11-15) ; les tuiles sont les seuls contrôles. Chaque produit porte son propre logo sur une pastille blanche (`ContenderMark`, `public/comparison-icons/`, NOTICE.md). Une seule structure à toutes les largeurs : une liste de critères titrés (h3), un groupe nommé par concurrent, mise en trois colonnes par CSS à partir de `lg` sous un en-tête décoratif (`aria-hidden`), empilée en dessous (à 768 px la colonne des critères laissait ~129 px et « Amministrazione e costi » débordait) ; aucune phrase n'est rendue deux fois. |
+| `cosmic/CosmosHero`                                                                       | Server | Promesse centrée, phrase d'accroche seule (« Ton assistant IA personnel gratuit, open source et auto-hébergeable »), les trois preuves, puis la présentation et la démonstration guidée selon le déploiement (propriétaire, 2026-12-05 : le lien « Le code et le guide d’installation » et la note d’inscription sont retirés ; le badge GitHub du haut reste) ; l'indication de défilement mène à `#positioning`. La constellation des briques n'est plus sur l'accueil (décision du propriétaire, 2026-11-15) : elle vit dans la carte fonctionnelle (`/maps`). |
+| `comparison/ComparisonSection` / `ComparisonExplorer`                                     | Server / Client | Comparatif sur six critères (`#comparison`), toujours en duel : LIA face à OpenClaw (par défaut), Hermes Agent ou Meta Muse, un tableau à quatre colonnes étant illisible (décision du propriétaire, 2026-11-15). Trois pastilles « LIA face à » (`aria-pressed`, logo et nom court, centrées ; sur téléphone, trois tuiles égales sur une ligne, le logo au-dessus du nom, car à 320 px les pastilles demandaient 360 px d'une rangée de 288 px) choisissent le duel ; la scène pose les deux cartes de part et d'autre d'un médaillon « VS ». Tout est affiché : statut en toutes lettres, ligne de tête, punchline et faits, sans filtre de lecture ni repli (propriétaire, 2026-11-15) ; les pastilles sont les seuls contrôles. Allégé le 2026-12-05 (propriétaire : « moins lourd et complexe à la lecture ») : un seul cadre pour la liste des critères, séparés d'un filet, chaque concurrent marqué d'un trait à gauche (le primaire pour LIA), le statut en toutes lettres dans une pastille compacte (son icône et sa couleur) sur la ligne de tête plutôt que sur une ligne à lui, la punchline en italique discret et les faits en petit. Chaque produit porte son propre logo sur une pastille blanche (`ContenderMark`, `public/comparison-icons/`, NOTICE.md). Une seule structure à toutes les largeurs : une liste de critères titrés (h3), un groupe nommé par concurrent, mise en trois colonnes par CSS à partir de `lg` sous un en-tête décoratif (`aria-hidden`), empilée en dessous (à 768 px la colonne des critères laissait ~129 px et « Amministrazione e costi » débordait) ; aucune phrase n'est rendue deux fois. |
 | `comparison/comparison-data.ts`                                                           | data   | Concurrents (noms, noms courts, logos), critères, statuts, sources et date de lecture ; `pitchLocaleKeys()` énumère toutes les clés des trois sections. Un statut change avec ses phrases, dans les six langues, jamais seul. |
 | `TechSection`                                                                             | Server | Quatre principes lisibles — relier le contexte, organiser le travail, vérifier, rendre l’action lisible —, chacun en tuile, ouvert par son icône et son titre sur une même ligne (un numéro d'étape n'y disait rien, propriétaire 2026-11-15), puis choix d’ingénierie détaillés et schéma d’architecture dans le dépliant facultatif. Les chiffres restent issus de `LANDING_STATS`. |
 | `ArchitectureDiagram`                                                                     | Client | Comparaison lisible de Pipeline et ReAct : trois étapes par parcours, exemples concrets et garanties communes. Met en avant rapidité, contrôle et fiabilité, sans ratio de tokens ; rendue dans le dépliant facultatif de `TechSection`.         |
@@ -209,8 +224,8 @@ Rythme visuel : chapitres alternes (fond transparent / `bg-card` borde), visuel 
   reste affiché, sans passage automatique à une autre scène. Une nouvelle sélection ou une relecture repart du
   début ; pause et reprise gardent la scène choisie. Hors du viewport, la progression s’arrête. Les boutons
   portent des noms traduits ; la sélection est annoncée par `aria-pressed`, la phase par `aria-current="step"`.
-- **Chapitres** : `ProductScene` sans `phase` rend le résultat complet, identique à celui du lecteur. La révélation
-  de section passe par `FadeInOnScroll` ; aucune seconde chorégraphie ne reconstruit la scène.
+- **Chapitres** : une infographie fixe, chargée en différé (`loading="lazy"`), sans animation propre ; la
+  révélation de section passe par `FadeInOnScroll`.
 - **Catalogues** : `CatalogDisclosure` est replié par défaut ; transition `grid-template-rows`, contenu `inert`
   lorsqu’il est replié. À l’intérieur, `FeatureExplorer` propose un tablist à roving tabindex : gauche/droite,
   haut/bas selon les deux colonnes, Home/End. Les boutons précédent/suivant conservent le focus et la position
@@ -613,7 +628,7 @@ apps/web/src/components/landing/
   InteractiveChatMockup.tsx      # Lecteur à six scènes, commandes et explication à la demande
   demo/
     scenes.ts                   # Catalogue commun des scènes
-    ProductScene.tsx             # Illustration et résultat, animés ou complets
+    ProductScene.tsx             # Illustration et résultat du hero, animés ou complets
     useProductDemo.ts            # Phases, pause, visibilité, mouvement réduit
   cosmic/
     CosmosHero.tsx  CosmosFinale.tsx
@@ -621,8 +636,9 @@ apps/web/src/components/landing/
     AttentionBackdrop.tsx        # Fond animé (lib/landing/attention-background.ts), landing + pages connectées
   editorial/
     chapters-data.ts             # Ordre éditorial, scene par chapitre, contrat de contenu
-    EditorialChapters.tsx        # Chapitres et scènes partagées
-    ChapterSection.tsx           # Bénéfices, mécanisme à la demande, catalogue
+    EditorialChapters.tsx        # Chapitres, chacun sous son infographie
+    ChapterIllustration.tsx      # L'infographie d'un chapitre, dans la langue de la page
+    ChapterSection.tsx           # Titre centré, infographie, bénéfices, mécanisme, catalogue
     FeatureCatalog.tsx           # Traductions côté serveur
     FeatureExplorer.tsx          # Index accessible et fiche complète
     FeatureScenes.ts            # Capacité → famille d’illustration
@@ -639,7 +655,7 @@ apps/web/src/components/landing/
     comparison-data.ts           # Concurrents, logos, critères, statuts, sources datées
     brick-floor.ts               # Plancher du compte de briques (« 60+ »)
     ComparisonSection.tsx        # Titre et chapeau du comparatif
-    ComparisonExplorer.tsx       # Tuiles du duel, scène, critères (une structure, colonnes dès lg), sources
+    ComparisonExplorer.tsx       # Pastilles du duel, scène, critères (un cadre, colonnes dès lg), sources
     ContenderMark.tsx            # Logo d'un produit sur sa pastille blanche (décoratif)
     __tests__/                  # Contrat de contenu ×6 locales et comportement du comparatif
   video/

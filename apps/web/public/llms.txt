@@ -50,7 +50,7 @@
 - **Database**: PostgreSQL 16 + pgvector (state, vectors) + Redis (cache, rate limiting, sessions)
 - **Observability**: 690 Prometheus metrics, 35 Grafana dashboards, Loki logs, Tempo traces, Langfuse LLM tracing
 - **Security**: OAuth 2.1 with PKCE, BFF pattern (HTTP-only cookies), Fernet encryption, PII filtering, GDPR compliant
-- **Engineering**: 99,000+ automated tests, 400 Architecture Decision Records, 301 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
+- **Engineering**: 104,900+ automated tests, 400 Architecture Decision Records, 302 releases, 360° technical audit (7.9/10 across 24 areas, security assessed separately)
 - **Self-hosting**: multi-arch Docker images (amd64/arm64) — runs in production on a Raspberry Pi 5
 
 ## How It Works

@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * « The essentials »: what LIA wrote from the person's feed, at the head of the page
- * (owner, 2026-12-01).
+ * « The essentials »: what LIA wrote from the person's feed (owner, 2026-12-01), standing under
+ * the page's bar, right above the articles it reads (owner, 2026-12-05).
  *
  * Three readings, each switched on in the settings and written on the feed's own cadence:
  *

@@ -174,6 +174,9 @@ export interface SmsSenderPage {
   revision: number;
   next_cursor: string | null;
 }
+/** How the archive groups what it lists: the days, newest first, or the senders. */
+export type SmsArchiveMode = 'day' | 'sender';
+
 export interface SmsQuery {
   query?: string;
   sender_id?: string;

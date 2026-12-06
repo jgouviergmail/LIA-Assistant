@@ -8,8 +8,9 @@
  * The six views of the API are four modes (`lib/media/modes.ts`): an evening holds its two
  * parts, a day its list today or any covered day. A control appears only where it means
  * something: the day for every mode but what airs now, the parts for an evening. The
- * genres, the channels and the moments of the day wait behind « Filters »; what is applied
- * shows under the bar, each filter taken away by a press.
+ * genres, the channels and the moments of the day wait behind « Filters », the person's own
+ * genres one square before it (« My genres »); what is applied shows under the bar, each
+ * filter taken away by a press.
  */
 
 import { useId, useRef, useState, type ReactNode } from 'react';
@@ -42,11 +43,10 @@ import {
   FilterGroup,
   FiltersButton,
   FiltersPanel,
-  MyGenresChip,
-  QuickFilters,
+  MyGenresButton,
   type AppliedFilter,
 } from './MediaFilters';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { MediaQueryBar } from './MediaQueryBar';
 
 /** The genres offered as filters: every genre but adult content, which no chip invites. */
@@ -183,6 +183,14 @@ export function TvFilters({
         actions={
           <>
             {beside}
+            {genresAvailable ? (
+              <MyGenresButton
+                // Those the guide's chips offer: a genre no chip invites is not applied unseen.
+                preferred={preferredGenres.filter(genre => OFFERED_GENRES.has(genre))}
+                applied={state.genres}
+                onApply={genres => onChange({ genres })}
+              />
+            ) : null}
             <FiltersButton
               open={open}
               count={applied.length}
@@ -192,24 +200,11 @@ export function TvFilters({
           </>
         }
       />
-      <QuickFilters
-        quick={
-          genresAvailable ? (
-            <MyGenresChip
-              // Those the guide's chips offer: a genre no chip invites is not applied unseen.
-              preferred={preferredGenres.filter(genre => OFFERED_GENRES.has(genre))}
-              applied={state.genres}
-              onApply={genres => onChange({ genres })}
-            />
-          ) : null
-        }
-      >
-        <AppliedFilters
-          filters={applied}
-          clearLabel={t('media.tv.filters.reset')}
-          onClear={() => onChange({ onlyFavorites: false, channels: [], genres: [], slices: [] })}
-        />
-      </QuickFilters>
+      <AppliedFilters
+        filters={applied}
+        clearLabel={t('media.tv.filters.reset')}
+        onClear={() => onChange({ onlyFavorites: false, channels: [], genres: [], slices: [] })}
+      />
       <FiltersPanel id={panel} open={open}>
         <FilterGroup label={t('media.tv.filters.channels')}>
           <FilterChip

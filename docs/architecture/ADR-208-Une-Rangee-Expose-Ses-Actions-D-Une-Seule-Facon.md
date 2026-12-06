@@ -93,6 +93,15 @@ geste, rien d'autre ne le dirait. Et un élément du menu désactivé ou en cour
 comme tel : Radix écrit `aria-disabled` sur un élément désactivé puis étale nos propriétés
 par-dessus, et la seule mention de `blocked` l'effaçait (défaut mesuré par le test de la primitive).
 
+## Amendement 2026-12-05 — le « ⋮ » d'un téléphone seul, et le glissement
+
+`phoneOnly` dessine le « ⋮ » nommé sous `sm` et rien au-delà : pour une rangée dont les actes se
+tiennent, à partir de `sm`, dans une fiche à un geste (une tâche, demande du propriétaire). Aucune
+icône n'est rendue qu'aucune largeur ne montre. Le même jour, la suppression d'un e-mail rejoint
+le « ⋮ » d'un téléphone : le glissement de la rangée, à gauche comme à droite, est devenu ce geste
+(`ui/swipe-row.tsx`, ADR-369 amendement 2026-12-05 (b)). Le glissement est un raccourci, jamais le
+seul chemin : l'acte reste nommé dans le « ⋮ » ou la fiche.
+
 ## Références
 
 - ADR-205 — un statut nomme un ton ; ADR-206 — une primitive porte son

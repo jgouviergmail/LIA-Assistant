@@ -87,6 +87,7 @@ import { TaskEditor } from './TaskEditor';
 import { TaskListsColumn, TaskListsSelect } from './TaskListsPane';
 import { TaskQuickAdd } from './TaskQuickAdd';
 import { TaskRow, type RowSelection } from './TaskRow';
+import type { TaskRowActs } from './TaskRowMenu';
 import { TaskSelectionBar } from './TaskSelectionBar';
 import { TaskViewPane } from './TaskViewPane';
 import { useKeptTask } from './useKeptTask';
@@ -202,7 +203,14 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
       closeTask();
       viewChanged();
     },
+    // A view's row names its list: another list's task may share the open one's id.
+    isOpen: task => task.id === openTaskId && (!('list_id' in task) || task.list_id === listId),
+    onRowGone: () => rereadView(),
   });
+  // A row's « ⋮ » and its slide (owner, 2026-12-05): the detail's delete and question.
+  const askRow = (task: { title: string }) => ask(t('workbench.ask.task', { title: task.title }));
+  const listRowActs: TaskRowActs<WorkbenchTask> = { remove: doors.removeTask, ask: askRow };
+  const viewRowActs: TaskRowActs<ViewTask> = { remove: doors.removeViewTask, ask: askRow };
 
   // Under a view no list is on screen: every list's tasks are.
   const shownListId = view ? null : listId;
@@ -271,6 +279,7 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
             onNewList={() => setNewListOpen(true)}
             linkRef={linkRef}
             viewHeading={viewHeading}
+            rowActs={viewRowActs}
           >
             <OpenList
               lng={lng}
@@ -292,6 +301,7 @@ function ReadyTasks({ lng, tool }: { lng: Language; tool: WorkbenchToolAvailabil
               linkRef={linkRef}
               onNewList={() => setNewListOpen(true)}
               onRenameList={() => setRenaming(true)}
+              rowActs={listRowActs}
             />
           </TasksMain>
         </div>
@@ -376,6 +386,8 @@ interface TasksMainProps {
   onNewList: () => void;
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   viewHeading: RefObject<HTMLHeadingElement | null>;
+  /** What a view's row offers beyond its tick. */
+  rowActs: TaskRowActs<ViewTask>;
   /** The open list. */
   children: ReactNode;
 }
@@ -396,6 +408,7 @@ function TasksMain({
   onNewList,
   linkRef,
   viewHeading,
+  rowActs,
   children,
 }: TasksMainProps) {
   const { t } = useTranslation(lng);
@@ -415,6 +428,7 @@ function TasksMain({
         completion={completion}
         linkRef={linkRef}
         headingRef={viewHeading}
+        acts={rowActs}
       />
     );
   }
@@ -453,6 +467,8 @@ interface OpenListProps {
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   onNewList: () => void;
   onRenameList: () => void;
+  /** What a task's row offers beyond its tick. */
+  rowActs: TaskRowActs<WorkbenchTask>;
 }
 
 /** The open list: its head, what is ticked, the field that adds and its tasks. */
@@ -476,6 +492,7 @@ function OpenList({
   linkRef,
   onNewList,
   onRenameList,
+  rowActs,
 }: OpenListProps) {
   const { lists, tasks, listId } = state;
   const ids = tasks.items.map(item => item.id);
@@ -549,6 +566,7 @@ function OpenList({
         onAddFirst={() => quickAdd.current?.focus()}
         linkRef={linkRef}
         selection={ticking}
+        acts={rowActs}
       />
     </>
   );
@@ -776,6 +794,7 @@ interface TaskListProps {
   onAddFirst: () => void;
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   selection?: RowSelection;
+  acts: TaskRowActs<WorkbenchTask>;
 }
 
 /** The open list's tasks: a skeleton on the first read, the way out when empty. */
@@ -790,6 +809,7 @@ function TaskList({
   onAddFirst,
   linkRef,
   selection,
+  acts,
 }: TaskListProps) {
   const { t } = useTranslation(lng);
   const { tasks } = state;
@@ -827,6 +847,7 @@ function TaskList({
             onToggle={onToggle}
             linkRef={linkRef}
             selection={selection}
+            acts={acts}
           />
         ))}
       </ul>

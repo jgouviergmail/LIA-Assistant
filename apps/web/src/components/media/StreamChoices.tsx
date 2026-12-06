@@ -49,12 +49,11 @@ import {
   FilterGroup,
   FiltersButton,
   FiltersPanel,
-  MyGenresChip,
-  QuickFilters,
+  MyGenresButton,
   type AppliedFilter,
 } from './MediaFilters';
 import { FittedSelect } from './FittedSelect';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { MediaQueryBar } from './MediaQueryBar';
 import { PlatformLogo, PlatformMark, usePlatformLogo } from './PlatformMark';
 
@@ -188,6 +187,20 @@ export function StreamChoices({
         actions={
           <>
             {beside}
+            {/* The catalogue's own filter: « My list » holds what was kept, whatever its genre,
+                and a title search reads no filter. */}
+            {!onList && !searching ? (
+              <MyGenresButton
+                preferred={preferred.map(workKey)}
+                applied={filters.genres.map(workKey)}
+                onApply={keys =>
+                  onChange({
+                    ...filters,
+                    genres: preferred.filter(ref => keys.includes(workKey(ref))),
+                  })
+                }
+              />
+            ) : null}
             {!searching ? (
               <FiltersButton
                 open={open}
@@ -199,36 +212,17 @@ export function StreamChoices({
           </>
         }
       />
-      <QuickFilters
-        quick={
-          // The catalogue's own filter: « My list » holds what was kept, whatever its genre,
-          // and a title search reads no filter.
-          !onList && !searching ? (
-            <MyGenresChip
-              preferred={preferred.map(workKey)}
-              applied={filters.genres.map(workKey)}
-              onApply={keys =>
-                onChange({
-                  ...filters,
-                  genres: preferred.filter(ref => keys.includes(workKey(ref))),
-                })
-              }
-            />
-          ) : null
+      <AppliedFilters
+        filters={searching ? [] : applied}
+        clearLabel={t('media.tv.filters.reset')}
+        onClear={() =>
+          onChange(
+            onList
+              ? { ...filters, kind: 'all' }
+              : { ...filters, kind: 'all', platform: null, genres: [], origin: null }
+          )
         }
-      >
-        <AppliedFilters
-          filters={searching ? [] : applied}
-          clearLabel={t('media.tv.filters.reset')}
-          onClear={() =>
-            onChange(
-              onList
-                ? { ...filters, kind: 'all' }
-                : { ...filters, kind: 'all', platform: null, genres: [], origin: null }
-            )
-          }
-        />
-      </QuickFilters>
+      />
       <FiltersPanel id={id} open={open && !searching}>
         {/* Two columns read downwards: the format over the platform, the country over the
             origin. On a phone the four stack in that order. */}

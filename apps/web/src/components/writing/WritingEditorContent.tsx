@@ -21,11 +21,13 @@ import { describeWritingSelection } from '@/lib/writing/selection';
 import { formatTextSelection, type TextFormat } from '@/lib/writing/formatting';
 import { revealTextareaOffset } from '@/lib/writing/textarea-reveal';
 import type { WritingSelection } from '@/types/writing';
+import { WritingToolbarLead } from './NativeWordTools';
 import { WordParagraphs } from './WordParagraphs';
 import { WritingContentField } from './WritingContentField';
 import { WritingFormatBar } from './WritingFormatBar';
 import { WritingProtection } from './WritingProtection';
 import { WritingTextTools } from './WritingTextTools';
+import { useWritingToolPresentation } from './WritingTools';
 
 function selectedPhrase(draft: WritingDraft, selection: WritingSelection | null): string {
   if (!selection) return '';
@@ -98,8 +100,10 @@ export function WritingEditorContent({
     if (landing && !reading && !native && landing.revision === revision) land(landing);
   }, [landing, reading, native, revision]);
   const ContentLabel = format === 'docx' || reading ? 'span' : Label;
+  // The content's name, its saving state right after it, read as one phrase: the state starts
+  // in lower case (owner, 2026-12-05). A version found elsewhere opens on its own line.
   const contentHeader = (
-    <div className="grid min-h-9 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+    <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 [&>aside]:basis-full [&>div]:ms-0 [&>div]:justify-start [&_[role=status]]:text-start [&_[role=status]]:first-letter:lowercase">
       <ContentLabel
         htmlFor={format === 'docx' || reading ? undefined : contentId}
         className="flex items-center gap-2 text-sm font-medium"
@@ -110,6 +114,7 @@ export function WritingEditorContent({
       {saveStatus}
     </div>
   );
+  const { mobile } = useWritingToolPresentation();
   const phrase = selectedPhrase(draft, selection);
   const markdown = format === 'md';
   const captureTextSelection = (field: HTMLTextAreaElement) =>
@@ -160,10 +165,17 @@ export function WritingEditorContent({
         />
       </div>
       {format === 'docx' && nativeEditor ? (
-        <>
-          {contentHeader}
-          {nativeEditor}
-        </>
+        mobile ? (
+          <>
+            {contentHeader}
+            {nativeEditor}
+          </>
+        ) : (
+          // Beside the page the header joins the zoom's row (owner, 2026-12-05).
+          <WritingToolbarLead.Provider value={contentHeader}>
+            {nativeEditor}
+          </WritingToolbarLead.Provider>
+        )
       ) : format === 'docx' ? (
         <WordParagraphs
           key={draft.base.word_source_revision ?? 'original'}

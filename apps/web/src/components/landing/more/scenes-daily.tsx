@@ -4,8 +4,9 @@
  * checklist with its micro-celebration, empty-chat starters, PWA install, the
  * notice that names an SMS's sender while the phone's stays content-free, a
  * ticket history naming both ends of every hand-over, a first look that marks
- * nothing read, the home page's health dials, and a Live camera that says it is
- * on and leaves with the standby.
+ * nothing read, the home page's health dials, a Live camera that says it is
+ * on and leaves with the standby, a row a finger slides away, and a week that
+ * opens on now with its hours pinned.
  * Timer-driven micro-demos; last phase = resting frame.
  */
 
@@ -44,11 +45,14 @@ import {
   ToggleRight,
   Volume2,
   Users,
+  Mail,
+  Trash2,
 } from '@/lib/icons';
 
 import type { ReactNode } from 'react';
 
 import { HealthDial } from '@/components/dashboard/cards/HealthDial';
+import { MonochromeIcons } from '@/lib/icon-style-context';
 import { cn } from '@/lib/utils';
 
 import {
@@ -1724,6 +1728,171 @@ function TickInPlaceScene({ active, labels }: SceneProps) {
   );
 }
 
+type SlidePhase = 'rest' | 'touch' | 'slide' | 'armed' | 'gone';
+const SLIDE_STEPS: readonly TimelineStep<SlidePhase>[] = [
+  { at: 0, state: 'rest' },
+  { at: 700, state: 'touch' },
+  { at: 1100, state: 'slide' },
+  { at: 1700, state: 'armed' },
+  { at: 2300, state: 'gone' },
+];
+
+/** Where the slid row stands in each phase: armed past a third of its width, then away. */
+const SLIDE_OFFSET: Record<SlidePhase, string> = {
+  rest: '0%',
+  touch: '0%',
+  slide: '-24%',
+  armed: '-44%',
+  gone: '-110%',
+};
+
+function SlideRow({ text }: { text: string }) {
+  return (
+    <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1">
+      <Mail className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="truncate text-px-10 text-foreground/80">{text}</span>
+    </div>
+  );
+}
+
+/**
+ * Slide to delete (ADR-369 amendment 2026-12-05 (b)): a finger slides the middle row aside over
+ * the bin, which grows once the slide is past a third of the row; released there, the row leaves
+ * the way it went and the list closes up, saying where it went. Resting frame: the list after.
+ */
+function SlideToDeleteScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(SLIDE_STEPS, { active });
+  const gone = phase === 'gone';
+  const touching = phase === 'touch' || phase === 'slide' || phase === 'armed';
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="flex w-full max-w-[14rem] flex-col gap-1">
+        <SlideRow text={labels.quote} />
+        <div
+          className={cn(
+            'relative overflow-hidden rounded-md transition-all duration-300 motion-reduce:transition-none',
+            gone ? 'max-h-0 opacity-0' : 'max-h-8 opacity-100'
+          )}
+        >
+          <div className="absolute inset-0 flex items-center justify-end rounded-md bg-destructive px-2 text-destructive-foreground">
+            <MonochromeIcons>
+              <Trash2
+                className={cn(
+                  'h-3 w-3 transition-transform duration-200',
+                  phase === 'armed' && 'scale-150'
+                )}
+                aria-hidden="true"
+              />
+            </MonochromeIcons>
+          </div>
+          <div
+            className="relative transition-transform duration-500 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateX(${SLIDE_OFFSET[phase]})` }}
+          >
+            <SlideRow text={labels.newsletter} />
+            <span
+              className={cn(
+                'absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-foreground/25 ring-2 ring-background transition-opacity duration-300',
+                touching ? 'opacity-100' : 'opacity-0'
+              )}
+            />
+          </div>
+        </div>
+        <SlideRow text={labels.lunch} />
+        <span
+          className={cn(
+            'mt-1 self-center text-px-9 font-medium text-muted-foreground transition-opacity duration-300',
+            gone ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          {labels.trashed}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+type NowPhase = 'away' | 'open' | 'scrolled' | 'back';
+const NOW_STEPS: readonly TimelineStep<NowPhase>[] = [
+  { at: 0, state: 'away' },
+  { at: 900, state: 'open' },
+  { at: 2200, state: 'scrolled' },
+  { at: 3400, state: 'back' },
+];
+
+/** The days of the strip, today among them; how many columns the strip has slid by. */
+const NOW_DAYS = 9;
+const NOW_TODAY = 5;
+const NOW_SHIFT: Record<NowPhase, number> = { away: 0, open: 5, scrolled: 6.5, back: 5 };
+
+/**
+ * The week opens on now (ADR-369 amendment 2026-12-05 (d)): the grid lands on today's column and
+ * the line of « now »; the days then slide sideways while the hours stay pinned at the edge, and
+ * the grid comes back to today. Resting frame: today and now in view.
+ */
+function WeekOpensNowScene({ active, labels }: SceneProps) {
+  const phase = useLoopedTimeline(NOW_STEPS, { active });
+  const onNow = phase !== 'away';
+  return (
+    <div className={cn(STAGE, 'justify-center')}>
+      <div className="relative w-full max-w-[220px] overflow-hidden rounded-md border border-border bg-background">
+        <div className="relative ml-7 overflow-hidden">
+          <div
+            className="flex transition-transform duration-700 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateX(-${NOW_SHIFT[phase] * 2.5}rem)` }}
+          >
+            {Array.from({ length: NOW_DAYS }, (_, day) => (
+              <div
+                key={day}
+                className={cn(
+                  'w-10 shrink-0 border-l border-border/60',
+                  day === NOW_TODAY && 'bg-primary/5'
+                )}
+              >
+                <div className="flex h-4 items-center justify-center border-b border-border/60 px-0.5">
+                  {day === NOW_TODAY ? (
+                    <span className="truncate text-px-9 font-semibold text-primary">
+                      {labels.today}
+                    </span>
+                  ) : (
+                    <SkeletonLine w="w-5" className="h-1" />
+                  )}
+                </div>
+                {Array.from({ length: 3 }, (_, row) => (
+                  <div key={row} className="h-6 border-b border-border/40" />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-x-0 top-[2.9rem] h-px bg-destructive transition-opacity duration-500',
+              onNow ? 'opacity-100' : 'opacity-0'
+            )}
+          />
+          <span
+            className={cn(
+              'absolute left-1 top-[2.4rem] max-w-[5rem] truncate rounded bg-destructive px-1 text-px-9 font-semibold leading-tight text-destructive-foreground transition-opacity duration-500',
+              onNow ? 'opacity-100' : 'opacity-0'
+            )}
+          >
+            {labels.now}
+          </span>
+        </div>
+        {/* The hours, pinned at the grid's left edge whatever the days do. */}
+        <div className="absolute inset-y-0 left-0 w-7 border-r border-border bg-muted">
+          <div className="h-4 border-b border-border/60" />
+          {Array.from({ length: 3 }, (_, row) => (
+            <div key={row} className="flex h-6 items-start justify-center pt-1">
+              <SkeletonLine w="w-4" className="h-1" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   tick_in_place: TickInPlaceScene,
   ticket_lanes: TicketLanesScene,
@@ -1744,6 +1913,8 @@ export const DAILY_SCENES: Readonly<Record<string, SceneComponent>> = {
   live_band: LiveBandScene,
   live_standby: LiveStandbyScene,
   camera_witness: CameraWitnessScene,
+  slide_to_delete: SlideToDeleteScene,
+  week_opens_now: WeekOpensNowScene,
   radio_companion: RadioCompanionScene,
   music_makes_way: MusicMakesWayScene,
   voices_react: VoicesReactScene,

@@ -982,7 +982,7 @@
       "google_api_cost": "Coste de la API de Google"
     },
     "actions": {
-      "open_chat": "Abrir Chat",
+      "open_chat": "Conversación",
       "services": "Servicios",
       "settings": "Configuración",
       "view_details": "Ver detalles",
@@ -8158,6 +8158,10 @@
       "rule": "Separador",
       "outdent": "Reducir sangría",
       "customColor": "Color personalizado",
+      "groups": {
+        "text": "Texto",
+        "paragraph": "Párrafo"
+      },
       "colors": {
         "black": "Negro",
         "gray": "Gris",
@@ -9161,7 +9165,7 @@
     "try_example": "Probar este ejemplo: {{example}}",
     "show_welcome": "Ver la presentación",
     "search": {
-      "placeholder": "Buscar en las FAQ...",
+      "placeholder": "Buscar en las FAQ (Intro)",
       "results_count": "{{count}} resultado(s) encontrado(s)",
       "no_results": "Sin resultados para \"{{query}}\"",
       "no_results_hint": "Intenta con otras palabras clave",
@@ -9389,7 +9393,7 @@
         },
         "spaces": {
           "title": "🧩 Espacios junto al chat",
-          "description": "Seis espacios viven junto a la conversación, fuera de su grafo. Una propuesta de Redacción llega como control de cambios sobre la revisión que LIA leyó y solo se escribe cuando la aceptas. News muestra tus fuentes en tu idioma y verifica los hechos de un artículo con referencias declaradas. Medios lee la programación de TV en fuentes declaradas, el cine y el streaming en TMDB. El Teatro, el Barrio de idiomas y Concentración no alimentan ni la memoria ni el diario. Cada llamada de pago se reserva antes de salir."
+          "description": "Seis espacios viven junto a la conversación, fuera de su grafo. Una propuesta de Redacción llega como control de cambios sobre la revisión que LIA leyó y solo se escribe cuando la aceptas. News lee tus fuentes en tu idioma, explica un artículo y verifica sus hechos con referencias declaradas. Medios lee la TV en fuentes declaradas, las películas en TMDB y lo que dice la crítica. El Teatro, el Barrio de idiomas y Concentración no alimentan ni la memoria ni el diario. Cada llamada de pago se reserva antes de salir."
         },
         "interactivePages": {
           "title": "🖥️ Páginas interactivas",
@@ -9491,6 +9495,26 @@
       "meta_title": "Historial de versiones — LIA, asistente IA de código abierto",
       "meta_description": "Cada versión de LIA contada con sencillez: novedades, mejoras y correcciones del asistente personal de IA de código abierto que alojas tú mismo.",
       "versions": {
+        "v6_2_1": {
+          "title": "v6.2.1 — 👆 Las Herramientas al alcance del dedo, una IA que lee antes de explicar",
+          "date": "6 de diciembre de 2026",
+          "count": "13",
+          "items": {
+            "i1": "👆 <b>Deslizar para borrar, en Herramientas</b> — En una pantalla táctil, desliza un correo, un borrador, un evento, un contacto, un archivo, una tarea, un recordatorio o un SMS hacia la izquierda o hacia la derecha: pasado un tercio de su ancho, la papelera crece; suelta para borrarlo. Donde borrar pide una confirmación, el deslizamiento también la pide, y borrar sigue en el menú <b>⋮</b> de la fila. Las luces conservan sus interruptores.",
+            "i2": "⋮ <b>Un menú para cada tarea, en el móvil</b> — La fila de una tarea tiene ahora su <b>⋮</b>: completarla o reabrirla, borrarla o confiársela a LIA, sin abrirla.",
+            "i3": "⌨️ <b>Buscar con Intro</b> — Cada búsqueda de <b>Herramientas</b> empieza cuando pulsas Intro, sin botón junto al campo; en el móvil, el teclado muestra su tecla de búsqueda. La búsqueda de las preguntas frecuentes funciona igual, y escribir en ella vuelve a ser fluido.",
+            "i4": "🗓️ <b>Tu calendario se abre en el ahora</b> — Las vistas <b>Día</b> y <b>Semana</b> se abren en hoy y en la hora actual, vuelven a ellas cuando regresas a hoy y mantienen sus horas a la vista por mucho que te desplaces.",
+            "i5": "📱 <b>Herramientas, hechas para el móvil</b> — Un correo termina con sus tres respuestas en iconos, como encima del mensaje; las vistas del calendario se colocan junto a su búsqueda y tus calendarios se abren desde la cabecera; <b>Por día</b> y <b>Por remitente</b> están junto a <b>Actualizar nombres</b> en la página de SMS; la foto de un contacto es un cuadrado de esquinas redondeadas, en Herramientas y en <b>Relaciones</b>.",
+            "i6": "🎬 <b>«¿Por qué verlo?» lee lo que se dice de una obra</b> — En lugar de volver a contar la sinopsis, LIA busca en sitios especializados de cine la acogida de la obra y las anécdotas de su rodaje, lee sus páginas y traza la trayectoria de su dirección, con enlaces a sus otras obras en TMDB. Cada punto cita la página de la que procede; una respuesta ya escrita se muestra al instante y no cuesta nada.",
+            "i7": "🧭 <b>«Explicar» va más lejos</b> — La explicación de un artículo da ahora su contexto ángulo por ángulo (histórico, político, económico…), la información dicha con sencillez y luego descifrada con ojo experto, con una lectura entre líneas, y lo que viene: impactos, escenarios, lo que hay que seguir y la mirada de un experto.",
+            "i8": "🔎 <b>«Verificar los hechos» señala también la forma de decirlo</b> — Opiniones, afirmaciones sin fundamento, palabras cargadas, intentos de influencia e imprecisiones se señalan con las palabras exactas del artículo y el motivo, y una afirmación no confirmada va acompañada de la información exacta cuando las fuentes la dan. La verificación se abre con un resumen de lo que encontró.",
+            "i9": "✅ <b>Marcar todo como leído, en News</b> — Un toque marca como leídos todos los artículos de tu flujo, y LIA te dice cuántos; un artículo que llega después sigue sin leer.",
+            "i10": "📰 <b>News, más fácil de leer</b> — Las vistas se colocan justo encima de la búsqueda, <b>Mis categorías</b> entre ellas; la imagen de una lista nunca hace su fila más alta que sus palabras; y <b>LIA y este artículo</b>, junto al texto, sigue a la vista y se desplaza por sí solo.",
+            "i11": "🖼️ <b>La cara de tus contactos en Relaciones</b> — Cuando tu libreta de direcciones guarda una foto de la persona, <b>Relaciones</b> la muestra; si no, sus iniciales.",
+            "i12": "🎞️ <b>Medios, en una línea</b> — <b>Mis géneros</b> es un corazón entre la búsqueda y los filtros, un título se busca con Intro, la barra se queda en una línea y un detalle se abre centrado, también en el móvil.",
+            "i13": "✍️ <b>Espacio para escribir, en el móvil</b> — En <b>Redacción</b>, el panel Formato muestra dos líneas de comandos y se desplaza para el resto: el texto sigue a la vista encima del teclado. Y en la página de inicio, tocar las ondas de la tarjeta de la radio la enciende o la apaga."
+          }
+        },
         "v6_2_0": {
           "title": "v6.2.0 — 👁️ Ojos para Live, figuras para Redacción",
           "date": "5 de diciembre de 2026",
@@ -12933,7 +12957,7 @@
           },
           "q31": {
             "question": "¿Cómo envío SMS a LIA y controlo su uso?",
-            "answer": "En <strong>Ajustes → SMS</strong>, después de Reuniones, crea y confirma un token para el teléfono. Una automatización de Atajos de iPhone envía después cada SMS a LIA mediante POST HTTPS, con el formato descrito abajo. Reutiliza el mismo ID de evento y contenido al reintentar.<br><br><strong>📤 La solicitud:</strong><br>• <code>POST https://tu-dominio-lia/api/v1/ingest/message</code><br>• encabezados: <code>Authorization: Bearer pi_…</code> (el token creado en LIA) y <code>Content-Type: application/json</code><br>• cuerpo: un objeto JSON por SMS; un array de objetos, <code>{\"data\": [...]}</code> o un objeto por línea (NDJSON) envían un lote<br><br><strong>📋 Los campos:</strong><br>• <code>sender</code> (obligatorio): el remitente — número, dirección o nombre<br>• <code>date</code> (obligatorio): texto ISO 8601 <strong>con zona horaria</strong>, por ejemplo <code>2026-10-19T09:30:00+02:00</code>; una fecha futura se rechaza<br>• <code>body</code> (obligatorio): el texto del SMS<br>• <code>o</code> (obligatorio): el origen, con letras, cifras, <code>-</code> o <code>_</code> — por ejemplo <code>iphone</code><br>• <code>event_id</code> (opcional, recomendado): un UUID creado una sola vez por SMS y reutilizado en cada reintento<br>• <code>date_kind</code> (opcional): <code>received</code> si la fecha es de verdad la de recepción, <code>captured</code> si es la de ejecución del atajo, <code>unknown</code> en otro caso (valor por defecto)<br>• <code>schema_version</code> (opcional): <code>1</code><br>Un campo desconocido hace que se rechace el SMS.<br><br><strong>💡 Ejemplo:</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"La cita se ha movido a las 10:30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ La respuesta:</strong><br>Un SMS enviado solo devuelve <code>201</code> si se guarda, <code>200</code> si ya se había recibido o se descarta (secreto de acceso reconocido, remitente bloqueado), <code>409</code> si el mismo <code>event_id</code> llega con otro contenido y <code>422</code> si hay que corregir el formato. En un lote, cada SMS recibe su propio veredicto en <code>items</code>.<br><br>Tus SMS permanecen en LIA hasta que los elimines. Los consultas, bloqueas a un remitente y los eliminas desde <strong>Herramientas › SMS</strong>, justo después del correo. El acceso del <strong>Asistente</strong> empieza desactivado y es independiente de la recepción y del push inmediato. El interruptor <strong>Push inmediata por cada nuevo SMS</strong> está al principio de esta página. Las notificaciones proactivas también tienen su fuente Mis SMS y horarios propios. Los secretos de acceso reconocidos se excluyen antes de almacenar; la heurística no reconoce todo texto privado.<br><br>La exportación personal incluye SMS legibles. El borrado invalida exportaciones alojadas, pero no recupera copias descargadas, conversaciones anteriores ni conocimientos guardados aparte. LIA solo recibe lo enviado por Atajos; comprueba los criterios y permisos de iOS en el teléfono."
+            "answer": "En <strong>Ajustes → SMS</strong>, después de Reuniones, crea y confirma un token para el teléfono. Una automatización de Atajos de iPhone envía después cada SMS a LIA mediante POST HTTPS, con el formato descrito abajo. Reutiliza el mismo ID de evento y contenido al reintentar.<br><br><strong>📤 La solicitud:</strong><br>• <code>POST https://tu-dominio-lia/api/v1/ingest/message</code><br>• encabezados: <code>Authorization: Bearer pi_…</code> (el token creado en LIA) y <code>Content-Type: application/json</code><br>• cuerpo: un objeto JSON por SMS; un array de objetos, <code>{\"data\": [...]}</code> o un objeto por línea (NDJSON) envían un lote<br><br><strong>📋 Los campos:</strong><br>• <code>sender</code> (obligatorio): el remitente — número, dirección o nombre<br>• <code>date</code> (obligatorio): texto ISO 8601 <strong>con zona horaria</strong>, por ejemplo <code>2026-10-19T09:30:00+02:00</code>; una fecha futura se rechaza<br>• <code>body</code> (obligatorio): el texto del SMS<br>• <code>o</code> (obligatorio): el origen, con letras, cifras, <code>-</code> o <code>_</code> — por ejemplo <code>iphone</code><br>• <code>event_id</code> (opcional, recomendado): un UUID creado una sola vez por SMS y reutilizado en cada reintento<br>• <code>date_kind</code> (opcional): <code>received</code> si la fecha es de verdad la de recepción, <code>captured</code> si es la de ejecución del atajo, <code>unknown</code> en otro caso (valor por defecto)<br>• <code>schema_version</code> (opcional): <code>1</code><br>Un campo desconocido hace que se rechace el SMS.<br><br><strong>💡 Ejemplo:</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"La cita se ha movido a las 10:30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ La respuesta:</strong><br>Un SMS enviado solo devuelve <code>201</code> si se guarda, <code>200</code> si ya se había recibido o se descarta (secreto de acceso reconocido, remitente bloqueado), <code>409</code> si el mismo <code>event_id</code> llega con otro contenido y <code>422</code> si hay que corregir el formato. En un lote, cada SMS recibe su propio veredicto en <code>items</code>.<br><br>Tus SMS permanecen en LIA hasta que los elimines. Los consultas, bloqueas a un remitente y los eliminas desde <strong>Herramientas › SMS</strong>, justo después del correo. <strong>Por día</strong> y <strong>Por remitente</strong>, junto a <strong>Actualizar nombres</strong>, los agrupan. El acceso del <strong>Asistente</strong> empieza desactivado y es independiente de la recepción y del push inmediato. El interruptor <strong>Push inmediata por cada nuevo SMS</strong> está al principio de esta página. Las notificaciones proactivas también tienen su fuente Mis SMS y horarios propios. Los secretos de acceso reconocidos se excluyen antes de almacenar; la heurística no reconoce todo texto privado.<br><br>La exportación personal incluye SMS legibles. El borrado invalida exportaciones alojadas, pero no recupera copias descargadas, conversaciones anteriores ni conocimientos guardados aparte. LIA solo recibe lo enviado por Atajos; comprueba los criterios y permisos de iOS en el teléfono."
           },
           "q32": {
             "question": "¿Puede LIA escribir mis correos como yo los escribo?",
@@ -13173,7 +13197,7 @@
         "questions": {
           "q1": {
             "question": "¿Qué es la página Relaciones?",
-            "answer": "Abre <strong>Relaciones</strong> en la barra de navegación: una tarjeta por persona que reúne lo que LIA ya sigue — <strong>compromisos abiertos</strong>, <strong>llamadas</strong>, <strong>recuerdos</strong> que la mencionan y <strong>mensajes retransmitidos</strong>. Al abrir una tarjeta aparece la ficha 360°, cuya primera sección permite lanzar un resumen 360° en el chat. Es una lente sobre datos existentes: no se recoge nada nuevo."
+            "answer": "Abre <strong>Relaciones</strong> en la barra de navegación: una tarjeta por persona que reúne lo que LIA ya sigue — <strong>compromisos abiertos</strong>, <strong>llamadas</strong>, <strong>recuerdos</strong> que la mencionan y <strong>mensajes retransmitidos</strong>. Al abrir una tarjeta aparece la ficha 360°, cuya primera sección permite lanzar un resumen 360° en el chat. Es una lente sobre datos existentes: no se recoge nada nuevo. Cada tarjeta muestra la foto de la persona cuando tu libreta de direcciones tiene una; si no, sus iniciales."
           },
           "q2": {
             "question": "¿Cómo funcionan los favoritos?",
@@ -14535,7 +14559,7 @@
         "questions": {
           "q1": {
             "question": "¿Qué muestra la página de Inicio?",
-            "answer": "La página de Inicio se abre con <strong>tu día</strong>, de arriba abajo:<br>• la <strong>fecha</strong> como título, en tu zona horaria — cambia a medianoche<br>• una tarjeta de bienvenida con <strong>el rostro vivo de LIA</strong> (el pequeño retrato cambia al otro avatar con un clic), un saludo que LIA escribe para ti con su coste, y <strong>Abrir Chat</strong> y <strong>Servicios</strong><br>• la <strong>radio</strong>, cuando tu instancia la ofrece<br>• algunas sugerencias que puedes descartar — la lista de primeros pasos, instalar la app<br>• <strong>Mis accesos directos</strong>: Ayuda, Capacidades, El mundo LIA (cuando tu instancia lo ofrece), Registros, Ajustes<br>• <strong>Mi panel</strong>: <strong>El resumen de LIA</strong>, y luego las tarjetas de tu día<br>• <strong>Lo que LIA ha logrado</strong> en este periodo de facturación: resultados útiles confirmados, acciones exitosas, rutinas exitosas, compromisos cerrados<br>• <strong>Estadísticas de uso</strong>: tus límites de uso, si los hay, y una tabla de <strong>Consumo</strong> — mensajes, tokens (entrada, salida, en caché), llamadas a la API de Google y coste, para el periodo y en total<br><br>Si el resumen no puede cargarse, la radio y tus accesos directos siguen disponibles."
+            "answer": "La página de Inicio se abre con <strong>tu día</strong>, de arriba abajo:<br>• la <strong>fecha</strong> como título, en tu zona horaria — cambia a medianoche<br>• una tarjeta de bienvenida con <strong>el rostro vivo de LIA</strong> (el pequeño retrato cambia al otro avatar con un clic), un saludo que LIA escribe para ti con su coste, y <strong>Conversación</strong> y <strong>Servicios</strong><br>• la <strong>radio</strong>, cuando tu instancia la ofrece<br>• algunas sugerencias que puedes descartar — la lista de primeros pasos, instalar la app<br>• <strong>Mis accesos directos</strong>: Ayuda, Capacidades, El mundo LIA (cuando tu instancia lo ofrece), Registros, Ajustes<br>• <strong>Mi panel</strong>: <strong>El resumen de LIA</strong>, y luego las tarjetas de tu día<br>• <strong>Lo que LIA ha logrado</strong> en este periodo de facturación: resultados útiles confirmados, acciones exitosas, rutinas exitosas, compromisos cerrados<br>• <strong>Estadísticas de uso</strong>: tus límites de uso, si los hay, y una tabla de <strong>Consumo</strong> — mensajes, tokens (entrada, salida, en caché), llamadas a la API de Google y coste, para el periodo y en total<br><br>Si el resumen no puede cargarse, la radio y tus accesos directos siguen disponibles."
           },
           "q2": {
             "question": "¿Qué tarjetas hay en Mi panel, y qué puedo hacer desde ellas?",
@@ -14817,7 +14841,7 @@
           },
           "q2": {
             "question": "¿Cómo enciendo, pauso y detengo la radio, y cuándo se detiene sola?",
-            "answer": "<strong>▶️ Encender:</strong> pulsa <strong>Encender la radio</strong> en la cabecera, en la tarjeta de Inicio o en la página Radio. La página Radio también fija el <strong>Apagado automático</strong> de esta sesión (como en tus ajustes, tras un número de minutos, o ninguno) y la <strong>Escucha en compañía</strong>. La música de la emisora empieza enseguida y la barra te dice cuándo debería llegar la primera voz.<br><br><strong>⏯️ Mientras suena:</strong> una barra bajo la cabecera te acompaña en todas las páginas — la emisora, lo que está en antena, los minutos que quedan, el coste hasta ahora, <strong>Pausa</strong>, <strong>Detener</strong> y <strong>Transcripción y fuentes</strong>. La tecla de reproducir/pausar de tu teclado o de tus auriculares también funciona. Volver a encender la radio, incluso en otro dispositivo, sustituye la sesión en curso. <strong>Siguiente</strong> pasa al instante al siguiente programa —o deja sonar la música hasta que esté listo—, igual que la tecla «siguiente» de tus auriculares; un programa saltado no vuelve en una sesión posterior, y un flash informativo suena hasta el final.<br><br><strong>⏹️ Se detiene sola</strong> cuando:<br>• llega el apagado automático — cuenta el tiempo de escucha, así que una pausa lo retrasa, y la emisora cierra con una breve despedida<br>• nadie escucha: se cerró la página, o la pausa duró demasiado<br>• no consigue producir sus programas, una y otra vez<br>• se alcanza un límite de gasto<br>La barra dice entonces por qué y ofrece <strong>Volver a empezar</strong>."
+            "answer": "<strong>▶️ Encender:</strong> pulsa <strong>Encender la radio</strong> en la cabecera o en la página Radio, o toca las ondas de la tarjeta de Inicio. La página Radio también fija el <strong>Apagado automático</strong> de esta sesión (como en tus ajustes, tras un número de minutos, o ninguno) y la <strong>Escucha en compañía</strong>. La música de la emisora empieza enseguida y la barra te dice cuándo debería llegar la primera voz.<br><br><strong>⏯️ Mientras suena:</strong> una barra bajo la cabecera te acompaña en todas las páginas — la emisora, lo que está en antena, los minutos que quedan, el coste hasta ahora, <strong>Pausa</strong>, <strong>Detener</strong> y <strong>Transcripción y fuentes</strong>. La tecla de reproducir/pausar de tu teclado o de tus auriculares también funciona. Volver a encender la radio, incluso en otro dispositivo, sustituye la sesión en curso. <strong>Siguiente</strong> pasa al instante al siguiente programa —o deja sonar la música hasta que esté listo—, igual que la tecla «siguiente» de tus auriculares; un programa saltado no vuelve en una sesión posterior, y un flash informativo suena hasta el final.<br><br><strong>⏹️ Se detiene sola</strong> cuando:<br>• llega el apagado automático — cuenta el tiempo de escucha, así que una pausa lo retrasa, y la emisora cierra con una breve despedida<br>• nadie escucha: se cerró la página, o la pausa duró demasiado<br>• no consigue producir sus programas, una y otra vez<br>• se alcanza un límite de gasto<br>La barra dice entonces por qué y ofrece <strong>Volver a empezar</strong>."
           },
           "q3": {
             "question": "¿Qué programas emite la radio, y con qué frecuencia?",
@@ -15179,7 +15203,7 @@
           },
           "q2": {
             "question": "¿Cómo encuentro los artículos que me interesan?",
-            "answer": "Elige <strong>Lo último</strong>, <strong>Mis temas</strong> o <strong>Guardados</strong>. Busca en títulos y vistas previas preparados y abre <strong>Filtros</strong>: lectura (todos, sin leer, leídos), publicación (hoy, ayer, últimos 7 días o dos fechas), fuentes, temas, idioma original y artículos ocultos. Cada filtro aplicado aparece bajo la barra y se quita con una pulsación. Unos iconos muestran el flujo como <strong>Lista</strong> o <strong>Tarjetas</strong> y, en una pantalla grande (un ordenador o una tableta en horizontal), como <strong>Revista</strong>, compuesta como la portada de un periódico; esa elección se guarda en el dispositivo. Cada artículo indica su fuente y, después, la hora y la fecha de publicación. Bajo la lista, <strong>Artículos por página</strong> fija cuántos artículos contiene una página; la elección se queda en el dispositivo. La palabra de un tema coincide al principio de una palabra, nunca en medio: «voto» encuentra «votos», no «devoto»."
+            "answer": "Elige <strong>Lo último</strong>, <strong>Mis categorías</strong> (cuando tu instancia clasifica los artículos), <strong>Mis temas</strong> o <strong>Guardados</strong>. Busca en títulos y vistas previas preparados y abre <strong>Filtros</strong>: lectura (todos, sin leer, leídos), publicación (hoy, ayer, últimos 7 días o dos fechas), fuentes, temas, idioma original y artículos ocultos. Cada filtro aplicado aparece bajo la barra y se quita con una pulsación. Unos iconos muestran el flujo como <strong>Lista</strong> o <strong>Tarjetas</strong> y, en una pantalla grande (un ordenador o una tableta en horizontal), como <strong>Revista</strong>, compuesta como la portada de un periódico; esa elección se guarda en el dispositivo. Las categorías de un artículo se leen encima de su fuente; en <strong>Tarjetas</strong>, guardarlo y abrir su fuente son dos iconos junto a ellas. En la <strong>Lista</strong>, la imagen tiene la altura del artículo de al lado; en el móvil la lista muestra solo las palabras, y guardar un artículo o abrir su fuente se hace desde el artículo. <strong>Marcar todo como leído</strong>, el icono antes de los ajustes, marca como leídos de una vez los artículos de tu flujo; los que lleguen después siguen sin leer. Cada artículo indica su fuente y, después, la hora y la fecha de publicación. Bajo la lista, <strong>Artículos por página</strong> fija cuántos artículos contiene una página; la elección se queda en el dispositivo. La palabra de un tema coincide al principio de una palabra, nunca en medio: «voto» encuentra «votos», no «devoto»."
           },
           "q3": {
             "question": "¿Se vuelven a traducir los artículos en mi idioma?",
@@ -15187,7 +15211,7 @@
           },
           "q4": {
             "question": "¿Qué ayudas de IA puedo elegir?",
-            "answer": "En <strong>Ajustes › News › Asistencia de IA</strong>, activa por separado tres lecturas de tu flujo, preparadas en cada actualización a partir de los artículos del último día (el título de la tarjeta indica el periodo exacto): <strong>lo esencial</strong>, una línea por frase junto a la imagen del artículo correspondiente, los hechos que cuentan varias de tus fuentes y los artículos que hablan de tus temas. Aparecen al principio del flujo. Bajo un hecho, <strong>Comparar las fuentes</strong> indica en qué coinciden, en qué difieren y lo que una no dice; <strong>Hacer balance</strong>, el botón de destellos junto a la búsqueda, resume todos los artículos que muestra la página (un día, un tema, una fuente, una búsqueda). En un artículo: <strong>En breve</strong> solo conserva los hechos y las cifras; <strong>Explicar</strong> hace comprender el tema en tres partes: su contexto, lo que dice el artículo y, después, las perspectivas y los escenarios posibles; <strong>Hacer una pregunta</strong> responde solo a partir del artículo. Para ello, LIA hace unas búsquedas web en torno al artículo (lo que cuentan otras publicaciones, el contexto del tema, sus perspectivas), con tu clave de Brave si has conectado una y, si no, con la búsqueda de la instancia, y nombra cada página citada, que se abre fuera de LIA. Lo que el modelo añade por sí mismo, lo que sabe del tema y los escenarios que contempla, se muestra aparte y señalado como tal: sus conocimientos se detienen en su fecha de entrenamiento y son frágiles para la actualidad reciente. Cada respuesta cita sus fuentes, muestra sus pasajes si lo pides e indica su coste; no son verificaciones independientes de los hechos, y las páginas web citadas no están verificadas."
+            "answer": "En <strong>Ajustes › News › Asistencia de IA</strong>, activa por separado tres lecturas de tu flujo, preparadas en cada actualización a partir de los artículos del último día (el título de la tarjeta indica el periodo exacto): <strong>lo esencial</strong>, una línea por frase junto a la imagen del artículo correspondiente, los hechos que cuentan varias de tus fuentes y los artículos que hablan de tus temas. Aparecen bajo la barra de búsqueda, justo encima de los artículos. Bajo un hecho, <strong>Comparar las fuentes</strong> indica en qué coinciden, en qué difieren y lo que una no dice; <strong>Hacer balance</strong>, el botón de destellos junto a la búsqueda, resume todos los artículos que muestra la página (un día, un tema, una fuente, una búsqueda). En un artículo: <strong>En breve</strong> solo conserva los hechos y las cifras; <strong>Explicar</strong> hace comprender el tema en tres partes: su contexto, lo que dice el artículo y, después, las perspectivas y los escenarios posibles; <strong>Hacer una pregunta</strong> responde solo a partir del artículo. Para ello, LIA hace unas búsquedas web en torno al artículo (lo que cuentan otras publicaciones, el contexto del tema, sus perspectivas), con tu clave de Brave si has conectado una y, si no, con la búsqueda de la instancia, y nombra cada página citada, que se abre fuera de LIA. Lo que el modelo añade por sí mismo, lo que sabe del tema y los escenarios que contempla, se muestra aparte y señalado como tal: sus conocimientos se detienen en su fecha de entrenamiento y son frágiles para la actualidad reciente. Cada respuesta cita sus fuentes, muestra sus pasajes si lo pides e indica su coste; no son verificaciones independientes de los hechos, y las páginas web citadas no están verificadas. <strong>Explicar</strong> sigue un método: el contexto por dimensiones (histórica, política, económica, social, tecnológica…), la información dicha en pocas palabras para quien no conoce el tema y luego descifrada como la leería un experto, una lectura entre líneas y unas perspectivas (consecuencias posibles, escenarios, lo que conviene seguir) con una opinión argumentada; lo que viene del modelo sigue presentado aparte."
           },
           "q5": {
             "question": "¿Qué ocurre al guardar un artículo o pausar la recopilación?",
@@ -15199,11 +15223,11 @@
           },
           "q7": {
             "question": "¿Cómo clasifico mis artículos por categoría y aparto la publicidad?",
-            "answer": "En <strong>Ajustes › News › Categorías y publicidad</strong>, LIA clasifica cada artículo en una o varias categorías (Actualidad, Internacional, Política, Economía, Sociedad, Cultura, Deportes, Planeta, Ciencia, Opinión, Tecnología, Entretenimiento, Salud, Varios) a partir de su título y su entradilla, tal como los lees. Las categorías se muestran en cada artículo; <strong>Filtros › Categorías</strong> conserva una o varias, y la vista <strong>Mis categorías</strong> reúne las que elegiste como favoritas. <strong>Apartar la publicidad</strong> retira de tu feed, de tus vistas y de lo que LIA lee de ellos los artículos considerados publicitarios o patrocinados (ofertas, selecciones de compra, contenidos de socios); la página dice cuántos se apartaron y permite mostrarlos. Un artículo aún no evaluado sigue mostrándose, y ninguna categoría puede recogerlo: la página lo indica. La clasificación la hace el proveedor de decisión de la instancia, una petición por artículo, pagada con tu presupuesto diario de News como una traducción: cuando su parte para el trabajo automático se agota, el resto espera al día siguiente. Solo se ofrece si el administrador la ha activado."
+            "answer": "En <strong>Ajustes › News › Categorías y publicidad</strong>, LIA clasifica cada artículo en una o varias categorías (Actualidad, Internacional, Política, Economía, Sociedad, Cultura, Deportes, Planeta, Ciencia, Opinión, Tecnología, Entretenimiento, Salud, Varios) a partir de su título y su entradilla, tal como los lees. Las categorías se muestran en cada artículo; <strong>Filtros › Categorías</strong> conserva una o varias, y la vista <strong>Mis categorías</strong> reúne las que elegiste como favoritas. <strong>Apartar la publicidad</strong> retira de tu feed, de tus vistas y de lo que LIA lee de ellos los artículos considerados publicitarios o patrocinados (ofertas, selecciones de compra, contenidos de socios); un botón al final de la línea del recuento, por ejemplo <strong>Mostrar 17 anuncios</strong>, dice cuántos se apartaron y los muestra. Un artículo aún no evaluado sigue mostrándose, y ninguna categoría puede recogerlo: la página lo indica. La clasificación la hace el proveedor de decisión de la instancia, una petición por artículo, pagada con tu presupuesto diario de News como una traducción: cuando su parte para el trabajo automático se agota, el resto espera al día siguiente. Solo se ofrece si el administrador la ha activado."
           },
           "q8": {
             "question": "¿Cómo verifica LIA los hechos de un artículo?",
-            "answer": "En un artículo, <strong>Verificar los hechos</strong> hace dos solicitudes, cada una contada en tu consumo. LIA recoge primero las afirmaciones verificables del artículo (una cifra, una fecha, un lugar, el acto de una persona, una cita, un acontecimiento), cada una junto a las palabras del propio artículo. Después busca, para cada afirmación, de dos a cuatro fuentes de referencia elegidas según su ámbito (agencias de prensa, institutos de estadística, textos legales oficiales, revisiones científicas, registros públicos, servicios climáticos), lee las mejores páginas y emite un veredicto: confirmado, más bien confirmado, discutido, más bien falso, falso o inverificable por ahora. Bajo cada veredicto lees las pruebas (lo que establece el pasaje, su valor exacto, su fecha, la fuente con su enlace, si es primaria y si se leyó su página), el contexto, el nivel de confianza y lo que queda sin verificar. Un veredicto nunca dice más que sus pruebas: «confirmado» y «falso» exigen una fuente primaria o dos fuentes independientes, un pasaje que no figura palabra por palabra en su página se descarta, y la página te dice cuándo ha dicho menos que el modelo. Una verificación trata cinco afirmaciones como máximo y dice cuántas más ha encontrado. Una cifra que solo figura en una tabla de datos o en un PDF no la encuentra ningún pasaje y queda como «inverificable»."
+            "answer": "En un artículo, <strong>Verificar los hechos</strong> hace dos solicitudes, cada una contada en tu consumo. LIA recoge primero las afirmaciones verificables del artículo (una cifra, una fecha, un lugar, el acto de una persona, una cita, un acontecimiento), cada una junto a las palabras del propio artículo. Después busca, para cada afirmación, de dos a cuatro fuentes de referencia elegidas según su ámbito (agencias de prensa, institutos de estadística, textos legales oficiales, revisiones científicas, registros públicos, servicios climáticos), lee las mejores páginas y emite un veredicto: confirmado, más bien confirmado, discutido, más bien falso, falso o inverificable por ahora. Bajo cada veredicto lees las pruebas (lo que establece el pasaje, su valor exacto, su fecha, la fuente con su enlace, si es primaria y si se leyó su página), el contexto, el nivel de confianza y lo que queda sin verificar. Un veredicto nunca dice más que sus pruebas: «confirmado» y «falso» exigen una fuente primaria o dos fuentes independientes, un pasaje que no figura palabra por palabra en su página se descarta, y la página te dice cuándo ha dicho menos que el modelo. Una verificación trata cinco afirmaciones como máximo y dice cuántas más ha encontrado. Una cifra que solo figura en una tabla de datos o en un PDF no la encuentra ningún pasaje y queda como «inverificable». Cuando un veredicto no es «confirmado», la información exacta que dan las pruebas aparece a su lado. La verificación empieza con su balance (verificados, por corregir, no verificables) y reúne aparte lo que el artículo afirma sin demostrarlo: opiniones y juicios, afirmaciones sin fuente, formulaciones sesgadas, intentos de influencia e imprecisiones, cada uno con las palabras del artículo y el motivo. No son hechos verificados ni errores, sino pasajes para leer con distancia."
           },
           "q9": {
             "question": "¿Cuánto me ha costado hoy la IA de News y cómo mantengo el control?",
@@ -15222,11 +15246,11 @@
           },
           "q2": {
             "question": "¿Cómo leo la programación de TV?",
-            "answer": "Cuatro modos en una fila: <strong>En directo</strong>, <strong>Noche</strong> (su <strong>Prime time</strong> y su <strong>Late night</strong>), <strong>Día</strong> (hoy o cualquier día cubierto) y <strong>Parrilla</strong>. <strong>Filtros</strong> abre los canales (<strong>Mis favoritos</strong>: marca un canal con una estrella), los géneros y los momentos del día; <strong>Mis géneros</strong>, justo debajo de la barra de búsqueda, aplica de un gesto los que prefieres; lo aplicado se muestra bajo la barra, y un toque quita un filtro. <strong>Buscar</strong> encuentra un programa por sus palabras.<br><br><strong>🕘 Las horas:</strong> un día televisivo va de 6 a 6; las horas son las del país de la guía, y la página lo dice cuando no es tu zona horaria. Abre un programa para leerlo entero: de qué trata, dirección, reparto, presentación, invitados, producción."
+            "answer": "Cuatro modos en una fila: <strong>En directo</strong>, <strong>Noche</strong> (su <strong>Prime time</strong> y su <strong>Late night</strong>), <strong>Día</strong> (hoy o cualquier día cubierto) y <strong>Parrilla</strong>. <strong>Filtros</strong> abre los canales (<strong>Mis favoritos</strong>: marca un canal con una estrella), los géneros y los momentos del día; <strong>Mis géneros</strong>, el corazón entre la búsqueda y <strong>Filtros</strong>, aplica de un gesto los que prefieres; lo aplicado se muestra bajo la barra, y un toque quita un filtro. <strong>Buscar</strong> encuentra un programa por sus palabras.<br><br><strong>🕘 Las horas:</strong> un día televisivo va de 6 a 6; las horas son las del país de la guía, y la página lo dice cuando no es tu zona horaria. Abre un programa para leerlo entero: de qué trata, dirección, reparto, presentación, invitados, producción."
           },
           "q3": {
             "question": "¿Cómo exploro el cine?",
-            "answer": "Tres modos: <strong>En cartelera</strong>, <strong>Próximamente</strong> y <strong>Mi lista</strong>. En cartelera, una lista elige la selección: <strong>En cartelera</strong>, <strong>Estrenos de la semana</strong>, <strong>Siguen en cartelera</strong>, <strong>Mejor valoradas</strong> o <strong>Joyas ocultas</strong>. <strong>Mis géneros</strong>, justo debajo de la barra de búsqueda, aplica de un gesto los que prefieres; <strong>Filtros</strong> acota las películas por género y por <strong>Origen</strong>: un país — Estados Unidos, Francia, Reino Unido, Canadá, Quebec, Corea del Sur, Japón… — o una región del mundo. Una película se abre con su sinopsis, géneros, duración, valoración, países, dirección, producción, reparto y un enlace a su tráiler.<br><br><strong>No disponible:</strong> los horarios de las sesiones. Las ofertas de streaming están en <strong>Stream</strong>."
+            "answer": "Tres modos: <strong>En cartelera</strong>, <strong>Próximamente</strong> y <strong>Mi lista</strong>. En cartelera, una lista elige la selección: <strong>En cartelera</strong>, <strong>Estrenos de la semana</strong>, <strong>Siguen en cartelera</strong>, <strong>Mejor valoradas</strong> o <strong>Joyas ocultas</strong>. <strong>Mis géneros</strong>, el corazón entre la búsqueda y <strong>Filtros</strong>, aplica de un gesto los que prefieres; <strong>Filtros</strong> acota las películas por género y por <strong>Origen</strong>: un país — Estados Unidos, Francia, Reino Unido, Canadá, Quebec, Corea del Sur, Japón… — o una región del mundo. Una película se abre con su sinopsis, géneros, duración, valoración, países, dirección, producción, reparto y un enlace a su tráiler.<br><br><strong>No disponible:</strong> los horarios de las sesiones. Las ofertas de streaming están en <strong>Stream</strong>."
           },
           "q4": {
             "question": "¿Cómo tengo presente un programa o una película?",
@@ -15246,7 +15270,7 @@
           },
           "q8": {
             "question": "¿Qué hace la IA en Medios y cuánto cuesta?",
-            "answer": "Si tu instancia la ofrece: <strong>Proponme mi noche</strong> (una razón para cada propuesta), <strong>Pregunta con tus palabras</strong> (convertido en filtros que puedes cambiar), <strong>¿Por qué verla?</strong> y <strong>Traducir</strong> una descripción. Solo con tu clic; cada respuesta muestra su coste, contado en tu consumo, y una respuesta ya dada se vuelve a mostrar gratis.<br><br>Al reabrir o recargar una respuesta se lee su resultado guardado sin otra llamada a la IA, incluso si esta se ha desactivado. Si el resultado o el coste es incierto, LIA lo indica; solo una nueva petición explícita puede iniciar otro intento."
+            "answer": "Si tu instancia la ofrece: <strong>Proponme mi noche</strong> (una razón para cada propuesta), <strong>Pregunta con tus palabras</strong> (convertido en filtros que puedes cambiar), <strong>¿Por qué verla?</strong> y <strong>Traducir</strong> una descripción. <strong>¿Por qué verla?</strong> no repite la sinopsis: LIA busca lo que dicen de la obra los sitios especializados (críticas, notas del público, obras de referencia), lee sus páginas y reúne lo que dice la crítica y anécdotas del rodaje, cada una con su sitio y sus palabras exactas; cuenta la trayectoria de quien la dirige y enumera sus otras obras en TMDB, con consejos para sacarle partido. La búsqueda usa tu clave de Brave si conectaste una, si no la búsqueda de tu instancia; sin ella, LIA lo dice y se basa en la ficha de la obra. Solo con tu clic; cada respuesta muestra su coste, contado en tu consumo, y una respuesta ya dada se vuelve a mostrar gratis.<br><br>Al reabrir o recargar una respuesta se lee su resultado guardado sin otra llamada a la IA, incluso si esta se ha desactivado. Si el resultado o el coste es incierto, LIA lo indica; solo una nueva petición explícita puede iniciar otro intento."
           },
           "q9": {
             "question": "¿De dónde vienen la programación y las películas?",
@@ -15254,18 +15278,18 @@
           },
           "q10": {
             "question": "¿Cómo uso Stream?",
-            "answer": "Elige una selección, plataforma, películas o series, géneros y origen, o busca un título. <strong>Mis géneros</strong>, justo debajo de la barra de búsqueda, aplica de un gesto los que prefieres. Las selecciones son <strong>limitadas</strong>, no catálogos completos; para recorrer <strong>todo el catálogo de una plataforma</strong>, elígela en los filtros sin salir de <strong>Todo</strong>. Tú decides cuántos títulos muestra cada página. Cada plataforma se muestra con su logotipo, en las fichas, en los filtros y en tu lista. <strong>Mi lista</strong> se muestra como <strong>Todo</strong> o <strong>Por plataforma</strong>, con las plataformas en orden alfabético; una obra de tu lista indica dónde verla, o que sus ofertas no se han podido verificar. Abre una obra para ver su descripción y ofertas fechadas, separadas por suscripción, acceso gratuito o con anuncios, alquiler y compra. Un canal adicional no equivale a la suscripción principal. Tus plataformas favoritas en Ajustes son preferencias, no suscripciones. Se distinguen preparación, resultados vacíos, parciales y no disponibles; actualiza explícitamente cuando lo necesites. Los títulos conservan su identidad y el idioma de origen disponible; se indica la información que falta."
+            "answer": "Elige una selección, plataforma, películas o series, géneros y origen, o busca un título. <strong>Mis géneros</strong>, el corazón entre la búsqueda y <strong>Filtros</strong>, aplica de un gesto los que prefieres. Las selecciones son <strong>limitadas</strong>, no catálogos completos; para recorrer <strong>todo el catálogo de una plataforma</strong>, elígela en los filtros sin salir de <strong>Todo</strong>. Tú decides cuántos títulos muestra cada página. Cada plataforma se muestra con su logotipo, en las fichas, en los filtros y en tu lista. <strong>Mi lista</strong> se muestra como <strong>Todo</strong> o <strong>Por plataforma</strong>, con las plataformas en orden alfabético; una obra de tu lista indica dónde verla, o que sus ofertas no se han podido verificar. Abre una obra para ver su descripción y ofertas fechadas, separadas por suscripción, acceso gratuito o con anuncios, alquiler y compra. Un canal adicional no equivale a la suscripción principal. Tus plataformas favoritas en Ajustes son preferencias, no suscripciones. Se distinguen preparación, resultados vacíos, parciales y no disponibles; actualiza explícitamente cuando lo necesites. Los títulos conservan su identidad y el idioma de origen disponible; se indica la información que falta."
           }
         }
       },
       "workbench": {
         "title": "Herramientas",
         "description": "Tu correo, tu agenda, tus tareas, tus contactos, tus archivos y tus luces, con tu propia mano, sin modelo, y con LIA en un clic cuando se lo pides.",
-        "count": "15",
+        "count": "16",
         "questions": {
           "q1": {
             "question": "¿Qué es la sección «Herramientas»?",
-            "answer": "<strong>Herramientas</strong>, en la cabecera, abre directamente tus servicios conectados para que los consultes y actúes sobre ellos <strong>tú mismo</strong>, como en la aplicación de tu proveedor. No interviene ningún modelo: no cuesta ni tokens ni euros, responde tan rápido como tu proveedor y hace exactamente lo que pulsas. Una fila de herramientas sobre la que está abierta permite pasar de una a otra con un toque —en el móvil se desplaza de lado— y la sección se abre en la primera herramienta lista. Tus SMS son también una herramienta de esta fila, justo después del correo, cuando tu instancia los ofrece. Tus recordatorios también están ahí, justo después de las tareas. En una pantalla grande, arrastra la línea entre dos paneles para ensanchar uno, o haz doble clic en ella para devolverle su ancho; este dispositivo lo recuerda. <strong>Actualizar</strong> vuelve a leer una herramienta, y volver a la página después de un rato lo hace por sí solo. La píldora de la herramienta abierta indica de qué servicio se trata, y en el ordenador <strong>?</strong> lista sus atajos de teclado, que puedes desactivar ahí. <strong>Preguntar a LIA</strong>, en un mensaje, un evento, una tarea, un contacto o un archivo, abre el chat sobre él, listo para tus palabras: nada sale hasta que lo envías. <strong>Ctrl+K</strong>, o la lupa junto a la fila de herramientas, busca a la vez en tu correo, tus calendarios, tus contactos y tus archivos: cada herramienta muestra sus primeros resultados y dice si no ha podido responder."
+            "answer": "<strong>Herramientas</strong>, en la cabecera, abre directamente tus servicios conectados para que los consultes y actúes sobre ellos <strong>tú mismo</strong>, como en la aplicación de tu proveedor. No interviene ningún modelo: no cuesta ni tokens ni euros, responde tan rápido como tu proveedor y hace exactamente lo que pulsas. Una fila de herramientas sobre la que está abierta permite pasar de una a otra con un toque —en el móvil se desplaza de lado— y la sección se abre en la primera herramienta lista. Tus SMS son también una herramienta de esta fila, justo después del correo, cuando tu instancia los ofrece. Tus recordatorios también están ahí, justo después de las tareas. En una pantalla grande, arrastra la línea entre dos paneles para ensanchar uno, o haz doble clic en ella para devolverle su ancho; este dispositivo lo recuerda. <strong>Actualizar</strong> vuelve a leer una herramienta, y volver a la página después de un rato lo hace por sí solo. La píldora de la herramienta abierta indica de qué servicio se trata, y en el ordenador <strong>?</strong> lista sus atajos de teclado, que puedes desactivar ahí. <strong>Preguntar a LIA</strong>, en un mensaje, un evento, una tarea, un contacto o un archivo, abre el chat sobre él, listo para tus palabras: nada sale hasta que lo envías. <strong>Ctrl+K</strong>, o la lupa junto a la fila de herramientas, busca a la vez en tu correo, tus calendarios, tus contactos y tus archivos: cada herramienta muestra sus primeros resultados y dice si no ha podido responder. Cada búsqueda de Herramientas empieza cuando pulsas Intro; en el móvil, el teclado muestra su tecla de búsqueda."
           },
           "q2": {
             "question": "¿Por qué una herramienta aparece en «Por conectar»?",
@@ -15277,7 +15301,7 @@
           },
           "q4": {
             "question": "¿Qué puedo hacer con mi correo y mi agenda?",
-            "answer": "<strong>Correo</strong>: recorrer tus carpetas (y tus etiquetas con Gmail), buscar, leer un mensaje como texto o con su diseño original —mostrado en un marco aislado donde nada se ejecuta, con los enlaces abriéndose en una pestaña nueva y las imágenes remotas esperando tu clic, que le dice al remitente que lo abriste—, marcar como leído o no leído, enviar a la papelera, etiquetar (Gmail), escribir, responder, reenviar con tus propios archivos adjuntos, guardar borradores, también de respuestas y reenvíos, y, con Gmail u Outlook, ajustar tu respuesta automática y tus filtros.<br><br><strong>Agenda</strong>: Agenda, Día, Semana o Mes, cada calendario visible u oculto, eventos creados, modificados y eliminados —también de todo el día y con videollamada si tu proveedor la admite—. En una serie que se repite, un cambio solo afecta a esa ocurrencia, salvo que elijas toda la serie; con iCloud siempre afecta a la serie, y la pantalla lo dice. En los destinatarios de un mensaje y los invitados de un evento, escribir un nombre sugiere las direcciones de tus contactos. Las direcciones del texto de un mensaje y de tus notas se abren con un clic, un filtro se elimina aquí, y un evento nuevo va al calendario predeterminado de las preferencias de tu conector. La fila de un mensaje tiene sus propias acciones, Mayús marca todo un rango, y en el ordenador se abre el mensaje siguiente tras enviar uno a la papelera. En una pantalla grande, el lector siempre muestra un mensaje, el primero de la lista hasta que abres otro, y sigue sin leer hasta que lo abres tú. El mensaje que escribes queda junto al correo, que puedes seguir leyendo, y <strong>Enviar</strong> espera unos segundos para que puedas recuperarlo. Un mensaje puede convertirse en tarea o evento, y su remitente en contacto. En las vistas <strong>Día</strong> y <strong>Semana</strong>, una línea marca la hora, un clic en un hueco vacío crea ahí un evento, y en el ordenador un evento se mueve arrastrándolo y se alarga por su borde inferior. Si tiene invitados, el editor se abre con la nueva hora y nada sale hasta que guardas. <strong>Agenda</strong> lista los próximos treinta días, una videollamada se abre desde el propio evento, un evento se puede duplicar, y en el teléfono <strong>Mes</strong> muestra los días con sus puntos y debajo los eventos del día elegido. Las imágenes que un mensaje lleva dentro se muestran solas; solo las que trae de otro sitio esperan tu clic. Un adjunto se abre en una ventana de la página, y el texto de un mensaje se imprime desde su menú. Cuando una lista de correo dice cómo salir de ella, <strong>Darse de baja</strong> aparece bajo el remitente: un clic tras una pregunta si la lista lo promete, si no su propia página o un mensaje para enviar.<br><br><strong>Ordenar tu correo</strong>: archivar, mover a una carpeta (desde el menú, o arrastrando una fila al panel de carpetas en un ordenador), destacar, marcar como spam o no, restaurar desde la papelera; <strong>Deshacer</strong> en el aviso lo devuelve. Outlook e iCloud también eliminan definitivamente y vacían la papelera, tras una confirmación, y gestionan tus carpetas; Gmail elimina por sí mismo lo que queda en su papelera al cabo de 30 días. La bandeja de entrada muestra sus mensajes sin leer en la pastilla de Correo, y cada carpeta los suyos.<br><br><strong>Tu calendario</strong>: responder a una invitación desde el evento (aceptar, quizás, rechazar: se informa al organizador), buscar tus eventos, añadir una videollamada a un evento que no la tiene, poner un recordatorio, mostrar el tiempo como libre, mantener un evento privado, elegir su zona horaria, enviarlo a otro calendario (en Outlook e iCloud, un evento con invitados o de una serie se queda donde está), crear, renombrar y eliminar tus propios calendarios, y ver tus tareas con fecha en su día.<br><br><strong>Escribir</strong>: adjunta un archivo de tu dispositivo con el botón o soltándolo sobre el mensaje, también en una respuesta y un reenvío. Una respuesta muestra a quién llega, y puedes cambiar sus destinatarios y copias. Un mensaje nuevo se guarda solo cuando dejas de escribir; una respuesta o un reenvío se guarda con <strong>Borrador</strong>, dentro de su conversación, para terminarlo desde tus borradores. Un borrador conserva sus archivos. <strong>Formato</strong> añade negrita, cursiva, listas y enlaces; lo que pegas llega como texto simple. Tu <strong>firma</strong>, en los ajustes del buzón, cierra tus mensajes y los que LIA prepara para ti, donde la lees en la tarjeta. Con Gmail, elige la dirección de envío cuando tu buzón tiene varias. Un mensaje muestra su <strong>conversación</strong> encima del texto, y la lista puede agrupar cada conversación en una línea. Un evento puede repetirse, y un cambio o una eliminación puede afectar a toda la serie. Una conexión de Outlook anterior a estos ajustes pide reconectarse una vez."
+            "answer": "<strong>Correo</strong>: recorrer tus carpetas (y tus etiquetas con Gmail), buscar, leer un mensaje como texto o con su diseño original —mostrado en un marco aislado donde nada se ejecuta, con los enlaces abriéndose en una pestaña nueva y las imágenes remotas esperando tu clic, que le dice al remitente que lo abriste—, marcar como leído o no leído, enviar a la papelera, etiquetar (Gmail), escribir, responder, reenviar con tus propios archivos adjuntos, guardar borradores, también de respuestas y reenvíos, y, con Gmail u Outlook, ajustar tu respuesta automática y tus filtros.<br><br><strong>Agenda</strong>: Agenda, Día, Semana o Mes, cada calendario visible u oculto, eventos creados, modificados y eliminados —también de todo el día y con videollamada si tu proveedor la admite—. En una serie que se repite, un cambio solo afecta a esa ocurrencia, salvo que elijas toda la serie; con iCloud siempre afecta a la serie, y la pantalla lo dice. En los destinatarios de un mensaje y los invitados de un evento, escribir un nombre sugiere las direcciones de tus contactos. Las direcciones del texto de un mensaje y de tus notas se abren con un clic, un filtro se elimina aquí, y un evento nuevo va al calendario predeterminado de las preferencias de tu conector. La fila de un mensaje tiene sus propias acciones, Mayús marca todo un rango, y en el ordenador se abre el mensaje siguiente tras enviar uno a la papelera. En una pantalla grande, el lector siempre muestra un mensaje, el primero de la lista hasta que abres otro, y sigue sin leer hasta que lo abres tú. El mensaje que escribes queda junto al correo, que puedes seguir leyendo, y <strong>Enviar</strong> espera unos segundos para que puedas recuperarlo. Un mensaje puede convertirse en tarea o evento, y su remitente en contacto. En las vistas <strong>Día</strong> y <strong>Semana</strong>, que se abren en hoy y en la hora actual y mantienen sus horas a la vista por mucho que te desplaces, una línea marca la hora, un clic en un hueco vacío crea ahí un evento, y en el ordenador un evento se mueve arrastrándolo y se alarga por su borde inferior. Si tiene invitados, el editor se abre con la nueva hora y nada sale hasta que guardas. <strong>Agenda</strong> lista los próximos treinta días, una videollamada se abre desde el propio evento, un evento se puede duplicar, y en el teléfono <strong>Mes</strong> muestra los días con sus puntos y debajo los eventos del día elegido. Las imágenes que un mensaje lleva dentro se muestran solas; solo las que trae de otro sitio esperan tu clic. Un adjunto se abre en una ventana de la página, y el texto de un mensaje se imprime desde su menú. Cuando una lista de correo dice cómo salir de ella, <strong>Darse de baja</strong> aparece bajo el remitente: un clic tras una pregunta si la lista lo promete, si no su propia página o un mensaje para enviar.<br><br><strong>Ordenar tu correo</strong>: archivar, mover a una carpeta (desde el menú, o arrastrando una fila al panel de carpetas en un ordenador), destacar, marcar como spam o no, restaurar desde la papelera; <strong>Deshacer</strong> en el aviso lo devuelve. Outlook e iCloud también eliminan definitivamente y vacían la papelera, tras una confirmación, y gestionan tus carpetas; Gmail elimina por sí mismo lo que queda en su papelera al cabo de 30 días. La bandeja de entrada muestra sus mensajes sin leer en la pastilla de Correo, y cada carpeta los suyos.<br><br><strong>Tu calendario</strong>: responder a una invitación desde el evento (aceptar, quizás, rechazar: se informa al organizador), buscar tus eventos, añadir una videollamada a un evento que no la tiene, poner un recordatorio, mostrar el tiempo como libre, mantener un evento privado, elegir su zona horaria, enviarlo a otro calendario (en Outlook e iCloud, un evento con invitados o de una serie se queda donde está), crear, renombrar y eliminar tus propios calendarios, y ver tus tareas con fecha en su día.<br><br><strong>Escribir</strong>: adjunta un archivo de tu dispositivo con el botón o soltándolo sobre el mensaje, también en una respuesta y un reenvío. Una respuesta muestra a quién llega, y puedes cambiar sus destinatarios y copias. Un mensaje nuevo se guarda solo cuando dejas de escribir; una respuesta o un reenvío se guarda con <strong>Borrador</strong>, dentro de su conversación, para terminarlo desde tus borradores. Un borrador conserva sus archivos. <strong>Formato</strong> añade negrita, cursiva, listas y enlaces; lo que pegas llega como texto simple. Tu <strong>firma</strong>, en los ajustes del buzón, cierra tus mensajes y los que LIA prepara para ti, donde la lees en la tarjeta. Con Gmail, elige la dirección de envío cuando tu buzón tiene varias. Un mensaje muestra su <strong>conversación</strong> encima del texto, y la lista puede agrupar cada conversación en una línea. Un evento puede repetirse, y un cambio o una eliminación puede afectar a toda la serie. Una conexión de Outlook anterior a estos ajustes pide reconectarse una vez."
           },
           "q5": {
             "question": "¿Y mis tareas, contactos, archivos y luces?",
@@ -15322,6 +15346,10 @@
           "q15": {
             "question": "¿Por qué veo el tiempo en mi calendario?",
             "answer": "En <strong>Herramientas › Calendario</strong>, las vistas <strong>Día</strong> y <strong>Semana</strong> muestran sobre cada día, a partir de hoy, una pequeña línea: el tiempo previsto, la temperatura mínima y la máxima, y la probabilidad de lluvia cuando la hay. En el teléfono, la vista Día la coloca sobre el nombre del día. Al pasar el puntero se muestran el lugar y el tiempo en palabras. Es el tiempo de la página <strong>Tiempo</strong>: tu posición reciente cuando la compartes, si no tu domicilio, y la previsión de Google a diez días; los días pasados y los siguientes no la tienen. No aparece nada si no se conoce ningún lugar o si tu instancia no ofrece el tiempo. Es la única lectura de las Herramientas que hace la propia LIA: se contabiliza en tu consumo y se inscribe en sus registros como una lectura de la página Tiempo, como mucho una vez por visita al calendario, y de nuevo cuando actualizas."
+          },
+          "q16": {
+            "question": "¿Cómo borro un elemento de una lista de Herramientas en el móvil?",
+            "answer": "En una pantalla táctil, desliza el elemento hacia la izquierda o hacia la derecha: pasado un tercio de su ancho, la papelera crece; suelta para borrarlo. El gesto funciona en todas las listas de <strong>Herramientas</strong> salvo las luces: correos, borradores y el análisis de la bandeja (a la papelera; en la papelera, borrado definitivo tras una confirmación), eventos del calendario, contactos, archivos, tareas, recordatorios y SMS. Donde borrar pide una confirmación, el deslizamiento también la pide. Borrar sigue también en el menú <strong>⋮</strong> de la fila; en el móvil, cada tarea tiene ahora el suyo: completarla o reabrirla, borrarla o confiársela a LIA. En el móvil, un SMS de una lista se borra deslizándolo: su botón sigue ahí para el teclado y los lectores de pantalla."
           }
         }
       },
@@ -15488,7 +15516,7 @@
           },
           "q3": {
             "question": "¿Cómo funciona la escritura, y se guarda mi trabajo?",
-            "answer": "Escribes directamente en la página y <strong>el guardado es automático</strong>: unos segundos después de tu última pulsación, el estado indica «Guardado». <strong>Guardar ahora</strong> lo fuerza; cambiar de pestaña o seguir un enlace también guarda.<br><br><strong>✍️ Según el formato:</strong><br>• texto y Markdown: una barra de formato y <strong>Buscar y reemplazar</strong>; en Markdown, <strong>Esquema del documento</strong> lleva a cada título<br>• Word: una página de verdad, como en papel, con negrita, colores, títulos, listas, tablas e imágenes; el zoom se ajusta encima de la página, y <strong>Formato</strong> reúne también la inserción de una imagen o de una tabla y la orientación de las páginas<br>• Word, un enlace: <strong>Enlace</strong> en <strong>Formato</strong> convierte en enlace las palabras seleccionadas o escribe palabras enlazadas en el cursor; sobre un enlace, el mismo botón cambia su dirección o lo quita<br><br><strong>📱 En el móvil,</strong> una barra en la parte inferior de la pantalla lleva los botones <strong>Formato</strong> y <strong>LIA</strong>, y <strong>Insertar</strong> en Markdown: cada uno abre su panel en la parte superior, y el panel sigue abierto mientras seleccionas o te desplazas.<br><br><strong>⚠️ Si el guardado falla</strong> (conexión, un límite alcanzado, una versión más reciente abierta en otro lugar), tu borrador sigue en pantalla y el estado dice por qué: puedes reintentarlo o, si existe una versión más reciente, verla y quedarte con ella. Si sales de la página en ese momento, una pregunta te pide confirmación."
+            "answer": "Escribes directamente en la página y <strong>el guardado es automático</strong>: unos segundos después de tu última pulsación, el estado indica «Guardado». <strong>Guardar ahora</strong> lo fuerza; cambiar de pestaña o seguir un enlace también guarda.<br><br><strong>✍️ Según el formato:</strong><br>• texto y Markdown: una barra de formato y <strong>Buscar y reemplazar</strong>; en Markdown, <strong>Esquema del documento</strong> lleva a cada título<br>• Word: una página de verdad, como en papel, con negrita, colores, títulos, listas, tablas e imágenes; el zoom se ajusta encima de la página, y <strong>Formato</strong> reúne también la inserción de una imagen o de una tabla y la orientación de las páginas<br>• Word, un enlace: <strong>Enlace</strong> en <strong>Formato</strong> convierte en enlace las palabras seleccionadas o escribe palabras enlazadas en el cursor; sobre un enlace, el mismo botón cambia su dirección o lo quita<br><br><strong>📱 En el móvil,</strong> una barra en la parte inferior de la pantalla lleva los botones <strong>Formato</strong> y <strong>LIA</strong>, y <strong>Insertar</strong> en Markdown: cada uno abre su panel en la parte superior, y el panel sigue abierto mientras seleccionas o te desplazas. En un documento Word, <strong>Formato</strong> ordena sus comandos en filas de botones del mismo tamaño a lo ancho del panel — el texto, el párrafo y luego las inserciones, centradas —, sin títulos que quiten altura. En un ordenador, <strong>Contenido</strong> y el estado del guardado se leen juntos al principio de la fila del zoom.<br><br><strong>⚠️ Si el guardado falla</strong> (conexión, un límite alcanzado, una versión más reciente abierta en otro lugar), tu borrador sigue en pantalla y el estado dice por qué: puedes reintentarlo o, si existe una versión más reciente, verla y quedarte con ella. Si sales de la página en ese momento, una pregunta te pide confirmación."
           },
           "q4": {
             "question": "¿Qué puede hacer LIA con mi documento?",
@@ -16134,6 +16162,14 @@
       "camera_witness": {
         "title": "Una cámara que dice que está encendida",
         "desc": "En una sesión Live, la cámara está apagada en cada inicio. Encendida, una vista previa y un punto rojo siguen a la vista, y se apaga sola cuando la sesión se duerme, cuando sales de la página o cuando se corta la conexión."
+      },
+      "slide_to_delete": {
+        "title": "Deslizar para borrar",
+        "desc": "En una pantalla táctil, desliza un correo, una tarea o un archivo a un lado y se va: pasado un tercio de la fila, la papelera crece, y un borrado que pide confirmación la sigue pidiendo. La misma acción sigue en el menú de la fila, en todas las listas de Herramientas salvo las luces."
+      },
+      "week_opens_now": {
+        "title": "Tu semana se abre en el ahora",
+        "desc": "Las vistas Día y Semana se abren en hoy y en la hora actual, y vuelven a ellas cuando regresas a hoy. Por mucho que la semana de un móvil se desplace de lado, las horas siguen fijadas en su borde."
       }
     },
     "scenes": {
@@ -16614,6 +16650,16 @@
         "show": "Mostrar mi cámara a LIA",
         "sees": "LIA ve tu cámara",
         "asleep": "En espera — cámara apagada"
+      },
+      "slide_to_delete": {
+        "quote": "Presupuesto por enviar",
+        "newsletter": "Boletín semanal",
+        "lunch": "Comida del viernes",
+        "trashed": "Movido a la papelera"
+      },
+      "week_opens_now": {
+        "today": "Hoy",
+        "now": "Ahora"
       }
     },
     "craft": {
@@ -17633,7 +17679,7 @@
       "title_line2_highlight": "LIA",
       "title_line2_after": " sigue el hilo.",
       "title_line3": "Tú decides.",
-      "subtitle_top": "Tu asistente personal de IA de código abierto y autoalojable.",
+      "subtitle_top": "Tu asistente personal de IA gratuito, de código abierto y autoalojable.",
       "subtitle_line1": "Prepara tus conversaciones. Escucha tu día. Organízate con tus personas cercanas.",
       "subtitle_line2": "Tus fuentes, tu memoria y tus compromisos se conectan para ayudarte a avanzar.",
       "subtitle_line3": "En una aplicación web, con aprobación para las acciones sensibles.",
@@ -17652,8 +17698,6 @@
       "proof_accounts": "Un servidor, cuentas independientes",
       "proof_control": "Tú apruebas las acciones sensibles",
       "home_cta_primary": "Crear mi cuenta",
-      "home_access_note": "Registro por correo electrónico: confirmas tu dirección y luego el administrador activa tu cuenta (automáticamente en una instancia de demostración).",
-      "home_code_link": "El código y la guía de instalación",
       "home_cta_demo": "Ver LIA en acción",
       "home_cta_presentation": "Presentación"
     },
@@ -18105,7 +18149,7 @@
       },
       "workbench": {
         "title": "Herramientas: tus servicios, de tu mano",
-        "description": "Abre Herramientas cuando prefieras hacerlo tú. Tu correo se ordena en Gmail, Outlook e iCloud, con un instante para recuperar un mensaje. Tus calendarios responden a invitaciones y repiten eventos en los tres proveedores, tus tareas se reúnen en Hoy, Vencidas y Próximas, tus contactos conservan su foto, sus grupos y su vCard. Tus archivos viven en Google Drive u OneDrive, y un PDF, un Word o una hoja de cálculo se leen en la página. Tus SMS siguen al correo y tus recordatorios a las tareas, guardados por LIA. Ctrl+K busca en todo y dice lo que no pudo alcanzar. A mano no se llama a ninguna IA, y lo que haces es tuyo, fuera de los registros de LIA. Las estrellas amarillas le piden a LIA que resuma, redacte, traduzca o rellene un formulario: un clic, una propuesta que revisar, el coste a la vista. Casi todo se puede pedir también en conversación, con una tarjeta en cuanto afecta a otra persona."
+        "description": "Abre Herramientas cuando prefieras hacerlo tú. Tu correo se ordena en Gmail, Outlook e iCloud, con un instante para recuperar un mensaje. Tus calendarios responden a invitaciones y repiten eventos en los tres proveedores, tus tareas se reúnen en Hoy, Vencidas y Próximas, tus contactos conservan su foto, sus grupos y su vCard. Tus archivos viven en Google Drive u OneDrive, y un PDF, un Word o una hoja de cálculo se leen en la página. Tus SMS siguen al correo y tus recordatorios a las tareas, guardados por LIA. Ctrl+K busca en todo y dice lo que no pudo alcanzar; en una pantalla táctil, un dedo desliza una fila a un lado para borrarla. A mano no se llama a ninguna IA, y lo que haces es tuyo, fuera de los registros de LIA. Las estrellas amarillas le piden a LIA que resuma, redacte, traduzca o rellene un formulario: un clic, una propuesta que revisar, el coste a la vista. Casi todo se puede pedir también en conversación, con una tarjeta en cuanto afecta a otra persona."
       },
       "tools_mail": {
         "title": "Correo: ordenar, escribir, recuperar",
@@ -18153,7 +18197,7 @@
       },
       "media_cinema": {
         "title": "Las películas en cartelera, en tu idioma",
-        "description": "En cartelera, estrenos de la semana, siguen en cartelera, mejor valoradas o joyas ocultas: las películas vienen de TMDB con su sinopsis, géneros, duración, valoración, reparto y tráiler, en tu idioma cuando existe, y una sinopsis que solo existe en otro idioma lo dice. Filtra por género y por origen, un país o una región del mundo. Cuatro botones de IA, usados solo cuando haces clic, sugieren tu noche, entienden una petición con tus palabras, explican por qué ver una película o traducen una descripción."
+        "description": "En cartelera, estrenos de la semana, siguen en cartelera, mejor valoradas o joyas ocultas: las películas vienen de TMDB con su sinopsis, géneros, duración, valoración, reparto y tráiler, en tu idioma cuando existe, y una sinopsis que solo existe en otro idioma lo dice. Filtra por género y por origen, un país o una región del mundo. Cuatro botones de IA, usados solo cuando haces clic, sugieren tu noche, entienden una petición con tus palabras, explican por qué ver una película a partir de lo que dicen de ella los sitios especializados, o traducen una descripción."
       },
       "media_watchlist": {
         "title": "Tus listas de películas y series",
@@ -18165,7 +18209,7 @@
       },
       "news_ai": {
         "title": "LIA lee la actualidad contigo",
-        "description": "Lo esencial de las últimas 24 horas, una línea por punto junto al artículo que cita; los acontecimientos que cuentan varias de tus fuentes, para compararlos; un balance de la página que lees. En un artículo, En breve conserva los hechos y las cifras, Explicar hace comprender el tema desde tres ángulos de búsqueda en la web, y Hacer una pregunta responde a partir del texto. Cada respuesta cita sus pasajes, y el coste del día de cada función aparece al pie de la página, con su interruptor."
+        "description": "Lo esencial de las últimas 24 horas, una línea por punto junto al artículo que cita; los acontecimientos que cuentan varias de tus fuentes, para compararlos; un balance de la página que lees. En un artículo, En breve conserva los hechos y las cifras, Explicar da el contexto ángulo por ángulo, descifra la información con una lectura entre líneas y traza sus perspectivas, desde cuatro ángulos de búsqueda en la web, y Hacer una pregunta responde a partir del texto. Cada respuesta cita sus pasajes, y el coste del día de cada función aparece al pie de la página, con su interruptor."
       },
       "weather": {
         "title": "Tiempo: donde estás, solo lo importante",
@@ -18177,7 +18221,7 @@
       },
       "news_factcheck": {
         "title": "Los hechos de un artículo, verificados",
-        "description": "Verificar los hechos identifica las afirmaciones verificables de un artículo, consulta de dos a cuatro fuentes de referencia del ámbito de cada una entre veinticuatro declaradas, lee las páginas más cercanas y da a cada afirmación uno de seis veredictos con sus pruebas, su contexto, un nivel de confianza y lo que queda por verificar. Las reglas son del código, no del modelo: nada se declara confirmado o falso sin una fuente primaria o dos fuentes independientes."
+        "description": "Verificar los hechos identifica las afirmaciones verificables de un artículo, consulta de dos a cuatro fuentes de referencia del ámbito de cada una entre veinticuatro declaradas, lee las páginas más cercanas y da a cada afirmación uno de seis veredictos con sus pruebas, su contexto, un nivel de confianza y lo que queda por verificar. Las reglas son del código, no del modelo: nada se declara confirmado o falso sin una fuente primaria o dos fuentes independientes. Cuando una afirmación es falsa o imprecisa, da la información exacta que dicen las fuentes; aparta las opiniones, las afirmaciones sin fuente, las formulaciones sesgadas y los intentos de influencia."
       },
       "media_stream": {
         "title": "Stream: las plataformas de tu país",
@@ -18482,8 +18526,7 @@
         "maps": "Google Maps · consulta una ubicación con su mapa y dirección.",
         "routes": "Rutas · consulta un itinerario a pie con su mapa, distancia y duración.",
         "avatar_picker": "Selector de avatares · explora los estilos de compañeros y elige la apariencia de LIA.",
-        "meetings_list": "Lista de reuniones · consulta grabaciones e informes con sus estados de procesamiento.",
-        "world": "El mundo de LIA · casa y jardín compartidos, avatar y compañero."
+        "meetings_list": "Lista de reuniones · consulta grabaciones e informes con sus estados de procesamiento."
       }
     },
     "presentation": {
@@ -18549,6 +18592,7 @@
       "backstage_label": "Entre bastidores",
       "catalog_label": "Todo lo que LIA sabe hacer aquí",
       "how_prefix": "Bajo el capó:",
+      "illustration_alt": "Infografía: {{title}}",
       "c1": {
         "bubble": "El presupuesto ha cambiado. El correo explica por qué. El acta recoge lo que se acordó.",
         "title": "Antes, durante y después de tus conversaciones.",
@@ -19695,142 +19739,9 @@
       "title": "Empieza por lo que de verdad te sería útil.",
       "subtitle": "Un proyecto que preparar, un día que organizar, un asistente que alojar: explora LIA y elige el recorrido que te encaje.",
       "button": "Crear mi cuenta",
-      "note_beta": "Registro por correo electrónico: confirmas tu dirección y luego el administrador activa tu cuenta (automáticamente en una instancia de demostración). Los servicios opcionales dependen de tu configuración.",
+      "note_beta": "Los servicios opcionales dependen de tu configuración.",
       "philosophy_link": "O descubre antes nuestra filosofía",
       "install_link": "O instalar mi propio LIA"
-    },
-    "home_product_demo": {
-      "meta_description": "Seis situaciones de un mismo día a día: el proyecto de Claire, tu Radio, un compromiso con Marc, una llamada, una reunión y una cena con Sarah.",
-      "example": "Ejemplo ficticio",
-      "context": "LIA reúne el contexto útil",
-      "illustrative": "Escenario ilustrativo: personas, datos y resultados ficticios.",
-      "sources": {
-        "space": "Tus documentos",
-        "mail": "Tus correos",
-        "meeting": "Tu reunión",
-        "calendar": "Tu calendario",
-        "commitment": "Tus compromisos",
-        "news": "La actualidad",
-        "routine": "Tu rutina",
-        "project": "Tu proyecto",
-        "preferences": "Tus preferencias",
-        "approval": "Tu aprobación",
-        "web": "La web",
-        "comparison": "Las búsquedas",
-        "peer": "LIA conectada",
-        "scope": "Acceso aceptado",
-        "transcript": "La transcripción",
-        "notes": "Notas para revisar"
-      },
-      "scenes": {
-        "decision": {
-          "title": "El proyecto de Claire",
-          "summary": "Los documentos, el último correo y la reunión ayudan a tomar una misma decisión.",
-          "request": "Prepara mi reunión sobre Atlas con Claire. La ficha indica 240 € y su último correo 270 €: ¿qué hay que confirmar?",
-          "source_1": "Ficha de Atlas · 240 €",
-          "source_2": "Último correo · 270 €",
-          "source_3": "Descuento · pasaje incierto",
-          "result_title": "Tu encuentro con Claire está preparado",
-          "result_1": "240 €",
-          "result_2": "270 €",
-          "result_3": "Dos preguntas listas para Claire: «¿Qué tarifa se aplica a Atlas, 240 € o 270 €? ¿Está confirmado el descuento mencionado en la reunión?»",
-          "evidence_1": "Ficha del proyecto",
-          "evidence_2": "Último correo de Claire",
-          "guardrail": "La diferencia está pendiente de verificar; no se elige ningún precio ni se envía ningún mensaje."
-        },
-        "day": {
-          "title": "Mi Radio",
-          "summary": "Un programa une tu día a día y los temas que te interesan.",
-          "request": "Desde mi panel elijo un programa personal y noticias del mundo: Atlas, mis compromisos, movilidad y cultura.",
-          "source_1": "Programa personal + mundo",
-          "source_2": "Claire y el compromiso con Marc",
-          "source_3": "Movilidad y cultura · fuentes elegidas",
-          "result_title": "El guion de tu programa",
-          "result_1": "Atlas: confirmar el precio de Claire",
-          "result_2": "Marc: comité a las 14:00, compromiso inicial a las 15:00",
-          "result_3": "Después: noticias de movilidad y cultura con sus artículos de origen",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Programa ficticio, aquí sin audio. En la aplicación, LIA solo lee las fuentes personales que has autorizado."
-        },
-        "watch": {
-          "title": "Mi compromiso",
-          "summary": "Un nuevo correo se relaciona con lo que habías prometido.",
-          "request": "Una rutina ya configurada revisa los nuevos correos de Marc sobre el comité Atlas.",
-          "source_1": "Compromiso inicial · 15:00",
-          "source_2": "Marc adelanta el comité a las 14:00",
-          "source_3": "Seguimiento configurado · nuevos correos",
-          "result_title": "El cambio y una respuesta para revisar",
-          "result_1": "Comité adelantado a las 14:00",
-          "result_2": "Tu compromiso era para las 15:00. Comprueba el nuevo horario antes de prometer otro plazo.",
-          "result_3": "Borrador sin enviar: «Hola, Marc. He anotado que el comité será a las 14:00. Mi compromiso inicial era para las 15:00. ¿Qué elementos necesitas para esta reunión?»",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Vigilancia activada a petición tuya, con la frecuencia de la instancia; la señal no decide por ti."
-        },
-        "call": {
-          "title": "Una llamada",
-          "summary": "Una llamada preparada con tus condiciones, aprobada por ti y resumida al terminar.",
-          "request": "Llama al restaurante Les Jardins para pedir una mesa para dos el jueves a las 20:00, al aire libre si es posible.",
-          "source_1": "Libre desde las 19 h",
-          "source_2": "Dos · terraza",
-          "source_3": "Antes de llamar",
-          "result_title": "Una propuesta concreta antes de llamar",
-          "result_1": "Jueves · 20 h",
-          "result_2": "2 personas",
-          "result_3": "Pedir una mesa para dos el jueves a las 20:00, al aire libre si está disponible. No aceptar otro horario sin consultarme.",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "La llamada solo empieza después de tu confirmación, si la telefonía está configurada.",
-          "arg_when": "Cuándo",
-          "arg_party": "Personas",
-          "arg_goal": "Objetivo",
-          "arg_callee": "Destinatario",
-          "arg_phone": "Teléfono",
-          "preview_html": "<div class=\"lia-card lia-draft\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--indigo\"><span style=\"font-size:var(--lia-text-lg)\">📞</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__title\">Les Jardins (Demo)</div></div></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Interlocutor</strong>: Les Jardins (Demo)</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Teléfono</strong>: +1 202 555 0100</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">info</span><span><strong>Objetivo</strong>: Pedir una mesa para dos el jueves a las 20:00, al aire libre si está disponible. No aceptar otro horario sin consultarme.</span></div></div>"
-        },
-        "research": {
-          "title": "Mi reunión",
-          "summary": "Un acta recoge decisiones, acciones y pasajes por verificar.",
-          "request": "Prepara el acta de mi reunión de Atlas con Claire a partir de la transcripción. Mantén visible el pasaje incierto sobre el descuento.",
-          "source_1": "Reunión de Atlas · Claire",
-          "source_2": "Precio citado · 270 €",
-          "source_3": "Descuento · formulación incierta",
-          "result_title": "Un acta que puedes corregir",
-          "result_1": "Continuar la comparación con el precio citado de 270 €, sin aprobación definitiva.",
-          "result_2": "Aclarar las condiciones del descuento con Claire.",
-          "result_3": "El pasaje sobre el descuento sigue siendo incierto: revisar la transcripción y corregir el acta.",
-          "evidence_1": "Fuentes consultadas",
-          "evidence_2": "Requisitos del proyecto",
-          "guardrail": "Resumen ficticio para revisar; aquí no se crean tareas, índices ni adjuntos."
-        },
-        "relay": {
-          "title": "Una cena con Sarah",
-          "summary": "Las disponibilidades que cada uno acepta compartir permiten preparar una invitación.",
-          "request": "Busca un horario mañana por la noche para cenar con Sarah en Les Jardins. Prepara la invitación para que la revise.",
-          "source_1": "Sarah · conexión aceptada, misma instancia",
-          "source_2": "Solo disponibilidad autorizada",
-          "source_3": "Tu calendario · mañana a las 19:30 libre",
-          "result_title": "Tu invitación está lista para revisar",
-          "result_1": "Mañana · 19:30",
-          "result_2": "Tú y Sarah · libres en las franjas consultadas",
-          "result_3": "Borrador sin enviar: «Hola, Sarah. ¿Te viene bien mañana a las 19:30 en Les Jardins?» No se ha reservado ninguna mesa ni ningún espacio en el calendario.",
-          "evidence_1": "Horario común",
-          "evidence_2": "Disponibilidad compartida",
-          "guardrail": "Conexión aceptada en la misma instancia; sin acceso general a los datos de Sarah."
-        }
-      },
-      "card_details": "Abrir los detalles del proyecto",
-      "document_name": "Acta · proyecto Atlas",
-      "document_format": "Borrador para revisar y corregir · ejemplo ficticio",
-      "approval_hint": "Prueba a confirmar: esta demostración no hace ninguna llamada.",
-      "approval_confirmed": "Confirmación simulada. En la aplicación, la llamada podría empezar entonces; aquí no se ha ejecutado nada.",
-      "approval_cancelled": "Rechazo simulado: no se ha hecho ninguna llamada.",
-      "approval_reset": "Volver a revisar la propuesta",
-      "approval_edited": "Petición de cambio simulada. En la aplicación, LIA prepara un nuevo borrador; aquí la vista previa sigue siendo ficticia y no se hace ninguna llamada.",
-      "meeting_decisions": "Decisión pendiente",
-      "meeting_actions": "Acción recogida",
-      "meeting_uncertainty": "Pasaje por verificar"
     },
     "home_feature_descriptions": {
       "meetings": "Graba una reunión desde la aplicación, elige el formato del acta y luego revisa el acta estructurada que preparan los motores configurados. Corrige las decisiones y las tareas mencionadas, descarga un PDF para compartir o recíbelo por correo. Se supone que LIA señala las lagunas y las intervenciones sin atribuir: revisa el acta de todos modos. Una vez indexada el acta en tus conocimientos activados, LIA puede encontrarla en la conversación, y puedes localizar una decisión buscando en el documento completo. Se muestra el coste del procesamiento, y la disponibilidad depende de las capacidades y los servicios de la instancia.",
@@ -21277,7 +21188,7 @@
   "story": {
     "meta": {
       "title": "Story — Dirigir una IA que programa | LIA",
-      "description": "Cómo construí LIA: cerca del 100 % del código escrito por IA bajo mi dirección, 104.740 tests, 400 ADRs, una auditoría técnica de 7,9/10. El informe completo."
+      "description": "Cómo construí LIA: cerca del 100 % del código escrito por IA bajo mi dirección, 104.901 tests, 400 ADRs, una auditoría técnica de 7,9/10. El informe completo."
     },
     "breadcrumb": "Informe",
     "hero": {
@@ -24102,6 +24013,7 @@
     "empty": "No hay SMS en esta selección.",
     "by_day": "Por día",
     "by_sender": "Por remitente",
+    "views": "Agrupar los SMS",
     "erase_message": "Eliminar este SMS",
     "erase_sender": "Eliminar los SMS de este remitente",
     "erase_day": "Eliminar los SMS de este día",
@@ -25450,6 +25362,7 @@
       "new_subtask": "Nueva subtarea",
       "new_subtask_placeholder": "Añadir una subtarea…",
       "mark_done": "Completar",
+      "row_actions": "Acciones — {{title}}",
       "reopen_action": "Reabrir",
       "delete_task_title": "¿Eliminar «{{title}}»?",
       "delete_task_description": "La tarea se elimina en el proveedor. No se puede deshacer.",
@@ -25581,7 +25494,6 @@
       },
       "search_label": "Buscar en tu correo",
       "search_placeholder": "Buscar (p. ej., from:ana presupuesto)",
-      "search": "Buscar",
       "search_clear": "Borrar la búsqueda",
       "chip_unread": "No leídos",
       "chip_attachments": "Adjunto",
@@ -26228,7 +26140,6 @@
       "answer_note": "Se informa al organizador.",
       "answered": "Respuesta enviada al organizador",
       "search_label": "Buscar eventos",
-      "search_go": "Buscar",
       "search_clear": "Volver al calendario",
       "search_results": "Eventos encontrados",
       "search_none": "Ningún evento coincide, un año antes y después de hoy.",
@@ -26276,7 +26187,6 @@
       "new_contact": "Nuevo contacto",
       "search_label": "Buscar en los contactos",
       "search_placeholder": "Un nombre, una dirección, un número",
-      "search": "Buscar",
       "filter_label": "Mostrar",
       "all": "Todos mis contactos",
       "other": "Otros contactos (por correo)",
@@ -26415,7 +26325,6 @@
     "files": {
       "search_label": "Buscar en Drive",
       "search_placeholder": "Un nombre de archivo",
-      "search": "Buscar",
       "full_text": "Buscar también en el contenido",
       "results": "Resultados para «{{q}}» en todo Drive",
       "clear_search": "Volver a la carpeta",
@@ -26655,7 +26564,6 @@
       "title": "Buscar en tus herramientas",
       "description": "Tu correo, tus calendarios en torno a hoy, tus contactos y tus archivos por nombre.",
       "label": "Palabras que buscar",
-      "go": "Buscar",
       "done": "Búsqueda terminada",
       "none_here": "Nada encontrado aquí",
       "nowhere": "No se ha podido buscar en ninguna herramienta.",
@@ -27903,7 +27811,6 @@
       },
       "origin_unread_one": "No se ha podido leer el origen de {{count}} película: no está en esta selección.",
       "origin_unread_other": "No se ha podido leer el origen de {{count}} películas: no están en esta selección.",
-      "week": "Semana del {{start}} al {{end}}",
       "film": {
         "release": "Estreno el {{date}}",
         "release_limited": "Estreno limitado el {{date}}",
@@ -27942,7 +27849,6 @@
       "attribution": "Este producto usa TMDB y las API de TMDB, pero no está respaldado, certificado ni aprobado de ningún otro modo por TMDB.",
       "attribution_link": "TMDB, The Movie Database",
       "search_label": "Buscar una película",
-      "search_placeholder": "Título de la película…",
       "search_scope": "La búsqueda incluye todas las películas, más allá de la selección en cartelera.",
       "search_cut": "Se muestran {{shown}} de {{total}} resultados. Precisa el título para acotar la búsqueda.",
       "search_empty": "Ninguna película coincide con este título."
@@ -27989,7 +27895,19 @@
       },
       "why": {
         "ask": "¿Por qué verlo?",
-        "title": "Por qué verlo"
+        "title": "Por qué verlo",
+        "reception": "Lo que dice la crítica",
+        "anecdotes": "Anécdotas",
+        "behind_the_camera": "Detrás de la cámara",
+        "other_works": "Otras obras de {{name}} en TMDB",
+        "more_works_one": "y {{total}} más en TMDB",
+        "more_works_other": "y {{total}} más en TMDB",
+        "series": "serie",
+        "rating": "{{rating}}/10 en TMDB",
+        "tips": "Para sacarle partido",
+        "research_empty": "No se encontró ninguna página de un sitio especializado: este texto se basa en la ficha de la obra.",
+        "research_unavailable": "No se pudieron consultar los sitios especializados: este texto se basa en la ficha de la obra.",
+        "research_disabled": "Aquí no se ofrece búsqueda web: este texto se basa en la ficha de la obra."
       },
       "translate": {
         "ask": "Traducir al {{language}}",
@@ -28076,7 +27994,6 @@
       },
       "watchlist_empty": "Guarda una película o serie desde su cartel. Tu lista permanece aunque una oferta termine.",
       "search_label": "Buscar por título",
-      "search_placeholder": "Un título de película o serie",
       "search_close": "Cerrar resultados",
       "search_cut": "Ofertas verificadas para {{count}} títulos. Puede haber más títulos.",
       "detail_title": "Película o serie",
@@ -28364,6 +28281,10 @@
       "unsearchable": "Pendientes de traducción y excluidos de la búsqueda textual: {{count}}.",
       "language_pending": "Preparando esta vista en tu idioma.",
       "settings": "Ajustes de News",
+      "mark_all_read": "Marcar todo como leído",
+      "mark_all_read_done_one": "{{total}} artículo marcado como leído",
+      "mark_all_read_done_other": "{{total}} artículos marcados como leídos",
+      "mark_all_read_none": "Todo estaba ya leído.",
       "add_source": "Añadir una fuente",
       "no_saved_help": "Guarda un artículo con su marcador: su texto se queda aquí aunque salga del flujo.",
       "count_one": "{{total}} artículo · {{unread}} sin leer",
@@ -28378,7 +28299,8 @@
       "no_categories": "Aún no hay categorías favoritas",
       "no_categories_help": "Elige tus categorías en los ajustes de News: esta vista reunirá los artículos clasificados en ellas.",
       "choose_categories": "Elegir mis categorías",
-      "set_aside_show": "Mostrarlos",
+      "set_aside_show_one": "Mostrar {{total}} anuncio",
+      "set_aside_show_other": "Mostrar {{total}} anuncios",
       "unlabelled_one": "{{total}} artículo aún sin clasificar no puede aparecer aquí.",
       "unlabelled_other": "{{total}} artículos aún sin clasificar no pueden aparecer aquí.",
       "set_aside_one": "{{total}} anuncio apartado de esta selección.",
@@ -28527,9 +28449,9 @@
       "essentials_earlier_other": "Escrito hace más de {{count}} horas: nada más reciente por ahora.",
       "article_hint": "«En breve» solo conserva los hechos y las cifras. «Explicar» hace comprender el tema: su contexto, lo que dice el artículo y adónde puede llevar, con búsquedas web y lo que el modelo sabe por sí mismo.",
       "parts": {
-        "article": "Lo que dice el artículo",
+        "article": "La información",
         "context": "El contexto del tema",
-        "outlook": "Perspectivas y escenarios"
+        "outlook": "Perspectivas"
       },
       "web": {
         "pages": "Páginas web citadas",
@@ -28555,7 +28477,33 @@
         "knowledge": "Lo que el modelo sabe del tema",
         "knowledge_note": "Conocimientos propios del modelo, detenidos en su fecha de entrenamiento y no verificados aquí: frágiles para la actualidad reciente.",
         "scenario": "Escenarios que el modelo contempla",
-        "scenario_note": "Proyecciones del modelo: ni hechos ni previsiones con fuente."
+        "scenario_note": "Proyecciones del modelo: ni hechos ni previsiones con fuente.",
+        "between_lines": "Entre líneas, según el modelo",
+        "between_lines_note": "Una lectura del modelo: lo que el artículo da a entender sin decirlo. Una interpretación, no un hecho.",
+        "impact": "Posibles consecuencias, según el modelo",
+        "impact_note": "Proyecciones del modelo: ni hechos ni previsiones con fuentes.",
+        "to_watch": "Para seguir, según el modelo",
+        "to_watch_note": "Lo que el modelo considera útil seguir; las fechas que cita están por verificar.",
+        "expert_view": "La opinión del modelo",
+        "expert_view_note": "Una opinión argumentada del modelo: ni un hecho ni un consenso."
+      },
+      "explanation": {
+        "plain": "En pocas palabras",
+        "reported": "Lo que dice el artículo",
+        "decoding": "Claves"
+      },
+      "dimensions": {
+        "historical": "Historia",
+        "political": "Política",
+        "geopolitical": "Geopolítica",
+        "economic": "Economía",
+        "social": "Sociedad",
+        "technological": "Tecnología",
+        "scientific": "Ciencia",
+        "legal": "Derecho",
+        "environmental": "Medio ambiente",
+        "cultural": "Cultura",
+        "other": "Otros enfoques"
       }
     },
     "layout": {
@@ -28654,7 +28602,34 @@
         "unavailable": "La búsqueda web no ha respondido: no se ha podido verificar nada.",
         "empty": "Las fuentes de referencia consultadas no han devuelto nada sobre estas afirmaciones."
       },
-      "open_source": "Abrir la página de {{source}} (pestaña nueva)"
+      "open_source": "Abrir la página de {{source}} (pestaña nueva)",
+      "correction": "La información exacta",
+      "summary": {
+        "label": "Balance de la verificación",
+        "verified_one": "{{count}} hecho verificado",
+        "verified_other": "{{count}} hechos verificados",
+        "to_correct_one": "{{count}} por corregir",
+        "to_correct_other": "{{count}} por corregir",
+        "unverifiable_one": "{{count}} no verificable",
+        "unverifiable_other": "{{count}} no verificables",
+        "signals_one": "{{count}} pasaje para leer con cautela",
+        "signals_other": "{{count}} pasajes para leer con cautela"
+      },
+      "signals": {
+        "title": "Lo que el artículo afirma sin demostrarlo",
+        "intro": "Ni hechos verificados ni errores: pasajes para leer con distancia, detectados por LIA en las palabras del artículo.",
+        "withdrawn_one": "{{count}} pasaje descartado: sus palabras no están en el artículo.",
+        "withdrawn_other": "{{count}} pasajes descartados: sus palabras no están en el artículo.",
+        "cut_one": "Se dejó fuera {{count}} pasaje más: LIA muestra los {{shown}} más reveladores.",
+        "cut_other": "Se dejaron fuera {{count}} pasajes más: LIA muestra los {{shown}} más reveladores.",
+        "kinds": {
+          "opinion": "Opiniones y juicios",
+          "unsupported": "Afirmaciones sin fuente",
+          "loaded_wording": "Formulaciones sesgadas",
+          "influence": "Intentos de influencia",
+          "imprecision": "Imprecisiones"
+        }
+      }
     },
     "usage": {
       "note": "La traducción de artículos de otro idioma no tiene interruptor: la limita tu presupuesto diario de News.",

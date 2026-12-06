@@ -6,24 +6,21 @@ import {
   APPLICATION_VIEWS,
   CAPTURE_STAGE_DEFAULT_WIDTH,
   CAPTURE_THUMB_WIDTH,
-  CHAPTER_VIEWS,
   MONITORING_VIEWS,
   captureFileName,
   captureOriginalPath,
   captureStageSrcSet,
   captureVariantPath,
-  type ApplicationView,
   type CaptureCampaign,
 } from '@/lib/landing/captures';
 import homeProof from '../../../public/screenshots/manifest.json';
 import applicationProof from '../../../public/screenshots/proof/manifest.json';
 import extendedProof from '../../../public/screenshots/proof/extended-manifest.json';
 import monitoringProof from '../../../public/screenshots/proof/grafana-manifest.json';
-import worldProof from '../../../public/screenshots/proof/world-manifest.json';
 import toolsProof from '../../../public/screenshots/proof/tools-manifest.json';
 
 /**
- * Real application, World and Grafana views with fictional data.
+ * Real application and Grafana views with fictional data.
  * Each campaign records its own provenance.
  * The shared carousel provides navigation and full-screen inspection; the
  * views and their static variants are declared in `lib/landing/captures.ts`.
@@ -40,25 +37,13 @@ const CAPTURE_MANIFESTS: Record<CaptureCampaign, CaptureManifest> = {
   application: applicationProof,
   extended: extendedProof,
   monitoring: monitoringProof,
-  world: worldProof,
   tools: toolsProof,
 };
 
-export function ScreenshotsSection({
-  monitoring = false,
-  view,
-}: {
-  monitoring?: boolean;
-  /** A chapter can inspect its actual workflow without repeating the demo. */
-  view?: ApplicationView;
-}) {
+export function ScreenshotsSection({ monitoring = false }: { monitoring?: boolean }) {
   const { t } = useTranslation();
 
-  const views = monitoring
-    ? MONITORING_VIEWS
-    : view
-      ? [...APPLICATION_VIEWS, ...CHAPTER_VIEWS].filter(item => item.key === view)
-      : APPLICATION_VIEWS;
+  const views = monitoring ? MONITORING_VIEWS : APPLICATION_VIEWS;
   const slides: CarouselSlide[] = views.map(item => {
     const label = t(`landing.screenshots.proof.${item.key}`);
     const manifest = CAPTURE_MANIFESTS[item.campaign];

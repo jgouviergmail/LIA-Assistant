@@ -5,6 +5,142 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.1] - 2026-12-06
+
+**A finger tidies the Tools, and Media and News read before they explain.** On a touch screen, every
+list of the Tools but the lights deletes a row with a slide either way, a phone's task row gains its
+« ⋮ », every search asks on Enter, and the calendar's Day and Week views keep their hours in sight
+and open on today and now. Media's « Why watch it » no longer paraphrases a synopsis: it reads what
+specialised sites say of a work and its makers' careers on TMDB, every quotation checked against its
+page. News's « Explain » and « Check the facts » follow a method — the context by dimension, a
+decoding and a reading between the lines; opinions, loaded wording and attempts at influence
+flagged, and a correction given only on evidence. Relations shows a contact's photo, News marks a
+whole feed read in one press, the home page's chapters wear their own infographics in six languages,
+and the monitoring proofs are captured on white.
+
+### Added
+
+- 👆 **Slide to delete, in every list of the Tools** (ADR-369 amendment 2026-12-05 (b), ADR-208
+  amendment): a finger slides a row either way — never a mouse, whose clicks, text selection and
+  drags stay its own — and past a third of its width (128 px at most) the act is armed; released
+  there, the row leaves the way it went and runs the delete its « ⋮ » or its detail holds, asking
+  first wherever that act asks (`components/ui/swipe-row.tsx`). Mail (messages, drafts, the inbox
+  analysis), calendar (agenda, a phone's month, a search), contacts, files, tasks, reminders and the
+  SMS archive. A vertical travel stays the page's scroll, the click a slide ends on opens nothing, a
+  row whose act was refused or declined comes back, and the slide is a shortcut, never the only way:
+  the act stays named in the row's « ⋮ ». Not slid on purpose: the lights, the settings dialogs'
+  rules, and the lists that lead somewhere (folders, calendars, task lists).
+- ⋮ **A task's row has its « ⋮ » on a phone** (`TaskRowMenu`, `RowActions.phoneOnly`): mark it done
+  or reopen it, delete it, take it to LIA, without opening it, in a list and in a view; a view's task
+  is deleted in its own list, then the view is read again.
+- 🎬 **« Why watch it » compiles what is said of a work** (ADR-401 amendment 2026-12-05 (b)): three
+  searches — the work's reception, the anecdotes of its making, its director's career — through one
+  shared door (`connectors/public_search`, also News's: the person's Brave key, else the instance's
+  search), results kept only on sites declared in `prompts/v1/media_why_sites.txt` (critics, rating
+  aggregators, reference works), their pages read under robots.txt within
+  `MEDIA_AI_WHY_RESEARCH_SECONDS`; the makers read on TMDB (biography, the works they directed or
+  created, with their exact total). A point of reception or an anecdote is kept only when its page
+  was handed to the model and its quotation is found there (`core/quote_location`, moved out of News
+  to serve both); a kept answer is served first and costs nothing. The register files the search and
+  the pages read, a failure as failed, never as nothing.
+- 🧭 **« Explain » follows the owner's method** (ADR-402 amendment 2026-12-05 (p),
+  `cited_evidence_v4`): a fourth research angle (`analysis`), the context under one heading per
+  dimension (historical, political, economic, social, technological…, an unknown word repaired to
+  « other »), the information said plainly then decoded on the article's own words, the model's
+  reading between the lines framed as its own, and the outlook — impact, scenario, what to follow,
+  an expert's view — in a fixed reading order. An answer written before reads as it did.
+- 🔎 **« Check the facts » flags before it verifies** (ADR-402 amendment (p)): opinions, unsupported
+  claims, loaded wording, attempts at influence and imprecisions, each with the article's exact words
+  and why, kept only when those words are in the passage named; what lies beyond the bound is counted
+  and said (`signals_cut`). A verdict short of « confirmed » carries « the accurate information » only
+  while it rests on kept passages; the screen opens on a summary with its exact counts.
+- ✅ **« Mark all as read » in News** (ADR-402 amendment (o)): `POST /news/read-all` marks every
+  article the feed lists read at the revision it shows, in one statement under the owner's lock, and
+  says how many it marked; an article that arrives afterwards stays unread (proven on PostgreSQL).
+- 🖼️ **A contact's photo in Relations** (ADR-190 amendment 2026-12-05): `GET /relations/photo` serves
+  the photo the provider holds for the contact verified by name, never a lookalike's, `no-store` and
+  `nosniff`, with a rate budget of its own and no session held while it waits; the card's payload,
+  its cache and the prompts never carry it, and an unreadable image falls back to the initials.
+- 🎨 **The home page's chapters wear their infographics** (ADR-330 amendment 2026-12-05): one
+  infographic per chapter and per language, pre-generated as WebP at three widths
+  (`scripts/build-chapter-illustrations.mjs`, `public/landing/chapters/`, a manifest recording each
+  master's hash), served as plain images, never through the runtime optimizer.
+
+### Changed
+
+- ⌨️ **Every search of the Tools asks on Enter, with no button** (ADR-369 amendment (c)): the mailbox,
+  the calendar, the contacts, the drive, the files a mail attaches and the search across the tools;
+  a phone's keyboard shows its search key. The FAQ's search too: the field keeps what is typed, so a
+  keystroke no longer draws every question again.
+- 🗓️ **Day and Week keep their hours, and open on today and now** (ADR-369 amendment (d)): the hours
+  are pinned to the grid's left edge, the grid opens on today's column and the hour before « now »,
+  and comes back to both when the range holds today again.
+- 📱 **The Tools on a phone** (ADR-369 amendments 2026-12-05, (c), (e)): a mail row drawn like the inbox
+  analysis, its delete in its « ⋮ » and its three answers as glyphs at the foot, as above the
+  message; the calendar's views beside the search and its calendars a square of the header; « By day
+  » and « By sender » right of « Refresh names » on the SMS page; an SMS of a list erased by its
+  slide, its button kept for the keyboard and screen readers; « New SMS » and « New reminder » ending
+  their header row. A contact's face is a rounded square, in Relations and in the Tools.
+- 📰 **News reads as asked** (ADR-402 amendment (o)): the views as chips right above the search
+  (`components/ui/segmented.tsx`, shared with Media), « My categories » among them; LIA's readings
+  under the bar; the categories above the source; the ads set aside behind one « Show N ads »
+  button; on a phone a row is its words alone.
+- 🖼️ **A News picture never makes its row taller than its words** (ADR-402 amendment (q)): the image
+  is out of the flow, and an article's marks lie on a line of their own under the words.
+- 📌 **LIA's help beside an article stays in sight and scrolls on its own** (ADR-402 amendment (r)).
+- 🎞️ **Media** (ADR-401 amendments 2026-12-05, (c), (d)): « My genres » is a heart on the search's line,
+  a title is searched by Enter, the cinema no longer names its week, the query bar stays on one line
+  at every width, and a detail is the centred dialog on a phone too.
+- ✍️ **Writing on a phone** (ADR-398 amendments 2026-12-05): the Format panel lays its commands in
+  rows of equal cells and shows two lines of them, the rest a scroll away, so the text stays in sight
+  above the keyboard; on a computer, a Word document's name and saving state join the zoom's row.
+- 📻 **The radio card's waves are its command** (ADR-324 decision 47): touched, they start or stop the
+  radio, a play or stop mark at their corner, moving on air only.
+- 💬 The home's button that opens the chat reads « Conversation ».
+- 🏠 **The home page** (ADR-330 amendment): chapters in one column with centred headings; the
+  comparison lighter, each status said in words in a pill; the hero says « free », its proofs before
+  its actions.
+- 📊 **The monitoring proofs are captured in Grafana's light theme on a white ground** (ADR-330
+  amendment): the captures of 2026-11-28 came out dark under a « light » label, the script never
+  having asked a theme.
+- 🎞️ **The public pages follow**: the landing's News, Media and Tools cards, the FAQ (its answers on
+  the Tools, the SMS and the calendar, and the « How LIA works » card on the spaces), the help corpus,
+  the News guide, the living maps and the README describe the new research, the slide and the
+  search on Enter; the « More » page gains two small attentions with their animated scenes — a row a
+  finger slides away, and a week that opens on now with its hours pinned.
+
+### Removed
+
+- 🧹 The chapters' application captures and product scenes, the home chapter's interactive approval
+  (`ProductApproval`, `product-result-html.ts`, `landing.home_product_demo`), Media's `QuickFilters`,
+  `MyGenresChip` and week line, the phone's bottom sheet (`.lia-sheet`), and the search buttons' keys
+  in the six languages.
+
+### Fixed
+
+- 🔐 **A name asked of Relations is bounded**: `/relations/photo` and `/relations/lookup/name` accept a
+  name as long as a relationship's (`RELATION_NAME_MAX_CHARS`, 255, shared with the merge schemas).
+- ⌨️ **A slide never swallows the keyboard's next press**: only a click a pointer's gesture ends on is
+  absorbed after a slide.
+- 🗑️ **A task deleted from a view leaves at once**, without coming back for a moment while the view
+  is read again.
+- 🔗 **A declared site's path prefix holds whole segments** (`web_content/urls.declared_site_holds`):
+  « ec.europa.eu/eurostat » no longer held « /eurostatistics/… », for News's reference sources and
+  Media's specialised sites alike.
+- 📸 **The extended screenshots' capture script** searches by Enter, as the Tools now do.
+
+### Tests
+
+- 👆 Touch journeys through real touch points (`e2e/fixtures/touch.ts`, `src/__tests__/finger-slide.ts`)
+  for the mail, the inbox analysis, the tasks and the SMS; the calendar's pinned hours at 390 and
+  1280 px; News's pictures served as portrait photographs; the Media bar on one line at 320 px.
+- 🛡️ Guards: `test_news_ai_frontend_sync.py` (the API's vocabularies and the page's copies),
+  `test_declared_site_holds.py`, `chapter-illustrations.guard.test.ts`; « Mark all as read » proven on
+  PostgreSQL; four backend file-size caps lowered and two entries retired by the shrink-only ratchet.
+- 📏 Every public figure re-measured on the code and aligned wherever it is quoted (landing, its
+  pages, README, guides): 104,901 inventoried tests (78,544 backend and 26,357
+  frontend) and 1,476,414 source lines.
+
 ## [6.2.0] - 2026-12-05
 
 **Eyes for Live, figures for Writing, and routines that wait on what LIA keeps.**

@@ -103,7 +103,7 @@ describe('the root catalogue', () => {
     const whole = translationBundle(lng);
     const root = omitTranslations(whole, ROUTE_SCOPED_TRANSLATIONS);
     const home = mergeTranslations(root, pickTranslations(whole, HOME_TRANSLATION_SCOPES));
-    for (const subtree of ['chapters', 'comparison', 'product_demo', 'home_product_demo']) {
+    for (const subtree of ['chapters', 'comparison', 'product_demo']) {
       expect(home).toHaveProperty(`landing.${subtree}`);
     }
     // Rendered on the server: never shipped, not even to the home page.

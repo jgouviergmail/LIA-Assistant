@@ -39,12 +39,11 @@ import {
   FilterGroup,
   FiltersButton,
   FiltersPanel,
-  MyGenresChip,
-  QuickFilters,
+  MyGenresButton,
   type AppliedFilter,
 } from './MediaFilters';
 import { FittedSelect } from './FittedSelect';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { MediaQueryBar } from './MediaQueryBar';
 
 /** No filter at all: every film of the view. */
@@ -216,6 +215,11 @@ export function CinemaChoices({
           actions={
             <>
               {beside}
+              {/* Where this list takes a genre and the source named some: never a filter that
+                  would filter nothing. */}
+              {filterable && genreList.length > 0 ? (
+                <MyGenresButton preferred={preferred} applied={genres} onApply={setGenres} />
+              ) : null}
               {filterable ? (
                 <FiltersButton
                   open={open}
@@ -228,21 +232,11 @@ export function CinemaChoices({
           }
         />
       ) : null}
-      <QuickFilters
-        quick={
-          // Where this list takes a genre and the source named some: never a filter that
-          // would filter nothing.
-          filterable && genreList.length > 0 ? (
-            <MyGenresChip preferred={preferred} applied={genres} onApply={setGenres} />
-          ) : null
-        }
-      >
-        <AppliedFilters
-          filters={applied}
-          clearLabel={t('media.tv.filters.reset')}
-          onClear={() => onCut(WHOLE_CINEMA)}
-        />
-      </QuickFilters>
+      <AppliedFilters
+        filters={applied}
+        clearLabel={t('media.tv.filters.reset')}
+        onClear={() => onCut(WHOLE_CINEMA)}
+      />
       <FiltersPanel id={panel} open={open && filterable}>
         <GenreChips genreList={genreList} genres={genres} onGenres={setGenres} />
         {/* One control, so no group around it: its own label, written as the groups' are. */}

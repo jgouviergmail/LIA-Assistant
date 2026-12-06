@@ -30,6 +30,13 @@ export const NEWS_MAGAZINE_QUERY = '(min-width: 64rem)';
  */
 export const NEWS_MAGAZINE_WIDE_QUERY = '(min-width: 98rem)';
 
+/**
+ * Below Tailwind's `sm` (40rem): a phone, where a list's row is its words alone — no picture, its
+ * acts in the article's page (owner, 2026-12-05). Asked as a maximum, so that a screen nobody
+ * measured (the server's first render, a test) draws the full row.
+ */
+export const NEWS_PHONE_QUERY = '(max-width: 39.99rem)';
+
 /** The layouts a screen offers: the magazine on a wide one only. */
 export function newsLayoutsOffered(wide: boolean): readonly NewsLayout[] {
   return wide ? NEWS_LAYOUTS : NEWS_LAYOUTS.filter(layout => layout !== 'magazine');

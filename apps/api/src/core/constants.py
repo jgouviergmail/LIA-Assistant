@@ -435,7 +435,6 @@ MEDIA_CURATOR_LLM_TYPE: Final = "media_curator"
 MEDIA_TRANSLATION_LLM_TYPE: Final = "media_translation"
 #: What the page shows of an answer, bounded where it is asked and where it is checked.
 MEDIA_AI_REASON_MAX_CHARS = 160
-MEDIA_AI_BRIEF_MAX_CHARS = 360
 MEDIA_AI_SEARCH_MAX_CHARS = 200
 #: The synopsis a pick or a brief hands the model: enough to say why, never a whole page.
 MEDIA_AI_FACTS_SYNOPSIS_CHARS = 600
@@ -456,6 +455,40 @@ MEDIA_AI_RESULT_PREFIX = "media:ai:result"
 MEDIA_AI_RESULT_TTL_SECONDS = 24 * 3600
 # One bounded read phase before the model; transport expiry never authorizes a replay.
 MEDIA_AI_SOURCE_READ_SECONDS = 60.0
+# « Why watch it » researches a work before writing (owner request 2026-12-05): three searches
+# of the public web (reception, anecdotes, the director's career) kept on declared specialised
+# sites (`media_why_sites.txt`), the closest pages READ, then TMDB's page of its directors.
+#: The kept answer's form: a new form never serves an answer written for the former one.
+MEDIA_AI_WHY_FORM = "v2"
+#: Results asked of each search: only those on a declared site are kept.
+MEDIA_AI_WHY_RESULTS_ASKED = 10
+#: Pages kept per angle, and in all.
+MEDIA_AI_WHY_PAGES_PER_ANGLE = 3
+MEDIA_AI_WHY_PAGES_MAX = 8
+#: Pages read through the public fetcher, a few at a time, each within its own wait.
+MEDIA_AI_WHY_PAGES_READ_MAX = 6
+MEDIA_AI_WHY_PAGE_CONCURRENCY = 3
+MEDIA_AI_WHY_PAGE_SECONDS = 8.0
+#: The whole research's wait: inside the click's read phase (`MEDIA_AI_SOURCE_READ_SECONDS`).
+MEDIA_AI_WHY_RESEARCH_SECONDS = 40.0
+#: What a page hands the model: its words read, else what the search showed of it.
+MEDIA_AI_WHY_PAGE_CHARS = 2400
+MEDIA_AI_WHY_EXCERPT_CHARS = 400
+MEDIA_AI_WHY_TITLE_CHARS = 160
+#: The people whose careers are read (a film's directors, a series' creators), and their works.
+MEDIA_AI_WHY_PEOPLE_MAX = 2
+MEDIA_AI_WHY_CAREER_WORKS_MAX = 8
+MEDIA_AI_WHY_BIOGRAPHY_CHARS = 1500
+#: What the answer may hold, stated in the prompt and held by the code (cut, never refused).
+MEDIA_AI_WHY_PITCH_CHARS = 900
+MEDIA_AI_WHY_POINTS_MAX = 4
+MEDIA_AI_WHY_POINT_CHARS = 320
+MEDIA_AI_WHY_QUOTE_CHARS = 240
+MEDIA_AI_WHY_CAREER_CHARS = 900
+MEDIA_AI_WHY_TIPS_MAX = 3
+MEDIA_AI_WHY_TIP_CHARS = 220
+#: Who reads a specialised site for « Why watch it » (its robots.txt is honoured).
+MEDIA_USER_AGENT: Final = "LIA-Media/1.0 (+https://github.com/jgouviergmail/LIA)"
 # The TMDB image sizes the API hands out (declared in TMDB_IMAGE_SIZES).
 MEDIA_TMDB_POSTER_SIZE = "w342"
 MEDIA_TMDB_BACKDROP_SIZE = "w780"
@@ -690,6 +723,9 @@ WEB_FETCH_RATE_LIMIT_WINDOW = 60  # rate limit window in seconds
 WEB_FETCH_TRUNCATION_MARKER = "\n\n[... Content truncated ...]"
 WEB_FETCH_DEFAULT_EXTRACT_MODE = "article"  # "article" (readability) or "full" (entire page)
 WEB_FETCH_USER_AGENT = "LIA/1.0 (Web Fetch Tool)"
+# A file or a picture LIA serves from a person's own service (the Tools' downloads and
+# previews, a contact's photo): a document nothing may run or load.
+DOWNLOAD_POLICY: Final = "default-src 'none'; sandbox"
 
 # Public document readers share transport bounds, not editorial policy.
 PUBLIC_FETCH_ETAG_MAX_CHARS: Final = 512
@@ -759,21 +795,26 @@ NEWS_CURATOR_SLOT: Final = "news_curator"
 # sentence per event over the day's articles, and an explanation reads public web sources.
 # v3 (2026-12-02): an explanation researches its subject from several angles and may add
 # what the model knows and foresees itself, set apart from what it quotes.
-NEWS_AI_POLICY: Final = "cited_evidence_v3"
+# v4 (2026-12-05, the owner's method): its context by dimension, the article decoded for the
+# expert as well as said plainly, a reading between the lines, and a broadened outlook —
+# consequences, what to follow, an expert's view — each of the model's own set apart.
+NEWS_AI_POLICY: Final = "cited_evidence_v4"
 # « The essentials » are the DAY's: what the sources published over this many hours.
 NEWS_AI_DAY_WINDOW_HOURS: Final = 24
 # An explanation's public research: one search per angle (what others report, the subject's
-# background, where it may lead), a few excerpts each. More links are asked than are kept:
-# the publisher's own pages are set aside, since an article is not its own context.
+# background, what analysts make of it, where it may lead), a few excerpts each. More links are
+# asked than are kept: the publisher's own pages are set aside, since an article is not its
+# own context.
 NEWS_AI_WEB_RESULTS_ASKED: Final = 12
 NEWS_AI_WEB_SOURCES_PER_ANGLE: Final = 3
-NEWS_AI_WEB_SOURCES_MAX: Final = 9
-# What an explanation may add from the model itself (its knowledge of the background, the
-# scenarios it foresees): never a sourced point, few, and labelled as the model's own.
-NEWS_AI_INSIGHTS_MAX: Final = 4
+NEWS_AI_WEB_SOURCES_MAX: Final = 12
+# What an explanation may add from the model itself (its knowledge of the background, its
+# reading between the lines, the consequences and scenarios it foresees, what to follow, its
+# expert view): never a sourced point, and labelled as the model's own.
+NEWS_AI_INSIGHTS_MAX: Final = 12
 NEWS_AI_WEB_TITLE_MAX_CHARS: Final = 200
 NEWS_AI_WEB_EXCERPT_MAX_CHARS: Final = 600
-NEWS_AI_WEB_SEARCH_SECONDS: Final = 10.0
+NEWS_AI_WEB_SEARCH_SECONDS: Final = 14.0
 NEWS_AI_SELECTION_MAX: Final = 12
 # A topic term this short must be a whole word: so short a start opens too many words.
 NEWS_TOPIC_WHOLE_WORD_MAX_CHARS: Final = 3
@@ -785,9 +826,9 @@ NEWS_AI_POINT_MAX_CHARS: Final = 800
 NEWS_AI_QUOTES_PER_POINT_MAX: Final = 4
 NEWS_AI_QUOTE_MAX_CHARS: Final = 400
 # What a model retypes when it copies a passage, each folded to one plain character before a
-# quotation is looked for in its source (`news/ai/quotes.py`). Typography alone: a letter, a
-# digit, an accent or a letter case is never folded, so another word is never the passage.
-NEWS_QUOTE_FOLDS: Final[dict[str, str]] = {
+# quotation is looked for in its source (`core/quote_location.py`). Typography alone: a letter,
+# a digit, an accent or a letter case is never folded, so another word is never the passage.
+QUOTE_FOLDS: Final[dict[str, str]] = {
     **dict.fromkeys("’‘ʼʹ′`´", "'"),
     **dict.fromkeys("“”„‟″", '"'),
     **dict.fromkeys(
@@ -829,6 +870,11 @@ NEWS_FACT_EVIDENCE_PER_CLAIM_MAX: Final = 4
 NEWS_FACT_FIELD_MAX_CHARS: Final = 240
 NEWS_FACT_VALUE_MAX_CHARS: Final = 120
 NEWS_FACT_TEXT_MAX_CHARS: Final = 600
+# What the claims act also flags (owner's method, 2026-12-05): what the article says that
+# is no checked fact — an opinion, an assertion with nothing to back it, a loaded wording,
+# an attempt to sway, an imprecision —, each with the article's own words and why.
+NEWS_FACT_SIGNALS_MAX: Final = 12
+NEWS_FACT_SIGNAL_WHY_MAX_CHARS: Final = 320
 NEWS_AI_HISTORY_PAGE_SIZE: Final = 20
 NEWS_PAGE_SIZE: Final = 30
 # The longest page a person may ask for on the News page (they choose its size there).
@@ -5096,6 +5142,14 @@ RELATIONS_PROVIDER_RATE_LIMIT_WINDOW_SECONDS_DEFAULT = 60
 RELATIONS_PROVIDER_CONTACT_TTL_SECONDS = 21600  # 6 h — an address book barely moves
 RELATIONS_PROVIDER_EMAILS_TTL_SECONDS = 900  # 15 min — new mail matters, quotas too
 RELATIONS_PROVIDER_EVENTS_TTL_SECONDS = 900  # 15 min — same cadence as the agenda card
+# The contact photos the relationships page shows (owner request 2026-12-05): one per card on
+# screen, each a cached search then one provider read. Its OWN budget, never the 360° reads':
+# a page of cards must not exhaust the allowance of the card the reader opens next.
+RELATIONS_PHOTO_RATE_LIMIT_CALLS = 120
+RELATIONS_PHOTO_RATE_LIMIT_WINDOW_SECONDS = 60
+# The longest name a relationship is asked by (a merge, a lookup, a photo): past it, refused
+# before any read.
+RELATION_NAME_MAX_CHARS = 255
 
 # ----------------------------------------------------------------------------
 # RELATIONSHIP DEBRIEF (one LLM synthesis per person, per local day)

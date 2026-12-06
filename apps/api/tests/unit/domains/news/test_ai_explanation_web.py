@@ -254,3 +254,57 @@ def test_a_page_read_before_the_angles_existed_reads_as_plain_coverage() -> None
     assert NewsWebSource.model_validate(stored).angle == "coverage"
     old = searched(page()).model_dump(exclude={"queries"})
     assert NewsWebContext.model_validate(old).queries == ()
+
+
+# The owner's method (2026-12-05): the context by dimension, the article said plainly then
+# decoded for the expert, a reading between the lines, and a broadened outlook.
+
+
+async def test_an_explanation_decodes_the_article_for_the_expert_from_its_own_words() -> None:
+    admitted = await validate_news_answer(
+        answer(from_article("explanation"), from_article(), from_article("decoding")),
+        snapshot(None),
+    )
+    assert [point.kind for point in admitted.answer.points] == [
+        "explanation",
+        "reported",
+        "decoding",
+    ]
+    # A decoding rests on the article, never on a page passed off as its words.
+    with pytest.raises(ValueError, match="news_ai_point_needs_article"):
+        await validate_news_answer(answer(from_page("decoding")), snapshot(searched(page())))
+    # No other act decodes.
+    with pytest.raises(ValueError, match="news_ai_point_not_requested"):
+        await validate_news_answer(
+            answer(from_article("decoding")), snapshot(None, NewsAssistKind.SUMMARIZE)
+        )
+
+
+async def test_a_dimension_is_spelled_as_listed_and_another_word_is_other() -> None:
+    told = from_page().model_copy(update={"dimension": " Economic "})
+    unknown = from_page().model_copy(update={"dimension": "astrological"})
+    background = KNOWN.model_copy(update={"dimension": "historical"})
+    admitted = await validate_news_answer(
+        answer(told, unknown, from_article(), insights=(background,)),
+        snapshot(searched(page())),
+    )
+    assert [point.dimension for point in admitted.answer.points] == ["economic", "other", None]
+    assert admitted.answer.insights[0].dimension == "historical"
+
+
+async def test_the_model_s_own_reading_and_outlook_stand_apart_from_its_points() -> None:
+    own = tuple(
+        NewsAIInsight(kind=kind, text="Une lecture de LIA, formulée comme la sienne.")
+        for kind in ("between_lines", "impact", "scenario", "to_watch", "expert_view")
+    )
+    admitted = await validate_news_answer(
+        answer(from_article("explanation"), from_article("decoding"), insights=own),
+        snapshot(None),
+    )
+    assert [insight.kind for insight in admitted.answer.insights] == [
+        "between_lines",
+        "impact",
+        "scenario",
+        "to_watch",
+        "expert_view",
+    ]

@@ -990,7 +990,7 @@
       "google_api_cost": "Coût API Google"
     },
     "actions": {
-      "open_chat": "Ouvrir le Chat",
+      "open_chat": "Discussion",
       "services": "Services",
       "settings": "Réglages",
       "view_details": "Voir les détails",
@@ -8185,6 +8185,10 @@
       "rule": "Séparateur",
       "outdent": "Réduire le retrait",
       "customColor": "Couleur personnalisée",
+      "groups": {
+        "text": "Texte",
+        "paragraph": "Paragraphe"
+      },
       "colors": {
         "black": "Noir",
         "gray": "Gris",
@@ -9175,7 +9179,7 @@
     "try_example": "Essayer cet exemple : {{example}}",
     "show_welcome": "Revoir la présentation",
     "search": {
-      "placeholder": "Rechercher dans la FAQ...",
+      "placeholder": "Rechercher dans la FAQ (Entrée)",
       "results_count": "{{count}} résultat(s) trouvé(s)",
       "no_results": "Aucun résultat pour \"{{query}}\"",
       "no_results_hint": "Essaie avec d'autres mots-clés",
@@ -9403,7 +9407,7 @@
         },
         "spaces": {
           "title": "🧩 Des espaces à côté du chat",
-          "description": "Six espaces vivent à côté de la conversation, hors de son graphe. Rédaction propose en modifications suivies sur la révision lue par LIA, écrites à ton acceptation. News montre tes sources dans ta langue et vérifie les faits d’un article sur des références déclarées. Média lit les programmes TV à des sources déclarées, cinéma et streaming chez TMDB. Théâtre, Quartier des langues et Concentration ne nourrissent ni mémoire ni journal. Chaque appel payant est réservé d’avance."
+          "description": "Six espaces vivent à côté de la conversation, hors de son graphe. Rédaction propose en modifications suivies sur la révision lue par LIA, écrites à ton acceptation. News lit tes sources dans ta langue, explique un article et vérifie ses faits sur des références déclarées. Média lit la TV à des sources déclarées, les films chez TMDB et la critique. Théâtre, Quartier des langues et Concentration ne nourrissent ni mémoire ni journal. Chaque appel payant est réservé d’avance."
         },
         "interactivePages": {
           "title": "🖥️ Pages interactives",
@@ -9505,6 +9509,26 @@
       "meta_title": "Historique des versions — LIA, assistant IA open source",
       "meta_description": "Chaque version de LIA racontée simplement : nouveautés, améliorations et corrections de l’assistant IA personnel open source que tu héberges toi-même.",
       "versions": {
+        "v6_2_1": {
+          "title": "v6.2.1 — 👆 Les Outils au bout du doigt, une IA qui lit avant d’expliquer",
+          "date": "6 décembre 2026",
+          "count": "13",
+          "items": {
+            "i1": "👆 <b>Glisser pour supprimer, dans les Outils</b> — Sur un écran tactile, fais glisser un mail, un brouillon, un événement, un contact, un fichier, une tâche, un rappel ou un SMS vers la gauche ou vers la droite : passé un tiers de sa largeur, la corbeille grossit ; relâche pour le supprimer. Là où la suppression demande une confirmation, le glissement la demande aussi, et la suppression reste dans le menu <b>⋮</b> de la rangée. Les lumières gardent leurs interrupteurs.",
+            "i2": "⋮ <b>Un menu pour chaque tâche, sur téléphone</b> — La rangée d’une tâche a désormais son <b>⋮</b> : la terminer ou la rouvrir, la supprimer, ou la confier à LIA, sans l’ouvrir.",
+            "i3": "⌨️ <b>Rechercher avec Entrée</b> — Chaque recherche des <b>Outils</b> part quand tu appuies sur Entrée, sans bouton à côté du champ ; sur téléphone, le clavier montre sa touche de recherche. La recherche de la FAQ fonctionne de même, et la saisie y est de nouveau fluide.",
+            "i4": "🗓️ <b>Ton agenda s’ouvre sur maintenant</b> — Les vues <b>Jour</b> et <b>Semaine</b> s’ouvrent sur aujourd’hui et sur l’heure en cours, y reviennent quand tu reviens à aujourd’hui, et gardent leurs heures en vue aussi loin que tu fais défiler.",
+            "i5": "📱 <b>Les Outils, taillés pour le téléphone</b> — Un mail se termine sur ses trois réponses en icônes, comme au-dessus du message ; les vues de l’agenda se placent à côté de sa recherche et tes agendas s’ouvrent depuis l’en-tête ; <b>Par jour</b> et <b>Par expéditeur</b> se rangent à côté d’<b>Actualiser les noms</b> sur la page SMS ; la photo d’un contact est un carré aux bords arrondis, dans les Outils comme dans <b>Relations</b>.",
+            "i6": "🎬 <b>« Pourquoi le voir ? » lit ce qu’on dit d’une œuvre</b> — Au lieu de raconter à nouveau le synopsis, LIA cherche sur des sites spécialisés du cinéma l’accueil de l’œuvre et les anecdotes de son tournage, lit leurs pages et retrace la carrière de son réalisateur, avec des liens vers ses autres œuvres sur TMDB. Chaque point cite la page dont il vient ; une réponse déjà écrite s’affiche aussitôt et ne coûte rien.",
+            "i7": "🧭 <b>« Expliquer » va plus loin</b> — L’explication d’un article donne désormais son contexte angle par angle (historique, politique, économique…), l’information dite simplement puis décodée d’un œil d’expert avec une lecture entre les lignes, et la suite : impacts, scénarios, ce qu’il faut suivre et un regard d’expert.",
+            "i8": "🔎 <b>« Vérifier les faits » relève aussi la manière de dire</b> — Opinions, affirmations sans fondement, mots chargés, tentatives d’influence et imprécisions sont signalés avec les mots exacts de l’article et la raison, et une affirmation non confirmée est accompagnée de l’information exacte quand les sources la donnent. La vérification s’ouvre sur un résumé de ce qu’elle a trouvé.",
+            "i9": "✅ <b>Tout marquer comme lu, dans News</b> — Une pression marque comme lus tous les articles de ton flux, et LIA te dit combien ; un article arrivé ensuite reste non lu.",
+            "i10": "📰 <b>News, plus facile à lire</b> — Les vues se placent juste au-dessus de la recherche, <b>Mes catégories</b> parmi elles ; l’image d’une liste ne rend jamais sa rangée plus haute que ses mots ; et <b>LIA et cet article</b>, à côté du texte, reste en vue et défile seul.",
+            "i11": "🖼️ <b>Le visage de tes contacts dans Relations</b> — Quand ton carnet d’adresses tient une photo de la personne, <b>Relations</b> la montre ; sinon, ses initiales.",
+            "i12": "🎞️ <b>Média, sur une ligne</b> — <b>Mes genres</b> est un cœur entre la recherche et les filtres, un titre se cherche avec Entrée, la barre reste sur une ligne, et un détail s’ouvre centré, sur téléphone aussi.",
+            "i13": "✍️ <b>De la place pour écrire, sur téléphone</b> — Dans la <b>Rédaction</b>, le panneau Format montre deux lignes de commandes et défile pour le reste : le texte reste en vue au-dessus du clavier. Et sur l’accueil, toucher les ondes de la carte de la radio la lance ou l’arrête."
+          }
+        },
         "v6_2_0": {
           "title": "v6.2.0 — 👁️ Des yeux pour le Live, des figures pour la Rédaction",
           "date": "5 décembre 2026",
@@ -12947,7 +12971,7 @@
           },
           "q31": {
             "question": "Comment envoyer mes SMS à LIA et contrôler leur utilisation ?",
-            "answer": "Dans <strong>Réglages → SMS</strong>, après Réunions, crée et confirme un jeton pour ton téléphone. Ton automatisation iPhone Raccourcis envoie ensuite chaque SMS à LIA par POST HTTPS, dans le format ci-dessous. Garde le même identifiant d’événement et le même contenu pour réessayer sans doublon.<br><br><strong>📤 La requête :</strong><br>• <code>POST https://ton-domaine-lia/api/v1/ingest/message</code><br>• en-têtes : <code>Authorization: Bearer pi_…</code> (le jeton créé dans LIA) et <code>Content-Type: application/json</code><br>• corps : un objet JSON par SMS ; un tableau d’objets, <code>{\"data\": [...]}</code> ou un objet par ligne (NDJSON) envoient un lot<br><br><strong>📋 Les champs :</strong><br>• <code>sender</code> (obligatoire) : l’expéditeur — numéro, adresse ou nom<br>• <code>date</code> (obligatoire) : texte ISO 8601 <strong>avec fuseau</strong>, par exemple <code>2026-10-19T09:30:00+02:00</code> ; une date dans le futur est refusée<br>• <code>body</code> (obligatoire) : le texte du SMS<br>• <code>o</code> (obligatoire) : l’origine, en lettres, chiffres, <code>-</code> ou <code>_</code> — par exemple <code>iphone</code><br>• <code>event_id</code> (facultatif, recommandé) : un UUID créé une seule fois par SMS et réutilisé à chaque nouvel essai<br>• <code>date_kind</code> (facultatif) : <code>received</code> si la date est vraiment celle de réception, <code>captured</code> si c’est celle de l’exécution du raccourci, <code>unknown</code> sinon (valeur par défaut)<br>• <code>schema_version</code> (facultatif) : <code>1</code><br>Un champ inconnu fait refuser le SMS.<br><br><strong>💡 Exemple :</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"Le rendez-vous est déplacé à 10h30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ La réponse :</strong><br>Un SMS envoyé seul renvoie <code>201</code> s’il est enregistré, <code>200</code> s’il était déjà reçu ou s’il est écarté (secret d’accès reconnu, expéditeur bloqué), <code>409</code> si le même <code>event_id</code> arrive avec un autre contenu et <code>422</code> si le format est à corriger. En lot, chaque SMS reçoit son propre verdict dans <code>items</code>.<br><br>Tes SMS restent dans LIA jusqu’à ce que tu les supprimes. Tu les consultes, bloques un expéditeur et les supprimes depuis <strong>Outils › SMS</strong>, juste après la messagerie. L’accès <strong>Assistant</strong> commence désactivé et reste indépendant de la réception et de la push immédiate. L’interrupteur <strong>Push immédiate à chaque nouveau SMS</strong> est en tête de cette page. Les notifications proactives ont aussi leur source Mes SMS et leurs propres horaires. Les secrets d’accès reconnus sont exclus avant stockage ; cette détection ne couvre pas tout texte privé.<br><br>L’export personnel inclut les SMS lisibles. Un effacement invalide les exports encore hébergés, mais ne rappelle pas les copies téléchargées, les discussions antérieures ou les connaissances conservées séparément. LIA reçoit seulement ce que Raccourcis transmet ; les critères et permissions iOS doivent être vérifiés sur le téléphone."
+            "answer": "Dans <strong>Réglages → SMS</strong>, après Réunions, crée et confirme un jeton pour ton téléphone. Ton automatisation iPhone Raccourcis envoie ensuite chaque SMS à LIA par POST HTTPS, dans le format ci-dessous. Garde le même identifiant d’événement et le même contenu pour réessayer sans doublon.<br><br><strong>📤 La requête :</strong><br>• <code>POST https://ton-domaine-lia/api/v1/ingest/message</code><br>• en-têtes : <code>Authorization: Bearer pi_…</code> (le jeton créé dans LIA) et <code>Content-Type: application/json</code><br>• corps : un objet JSON par SMS ; un tableau d’objets, <code>{\"data\": [...]}</code> ou un objet par ligne (NDJSON) envoient un lot<br><br><strong>📋 Les champs :</strong><br>• <code>sender</code> (obligatoire) : l’expéditeur — numéro, adresse ou nom<br>• <code>date</code> (obligatoire) : texte ISO 8601 <strong>avec fuseau</strong>, par exemple <code>2026-10-19T09:30:00+02:00</code> ; une date dans le futur est refusée<br>• <code>body</code> (obligatoire) : le texte du SMS<br>• <code>o</code> (obligatoire) : l’origine, en lettres, chiffres, <code>-</code> ou <code>_</code> — par exemple <code>iphone</code><br>• <code>event_id</code> (facultatif, recommandé) : un UUID créé une seule fois par SMS et réutilisé à chaque nouvel essai<br>• <code>date_kind</code> (facultatif) : <code>received</code> si la date est vraiment celle de réception, <code>captured</code> si c’est celle de l’exécution du raccourci, <code>unknown</code> sinon (valeur par défaut)<br>• <code>schema_version</code> (facultatif) : <code>1</code><br>Un champ inconnu fait refuser le SMS.<br><br><strong>💡 Exemple :</strong><br><code>{\"schema_version\": 1, \"event_id\": \"812a2280-6047-4af3-9422-27e2581ec37b\", \"sender\": \"Alice\", \"date\": \"2026-10-19T09:30:00+02:00\", \"date_kind\": \"received\", \"body\": \"Le rendez-vous est déplacé à 10h30.\", \"o\": \"iphone\"}</code><br><br><strong>✅ La réponse :</strong><br>Un SMS envoyé seul renvoie <code>201</code> s’il est enregistré, <code>200</code> s’il était déjà reçu ou s’il est écarté (secret d’accès reconnu, expéditeur bloqué), <code>409</code> si le même <code>event_id</code> arrive avec un autre contenu et <code>422</code> si le format est à corriger. En lot, chaque SMS reçoit son propre verdict dans <code>items</code>.<br><br>Tes SMS restent dans LIA jusqu’à ce que tu les supprimes. Tu les consultes, bloques un expéditeur et les supprimes depuis <strong>Outils › SMS</strong>, juste après la messagerie. <strong>Par jour</strong> et <strong>Par expéditeur</strong>, à côté d’<strong>Actualiser les noms</strong>, les regroupent. L’accès <strong>Assistant</strong> commence désactivé et reste indépendant de la réception et de la push immédiate. L’interrupteur <strong>Push immédiate à chaque nouveau SMS</strong> est en tête de cette page. Les notifications proactives ont aussi leur source Mes SMS et leurs propres horaires. Les secrets d’accès reconnus sont exclus avant stockage ; cette détection ne couvre pas tout texte privé.<br><br>L’export personnel inclut les SMS lisibles. Un effacement invalide les exports encore hébergés, mais ne rappelle pas les copies téléchargées, les discussions antérieures ou les connaissances conservées séparément. LIA reçoit seulement ce que Raccourcis transmet ; les critères et permissions iOS doivent être vérifiés sur le téléphone."
           },
           "q32": {
             "question": "LIA peut-elle écrire mes mails comme je les écris ?",
@@ -13187,7 +13211,7 @@
         "questions": {
           "q1": {
             "question": "Qu’est-ce que la page Relations ?",
-            "answer": "Ouvre <strong>Relations</strong> dans la barre de navigation : une carte par personne, agrégeant ce que LIA suit déjà — <strong>engagements ouverts</strong>, <strong>appels téléphoniques</strong>, <strong>souvenirs</strong> qui la mentionnent et <strong>messages relayés</strong>. Ouvrir une carte affiche la fiche 360°, dont la première section permet de lancer un point 360° dans le chat. C’est une lentille sur des données existantes : rien de nouveau n’est collecté."
+            "answer": "Ouvre <strong>Relations</strong> dans la barre de navigation : une carte par personne, agrégeant ce que LIA suit déjà — <strong>engagements ouverts</strong>, <strong>appels téléphoniques</strong>, <strong>souvenirs</strong> qui la mentionnent et <strong>messages relayés</strong>. Ouvrir une carte affiche la fiche 360°, dont la première section permet de lancer un point 360° dans le chat. C’est une lentille sur des données existantes : rien de nouveau n’est collecté. Chaque carte montre la photo de la personne quand ton carnet d’adresses en a une, sinon ses initiales."
           },
           "q2": {
             "question": "Comment fonctionnent les favoris ?",
@@ -14549,7 +14573,7 @@
         "questions": {
           "q1": {
             "question": "Que montre la page d’accueil ?",
-            "answer": "La page d’accueil s’ouvre sur <strong>ta journée</strong>, de haut en bas :<br>• la <strong>date</strong> en titre, dans ton fuseau horaire — elle change à minuit<br>• une carte de bienvenue avec <strong>le visage vivant de LIA</strong> (le petit portrait passe à l’autre avatar en un clic), un mot d’accueil que LIA écrit pour toi avec son coût, et les boutons <strong>Ouvrir le Chat</strong> et <strong>Services</strong><br>• la <strong>radio</strong>, quand ton instance la propose<br>• quelques encarts que tu peux fermer — la checklist de démarrage, l’installation de l’app<br>• <strong>Mes raccourcis</strong> : Aide, Capacités, Le monde de LIA (quand ton instance le propose), Registres, Réglages<br>• <strong>Mon dashboard</strong> : <strong>Le point de LIA</strong>, puis les cartes de ta journée<br>• <strong>Ce que LIA a accompli</strong> sur cette période de facturation : résultats utiles confirmés, actions réussies, routines réussies, engagements clôturés<br>• <strong>Statistiques d’utilisation</strong> : tes limites d’utilisation, s’il y en a, et un tableau <strong>Consommation</strong> — messages, tokens (en entrée, en sortie, en cache), appels API Google et coût, pour la période et au total<br><br>Si le briefing ne peut pas se charger, la radio et tes raccourcis restent disponibles."
+            "answer": "La page d’accueil s’ouvre sur <strong>ta journée</strong>, de haut en bas :<br>• la <strong>date</strong> en titre, dans ton fuseau horaire — elle change à minuit<br>• une carte de bienvenue avec <strong>le visage vivant de LIA</strong> (le petit portrait passe à l’autre avatar en un clic), un mot d’accueil que LIA écrit pour toi avec son coût, et les boutons <strong>Discussion</strong> et <strong>Services</strong><br>• la <strong>radio</strong>, quand ton instance la propose<br>• quelques encarts que tu peux fermer — la checklist de démarrage, l’installation de l’app<br>• <strong>Mes raccourcis</strong> : Aide, Capacités, Le monde de LIA (quand ton instance le propose), Registres, Réglages<br>• <strong>Mon dashboard</strong> : <strong>Le point de LIA</strong>, puis les cartes de ta journée<br>• <strong>Ce que LIA a accompli</strong> sur cette période de facturation : résultats utiles confirmés, actions réussies, routines réussies, engagements clôturés<br>• <strong>Statistiques d’utilisation</strong> : tes limites d’utilisation, s’il y en a, et un tableau <strong>Consommation</strong> — messages, tokens (en entrée, en sortie, en cache), appels API Google et coût, pour la période et au total<br><br>Si le briefing ne peut pas se charger, la radio et tes raccourcis restent disponibles."
           },
           "q2": {
             "question": "Quelles cartes compte Mon dashboard, et que puis-je en faire ?",
@@ -14831,7 +14855,7 @@
           },
           "q2": {
             "question": "Comment lancer, mettre en pause et arrêter la radio, et quand s’arrête-t-elle d’elle-même ?",
-            "answer": "<strong>▶️ Lancer :</strong> appuie sur <strong>Lancer la radio</strong> dans l’en-tête, sur la carte de l’accueil ou sur la page Radio. La page Radio règle aussi l’<strong>Arrêt automatique</strong> de cette session (comme dans tes réglages, après un certain nombre de minutes, ou aucun) et l’<strong>Écoute en compagnie</strong>. La musique de la station démarre aussitôt et la barre t’indique quand la première voix devrait arriver.<br><br><strong>⏯️ Pendant l’écoute :</strong> une barre sous l’en-tête te suit sur chaque page — la station, ce qui est à l’antenne, les minutes restantes, le coût jusqu’ici, <strong>Pause</strong>, <strong>Arrêter</strong> et <strong>Transcription et sources</strong>. La touche lecture/pause de ton clavier ou de ton casque fonctionne aussi. Relancer la radio, même depuis un autre appareil, remplace la session en cours. <strong>Suivante</strong> passe aussitôt à l’émission suivante — ou laisse jouer la musique le temps qu’elle soit prête —, comme la touche « suivant » de ton casque ; une émission sautée ne repasse pas dans une prochaine session, et un flash d’info joue jusqu’au bout.<br><br><strong>⏹️ Elle s’arrête d’elle-même</strong> quand :<br>• l’arrêt automatique arrive — il compte le temps d’écoute, donc une pause le repousse, et la station prend congé par un court au revoir<br>• personne n’écoute : la page a été fermée, ou la pause a trop duré<br>• ses émissions ne peuvent pas être produites, à plusieurs reprises<br>• un plafond de dépense est atteint<br>La barre dit alors pourquoi et propose <strong>Relancer</strong>."
+            "answer": "<strong>▶️ Lancer :</strong> appuie sur <strong>Lancer la radio</strong> dans l’en-tête ou sur la page Radio, ou touche les ondes de la carte de l’accueil. La page Radio règle aussi l’<strong>Arrêt automatique</strong> de cette session (comme dans tes réglages, après un certain nombre de minutes, ou aucun) et l’<strong>Écoute en compagnie</strong>. La musique de la station démarre aussitôt et la barre t’indique quand la première voix devrait arriver.<br><br><strong>⏯️ Pendant l’écoute :</strong> une barre sous l’en-tête te suit sur chaque page — la station, ce qui est à l’antenne, les minutes restantes, le coût jusqu’ici, <strong>Pause</strong>, <strong>Arrêter</strong> et <strong>Transcription et sources</strong>. La touche lecture/pause de ton clavier ou de ton casque fonctionne aussi. Relancer la radio, même depuis un autre appareil, remplace la session en cours. <strong>Suivante</strong> passe aussitôt à l’émission suivante — ou laisse jouer la musique le temps qu’elle soit prête —, comme la touche « suivant » de ton casque ; une émission sautée ne repasse pas dans une prochaine session, et un flash d’info joue jusqu’au bout.<br><br><strong>⏹️ Elle s’arrête d’elle-même</strong> quand :<br>• l’arrêt automatique arrive — il compte le temps d’écoute, donc une pause le repousse, et la station prend congé par un court au revoir<br>• personne n’écoute : la page a été fermée, ou la pause a trop duré<br>• ses émissions ne peuvent pas être produites, à plusieurs reprises<br>• un plafond de dépense est atteint<br>La barre dit alors pourquoi et propose <strong>Relancer</strong>."
           },
           "q3": {
             "question": "Quelles émissions la radio diffuse-t-elle, et à quelle fréquence ?",
@@ -15193,7 +15217,7 @@
           },
           "q2": {
             "question": "Comment retrouver les articles qui m’intéressent ?",
-            "answer": "Choisis <strong>À la une</strong>, <strong>Mes sujets</strong> ou <strong>Conservés</strong>. Recherche dans les titres et aperçus préparés, puis ouvre <strong>Filtres</strong> : lecture (tous, non lus, lus), publication (aujourd’hui, hier, 7 derniers jours ou deux dates), sources, sujets, langue d’origine et articles masqués. Chaque filtre appliqué s’affiche sous la barre et se retire d’un appui. Des icônes présentent le flux en <strong>Liste</strong> ou en <strong>Vignettes</strong> et, sur un grand écran (ordinateur, tablette à l’horizontale), en <strong>Magazine</strong> composé comme la une d’un journal ; ce choix est gardé sur l’appareil. Chaque article indique sa source, puis l’heure et la date de publication. Sous la liste, <strong>Articles par page</strong> règle le nombre d’articles d’une page ; ce choix reste sur l’appareil. Le mot d’un sujet est reconnu au début d’un mot, jamais au milieu : « élection » trouve « élections », pas « réélection »."
+            "answer": "Choisis <strong>À la une</strong>, <strong>Mes catégories</strong> (quand ton instance classe les articles), <strong>Mes sujets</strong> ou <strong>Conservés</strong>. Recherche dans les titres et aperçus préparés, puis ouvre <strong>Filtres</strong> : lecture (tous, non lus, lus), publication (aujourd’hui, hier, 7 derniers jours ou deux dates), sources, sujets, langue d’origine et articles masqués. Chaque filtre appliqué s’affiche sous la barre et se retire d’un appui. Des icônes présentent le flux en <strong>Liste</strong> ou en <strong>Vignettes</strong> et, sur un grand écran (ordinateur, tablette à l’horizontale), en <strong>Magazine</strong> composé comme la une d’un journal ; ce choix est gardé sur l’appareil. Les catégories d’un article se lisent au-dessus de sa source ; en <strong>Vignettes</strong>, conserver et ouvrir la source sont deux icônes à côté d’elles. En <strong>Liste</strong>, l’image prend la hauteur de l’article ; sur un téléphone, la liste ne garde que les mots, et conserver un article ou ouvrir sa source se fait depuis l’article. <strong>Tout marquer comme lu</strong>, l’icône avant les réglages, marque lus d’un coup les articles de ton flux ; ceux qui arrivent ensuite restent non lus. Chaque article indique sa source, puis l’heure et la date de publication. Sous la liste, <strong>Articles par page</strong> règle le nombre d’articles d’une page ; ce choix reste sur l’appareil. Le mot d’un sujet est reconnu au début d’un mot, jamais au milieu : « élection » trouve « élections », pas « réélection »."
           },
           "q3": {
             "question": "Un article déjà dans ma langue est-il retraduit ?",
@@ -15201,7 +15225,7 @@
           },
           "q4": {
             "question": "Quelles aides IA puis-je choisir ?",
-            "answer": "Dans <strong>Réglages › News › Assistance IA</strong>, active séparément trois lectures de ton flux, préparées à chaque actualisation à partir des articles de la dernière journée (le titre de la carte indique la période exacte) : <strong>l’essentiel</strong>, une ligne par phrase à côté de l’image de l’article concerné, les événements racontés par plusieurs de tes sources, et les articles qui parlent de tes sujets. Elles s’affichent en tête du flux. Sous un événement, <strong>Comparer les sources</strong> dit ce sur quoi elles s’accordent, où elles diffèrent et ce que l’une ne dit pas ; <strong>Faire le point</strong>, le bouton à étincelles à côté de la recherche, résume tous les articles affichés sur la page (un jour, un sujet, une source, une recherche). Dans un article : <strong>En bref</strong> ne garde que les faits et les chiffres ; <strong>Expliquer</strong> fait comprendre le sujet en trois parties : son contexte, ce qu’en dit l’article, puis les perspectives et les scénarios possibles ; <strong>Poser une question</strong> répond à partir de l’article seul. Pour cela, LIA fait quelques recherches web autour de l’article (ce qu’en disent d’autres publications, le contexte du sujet, ses perspectives), avec ta clé Brave si tu en as connecté une, sinon avec la recherche de l’instance, et nomme chaque page citée, qui s’ouvre hors de LIA. Ce que le modèle ajoute de lui-même, ses connaissances du sujet et les scénarios qu’il envisage, est présenté à part et signalé comme tel : ses connaissances s’arrêtent à sa date d’entraînement et restent fragiles pour l’actualité récente. Chaque réponse cite ses sources, montre ses passages sur demande et affiche son coût ; ce ne sont pas des vérifications indépendantes des faits, et les pages web citées ne sont pas vérifiées."
+            "answer": "Dans <strong>Réglages › News › Assistance IA</strong>, active séparément trois lectures de ton flux, préparées à chaque actualisation à partir des articles de la dernière journée (le titre de la carte indique la période exacte) : <strong>l’essentiel</strong>, une ligne par phrase à côté de l’image de l’article concerné, les événements racontés par plusieurs de tes sources, et les articles qui parlent de tes sujets. Elles s’affichent sous la barre de recherche, juste au-dessus des articles. Sous un événement, <strong>Comparer les sources</strong> dit ce sur quoi elles s’accordent, où elles diffèrent et ce que l’une ne dit pas ; <strong>Faire le point</strong>, le bouton à étincelles à côté de la recherche, résume tous les articles affichés sur la page (un jour, un sujet, une source, une recherche). Dans un article : <strong>En bref</strong> ne garde que les faits et les chiffres ; <strong>Expliquer</strong> fait comprendre le sujet en trois parties : son contexte, ce qu’en dit l’article, puis les perspectives et les scénarios possibles ; <strong>Poser une question</strong> répond à partir de l’article seul. <strong>Expliquer</strong> suit une méthode : le contexte par dimension (historique, politique, économique, social, technologique…), l’information dite en clair pour qui découvre le sujet puis décryptée comme un expert la lirait, une lecture entre les lignes, et des perspectives (conséquences possibles, scénarios, ce qu’il faut suivre) avec un avis argumenté ; ce qui vient du modèle reste présenté à part. Pour cela, LIA fait quelques recherches web autour de l’article (ce qu’en disent d’autres publications, le contexte du sujet, ses perspectives), avec ta clé Brave si tu en as connecté une, sinon avec la recherche de l’instance, et nomme chaque page citée, qui s’ouvre hors de LIA. Ce que le modèle ajoute de lui-même, ses connaissances du sujet et les scénarios qu’il envisage, est présenté à part et signalé comme tel : ses connaissances s’arrêtent à sa date d’entraînement et restent fragiles pour l’actualité récente. Chaque réponse cite ses sources, montre ses passages sur demande et affiche son coût ; ce ne sont pas des vérifications indépendantes des faits, et les pages web citées ne sont pas vérifiées."
           },
           "q5": {
             "question": "Que deviennent mes articles si je les conserve ou suspends la collecte ?",
@@ -15213,11 +15237,11 @@
           },
           "q7": {
             "question": "Comment classer mes articles par catégorie et écarter les publicités ?",
-            "answer": "Dans <strong>Réglages › News › Catégories et publicité</strong>, LIA range chaque article dans une ou plusieurs catégories (Actualités, International, Politique, Économie, Social, Culture, Sport, Planète, Sciences, Opinions, Technologies, Divertissement, Santé, Divers) d’après son titre et son chapô, tels que tu les lis. Les catégories s’affichent sur chaque article ; <strong>Filtres › Catégories</strong> en retient une ou plusieurs, et la vue <strong>Mes catégories</strong> rassemble celles que tu as choisies comme favorites. <strong>Écarter les publicités</strong> retire de ton flux, de tes vues et de ce que LIA en lit les articles jugés publicitaires ou sponsorisés (bons plans, sélections d’achat, contenus partenaires) ; la page dit combien ont été écartés et permet de les afficher. Un article pas encore jugé reste affiché, et aucune catégorie ne peut le retenir : la page l’indique. Le classement est fait par le fournisseur de décision de l’instance, une requête par article, payée sur ton budget quotidien de News comme une traduction : quand sa part pour le travail automatique est dépensée, le reste attend le lendemain. Il n’est proposé que si l’administrateur l’a activé."
+            "answer": "Dans <strong>Réglages › News › Catégories et publicité</strong>, LIA range chaque article dans une ou plusieurs catégories (Actualités, International, Politique, Économie, Social, Culture, Sport, Planète, Sciences, Opinions, Technologies, Divertissement, Santé, Divers) d’après son titre et son chapô, tels que tu les lis. Les catégories s’affichent sur chaque article ; <strong>Filtres › Catégories</strong> en retient une ou plusieurs, et la vue <strong>Mes catégories</strong> rassemble celles que tu as choisies comme favorites. <strong>Écarter les publicités</strong> retire de ton flux, de tes vues et de ce que LIA en lit les articles jugés publicitaires ou sponsorisés (bons plans, sélections d’achat, contenus partenaires) ; un bouton au bout de la ligne du compte, <strong>Afficher 17 pubs</strong> par exemple, dit combien ont été écartés et les affiche. Un article pas encore jugé reste affiché, et aucune catégorie ne peut le retenir : la page l’indique. Le classement est fait par le fournisseur de décision de l’instance, une requête par article, payée sur ton budget quotidien de News comme une traduction : quand sa part pour le travail automatique est dépensée, le reste attend le lendemain. Il n’est proposé que si l’administrateur l’a activé."
           },
           "q8": {
             "question": "Comment LIA vérifie-t-elle les faits d’un article ?",
-            "answer": "Dans un article, <strong>Vérifier les faits</strong> fait deux appels, chacun compté dans ta consommation. LIA relève d’abord les affirmations vérifiables de l’article (un chiffre, une date, un lieu, l’acte d’une personne, une citation, un événement), chacune à côté des mots mêmes de l’article. Elle cherche ensuite, pour chaque affirmation, deux à quatre sources de référence choisies selon son domaine (agences de presse, instituts statistiques, textes de loi officiels, revues scientifiques, registres publics, services climatiques), lit les meilleures pages et rend un verdict : confirmé, plutôt confirmé, contesté, plutôt faux, faux, ou invérifiable en l’état. Sous chaque verdict tu lis les preuves (ce que le passage établit, sa valeur exacte, sa date, la source avec son lien, si elle est primaire et si sa page a été lue), le contexte, le niveau de confiance et ce qui reste non vérifié. Un verdict ne dit jamais plus que ses preuves : « confirmé » et « faux » exigent une source primaire ou deux sources indépendantes, un passage qui n’est pas retrouvé mot pour mot dans sa page est écarté, et la page te dit quand elle en a dit moins que le modèle. Une vérification traite cinq affirmations au plus et dit combien d’autres elle a relevées. Un chiffre présent seulement dans un tableau de données ou un PDF n’est retrouvé par aucun passage : il sort « invérifiable »."
+            "answer": "Dans un article, <strong>Vérifier les faits</strong> fait deux appels, chacun compté dans ta consommation. LIA relève d’abord les affirmations vérifiables de l’article (un chiffre, une date, un lieu, l’acte d’une personne, une citation, un événement), chacune à côté des mots mêmes de l’article. Elle cherche ensuite, pour chaque affirmation, deux à quatre sources de référence choisies selon son domaine (agences de presse, instituts statistiques, textes de loi officiels, revues scientifiques, registres publics, services climatiques), lit les meilleures pages et rend un verdict : confirmé, plutôt confirmé, contesté, plutôt faux, faux, ou invérifiable en l’état. Sous chaque verdict tu lis les preuves (ce que le passage établit, sa valeur exacte, sa date, la source avec son lien, si elle est primaire et si sa page a été lue), le contexte, le niveau de confiance et ce qui reste non vérifié. Un verdict ne dit jamais plus que ses preuves : « confirmé » et « faux » exigent une source primaire ou deux sources indépendantes, un passage qui n’est pas retrouvé mot pour mot dans sa page est écarté, et la page te dit quand elle en a dit moins que le modèle. Quand un verdict n’est pas « confirmé », l’information exacte que donnent les preuves est écrite à côté. La vérification s’ouvre sur son bilan (vérifiés, à corriger, invérifiables) et range à part ce que l’article avance sans le démontrer : opinions et jugements, affirmations sans source, formulations orientées, tentatives d’influence et imprécisions, chacune avec les mots de l’article et ce qui la fait relever. Ce ne sont ni des faits vérifiés ni des erreurs, mais des passages à lire avec recul. Une vérification traite cinq affirmations au plus et dit combien d’autres elle a relevées. Un chiffre présent seulement dans un tableau de données ou un PDF n’est retrouvé par aucun passage : il sort « invérifiable »."
           },
           "q9": {
             "question": "Combien l’IA de News m’a-t-elle coûté aujourd’hui, et comment garder la main ?",
@@ -15236,11 +15260,11 @@
           },
           "q2": {
             "question": "Comment lire le programme TV ?",
-            "answer": "Quatre modes sur une ligne : <strong>En direct</strong>, <strong>Soirée</strong> (sa <strong>1re partie</strong> et sa <strong>2e partie</strong>), <strong>Journée</strong> (aujourd’hui ou n’importe quel jour couvert) et <strong>Grille</strong>. <strong>Filtres</strong> ouvre les chaînes (<strong>Mes favorites</strong> : mets une étoile à une chaîne), les genres et les moments de la journée ; <strong>Mes genres</strong>, juste sous la barre de recherche, applique d’un geste ceux que tu préfères ; ce qui est appliqué s’affiche sous la barre, et un appui retire un filtre. <strong>Rechercher</strong> trouve une émission par ses mots.<br><br><strong>🕘 Les heures :</strong> une journée télé va de 6 h à 6 h ; les heures sont celles du pays du guide, et la page le dit quand ce n’est pas ton fuseau. Ouvre une émission pour la lire en entier : son sujet, sa réalisation, sa distribution, sa présentation, ses invités, sa production."
+            "answer": "Quatre modes sur une ligne : <strong>En direct</strong>, <strong>Soirée</strong> (sa <strong>1re partie</strong> et sa <strong>2e partie</strong>), <strong>Journée</strong> (aujourd’hui ou n’importe quel jour couvert) et <strong>Grille</strong>. <strong>Filtres</strong> ouvre les chaînes (<strong>Mes favorites</strong> : mets une étoile à une chaîne), les genres et les moments de la journée ; <strong>Mes genres</strong>, le cœur entre la recherche et <strong>Filtres</strong>, applique d’un geste ceux que tu préfères ; ce qui est appliqué s’affiche sous la barre, et un appui retire un filtre. <strong>Rechercher</strong> trouve une émission par ses mots.<br><br><strong>🕘 Les heures :</strong> une journée télé va de 6 h à 6 h ; les heures sont celles du pays du guide, et la page le dit quand ce n’est pas ton fuseau. Ouvre une émission pour la lire en entier : son sujet, sa réalisation, sa distribution, sa présentation, ses invités, sa production."
           },
           "q3": {
             "question": "Comment parcourir le cinéma ?",
-            "answer": "Trois modes : <strong>En salle</strong>, <strong>Prochainement</strong> et <strong>Ma liste</strong>. En salle, une liste choisit la sélection : <strong>À l'affiche</strong>, <strong>Sorties de la semaine</strong>, <strong>Toujours à l'affiche</strong>, <strong>Les mieux notés</strong> ou <strong>Pépites</strong>. <strong>Mes genres</strong>, juste sous la barre de recherche, applique d’un geste ceux que tu préfères ; <strong>Filtres</strong> affine les films par genre et par <strong>Origine</strong> : un pays — États-Unis, France, Royaume-Uni, Canada, Québec, Corée du Sud, Japon… — ou une région du monde. Un film s’ouvre avec son synopsis, ses genres, sa durée, sa note, ses pays, sa réalisation, sa production, sa distribution et un lien vers sa bande-annonce.<br><br><strong>Non disponible :</strong> les horaires des séances. Les offres de streaming se trouvent dans <strong>Stream</strong>."
+            "answer": "Trois modes : <strong>En salle</strong>, <strong>Prochainement</strong> et <strong>Ma liste</strong>. En salle, une liste choisit la sélection : <strong>À l'affiche</strong>, <strong>Sorties de la semaine</strong>, <strong>Toujours à l'affiche</strong>, <strong>Les mieux notés</strong> ou <strong>Pépites</strong>. <strong>Mes genres</strong>, le cœur entre la recherche et <strong>Filtres</strong>, applique d’un geste ceux que tu préfères ; <strong>Filtres</strong> affine les films par genre et par <strong>Origine</strong> : un pays — États-Unis, France, Royaume-Uni, Canada, Québec, Corée du Sud, Japon… — ou une région du monde. Un film s’ouvre avec son synopsis, ses genres, sa durée, sa note, ses pays, sa réalisation, sa production, sa distribution et un lien vers sa bande-annonce.<br><br><strong>Non disponible :</strong> les horaires des séances. Les offres de streaming se trouvent dans <strong>Stream</strong>."
           },
           "q4": {
             "question": "Comment garder une émission ou un film en tête ?",
@@ -15260,7 +15284,7 @@
           },
           "q8": {
             "question": "Que fait l’IA dans Média, et combien ça coûte ?",
-            "answer": "Si ton instance la propose : <strong>Me proposer ma soirée</strong> (une raison pour chaque choix du soir), <strong>Demander avec tes mots</strong> (transformé en filtres que tu peux changer), <strong>Pourquoi le voir ?</strong> et <strong>Traduire</strong> une description. Seulement sur ton clic ; chaque réponse affiche son coût, compté dans ta consommation, et une réponse déjà donnée est resservie gratuitement.<br><br>Rouvrir ou recharger une réponse relit son résultat enregistré sans nouvel appel IA, même si l’IA a depuis été désactivée. Si le résultat ou le coût est incertain, LIA le dit ; seule une nouvelle demande explicite peut lancer une autre tentative."
+            "answer": "Si ton instance la propose : <strong>Me proposer ma soirée</strong> (une raison pour chaque choix du soir), <strong>Demander avec tes mots</strong> (transformé en filtres que tu peux changer), <strong>Pourquoi le voir ?</strong> et <strong>Traduire</strong> une description. <strong>Pourquoi le voir ?</strong> ne résume pas le synopsis : LIA cherche ce qu’en disent des sites spécialisés (critiques, notes du public, ouvrages de référence), en lit les pages, puis rassemble ce qu’en dit la critique et des anecdotes de tournage, chacune avec son site et ses mots exacts ; il raconte la carrière du réalisateur et liste ses autres œuvres sur TMDB, avec des conseils pour en profiter. La recherche passe par ta clé Brave si tu en as relié une, sinon par la recherche de ton instance ; sans elle, LIA le dit et s’appuie sur la fiche. Seulement sur ton clic ; chaque réponse affiche son coût, compté dans ta consommation, et une réponse déjà donnée est resservie gratuitement.<br><br>Rouvrir ou recharger une réponse relit son résultat enregistré sans nouvel appel IA, même si l’IA a depuis été désactivée. Si le résultat ou le coût est incertain, LIA le dit ; seule une nouvelle demande explicite peut lancer une autre tentative."
           },
           "q9": {
             "question": "D’où viennent le programme et les films ?",
@@ -15268,18 +15292,18 @@
           },
           "q10": {
             "question": "Comment utiliser Stream ?",
-            "answer": "Choisis une sélection, une plateforme, des films ou séries, des genres et une origine, ou recherche un titre. <strong>Mes genres</strong>, juste sous la barre de recherche, applique d’un geste ceux que tu préfères. Les sélections sont <strong>bornées</strong>, ce ne sont pas des catalogues entiers ; pour parcourir <strong>tout le catalogue d’une plateforme</strong>, choisis-la dans les filtres en restant sur <strong>Tout</strong>. Tu règles le nombre de titres par page. Chaque plateforme est affichée avec son logo, sur les fiches, dans les filtres et dans ta liste. <strong>Ma liste</strong> s’affiche en <strong>Tout</strong> ou <strong>Par plateforme</strong>, les plateformes par ordre alphabétique ; une œuvre de ta liste indique où la regarder, ou que ses offres n’ont pas pu être vérifiées. Ouvre une œuvre pour lire sa description et ses offres datées, séparées entre abonnement, gratuit ou avec publicité, location et achat. Une chaîne additionnelle n’est pas assimilée à l’abonnement principal de la plateforme. Tes plateformes favorites dans les réglages sont des préférences, pas des abonnements. Préparation, résultat vide, partiel et indisponibilité sont distingués ; utilise l’actualisation explicite si nécessaire. Les titres gardent leur identité et la langue source disponible ; les informations manquantes sont signalées."
+            "answer": "Choisis une sélection, une plateforme, des films ou séries, des genres et une origine, ou recherche un titre. <strong>Mes genres</strong>, le cœur entre la recherche et <strong>Filtres</strong>, applique d’un geste ceux que tu préfères. Les sélections sont <strong>bornées</strong>, ce ne sont pas des catalogues entiers ; pour parcourir <strong>tout le catalogue d’une plateforme</strong>, choisis-la dans les filtres en restant sur <strong>Tout</strong>. Tu règles le nombre de titres par page. Chaque plateforme est affichée avec son logo, sur les fiches, dans les filtres et dans ta liste. <strong>Ma liste</strong> s’affiche en <strong>Tout</strong> ou <strong>Par plateforme</strong>, les plateformes par ordre alphabétique ; une œuvre de ta liste indique où la regarder, ou que ses offres n’ont pas pu être vérifiées. Ouvre une œuvre pour lire sa description et ses offres datées, séparées entre abonnement, gratuit ou avec publicité, location et achat. Une chaîne additionnelle n’est pas assimilée à l’abonnement principal de la plateforme. Tes plateformes favorites dans les réglages sont des préférences, pas des abonnements. Préparation, résultat vide, partiel et indisponibilité sont distingués ; utilise l’actualisation explicite si nécessaire. Les titres gardent leur identité et la langue source disponible ; les informations manquantes sont signalées."
           }
         }
       },
       "workbench": {
         "title": "Outils",
         "description": "Ton courrier, ton agenda, tes tâches, tes contacts, tes fichiers et tes lampes, de ta propre main, sans modèle, et avec LIA d’un clic quand tu le demandes.",
-        "count": "15",
+        "count": "16",
         "questions": {
           "q1": {
             "question": "Qu'est-ce que la section « Outils » ?",
-            "answer": "<strong>Outils</strong>, dans l'en-tête, ouvre directement tes services connectés pour que tu les consultes et agisses dessus <strong>toi-même</strong>, comme dans l'application de ton fournisseur. Aucun modèle n'intervient dans ce que tu fais à la main : ça ne coûte ni jeton ni euro, ça répond aussi vite que ton fournisseur, et ça fait exactement ce que tu cliques. Une rangée d'outils au-dessus de celui qui est ouvert permet de passer de l'un à l'autre d'un geste — sur un téléphone, elle défile de côté — et la section s'ouvre sur le premier outil prêt. Tes SMS sont aussi un outil de cette rangée, juste après la messagerie, quand ton instance les propose. Tes rappels y sont aussi, juste après les tâches. Sur un grand écran, fais glisser la ligne entre deux panneaux pour en élargir un, ou double-clique dessus pour lui rendre sa largeur ; cet appareil s'en souvient. <strong>Actualiser</strong> relit un outil, et revenir sur la page après un moment le fait tout seul. La pastille de l'outil ouvert dit de quel service il s'agit, et sur ordinateur <strong>?</strong> liste ses raccourcis clavier, que tu peux y couper. <strong>Demander à LIA</strong>, sur un message, un événement, une tâche, un contact ou un fichier, ouvre le chat dessus, prêt pour tes mots : rien ne part tant que tu n'envoies pas. <strong>Ctrl+K</strong>, ou la loupe à côté de la rangée d'outils, cherche d'un coup dans tes mails, tes agendas, tes contacts et tes fichiers : chaque outil montre ses premiers résultats, et dit s'il n'a pas pu répondre."
+            "answer": "<strong>Outils</strong>, dans l'en-tête, ouvre directement tes services connectés pour que tu les consultes et agisses dessus <strong>toi-même</strong>, comme dans l'application de ton fournisseur. Aucun modèle n'intervient dans ce que tu fais à la main : ça ne coûte ni jeton ni euro, ça répond aussi vite que ton fournisseur, et ça fait exactement ce que tu cliques. Une rangée d'outils au-dessus de celui qui est ouvert permet de passer de l'un à l'autre d'un geste — sur un téléphone, elle défile de côté — et la section s'ouvre sur le premier outil prêt. Tes SMS sont aussi un outil de cette rangée, juste après la messagerie, quand ton instance les propose. Tes rappels y sont aussi, juste après les tâches. Sur un grand écran, fais glisser la ligne entre deux panneaux pour en élargir un, ou double-clique dessus pour lui rendre sa largeur ; cet appareil s'en souvient. <strong>Actualiser</strong> relit un outil, et revenir sur la page après un moment le fait tout seul. La pastille de l'outil ouvert dit de quel service il s'agit, et sur ordinateur <strong>?</strong> liste ses raccourcis clavier, que tu peux y couper. <strong>Demander à LIA</strong>, sur un message, un événement, une tâche, un contact ou un fichier, ouvre le chat dessus, prêt pour tes mots : rien ne part tant que tu n'envoies pas. <strong>Ctrl+K</strong>, ou la loupe à côté de la rangée d'outils, cherche d'un coup dans tes mails, tes agendas, tes contacts et tes fichiers : chaque outil montre ses premiers résultats, et dit s'il n'a pas pu répondre. Chaque recherche des Outils part quand tu appuies sur Entrée ; sur téléphone, le clavier montre sa touche de recherche."
           },
           "q2": {
             "question": "Pourquoi un outil est-il rangé sous « À connecter » ?",
@@ -15291,7 +15315,7 @@
           },
           "q4": {
             "question": "Que puis-je faire avec mon courrier et mon agenda ?",
-            "answer": "<strong>Courrier</strong> : parcourir tes dossiers (et tes libellés avec Gmail), chercher, lire un message en texte ou dans sa mise en forme d'origine — affichée dans un cadre isolé où rien ne s'exécute, ses liens s'ouvrant dans un nouvel onglet et ses images distantes attendant ton clic, qui dit à l'expéditeur que tu l'as ouvert —, marquer lu ou non lu, mettre à la corbeille, étiqueter (Gmail), écrire, répondre, transférer avec tes propres fichiers en pièce jointe, garder des brouillons, réponses et transferts compris, et, avec Gmail ou Outlook, régler ton répondeur d'absence et tes filtres.<br><br><strong>Agenda</strong> : Agenda, Jour, Semaine ou Mois, chaque agenda affiché ou masqué, des événements créés, modifiés et supprimés — y compris sur la journée entière et avec visio lorsque ton fournisseur le permet. Dans une série qui se répète, une modification n'atteint que cette occurrence, sauf si tu choisis toute la série ; avec iCloud, elle touche toujours la série, et l'écran le dit. Dans les destinataires d'un message et les invités d'un événement, taper un nom propose les adresses de tes contacts. Les adresses du texte d'un message et de tes notes s'ouvrent d'un clic, un filtre se supprime ici, et un nouvel événement va dans le calendrier par défaut des préférences de ton connecteur. La ligne d'un message porte ses propres actions, Maj coche toute une plage, et sur ordinateur le message suivant s'ouvre après un message mis à la corbeille. Sur un grand écran, le lecteur montre toujours un message, le premier de la liste tant que tu n'en ouvres pas un autre, et il reste non lu tant que tu ne l'ouvres pas toi-même. Le message que tu écris reste à côté du courrier, que tu peux continuer à lire, et <strong>Envoyer</strong> attend quelques secondes pour que tu puisses le reprendre. Un message peut devenir une tâche ou un événement, et son expéditeur un contact. Dans les vues <strong>Jour</strong> et <strong>Semaine</strong>, une ligne marque l'heure, un clic sur un créneau vide y crée un événement, et sur ordinateur un événement se déplace en le glissant et s'allonge par son bord bas. S'il a des invités, l'éditeur s'ouvre sur la nouvelle heure et rien ne part tant que tu n'enregistres pas. <strong>Agenda</strong> liste les trente prochains jours, une visio s'ouvre depuis l'événement lui-même, un événement se duplique, et sur téléphone <strong>Mois</strong> montre les jours et leurs points, les événements du jour choisi en dessous. Les images qu'un message porte en lui s'affichent seules ; seules celles qu'il va chercher ailleurs attendent ton clic. Une pièce jointe s'ouvre dans une fenêtre de la page, et le texte d'un message s'imprime depuis son menu. Quand une liste de diffusion dit comment la quitter, <strong>Se désabonner</strong> se trouve sous l'expéditeur : un clic après une question si la liste le promet, sinon sa propre page ou un message à envoyer.<br><br><strong>Trier ton courrier</strong> : archiver, déplacer vers un dossier (par le menu, ou en glissant une ligne sur le volet des dossiers sur ordinateur), mettre une étoile, signaler comme spam ou non, restaurer depuis la corbeille ; <strong>Annuler</strong> sur le message de confirmation le ramène. Outlook et iCloud suppriment aussi définitivement et vident la corbeille, après confirmation, et gèrent tes dossiers ; Gmail supprime de lui-même ce qui reste dans sa corbeille au bout de 30 jours. La boîte de réception affiche ses non-lus sur la pastille Mail, et chaque dossier les siens.<br><br><strong>Ton agenda</strong> : répondre à une invitation depuis l'événement (accepter, peut-être, refuser : l'organisateur en est informé), chercher tes événements, ajouter une visio à un événement qui n'en a pas, régler un rappel, afficher le créneau comme libre, garder un événement privé, choisir son fuseau, l'envoyer vers un autre agenda (sur Outlook et iCloud, un événement avec des invités ou d'une série reste où il est), créer, renommer et supprimer tes propres agendas, et voir tes tâches datées à leur jour.<br><br><strong>Écrire</strong> : joins un fichier de ton appareil avec le bouton ou en le déposant sur le message, sur une réponse et un transfert aussi. Une réponse montre qui elle atteint, et tu peux changer ses destinataires et ses copies. Un nouveau message s'enregistre tout seul quand tu t'arrêtes d'écrire ; une réponse ou un transfert se garde avec <strong>Brouillon</strong>, rangé dans sa conversation, à finir depuis tes brouillons. Un brouillon garde ses fichiers. <strong>Mise en forme</strong> ajoute le gras, l'italique, les listes et les liens ; ce que tu colles arrive en simples mots. Ta <strong>signature</strong>, dans les réglages de la boîte, clôt tes messages et ceux que LIA prépare pour toi, où tu la lis sur la carte. Avec Gmail, choisis l'adresse d'envoi quand ta boîte en a plusieurs. Un message montre sa <strong>conversation</strong> au-dessus de son texte, et la liste peut regrouper chaque conversation sur une ligne. Un événement peut se répéter, et une modification ou une suppression peut toucher toute la série. Une connexion Outlook antérieure à ces réglages demande à être reconnectée une fois."
+            "answer": "<strong>Courrier</strong> : parcourir tes dossiers (et tes libellés avec Gmail), chercher, lire un message en texte ou dans sa mise en forme d'origine — affichée dans un cadre isolé où rien ne s'exécute, ses liens s'ouvrant dans un nouvel onglet et ses images distantes attendant ton clic, qui dit à l'expéditeur que tu l'as ouvert —, marquer lu ou non lu, mettre à la corbeille, étiqueter (Gmail), écrire, répondre, transférer avec tes propres fichiers en pièce jointe, garder des brouillons, réponses et transferts compris, et, avec Gmail ou Outlook, régler ton répondeur d'absence et tes filtres.<br><br><strong>Agenda</strong> : Agenda, Jour, Semaine ou Mois, chaque agenda affiché ou masqué, des événements créés, modifiés et supprimés — y compris sur la journée entière et avec visio lorsque ton fournisseur le permet. Dans une série qui se répète, une modification n'atteint que cette occurrence, sauf si tu choisis toute la série ; avec iCloud, elle touche toujours la série, et l'écran le dit. Dans les destinataires d'un message et les invités d'un événement, taper un nom propose les adresses de tes contacts. Les adresses du texte d'un message et de tes notes s'ouvrent d'un clic, un filtre se supprime ici, et un nouvel événement va dans le calendrier par défaut des préférences de ton connecteur. La ligne d'un message porte ses propres actions, Maj coche toute une plage, et sur ordinateur le message suivant s'ouvre après un message mis à la corbeille. Sur un grand écran, le lecteur montre toujours un message, le premier de la liste tant que tu n'en ouvres pas un autre, et il reste non lu tant que tu ne l'ouvres pas toi-même. Le message que tu écris reste à côté du courrier, que tu peux continuer à lire, et <strong>Envoyer</strong> attend quelques secondes pour que tu puisses le reprendre. Un message peut devenir une tâche ou un événement, et son expéditeur un contact. Dans les vues <strong>Jour</strong> et <strong>Semaine</strong>, qui s'ouvrent sur aujourd'hui et l'heure en cours et gardent leurs heures en vue aussi loin que tu fais défiler, une ligne marque l'heure, un clic sur un créneau vide y crée un événement, et sur ordinateur un événement se déplace en le glissant et s'allonge par son bord bas. S'il a des invités, l'éditeur s'ouvre sur la nouvelle heure et rien ne part tant que tu n'enregistres pas. <strong>Agenda</strong> liste les trente prochains jours, une visio s'ouvre depuis l'événement lui-même, un événement se duplique, et sur téléphone <strong>Mois</strong> montre les jours et leurs points, les événements du jour choisi en dessous. Les images qu'un message porte en lui s'affichent seules ; seules celles qu'il va chercher ailleurs attendent ton clic. Une pièce jointe s'ouvre dans une fenêtre de la page, et le texte d'un message s'imprime depuis son menu. Quand une liste de diffusion dit comment la quitter, <strong>Se désabonner</strong> se trouve sous l'expéditeur : un clic après une question si la liste le promet, sinon sa propre page ou un message à envoyer.<br><br><strong>Trier ton courrier</strong> : archiver, déplacer vers un dossier (par le menu, ou en glissant une ligne sur le volet des dossiers sur ordinateur), mettre une étoile, signaler comme spam ou non, restaurer depuis la corbeille ; <strong>Annuler</strong> sur le message de confirmation le ramène. Outlook et iCloud suppriment aussi définitivement et vident la corbeille, après confirmation, et gèrent tes dossiers ; Gmail supprime de lui-même ce qui reste dans sa corbeille au bout de 30 jours. La boîte de réception affiche ses non-lus sur la pastille Mail, et chaque dossier les siens.<br><br><strong>Ton agenda</strong> : répondre à une invitation depuis l'événement (accepter, peut-être, refuser : l'organisateur en est informé), chercher tes événements, ajouter une visio à un événement qui n'en a pas, régler un rappel, afficher le créneau comme libre, garder un événement privé, choisir son fuseau, l'envoyer vers un autre agenda (sur Outlook et iCloud, un événement avec des invités ou d'une série reste où il est), créer, renommer et supprimer tes propres agendas, et voir tes tâches datées à leur jour.<br><br><strong>Écrire</strong> : joins un fichier de ton appareil avec le bouton ou en le déposant sur le message, sur une réponse et un transfert aussi. Une réponse montre qui elle atteint, et tu peux changer ses destinataires et ses copies. Un nouveau message s'enregistre tout seul quand tu t'arrêtes d'écrire ; une réponse ou un transfert se garde avec <strong>Brouillon</strong>, rangé dans sa conversation, à finir depuis tes brouillons. Un brouillon garde ses fichiers. <strong>Mise en forme</strong> ajoute le gras, l'italique, les listes et les liens ; ce que tu colles arrive en simples mots. Ta <strong>signature</strong>, dans les réglages de la boîte, clôt tes messages et ceux que LIA prépare pour toi, où tu la lis sur la carte. Avec Gmail, choisis l'adresse d'envoi quand ta boîte en a plusieurs. Un message montre sa <strong>conversation</strong> au-dessus de son texte, et la liste peut regrouper chaque conversation sur une ligne. Un événement peut se répéter, et une modification ou une suppression peut toucher toute la série. Une connexion Outlook antérieure à ces réglages demande à être reconnectée une fois."
           },
           "q5": {
             "question": "Et mes tâches, mes contacts, mes fichiers et mes lampes ?",
@@ -15336,6 +15360,10 @@
           "q15": {
             "question": "Pourquoi vois-je la météo dans mon agenda ?",
             "answer": "Dans <strong>Outils › Agenda</strong>, les vues <strong>Jour</strong> et <strong>Semaine</strong> montrent au-dessus de chaque jour, à partir d’aujourd’hui, une petite ligne : le temps prévu, les températures minimale et maximale, et le risque de pluie quand il y en a un. Au téléphone, la vue Jour la place au-dessus du nom du jour. Au survol, le lieu et le temps s’affichent en toutes lettres. C’est la météo de la page <strong>Météo</strong> : ta position récente quand tu la partages, sinon ton domicile, et les prévisions de Google sur dix jours ; les jours passés et les suivants n’en ont pas. Rien ne s’affiche si aucun lieu n’est connu ou si ton instance ne propose pas la météo. C’est la seule lecture des Outils faite par LIA elle-même : elle est comptée dans ta consommation et inscrite dans ses registres comme une lecture de la page Météo, au plus une fois par visite de l’agenda, et de nouveau quand tu actualises."
+          },
+          "q16": {
+            "question": "Comment supprimer un élément d’une liste des Outils sur téléphone ?",
+            "answer": "Sur un écran tactile, fais glisser l’élément vers la gauche ou vers la droite : passé un tiers de sa largeur, la corbeille grossit ; relâche pour lancer la suppression. Le geste vaut dans toutes les listes des <strong>Outils</strong> sauf les lumières : mails, brouillons et analyse de la boîte (à la corbeille ; dans la corbeille, suppression définitive après confirmation), événements de l’agenda, contacts, fichiers, tâches, rappels et SMS. Là où la suppression demande une confirmation, le glissement la demande aussi. La suppression reste aussi dans le menu <strong>⋮</strong> de la rangée ; sur téléphone, chaque tâche a désormais le sien : la terminer ou la rouvrir, la supprimer, ou la confier à LIA. Sur téléphone, un SMS d’une liste s’efface par son glissement : son bouton reste pour le clavier et les lecteurs d’écran."
           }
         }
       },
@@ -15502,7 +15530,7 @@
           },
           "q3": {
             "question": "Comment se passe l’écriture, et mon travail est-il enregistré ?",
-            "answer": "Tu écris directement dans la page, et <strong>l’enregistrement est automatique</strong> : quelques secondes après ta dernière frappe, l’état passe à « Enregistré ». <strong>Enregistrer maintenant</strong> le force ; changer d’onglet ou suivre un lien enregistre aussi.<br><br><strong>✍️ Selon le format :</strong><br>• texte et Markdown : une barre de mise en forme et <strong>Rechercher et remplacer</strong> ; en Markdown, <strong>Plan du document</strong> mène à chaque titre<br>• Word : une vraie page, comme sur papier, avec gras, couleurs, titres, listes, tableaux et images ; le zoom se règle au-dessus de la page, et <strong>Mise en forme</strong> réunit aussi l’insertion d’une image ou d’un tableau et l’orientation des pages<br>• Word, un lien : <strong>Lien</strong> dans <strong>Mise en forme</strong> fait un lien des mots sélectionnés, ou écrit au curseur des mots liés ; sur un lien, le même bouton change son adresse ou le retire<br><br><strong>📱 Au téléphone,</strong> une barre en bas de l’écran porte les boutons <strong>Format</strong> et <strong>LIA</strong>, et <strong>Insérer</strong> en Markdown : chacun ouvre son panneau en haut de l’écran, et le panneau reste ouvert pendant que tu sélectionnes ou fais défiler.<br><br><strong>⚠️ Si l’enregistrement échoue</strong> (connexion, limite atteinte, version plus récente ouverte ailleurs), ton brouillon reste à l’écran et l’état dit pourquoi : tu peux réessayer, ou, si une version plus récente existe, la voir et la reprendre. Si tu quittes la page à ce moment-là, une question te demande de confirmer."
+            "answer": "Tu écris directement dans la page, et <strong>l’enregistrement est automatique</strong> : quelques secondes après ta dernière frappe, l’état passe à « Enregistré ». <strong>Enregistrer maintenant</strong> le force ; changer d’onglet ou suivre un lien enregistre aussi.<br><br><strong>✍️ Selon le format :</strong><br>• texte et Markdown : une barre de mise en forme et <strong>Rechercher et remplacer</strong> ; en Markdown, <strong>Plan du document</strong> mène à chaque titre<br>• Word : une vraie page, comme sur papier, avec gras, couleurs, titres, listes, tableaux et images ; le zoom se règle au-dessus de la page, et <strong>Mise en forme</strong> réunit aussi l’insertion d’une image ou d’un tableau et l’orientation des pages<br>• Word, un lien : <strong>Lien</strong> dans <strong>Mise en forme</strong> fait un lien des mots sélectionnés, ou écrit au curseur des mots liés ; sur un lien, le même bouton change son adresse ou le retire<br><br><strong>📱 Au téléphone,</strong> une barre en bas de l’écran porte les boutons <strong>Format</strong> et <strong>LIA</strong>, et <strong>Insérer</strong> en Markdown : chacun ouvre son panneau en haut de l’écran, et le panneau reste ouvert pendant que tu sélectionnes ou fais défiler. Dans un document Word, <strong>Format</strong> range ses commandes en rangées de boutons de même taille sur toute la largeur — le texte, le paragraphe, puis l’insertion, centrée —, sans titre qui prenne de la hauteur. Sur un ordinateur, <strong>Contenu</strong> et l’état de l’enregistrement se lisent côte à côte au début de la rangée du zoom.<br><br><strong>⚠️ Si l’enregistrement échoue</strong> (connexion, limite atteinte, version plus récente ouverte ailleurs), ton brouillon reste à l’écran et l’état dit pourquoi : tu peux réessayer, ou, si une version plus récente existe, la voir et la reprendre. Si tu quittes la page à ce moment-là, une question te demande de confirmer."
           },
           "q4": {
             "question": "Que peut faire LIA sur mon document ?",
@@ -16148,6 +16176,14 @@
       "camera_witness": {
         "title": "Une caméra qui dit qu’elle est allumée",
         "desc": "Dans une session Live, la caméra est éteinte à chaque démarrage. Allumée, un aperçu et un point rouge restent à l’écran, et elle s’éteint d’elle-même quand la session s’endort, quand tu quittes la page ou quand la connexion se coupe."
+      },
+      "slide_to_delete": {
+        "title": "Glisser pour supprimer",
+        "desc": "Sur un écran tactile, fais glisser un mail, une tâche ou un fichier de côté et il s’en va : passé un tiers de la rangée, la corbeille grossit, et une suppression qui demande confirmation la demande toujours. Le même geste reste dans le menu de la rangée, dans toutes les listes des Outils sauf les lumières."
+      },
+      "week_opens_now": {
+        "title": "Ta semaine s’ouvre sur maintenant",
+        "desc": "Les vues Jour et Semaine s’ouvrent sur aujourd’hui et l’heure en cours, et y reviennent quand tu reviens à aujourd’hui. Aussi loin que défile la semaine d’un téléphone, les heures restent épinglées à son bord."
       }
     },
     "scenes": {
@@ -16628,6 +16664,16 @@
         "show": "Montrer ma caméra à LIA",
         "sees": "LIA voit ta caméra",
         "asleep": "En veille — caméra éteinte"
+      },
+      "slide_to_delete": {
+        "quote": "Devis à envoyer",
+        "newsletter": "Lettre de la semaine",
+        "lunch": "Déjeuner vendredi",
+        "trashed": "Placé dans la corbeille"
+      },
+      "week_opens_now": {
+        "today": "Aujourd’hui",
+        "now": "Maintenant"
       }
     },
     "craft": {
@@ -17639,7 +17685,7 @@
       "title_line2_highlight": "LIA",
       "title_line2_after": " garde le fil.",
       "title_line3": "Tu gardes la main.",
-      "subtitle_top": "Ton assistant IA personnel open source et auto-hébergeable.",
+      "subtitle_top": "Ton assistant IA personnel gratuit, open source et auto-hébergeable.",
       "subtitle_line1": "Prépare tes échanges. Écoute ta journée. Coordonne tes proches.",
       "subtitle_line2": "Tes sources, ta mémoire et tes engagements se rejoignent pour t’aider à avancer.",
       "subtitle_line3": "Dans une application web, avec les actions sensibles à valider.",
@@ -17658,8 +17704,6 @@
       "proof_accounts": "Un serveur, plusieurs comptes",
       "proof_control": "Actions sensibles à valider",
       "home_cta_primary": "Créer mon compte",
-      "home_access_note": "Inscription par e-mail : tu confirmes ton adresse, puis l’administrateur active ton compte (automatiquement sur une instance de démonstration).",
-      "home_code_link": "Le code et le guide d’installation",
       "home_cta_demo": "Voir LIA en action",
       "home_cta_presentation": "Présentation"
     },
@@ -18111,7 +18155,7 @@
       },
       "workbench": {
         "title": "Outils : tes services, de ta main",
-        "description": "Ouvre Outils quand tu préfères faire toi-même. Ton courrier se range sur Gmail, Outlook et iCloud, avec un instant pour reprendre un message. Tes agendas répondent aux invitations et font répéter un événement chez les trois fournisseurs, tes tâches se rassemblent sous Aujourd’hui, En retard et À venir, tes contacts gardent leur photo, leurs groupes et leur vCard. Tes fichiers vivent sur Google Drive ou OneDrive, et un PDF, un Word ou un tableur se lisent dans la page. Tes SMS suivent le courrier et tes rappels suivent les tâches, gardés par LIA. Ctrl+K cherche partout et dit ce qu’il n’a pas pu atteindre. À la main, aucune IA n’est appelée et ce que tu fais reste à toi, hors des registres de LIA. Les étoiles jaunes demandent à LIA de résumer, de rédiger, de traduire ou de remplir un formulaire : un clic, une proposition à relire, le coût affiché. Presque tout se demande aussi en conversation, avec une carte dès que cela touche quelqu’un d’autre."
+        "description": "Ouvre Outils quand tu préfères faire toi-même. Ton courrier se range sur Gmail, Outlook et iCloud, avec un instant pour reprendre un message. Tes agendas répondent aux invitations et font répéter un événement chez les trois fournisseurs, tes tâches se rassemblent sous Aujourd’hui, En retard et À venir, tes contacts gardent leur photo, leurs groupes et leur vCard. Tes fichiers vivent sur Google Drive ou OneDrive, et un PDF, un Word ou un tableur se lisent dans la page. Tes SMS suivent le courrier et tes rappels suivent les tâches, gardés par LIA. Ctrl+K cherche partout et dit ce qu’il n’a pas pu atteindre ; sur un écran tactile, un doigt fait glisser une rangée de côté pour la supprimer. À la main, aucune IA n’est appelée et ce que tu fais reste à toi, hors des registres de LIA. Les étoiles jaunes demandent à LIA de résumer, de rédiger, de traduire ou de remplir un formulaire : un clic, une proposition à relire, le coût affiché. Presque tout se demande aussi en conversation, avec une carte dès que cela touche quelqu’un d’autre."
       },
       "tools_mail": {
         "title": "Messagerie : trier, écrire, reprendre",
@@ -18159,7 +18203,7 @@
       },
       "media_cinema": {
         "title": "Les films à l’affiche, dans ta langue",
-        "description": "À l’affiche, sorties de la semaine, toujours à l’affiche, les mieux notés ou les pépites : les films viennent de TMDB avec synopsis, genres, durée, note, distribution et bande-annonce, dans ta langue quand elle existe, et un synopsis qui n’existe que dans une autre langue le dit. Filtre par genre et par origine, un pays ou une région du monde. Quatre boutons IA, utilisés seulement quand tu cliques, suggèrent ta soirée, comprennent une demande en tes mots, expliquent pourquoi voir un film ou traduisent une description."
+        "description": "À l’affiche, sorties de la semaine, toujours à l’affiche, les mieux notés ou les pépites : les films viennent de TMDB avec synopsis, genres, durée, note, distribution et bande-annonce, dans ta langue quand elle existe, et un synopsis qui n’existe que dans une autre langue le dit. Filtre par genre et par origine, un pays ou une région du monde. Quatre boutons IA, utilisés seulement quand tu cliques, suggèrent ta soirée, comprennent une demande en tes mots, expliquent pourquoi voir un film d’après ce qu’en disent les sites spécialisés, ou traduisent une description."
       },
       "media_watchlist": {
         "title": "Tes listes de films et de séries",
@@ -18171,7 +18215,7 @@
       },
       "news_ai": {
         "title": "LIA lit l’actualité avec toi",
-        "description": "L’essentiel des dernières 24 heures, une ligne par point à côté de l’article qu’elle cite ; les événements que plusieurs de tes sources racontent, à comparer ; un point sur la page que tu lis. Dans un article, En bref garde les faits et les chiffres, Expliquer fait comprendre le sujet à partir de trois angles de recherche sur le web, et Poser une question répond d’après le texte. Chaque réponse cite ses passages, et le coût du jour de chaque fonction s’affiche en bas de la page, avec son interrupteur."
+        "description": "L’essentiel des dernières 24 heures, une ligne par point à côté de l’article qu’elle cite ; les événements que plusieurs de tes sources racontent, à comparer ; un point sur la page que tu lis. Dans un article, En bref garde les faits et les chiffres, Expliquer donne le contexte angle par angle, décode l’information avec une lecture entre les lignes et en trace les perspectives, à partir de quatre angles de recherche sur le web, et Poser une question répond d’après le texte. Chaque réponse cite ses passages, et le coût du jour de chaque fonction s’affiche en bas de la page, avec son interrupteur."
       },
       "weather": {
         "title": "Météo : là où tu es, l’essentiel seulement",
@@ -18183,7 +18227,7 @@
       },
       "news_factcheck": {
         "title": "Les faits d’un article, vérifiés",
-        "description": "Vérifier les faits relève les affirmations vérifiables d’un article, interroge deux à quatre sources de référence du domaine de chacune parmi vingt-quatre déclarées, lit les pages les plus proches et donne à chaque affirmation l’un de six verdicts avec ses preuves, son contexte, un niveau de confiance et ce qui reste à vérifier. Les règles appartiennent au code, pas au modèle : rien n’est dit confirmé ou faux sans une source primaire ou deux sources indépendantes."
+        "description": "Vérifier les faits relève les affirmations vérifiables d’un article, interroge deux à quatre sources de référence du domaine de chacune parmi vingt-quatre déclarées, lit les pages les plus proches et donne à chaque affirmation l’un de six verdicts avec ses preuves, son contexte, un niveau de confiance et ce qui reste à vérifier. Les règles appartiennent au code, pas au modèle : rien n’est dit confirmé ou faux sans une source primaire ou deux sources indépendantes. Quand une affirmation est fausse ou imprécise, elle donne l’information exacte que disent les sources ; elle range à part les opinions, les affirmations sans source, les formulations orientées et les tentatives d’influence."
       },
       "media_stream": {
         "title": "Stream : les plateformes de ton pays",
@@ -18488,8 +18532,7 @@
         "maps": "Google Maps · consulte une position avec sa carte et son adresse.",
         "routes": "Itinéraires · consulte un trajet à pied avec sa carte, sa distance et sa durée.",
         "avatar_picker": "Galerie d’avatars · découvre les styles de compagnons et choisis l’apparence de LIA.",
-        "meetings_list": "Liste des réunions · retrouve les enregistrements et comptes rendus selon leur état de traitement.",
-        "world": "Le monde de LIA · une maison et son jardin partagés, ton avatar et ton compagnon."
+        "meetings_list": "Liste des réunions · retrouve les enregistrements et comptes rendus selon leur état de traitement."
       }
     },
     "presentation": {
@@ -18555,6 +18598,7 @@
       "backstage_label": "En coulisses",
       "catalog_label": "Tout ce que LIA sait faire ici",
       "how_prefix": "Sous le capot :",
+      "illustration_alt": "Infographie : {{title}}",
       "c1": {
         "bubble": "Le devis a changé. Le mail explique pourquoi. Le compte rendu dit ce qui avait été décidé.",
         "title": "Avant, pendant et après tes échanges.",
@@ -19701,142 +19745,9 @@
       "title": "Commence par ce qui te serait vraiment utile.",
       "subtitle": "Un dossier à préparer, une journée à organiser, un assistant à héberger : explore LIA et choisis le parcours qui te ressemble.",
       "button": "Créer mon compte",
-      "note_beta": "Inscription par e-mail : tu confirmes ton adresse, puis l’administrateur active ton compte (automatiquement sur une instance de démonstration). Les services optionnels dépendent de ta configuration.",
+      "note_beta": "Les services optionnels dépendent de ta configuration.",
       "philosophy_link": "Ou découvre d’abord notre philosophie",
       "install_link": "Ou installer mon propre LIA"
-    },
-    "home_product_demo": {
-      "meta_description": "Six situations du même quotidien : le dossier de Claire, ta Radio, un engagement envers Marc, un appel, une réunion et un dîner avec Sarah.",
-      "example": "Exemple fictif",
-      "context": "LIA rapproche le contexte utile",
-      "illustrative": "Scénario d’illustration : personnes, données et résultats fictifs.",
-      "sources": {
-        "space": "Tes documents",
-        "mail": "Tes e-mails",
-        "meeting": "Ta réunion",
-        "calendar": "Ton agenda",
-        "commitment": "Tes engagements",
-        "news": "L’actualité",
-        "routine": "Ta routine",
-        "project": "Ton projet",
-        "preferences": "Tes préférences",
-        "approval": "Ta validation",
-        "web": "Le web",
-        "comparison": "Les recherches",
-        "peer": "LIA reliée",
-        "scope": "L’accès accepté",
-        "transcript": "La transcription",
-        "notes": "Les notes à relire"
-      },
-      "scenes": {
-        "decision": {
-          "title": "Le dossier de Claire",
-          "summary": "Les documents, le dernier échange et la réunion éclairent la même décision.",
-          "request": "Prépare mon point avec Claire sur Atlas. La fiche indique 240 €, son dernier mail 270 € : que faut-il confirmer ?",
-          "source_1": "Fiche Atlas · 240 €",
-          "source_2": "Dernier mail · 270 €",
-          "source_3": "Remise · passage incertain",
-          "result_title": "Ton point avec Claire est préparé",
-          "result_1": "240 €",
-          "result_2": "270 €",
-          "result_3": "Deux questions prêtes pour Claire : « Quel tarif s’applique à Atlas, 240 € ou 270 € ? La remise évoquée en réunion est-elle confirmée ? »",
-          "evidence_1": "Fiche du projet",
-          "evidence_2": "Dernier mail de Claire",
-          "guardrail": "Une divergence reste à vérifier ; aucun prix n’est choisi et aucun message n’est envoyé."
-        },
-        "day": {
-          "title": "Ma Radio",
-          "summary": "Un même programme relie ton quotidien et les sujets qui t’intéressent.",
-          "request": "Depuis mon tableau de bord, je choisis une émission personnelle et les nouvelles du monde : Atlas, mes engagements, mobilité et culture.",
-          "source_1": "Programme personnel + monde",
-          "source_2": "Claire et l’engagement envers Marc",
-          "source_3": "Mobilité et culture · sources choisies",
-          "result_title": "Le programme de ton émission",
-          "result_1": "Atlas : le tarif de Claire à confirmer",
-          "result_2": "Marc : comité à 14 h, engagement initial à 15 h",
-          "result_3": "Puis : les nouvelles mobilité et culture, avec leurs articles sources",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Programme fictif, sans audio ici. Dans l’application, LIA ne lit que les sources personnelles que tu as autorisées."
-        },
-        "watch": {
-          "title": "Mon engagement",
-          "summary": "Un nouvel échange est rapproché de ce que tu avais promis.",
-          "request": "Une routine déjà configurée surveille les nouveaux mails de Marc au sujet du comité Atlas.",
-          "source_1": "Engagement initial · 15 h",
-          "source_2": "Marc avance le comité à 14 h",
-          "source_3": "Veille configurée · nouveaux échanges",
-          "result_title": "Le changement et une réponse à relire",
-          "result_1": "Comité avancé à 14 h",
-          "result_2": "Ton engagement portait sur 15 h. Le nouvel horaire mérite d’être vérifié avant toute nouvelle promesse.",
-          "result_3": "Brouillon non envoyé : « Bonjour Marc, j’ai noté le comité à 14 h. Mon engagement initial était à 15 h. Quels éléments te faut-il pour ce point ? »",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "Surveillance activée à ta demande, au rythme de l’instance ; le signal ne décide pas à ta place."
-        },
-        "call": {
-          "title": "Un appel",
-          "summary": "Un appel préparé avec tes contraintes, validé par toi, puis suivi d’un récapitulatif.",
-          "request": "Appelle le restaurant Les Jardins pour demander une table de deux jeudi à 20 h, en terrasse si possible.",
-          "source_1": "Libre après 19 h",
-          "source_2": "Deux · terrasse",
-          "source_3": "Avant l’appel",
-          "result_title": "Une proposition précise avant l’appel",
-          "result_1": "Jeudi · 20 h",
-          "result_2": "2 personnes",
-          "result_3": "Demander une table pour deux jeudi à 20 h, en terrasse si disponible. Ne pas accepter un autre créneau sans me consulter.",
-          "evidence_1": "",
-          "evidence_2": "",
-          "guardrail": "L’appel ne démarre qu’après ta confirmation, si la téléphonie est configurée.",
-          "arg_when": "Quand",
-          "arg_party": "Personnes",
-          "arg_goal": "Objectif",
-          "arg_callee": "Destinataire",
-          "arg_phone": "Téléphone",
-          "preview_html": "<div class=\"lia-card lia-draft\"><div class=\"lia-card-top\"><div class=\"lia-illus lia-illus--indigo\"><span style=\"font-size:var(--lia-text-lg)\">📞</span></div><div class=\"lia-card-top__info\"><div class=\"lia-card-top__title\">Les Jardins (Demo)</div></div></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Correspondant</strong> : Les Jardins (Demo)</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">phone</span><span><strong>Téléphone</strong> : +1 202 555 0100</span></div><div class=\"lia-d-row\"><span class=\"material-symbols-outlined\">info</span><span><strong>Objectif</strong> : Demander une table pour deux jeudi à 20 h, en terrasse si disponible. Ne pas accepter un autre créneau sans me consulter.</span></div></div>"
-        },
-        "research": {
-          "title": "Ma réunion",
-          "summary": "Un compte rendu conserve les décisions, les actions et les passages à vérifier.",
-          "request": "Prépare le compte rendu de ma réunion Atlas avec Claire à partir de la transcription. Garde visible le passage incertain sur la remise.",
-          "source_1": "Réunion Atlas · Claire",
-          "source_2": "Tarif cité · 270 €",
-          "source_3": "Remise · formulation incertaine",
-          "result_title": "Un compte rendu que tu peux corriger",
-          "result_1": "Poursuivre la comparaison au tarif cité de 270 €, sans validation finale.",
-          "result_2": "Clarifier les conditions de remise avec Claire.",
-          "result_3": "Le passage sur la remise reste incertain : relire la transcription et corriger le compte rendu.",
-          "evidence_1": "Sources consultées",
-          "evidence_2": "Contraintes du projet",
-          "guardrail": "Synthèse fictive à relire ; aucune tâche, indexation ni pièce jointe n’est créée ici."
-        },
-        "relay": {
-          "title": "Un dîner avec Sarah",
-          "summary": "Les disponibilités que chacun accepte de partager permettent de préparer une invitation.",
-          "request": "Trouve un créneau demain soir avec Sarah pour dîner aux Jardins. Prépare l’invitation pour que je la relise.",
-          "source_1": "Sarah · connexion acceptée, même instance",
-          "source_2": "Disponibilités autorisées uniquement",
-          "source_3": "Ton agenda · demain 19 h 30 libre",
-          "result_title": "Ton invitation est prête à relire",
-          "result_1": "Demain · 19 h 30",
-          "result_2": "Toi et Sarah · créneau libre dans les plages consultées",
-          "result_3": "Brouillon non envoyé : « Bonjour Sarah, demain à 19 h 30 aux Jardins, est-ce que ça te convient ? » Aucune table ni aucun agenda n’est réservé.",
-          "evidence_1": "Créneau commun",
-          "evidence_2": "Disponibilités partagées",
-          "guardrail": "Connexion acceptée sur la même instance ; aucun accès général aux données de Sarah."
-        }
-      },
-      "card_details": "Ouvrir les éléments du dossier",
-      "document_name": "Compte rendu · projet Atlas",
-      "document_format": "Proposition à relire et corriger · exemple fictif",
-      "approval_hint": "Essaie de confirmer : cette démonstration ne lance aucun appel.",
-      "approval_confirmed": "Confirmation simulée. Dans l’application, l’appel pourrait alors commencer ; ici, rien n’a été exécuté.",
-      "approval_cancelled": "Refus simulé : aucun appel n’a été lancé.",
-      "approval_reset": "Revoir la proposition",
-      "approval_edited": "Demande de modification simulée. Dans l’application, LIA prépare un nouveau brouillon ; ici, l’aperçu reste fictif et aucun appel n’est lancé.",
-      "meeting_decisions": "Décision à poursuivre",
-      "meeting_actions": "Action consignée",
-      "meeting_uncertainty": "Passage à vérifier"
     },
     "home_feature_descriptions": {
       "meetings": "Enregistre une réunion depuis l’application, choisis le format du compte rendu, puis relis le compte rendu structuré que préparent les moteurs configurés. Corrige les décisions et les tâches évoquées, télécharge un PDF à partager ou reçois-le par e-mail. LIA est censée signaler les lacunes et les propos non attribués : relis quand même le compte rendu. Une fois le compte rendu indexé dans tes connaissances activées, LIA peut le retrouver en conversation, et tu y retrouves une décision en cherchant dans le document complet. Le coût du traitement est affiché, et la disponibilité dépend des capacités et des services de l’instance.",
@@ -21283,7 +21194,7 @@
   "story": {
     "meta": {
       "title": "Story — Diriger une IA qui code | LIA",
-      "description": "Comment j'ai construit LIA : environ 100 % du code écrit par une IA sous ma direction, 104 740 tests, 400 ADRs, un audit technique à 7,9/10. Le retour d'expérience complet."
+      "description": "Comment j'ai construit LIA : environ 100 % du code écrit par une IA sous ma direction, 104 901 tests, 400 ADRs, un audit technique à 7,9/10. Le retour d'expérience complet."
     },
     "breadcrumb": "Retour d'expérience",
     "hero": {
@@ -24108,6 +24019,7 @@
     "empty": "Aucun SMS dans cette sélection.",
     "by_day": "Par jour",
     "by_sender": "Par expéditeur",
+    "views": "Regrouper les SMS",
     "erase_message": "Supprimer ce SMS",
     "erase_sender": "Supprimer les SMS de cet expéditeur",
     "erase_day": "Supprimer les SMS de ce jour",
@@ -25456,6 +25368,7 @@
       "new_subtask": "Nouvelle sous-tâche",
       "new_subtask_placeholder": "Ajouter une sous-tâche…",
       "mark_done": "Terminer",
+      "row_actions": "Actions — {{title}}",
       "reopen_action": "Rouvrir",
       "delete_task_title": "Supprimer « {{title}} » ?",
       "delete_task_description": "La tâche est supprimée chez le fournisseur. Impossible de revenir en arrière.",
@@ -25587,7 +25500,6 @@
       },
       "search_label": "Rechercher dans tes e-mails",
       "search_placeholder": "Rechercher (ex. from:ana budget)",
-      "search": "Rechercher",
       "search_clear": "Effacer la recherche",
       "chip_unread": "Non lus",
       "chip_attachments": "Pièce jointe",
@@ -26234,7 +26146,6 @@
       "answer_note": "L’organisateur en est informé.",
       "answered": "Réponse envoyée à l’organisateur",
       "search_label": "Chercher un événement",
-      "search_go": "Chercher",
       "search_clear": "Revenir à l’agenda",
       "search_results": "Événements trouvés",
       "search_none": "Aucun événement ne correspond, un an de part et d’autre d’aujourd’hui.",
@@ -26282,7 +26193,6 @@
       "new_contact": "Nouveau contact",
       "search_label": "Rechercher dans les contacts",
       "search_placeholder": "Un nom, une adresse, un numéro",
-      "search": "Rechercher",
       "filter_label": "Afficher",
       "all": "Tous mes contacts",
       "other": "Autres contacts (rencontrés par e-mail)",
@@ -26421,7 +26331,6 @@
     "files": {
       "search_label": "Rechercher dans Drive",
       "search_placeholder": "Un nom de fichier",
-      "search": "Rechercher",
       "full_text": "Chercher aussi dans le contenu",
       "results": "Résultats pour « {{q}} » dans tout Drive",
       "clear_search": "Revenir au dossier",
@@ -26661,7 +26570,6 @@
       "title": "Chercher dans tes outils",
       "description": "Tes mails, tes agendas autour d’aujourd’hui, tes contacts et tes fichiers par leur nom.",
       "label": "Mots à chercher",
-      "go": "Chercher",
       "done": "Recherche terminée",
       "none_here": "Rien trouvé ici",
       "nowhere": "Aucun outil n’a pu être interrogé.",
@@ -27909,7 +27817,6 @@
       },
       "origin_unread_one": "L'origine de {{count}} film n'a pas pu être lue : il n'est pas dans cette sélection.",
       "origin_unread_other": "L'origine de {{count}} films n'a pas pu être lue : ils ne sont pas dans cette sélection.",
-      "week": "Semaine du {{start}} au {{end}}",
       "film": {
         "release": "Sortie le {{date}}",
         "release_limited": "Sortie limitée le {{date}}",
@@ -27948,7 +27855,6 @@
       "attribution": "Ce produit utilise TMDB et les API de TMDB, mais n'est ni approuvé, ni certifié, ni autrement validé par TMDB.",
       "attribution_link": "TMDB, The Movie Database",
       "search_label": "Rechercher un film",
-      "search_placeholder": "Titre du film…",
       "search_scope": "La recherche porte sur tous les films, au-delà de la sélection en salles.",
       "search_cut": "{{shown}} résultats affichés sur {{total}}. Précise le titre pour affiner la recherche.",
       "search_empty": "Aucun film ne correspond à ce titre."
@@ -27995,7 +27901,19 @@
       },
       "why": {
         "ask": "Pourquoi le voir ?",
-        "title": "Pourquoi le voir"
+        "title": "Pourquoi le voir",
+        "reception": "Ce qu’en dit la critique",
+        "anecdotes": "Anecdotes",
+        "behind_the_camera": "Derrière la caméra",
+        "other_works": "Les autres œuvres de {{name}} sur TMDB",
+        "more_works_one": "et {{total}} autre sur TMDB",
+        "more_works_other": "et {{total}} autres sur TMDB",
+        "series": "série",
+        "rating": "{{rating}}/10 sur TMDB",
+        "tips": "Pour en profiter",
+        "research_empty": "Aucune page de site spécialisé n’a été trouvée : ce texte s’appuie sur la fiche de l’œuvre.",
+        "research_unavailable": "Les sites spécialisés n’ont pas pu être consultés : ce texte s’appuie sur la fiche de l’œuvre.",
+        "research_disabled": "Aucune recherche web n’est proposée ici : ce texte s’appuie sur la fiche de l’œuvre."
       },
       "translate": {
         "ask": "Traduire en {{language}}",
@@ -28082,7 +28000,6 @@
       },
       "watchlist_empty": "Garde un film ou une série depuis son affiche. Ta liste reste ici même si une offre disparaît.",
       "search_label": "Rechercher un titre",
-      "search_placeholder": "Un titre de film ou de série",
       "search_close": "Fermer les résultats",
       "search_cut": "Offres vérifiées pour {{count}} titres. D’autres titres peuvent exister.",
       "detail_title": "Film ou série",
@@ -28370,6 +28287,10 @@
       "unsearchable": "En attente de traduction et exclus de la recherche textuelle : {{count}}.",
       "language_pending": "Préparation de cette vue dans ta langue.",
       "settings": "Réglages News",
+      "mark_all_read": "Tout marquer comme lu",
+      "mark_all_read_done_one": "{{total}} article marqué comme lu",
+      "mark_all_read_done_other": "{{total}} articles marqués comme lus",
+      "mark_all_read_none": "Tout était déjà lu.",
       "add_source": "Ajouter une source",
       "no_saved_help": "Conserve un article avec son signet : son texte reste ici même après avoir quitté le flux.",
       "count_one": "{{total}} article · {{unread}} non lu",
@@ -28384,7 +28305,8 @@
       "no_categories": "Aucune catégorie favorite",
       "no_categories_help": "Choisis tes catégories dans les réglages News : cette vue rassemblera les articles qui y sont classés.",
       "choose_categories": "Choisir mes catégories",
-      "set_aside_show": "Les afficher",
+      "set_aside_show_one": "Afficher {{total}} pub",
+      "set_aside_show_other": "Afficher {{total}} pubs",
       "unlabelled_one": "{{total}} article pas encore classé ne peut pas apparaître ici.",
       "unlabelled_other": "{{total}} articles pas encore classés ne peuvent pas apparaître ici.",
       "set_aside_one": "{{total}} publicité écartée de cette sélection.",
@@ -28533,9 +28455,9 @@
       "essentials_earlier_other": "Écrit il y a plus de {{count}} heures : rien de plus récent pour l’instant.",
       "article_hint": "« En bref » ne garde que les faits et les chiffres. « Expliquer » fait comprendre le sujet : son contexte, ce qu’en dit l’article et où cela peut mener, avec des recherches web et ce que le modèle sait lui-même.",
       "parts": {
-        "article": "Ce que dit l’article",
+        "article": "L’information",
         "context": "Le contexte du sujet",
-        "outlook": "Perspectives et scénarios"
+        "outlook": "Perspectives"
       },
       "web": {
         "pages": "Pages web citées",
@@ -28561,7 +28483,33 @@
         "knowledge": "Ce que le modèle sait du sujet",
         "knowledge_note": "Connaissances propres au modèle, arrêtées à sa date d’entraînement et non vérifiées ici : fragiles pour l’actualité récente.",
         "scenario": "Scénarios envisagés par le modèle",
-        "scenario_note": "Des projections du modèle : ni des faits, ni des prévisions sourcées."
+        "scenario_note": "Des projections du modèle : ni des faits, ni des prévisions sourcées.",
+        "between_lines": "Entre les lignes, selon le modèle",
+        "between_lines_note": "Une lecture du modèle : ce que l’article laisse entendre sans le dire. Une interprétation, pas un fait.",
+        "impact": "Conséquences possibles, selon le modèle",
+        "impact_note": "Des projections du modèle : ni des faits, ni des prévisions sourcées.",
+        "to_watch": "À suivre, selon le modèle",
+        "to_watch_note": "Ce que le modèle juge utile de suivre ; les dates qu’il cite restent à vérifier.",
+        "expert_view": "L’avis du modèle",
+        "expert_view_note": "Une opinion argumentée du modèle : ni un fait, ni un consensus."
+      },
+      "explanation": {
+        "plain": "En clair",
+        "reported": "Ce que dit l’article",
+        "decoding": "Décryptage"
+      },
+      "dimensions": {
+        "historical": "Histoire",
+        "political": "Politique",
+        "geopolitical": "Géopolitique",
+        "economic": "Économie",
+        "social": "Société",
+        "technological": "Technologie",
+        "scientific": "Science",
+        "legal": "Droit",
+        "environmental": "Environnement",
+        "cultural": "Culture",
+        "other": "Autres éclairages"
       }
     },
     "layout": {
@@ -28660,7 +28608,34 @@
         "unavailable": "La recherche web n’a pas répondu : rien n’a pu être vérifié.",
         "empty": "Les sources de référence consultées n’ont rien renvoyé sur ces affirmations."
       },
-      "open_source": "Ouvrir la page de {{source}} (nouvel onglet)"
+      "open_source": "Ouvrir la page de {{source}} (nouvel onglet)",
+      "correction": "L’information exacte",
+      "summary": {
+        "label": "Bilan de la vérification",
+        "verified_one": "{{count}} fait vérifié",
+        "verified_other": "{{count}} faits vérifiés",
+        "to_correct_one": "{{count}} à corriger",
+        "to_correct_other": "{{count}} à corriger",
+        "unverifiable_one": "{{count}} invérifiable",
+        "unverifiable_other": "{{count}} invérifiables",
+        "signals_one": "{{count}} passage à lire avec recul",
+        "signals_other": "{{count}} passages à lire avec recul"
+      },
+      "signals": {
+        "title": "Ce que l’article avance sans le démontrer",
+        "intro": "Ni des faits vérifiés ni des erreurs : des passages à lire avec recul, repérés par LIA dans les mots de l’article.",
+        "withdrawn_one": "{{count}} passage écarté : ses mots ne sont pas dans l’article.",
+        "withdrawn_other": "{{count}} passages écartés : leurs mots ne sont pas dans l’article.",
+        "cut_one": "{{count}} autre passage a été laissé de côté : LIA montre les {{shown}} plus parlants.",
+        "cut_other": "{{count}} autres passages ont été laissés de côté : LIA montre les {{shown}} plus parlants.",
+        "kinds": {
+          "opinion": "Opinions et jugements",
+          "unsupported": "Affirmations sans source",
+          "loaded_wording": "Formulations orientées",
+          "influence": "Tentatives d’influence",
+          "imprecision": "Imprécisions"
+        }
+      }
     },
     "usage": {
       "note": "La traduction des articles d’une autre langue n’a pas d’interrupteur : ton budget quotidien de News la borne.",

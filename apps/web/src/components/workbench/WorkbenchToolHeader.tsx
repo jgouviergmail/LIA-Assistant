@@ -19,7 +19,11 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import { toolSpec } from '@/lib/workbench/tools';
+import {
+  toolSpec,
+  WORKBENCH_HEADER_WORDED_ICON,
+  WORKBENCH_HEADER_WORDS,
+} from '@/lib/workbench/tools';
 import type { WorkbenchToolId } from '@/lib/workbench/types';
 
 import { ShortcutsHelp } from './ShortcutsHelp';
@@ -92,12 +96,12 @@ export function WorkbenchToolHeader({
         <Button
           variant="outline"
           size="sm"
-          className="min-h-10 min-w-10 px-0 xl:px-3"
+          className={WORKBENCH_HEADER_WORDED_ICON}
           isLoading={refreshing}
           onClick={() => void refresh()}
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only xl:not-sr-only">{t('workbench.states.refresh')}</span>
+          <span className={WORKBENCH_HEADER_WORDS}>{t('workbench.states.refresh')}</span>
         </Button>
       )}
       {children}

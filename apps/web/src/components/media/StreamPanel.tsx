@@ -29,7 +29,7 @@ import { useStreamPageSize } from './stream-page-size';
 import { StreamListing } from './StreamListing';
 import { StreamTitleSearch } from './StreamTitleSearch';
 import { MediaTitleField } from './MediaQueryBar';
-import { FILTERS_BUTTON_FOCUS } from './MediaFilters';
+import { FILTERS_BUTTON_FOCUS, panelFocusFallbacks } from './MediaFilters';
 import { StreamWatchlist } from './StreamWatchlist';
 import { StreamWorkDialog, type WorkPreview } from './StreamWorkDialog';
 
@@ -47,9 +47,7 @@ const FIRST_PAGE: StreamPagination = { generation: null, origin_revision: null, 
 function ReadyStream({ preferences, ...props }: Props & { preferences: MediaPreferences }) {
   const { t } = useTranslation();
   const region = useRef<HTMLDivElement>(null);
-  useFocusKeeper(region, {
-    fallbacks: () => [region.current?.querySelector<HTMLButtonElement>('button[type="submit"]')],
-  });
+  useFocusKeeper(region, { fallbacks: () => panelFocusFallbacks(region.current) });
   const [title, setTitle] = useState('');
   const [grouping, setGrouping] = useStreamGrouping();
   const { view, filters, pagination, setPagination, chooseView, change } = useStreamChoices(
@@ -120,7 +118,7 @@ function ReadyStream({ preferences, ...props }: Props & { preferences: MediaPref
                 }}
                 onSearch={() => titleSearch.search(title, filters.country, kind)}
                 label={t('media.stream.search_label')}
-                placeholder={t('media.stream.search_placeholder')}
+                placeholder={t('common.search')}
               />
             ) : null
           }

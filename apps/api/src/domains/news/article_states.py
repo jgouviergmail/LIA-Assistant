@@ -1,18 +1,36 @@
 """Versioned owner choices about immutable News references."""
 
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+import structlog
+from sqlalchemy import Uuid, false, func, literal, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.repository import BaseRepository
 from src.domains.news.contracts import NewsArticleRef
 from src.domains.news.errors import NewsError, refuse
 from src.domains.news.events import arm_news_changed
-from src.domains.news.models import NewsArticleState
+from src.domains.news.models import NewsArticle, NewsArticleState, NewsSource, NewsSubscription
 from src.domains.news.ownership import lock_news_owner
 from src.domains.news.repository import NewsRepository
+from src.domains.news.retention import live_article_for
 from src.domains.news.schemas import NewsReadPatch
+
+logger = structlog.get_logger(__name__)
+
+#: The columns a mark-all writes, in the order its selection yields them.
+_MARKED_COLUMNS = (
+    "id",
+    "user_id",
+    "article_id",
+    "read_revision_id",
+    "hidden",
+    "version",
+    "created_at",
+    "updated_at",
+)
 
 
 class NewsStateRepository(BaseRepository[NewsArticleState]):
@@ -64,3 +82,65 @@ class NewsReading:
         await self.db.flush()
         arm_news_changed(self.db, owner)
         return row
+
+    async def mark_all_read(self, owner: UUID, *, now: datetime) -> int:
+        """Mark every article the person's feed lists read, at the revision it shows now.
+
+        One explicit command (the page's « mark all read », owner request 2026-12-05), written
+        in ONE statement: what the feed lists — the live articles of the person's subscriptions,
+        hidden ones included — first seen up to ``now``. An article that arrives later stays
+        unread; one already read at its current revision is left as it stands, its version
+        unchanged; a correction read in an older revision is read in its current one. Every
+        changed state moves its version, so a reader holding the former one is refused (CAS).
+        Serialized with subscription and account deletion; announced once committed.
+
+        Args:
+            owner: The person.
+            now: The instant the command was given (aware UTC).
+
+        Returns:
+            How many articles changed state.
+        """
+        await lock_news_owner(self.db, owner)
+        listed = (
+            select(
+                func.gen_random_uuid(),
+                literal(owner, Uuid()),
+                NewsArticle.id,
+                NewsArticle.current_revision_id,
+                false(),
+                literal(1),
+                func.now(),
+                func.now(),
+            )
+            .select_from(NewsArticle)
+            .join(
+                NewsSubscription,
+                (NewsSubscription.source_id == NewsArticle.source_id)
+                & (NewsSubscription.user_id == owner),
+            )
+            .join(NewsSource, NewsSource.id == NewsSubscription.source_id)
+            .where(
+                live_article_for(owner, now=now),
+                NewsArticle.first_seen_at <= now,
+                (NewsSource.user_id == owner) | NewsSource.user_id.is_(None),
+            )
+        )
+        insert = pg_insert(NewsArticleState).from_select(list(_MARKED_COLUMNS), listed)
+        statement = insert.on_conflict_do_update(
+            constraint="uq_news_article_state",
+            set_={
+                "read_revision_id": insert.excluded.read_revision_id,
+                "version": NewsArticleState.version + 1,
+                "updated_at": func.now(),
+            },
+            # Already read where it stands: no write, and no version a reader would lose.
+            where=NewsArticleState.read_revision_id.is_distinct_from(
+                insert.excluded.read_revision_id
+            ),
+        ).returning(NewsArticleState.id)
+        marked = len((await self.db.execute(statement)).all())
+        if marked:
+            arm_news_changed(self.db, owner)
+        logger.info("news_marked_all_read", user_id=str(owner), marked=marked)
+        return marked

@@ -18,6 +18,7 @@ import {
   waitFor,
   within,
 } from '@/__tests__/test-utils';
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import type { AppConfig } from '@/hooks/useAppConfig';
 import { ApiError } from '@/lib/api-client';
 import type {
@@ -1129,6 +1130,76 @@ describe('CalendarTool — the agenda', () => {
     expect(nav.replace).toHaveBeenLastCalledWith(
       '/en/dashboard/tools/calendar?view=agenda&day=2026-10-03',
       { scroll: false }
+    );
+  });
+});
+
+describe('CalendarTool — an agenda row a finger slides aside (owner request 2026-12-05)', () => {
+  const surfaceOf = async (name: RegExp) =>
+    (await screen.findByRole('link', { name })).closest('[data-swipe-surface]') as HTMLElement;
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('asks the delete of the event slid %s, read whole, then deletes it', async (_way, by) => {
+    nav.search = 'day=2026-11-02&view=agenda';
+    api.delete.mockResolvedValue(undefined);
+    const { user } = screenOf();
+
+    slideFinger(await surfaceOf(/Budget review/), SLIDE_START.x + by);
+
+    // The question the detail's delete asks, on the event read whole (its series, its guests).
+    const dialog = await screen.findByRole('dialog');
+    expect(api.get).toHaveBeenCalledWith('/workbench/calendar/event', expect.anything());
+    await user.click(within(dialog).getByRole('button', { name: 'workbench.calendar.delete' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalled());
+    expect(api.delete.mock.calls[0][1].params).toMatchObject({ event_id: 'e1' });
+  });
+
+  it('deletes nothing when the question is closed, and the row comes back', async () => {
+    nav.search = 'day=2026-11-02&view=agenda';
+    const { user } = screenOf();
+    const surface = await surfaceOf(/Budget review/);
+
+    slideFinger(surface, SLIDE_START.x - 160);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.delete).not.toHaveBeenCalled();
+    await waitFor(() => expect(surface.style.transform).toBe(''));
+  });
+});
+
+describe('CalendarTool — a phone’s bar (owner request 2026-12-05)', () => {
+  it('lists the calendars from a square of the header row, never from the view’s bar', async () => {
+    media.phone = true;
+    media.wide = false;
+    const { user } = screenOf();
+    const region = await screen.findByRole('region', { name: 'workbench.tools.calendar.label' });
+
+    const calendars = screen.getByRole('button', { name: 'workbench.calendar.calendars_menu' });
+    expect(region.contains(calendars)).toBe(false);
+    expect(calendars).toHaveAttribute('title', 'workbench.calendar.calendars_menu');
+    await user.click(calendars);
+    expect(await screen.findByRole('menuitemcheckbox', { name: /Work/ })).toBeInTheDocument();
+  });
+
+  it('searches on Enter, with no button of its own', async () => {
+    const read = api.get.getMockImplementation();
+    api.get.mockImplementation((path: string, options?: unknown) =>
+      path === '/workbench/calendar/search'
+        ? Promise.resolve({ events: [], failed: [], truncated: false })
+        : read?.(path, options)
+    );
+    const { user } = screenOf();
+    const box = await screen.findByRole('searchbox', { name: 'workbench.calendar.search_label' });
+
+    expect(screen.queryByRole('button', { name: 'workbench.calendar.search_go' })).toBeNull();
+    await user.type(box, 'budget{Enter}');
+
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/workbench/calendar/search', expect.anything())
     );
   });
 });

@@ -238,21 +238,17 @@
       "original": "/screenshots/proof/administration.png",
       "sha256": "203479d3ff309e9dd297bb6ccb5200866490c6c6775ea7107c3324b50c087dea"
     },
-    "lia-world": {
-      "original": "/screenshots/proof/lia-world.jpg",
-      "sha256": "e39b597381b3905bc6bf7cbe92ee57b6fee8d2648513ecab85ea54cbfca0cd84"
-    },
     "grafana-overview": {
       "original": "/screenshots/proof/grafana-overview.png",
-      "sha256": "fb2033a7a9d329677b61148d1bf432109bb9a58297fbbfc23359f492c836cf20"
+      "sha256": "331a17e4f6c3e11bef06ec2718944100601484c086e27755b7c1129cbeb5c2e8"
     },
     "grafana-costs": {
       "original": "/screenshots/proof/grafana-costs.png",
-      "sha256": "a25b8f13c447f3d5b4d2c900a066edc44b8cf8492fcf4ff3a9dbe7da2feff033"
+      "sha256": "20f48e9c659db60083069489d384ed143004bdcb745e0fe1a86c19d481eb065c"
     },
     "grafana-activity": {
       "original": "/screenshots/proof/grafana-activity.png",
-      "sha256": "fbef6078ecef7be37e710415f99f36bd1d7f839f7b31af43a7db4952f00be507"
+      "sha256": "bca000006b5cdd407b6b835c003f676c92e0b7db3d31c23a0c417c5616049a6a"
     }
   }
 }

@@ -360,7 +360,7 @@
     },
     "f.media": {
       "name": "Média",
-      "role": "Le programme TV de ton pays et les films à l’affiche au cinéma, dans ta langue : ce soir, la grille, une émission entière, un film et sa bande-annonce. Te le rappeler, l’ajouter à ton agenda, le garder dans ta liste ; LIA te prévient quand un film de ta liste passe à la télé. Le troisième onglet, Stream, rassemble des films et des séries sur les plateformes de streaming pour le pays choisi.",
+      "role": "Le programme TV de ton pays et les films à l’affiche au cinéma, dans ta langue : ce soir, la grille, une émission entière, un film et sa bande-annonce. Te le rappeler, l’ajouter à ton agenda, le garder dans ta liste ; LIA te prévient quand un film de ta liste passe à la télé. Le troisième onglet, Stream, rassemble des films et des séries sur les plateformes de streaming pour le pays choisi. À ta demande, LIA dit pourquoi voir une œuvre d’après ce qu’en disent les sites spécialisés, chaque point citant sa page.",
       "goal": "Choisir quoi regarder à la télévision, au cinéma ou sur une plateforme, à partir de faits sourcés et datés."
     }
   },

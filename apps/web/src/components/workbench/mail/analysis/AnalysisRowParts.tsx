@@ -61,8 +61,11 @@ export interface RowContext {
   onCorrect: () => void;
   /** Opens the way out of the list an unneeded mail comes from; null for any other row. */
   onUnsubscribe: (() => void) | null;
-  /** Puts the mail in the trash, as the Tools' mailbox does: always offered. */
-  onDelete: () => void;
+  /**
+   * Puts the mail in the trash, as the Tools' mailbox does: always offered. Its promise settles
+   * once the mail went, or did not (a card's slide waits for it).
+   */
+  onDelete: () => void | Promise<unknown>;
   /** The forms the row's proposals open; null where the panel opens none. */
   gestures: AnalysisGestures | null;
   /** The person stopped the analysis: a mail not analysed yet waits, said so. */
@@ -459,7 +462,7 @@ export function rowGestures(
       icon: Trash2,
       tone: 'destructive',
       loading: context.busy,
-      onSelect: context.onDelete,
+      onSelect: () => void context.onDelete(),
       on: true,
     },
   ];

@@ -221,7 +221,16 @@ class TestTheAnswers:
         assert response.json()["result"] == {
             "usage": None,
             "held": True,
-            "answer": {"brief": "Worth it."},
+            "answer": {
+                "brief": "Worth it.",
+                "reception": [],
+                "anecdotes": [],
+                "career": "",
+                "careers": [],
+                "tips": [],
+                "sources": [],
+                "research": None,
+            },
         }
 
     def test_an_asked_country_wins_over_the_person_s(

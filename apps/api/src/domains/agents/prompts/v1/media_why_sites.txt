@@ -1,0 +1,50 @@
+# The specialised sites « Why watch it » reads about a work (owner request 2026-12-05: « avis,
+# critiques et anecdotes issus de sites spécialisés »).
+# `key|kind|site|name`, one line per site, read by `parse_prompt_sections` from
+# `domains/media/ai/why_sites.py`, which refuses an unknown kind, a key or a site twice.
+# A search result is kept only when its address belongs to one of these sites.
+#
+# kind (what its pages are, told to the model):
+#   critic      a publication's own critics: a review signed by its critic
+#   aggregator  gathers critics' and viewers' ratings and reviews
+#   reference   an encyclopaedia or a database: the making of a work, its trivia
+# site: a host, or a host and a path prefix.
+
+telerama|critic|telerama.fr|Télérama
+lemonde|critic|lemonde.fr/cinema|Le Monde (cinéma)
+premiere|critic|premiere.fr|Première
+inrocks|critic|lesinrocks.com|Les Inrockuptibles
+cahiers|critic|cahiersducinema.com|Cahiers du cinéma
+ecranlarge|critic|ecranlarge.com|Écran Large
+allocine|aggregator|allocine.fr|AlloCiné
+senscritique|aggregator|senscritique.com|SensCritique
+
+rogerebert|critic|rogerebert.com|RogerEbert.com
+variety|critic|variety.com|Variety
+hollywoodreporter|critic|hollywoodreporter.com|The Hollywood Reporter
+guardian|critic|theguardian.com/film|The Guardian (film)
+indiewire|critic|indiewire.com|IndieWire
+empire|critic|empireonline.com|Empire
+rottentomatoes|aggregator|rottentomatoes.com|Rotten Tomatoes
+metacritic|aggregator|metacritic.com|Metacritic
+letterboxd|aggregator|letterboxd.com|Letterboxd
+
+fotogramas|critic|fotogramas.es|Fotogramas
+sensacine|aggregator|sensacine.com|SensaCine
+filmaffinity|aggregator|filmaffinity.com|FilmAffinity
+
+epdfilm|critic|epd-film.de|epd Film
+kinozeit|critic|kino-zeit.de|Kino-Zeit
+filmstarts|aggregator|filmstarts.de|Filmstarts
+moviepilot|aggregator|moviepilot.de|Moviepilot
+
+cinematografo|critic|cinematografo.it|Cinematografo
+sentieriselvaggi|critic|sentieriselvaggi.it|Sentieri selvaggi
+comingsoon|aggregator|comingsoon.it|ComingSoon.it
+mymovies|aggregator|mymovies.it|MYmovies
+
+douban|aggregator|movie.douban.com|Douban (电影)
+mtime|aggregator|mtime.com|Mtime 时光网
+
+wikipedia|reference|wikipedia.org|Wikipedia
+imdb|reference|imdb.com|IMDb

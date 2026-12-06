@@ -564,6 +564,13 @@ the operator's switch when published, else the deployment's ceiling):
 A refusal the API names (`detail.code`) is told in the listener's words with the
 bound it published (`lib/radio/errors.ts`); a start refusal stays on the bar.
 
+**The home card's command is its picture** (decision 47): its waves start and
+stop the radio — « Start the radio » off air, « Stop the radio » on air, refusing
+a press while the station signs off — through the header's own command
+(`useRadioCommand`), so the click that starts it still starts the music; a play or
+stop mark sits at the picture's corner, and the waves move on air only
+(`motion-safe`).
+
 **The bar** (`components/radio/RadioBanner.tsx`) reads in three groups: the
 STATION — its name, where it stands, what airs (the only part announced,
 `role="status"`) —, the METERS — the minutes left before the automatic stop, the

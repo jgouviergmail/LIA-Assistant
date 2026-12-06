@@ -11,10 +11,14 @@
  * change is still on its way takes no second one (`aria-disabled`, guarded in
  * the hook): disabling it would blur it under the keyboard. While the person
  * selects, the tick selects: two checkboxes on a line would read as one.
+ *
+ * On a phone a line also has its « ⋮ » (`TaskRowMenu`), and a finger slides it aside, either
+ * way, to delete it (`SwipeRow`; owner request 2026-12-05). A subtask's line slides alone.
  */
 import Link from 'next/link';
 
 import { Checkbox } from '@/components/ui/checkbox';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { cn } from '@/lib/utils';
@@ -22,6 +26,7 @@ import { dueTone, type TaskNode } from '@/lib/workbench/tasks';
 import type { WorkbenchTask } from '@/lib/workbench/types';
 
 import { TaskDueChip } from './TaskDueChip';
+import { TaskRowMenu, type TaskRowActs } from './TaskRowMenu';
 
 export interface TaskRowProps {
   lng: Language;
@@ -39,6 +44,8 @@ export interface TaskRowProps {
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   /** What is ticked, while the person selects. */
   selection?: RowSelection;
+  /** What a line offers beyond its tick: its « ⋮ » on a phone, and its slide. */
+  acts?: TaskRowActs<WorkbenchTask>;
 }
 
 /** The tasks ticked, and how a task gets ticked. */
@@ -57,6 +64,7 @@ export function TaskRow({
   onToggle,
   linkRef,
   selection,
+  acts,
 }: TaskRowProps) {
   return (
     <li>
@@ -70,6 +78,7 @@ export function TaskRow({
         onToggle={onToggle}
         linkRef={linkRef}
         selection={selection}
+        acts={acts}
       />
       {node.children.length > 0 && (
         <ul className="pl-8">
@@ -85,6 +94,7 @@ export function TaskRow({
                 onToggle={onToggle}
                 linkRef={linkRef}
                 selection={selection}
+                acts={acts}
               />
             </li>
           ))}
@@ -104,6 +114,7 @@ interface TaskLineProps {
   onToggle: (task: WorkbenchTask, completed: boolean) => void;
   linkRef: (taskId: string, link: HTMLAnchorElement | null) => void;
   selection?: RowSelection;
+  acts?: TaskRowActs<WorkbenchTask>;
 }
 
 function TaskLine({
@@ -116,54 +127,68 @@ function TaskLine({
   onToggle,
   linkRef,
   selection,
+  acts,
 }: TaskLineProps) {
   const { t } = useTranslation(lng);
   const title = task.title || t('workbench.tasks.untitled');
   const notes = task.notes?.split('\n', 1)[0];
   return (
-    <div className={cn('flex items-start gap-3 border-b px-4 py-2.5', open && 'bg-primary/10')}>
-      {selection ? (
-        <Checkbox
-          className="mt-0.5"
-          checked={selection.selected.has(task.id)}
-          aria-label={t('workbench.tasks.select_task', { title })}
-          onChange={() => selection.onToggle(task)}
-        />
-      ) : (
-        <Checkbox
-          className="mt-0.5"
-          checked={task.completed}
-          aria-disabled={busy || undefined}
-          aria-label={t(task.completed ? 'workbench.tasks.reopen' : 'workbench.tasks.complete', {
-            title,
-          })}
-          onChange={event => {
-            if (!busy) onToggle(task, event.currentTarget.checked);
-          }}
-        />
-      )}
-      <Link
-        ref={link => linkRef(task.id, link)}
-        href={href}
-        scroll={false}
-        aria-current={open ? 'true' : undefined}
-        className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span
-          className={cn(
-            'block break-words text-sm',
-            task.completed ? 'text-muted-foreground line-through' : 'text-foreground'
-          )}
-        >
-          {title}
-        </span>
-        {(task.due || notes) && (
-          <span className="mt-1 flex flex-wrap items-center gap-2">
-            {task.due && <TaskDueChip lng={lng} due={task.due} tone={dueTone(task, today)} />}
-            {notes && <span className="truncate text-xs text-muted-foreground">{notes}</span>}
-          </span>
+    <SwipeRow as="div" onSwipe={acts ? () => acts.remove(task) : null} surfaceClassName="bg-card">
+      <div className={cn('flex items-start gap-3 border-b px-4 py-2.5', open && 'bg-primary/10')}>
+        {selection ? (
+          <Checkbox
+            className="mt-0.5"
+            checked={selection.selected.has(task.id)}
+            aria-label={t('workbench.tasks.select_task', { title })}
+            onChange={() => selection.onToggle(task)}
+          />
+        ) : (
+          <Checkbox
+            className="mt-0.5"
+            checked={task.completed}
+            aria-disabled={busy || undefined}
+            aria-label={t(task.completed ? 'workbench.tasks.reopen' : 'workbench.tasks.complete', {
+              title,
+            })}
+            onChange={event => {
+              if (!busy) onToggle(task, event.currentTarget.checked);
+            }}
+          />
         )}
-      </Link>
-    </div>
+        <Link
+          ref={link => linkRef(task.id, link)}
+          href={href}
+          scroll={false}
+          aria-current={open ? 'true' : undefined}
+          className="min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span
+            className={cn(
+              'block break-words text-sm',
+              task.completed ? 'text-muted-foreground line-through' : 'text-foreground'
+            )}
+          >
+            {title}
+          </span>
+          {(task.due || notes) && (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              {task.due && <TaskDueChip lng={lng} due={task.due} tone={dueTone(task, today)} />}
+              {notes && <span className="truncate text-xs text-muted-foreground">{notes}</span>}
+            </span>
+          )}
+        </Link>
+        {acts && (
+          <TaskRowMenu
+            lng={lng}
+            title={title}
+            done={task.completed}
+            busy={busy}
+            onToggle={() => onToggle(task, !task.completed)}
+            onDelete={() => void acts.remove(task)}
+            onAsk={() => acts.ask(task)}
+          />
+        )}
+      </div>
+    </SwipeRow>
   );
 }

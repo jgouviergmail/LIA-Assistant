@@ -15,6 +15,7 @@ import {
 import { ChevronDown, Type } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
+import { cn } from '@/lib/utils';
 
 // Document RGB values stay identical across accounts and application themes.
 const PALETTE = {
@@ -37,11 +38,14 @@ export function WordTextColor({
   value,
   disabled,
   onChange,
+  className,
 }: {
   lng: Language;
   value?: string | null;
   disabled: boolean;
   onChange: (color: string) => void;
+  /** The trigger's box where a layout sizes it (a phone's cell). */
+  className?: string;
 }) {
   const { t } = useTranslation(lng);
   const custom = useRef<HTMLInputElement>(null);
@@ -66,7 +70,7 @@ export function WordTextColor({
           aria-label={label}
           title={label}
           disabled={disabled}
-          className="h-8 gap-1 px-1.5"
+          className={cn('h-8 gap-1 px-1.5', className)}
         >
           <span className="flex flex-col items-center" aria-hidden="true">
             <Type />

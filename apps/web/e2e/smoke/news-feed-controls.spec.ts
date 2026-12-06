@@ -75,16 +75,21 @@ for (const width of [390, 1280]) {
     const card = page.getByRole('article', { name: FIRST.title ?? '' });
     await expect(card).toBeVisible();
 
-    // The title and the views share one line where the window holds them.
+    // The views stand on their own line under the title's, right above the search, as the
+    // cinema's modes do (owner, 2026-12-05), at every width.
     const heading = page.getByRole('heading', { level: 1, name: 'News' });
-    const views = page.getByRole('tablist', { name: 'News views' });
-    await expect(views.getByRole('tab')).toHaveText(['Latest', 'My topics', 'Saved']);
-    if (width >= 1280) {
-      const [title, tabs] = [await heading.boundingBox(), await views.boundingBox()];
-      expect(Math.abs(title!.y + title!.height / 2 - (tabs!.y + tabs!.height / 2))).toBeLessThan(
-        12
-      );
-    }
+    const views = page.getByRole('group', { name: 'News views' });
+    await expect(views.getByRole('button')).toHaveText(['Latest', 'My topics', 'Saved']);
+    const search = page.getByRole('searchbox', { name: 'Search the articles' });
+    const [headBox, viewsBox, searchBox] = [
+      await heading.boundingBox(),
+      await views.boundingBox(),
+      await search.boundingBox(),
+    ];
+    expect(viewsBox!.y).toBeGreaterThanOrEqual(headBox!.y + headBox!.height);
+    const gap = searchBox!.y - (viewsBox!.y + viewsBox!.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(16);
     await expect(page.getByText('148 articles · 81 unread')).toBeVisible();
     // A feed's excerpt carries no mark (owner, 2026-12-02), though this page holds one.
     await expect(page.getByText('Excerpt', { exact: true })).toHaveCount(0);
@@ -367,3 +372,61 @@ test('News feed: « My topics » with no topic followed leads to where one is cr
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
   await keepShot(page, 'news-no-topic-390.png', { fullPage: true });
 });
+
+/** A portrait photograph: three times as tall as it is wide, as a phone's picture often is. */
+const PORTRAIT =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="900" viewBox="0 0 300 900">' +
+  '<rect width="300" height="900" fill="hsl(150 40% 55%)"/></svg>';
+
+for (const width of [768, 1280]) {
+  test(`News list: a picture is as tall as its words, never taller, at ${width}px`, async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await authenticate({ language: 'en', timezone: 'Europe/Paris' });
+    await mockApi(newsRoutes());
+    await mockApi([
+      { url: '**/api/v1/news/sources', json: feedSources },
+      { url: '**/api/v1/news/assists/feed', json: [] },
+      { url: '**/api/v1/news/query', json: feedPage },
+      {
+        url: '**/api/v1/news/articles/*/image?*',
+        handler: route => route.fulfill({ contentType: 'image/svg+xml', body: PORTRAIT }),
+      },
+    ]);
+    await page.goto('/en/dashboard/news');
+    const layouts = page.getByRole('group', { name: 'Layout' });
+    await layouts.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(page.getByRole('article', { name: FIRST.title ?? '' })).toBeVisible();
+
+    // Every picture painted, then each row's frame against the words beside it: a portrait
+    // photograph and a mark under the words (an update, item 4) leave it the words' height.
+    const pictured = feedItems.filter(item => item.has_image);
+    for (const item of pictured) {
+      const row = page.getByRole('article', { name: item.title ?? '' });
+      await expect(row.locator('img')).toHaveJSProperty('complete', true);
+    }
+    const measures = await page.getByRole('article').evaluateAll(rows =>
+      rows.map(row => {
+        const frame = row.querySelector(':scope > span[aria-hidden="true"]');
+        const words = row.querySelector(':scope > div');
+        return {
+          title: row.getAttribute('aria-label'),
+          frame: frame?.getBoundingClientRect().height ?? 0,
+          words: words?.getBoundingClientRect().height ?? 0,
+        };
+      })
+    );
+    expect(measures).toHaveLength(feedItems.length);
+    for (const { title, frame, words } of measures) {
+      // Never under the 6.5rem a picture still reads in.
+      expect(Math.abs(frame - Math.max(words, 104)), title ?? '').toBeLessThanOrEqual(1);
+    }
+    await expect(
+      page.getByRole('article', { name: feedItems[4].title ?? '' }).getByText('Updated')
+    ).toBeVisible();
+    await keepShot(page, `news-list-pictures-${width}.png`, { fullPage: true });
+  });
+}

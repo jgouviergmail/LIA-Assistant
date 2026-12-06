@@ -125,13 +125,13 @@ for (const width of [320, 390, 1280]) {
     await expect(panel.getByText('From 1 article')).toBeVisible();
     await expect(panel.getByText(/0\.002/)).toBeVisible();
 
-    // « Explain » reads in three parts — the subject's context, what the article says, where
-    // it may lead — and names the page its context comes from.
+    // « Explain » reads in three parts — the subject's context, the information itself, where
+    // it may lead (the owner's method, 2026-12-05) — and names the page its context comes from.
     await panel.getByRole('button', { name: 'Explain', exact: true }).click();
     await expect(panel.getByRole('heading', { level: 4 })).toHaveText([
       'The subject’s context',
-      'What the article says',
-      'Outlook and scenarios',
+      'The information',
+      'Outlook',
     ]);
     // What the model adds of its own stands apart from what is quoted, and says whose it is:
     // what it knows with the context, the scenarios it foresees with the outlook.
@@ -146,6 +146,37 @@ for (const width of [320, 390, 1280]) {
     await expect(foreseen.getByRole('listitem')).toHaveCount(2);
     await expect(foreseen.getByText(/neither facts nor sourced forecasts/)).toBeVisible();
     await expect(known.getByRole('link')).toHaveCount(0);
+    // A part is the section its heading opens.
+    const part = (name: string) =>
+      panel.getByRole('heading', { level: 4, name, exact: true }).locator('..');
+    // The context under the dimension each piece tells, in the listed order.
+    await expect(part('The subject’s context').getByRole('heading', { level: 5 })).toHaveText([
+      'Science',
+      'Environment',
+    ]);
+    // The information said plainly, as the article states it, then decoded; the model's
+    // reading between the lines framed as its own.
+    const information = part('The information');
+    await expect(information.getByRole('heading', { level: 5 })).toHaveText([
+      'In plain words',
+      'What the article says',
+      'Decoding',
+    ]);
+    await expect(
+      information.getByRole('group', { name: 'Between the lines, as the model reads it' })
+    ).toContainText('answers in advance');
+    // The outlook's frames in their reading order, whatever order the model wrote them in.
+    const frames = part('Outlook').getByRole('group');
+    const order = [
+      'Possible consequences, as the model sees them',
+      'Scenarios the model foresees',
+      'Worth following, according to the model',
+      'The model’s view',
+    ];
+    await expect(frames).toHaveCount(order.length);
+    for (const [index, name] of order.entries()) {
+      await expect(frames.nth(index)).toHaveAccessibleName(name);
+    }
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({ action: 'explain', refs: [readingView.ref], scope: 'body' });
     // The page quoted opens outside LIA, in a new tab; the page the search read without
@@ -274,6 +305,18 @@ for (const ai of [true, false]) {
       expect(panelBox!.x).toBeGreaterThan(textBox!.x + textBox!.width - 1);
       expect(panelBox!.width).toBeGreaterThan(400);
       expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(sheetBox!.x + sheetBox!.width);
+      // Always in sight, and scrolled on its own (owner, 2026-12-05): its end never waits for
+      // the article's.
+      const column = panel.locator('xpath=ancestor::aside[1]');
+      const held = await column.evaluate(node => {
+        const css = getComputedStyle(node);
+        return { position: css.position, overflow: css.overflowY, max: parseFloat(css.maxHeight) };
+      });
+      expect(held).toEqual({
+        position: 'sticky',
+        overflow: 'auto',
+        max: page.viewportSize()!.height - 96,
+      });
     } else {
       // With no such column nothing would fill the rest: the sheet is the reading width,
       // centred in the page.

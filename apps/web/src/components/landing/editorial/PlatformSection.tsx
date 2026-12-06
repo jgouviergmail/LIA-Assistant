@@ -48,7 +48,8 @@ export async function PlatformSection({ lng }: { lng: string }) {
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl gutter-page">
-        <div>
+        {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05). */}
+        <div className="text-center">
           <h2 id="platform-title" className="text-3xl font-bold tracking-tight mobile:text-4xl">
             {t('landing.platform.title')}
           </h2>

@@ -22,6 +22,7 @@ import { test, expect, waitForHydration } from '../fixtures';
 import type { MockRoute } from '../fixtures/api-mock';
 import { appConfig } from '../fixtures/dashboard-shell';
 import { keepShot } from '../fixtures/evidence';
+import { slideFinger } from '../fixtures/touch';
 import { expectNoOverflow, prepareTheme } from './overflow-report';
 import {
   expectInside,
@@ -682,6 +683,57 @@ test.describe('on a touch screen', () => {
       .click();
     await expect(page.getByLabel('Notes')).toBeVisible();
     await expectNoZoomOnFocus(page);
+  });
+
+  /** Owner request (2026-12-05): the tasks were the one tool whose rows had no « ⋮ » on a phone. */
+  test('a task row offers its acts behind a « ⋮ », and a slide either way deletes it, asked first', async ({
+    page,
+    authenticate,
+    mockApi,
+  }) => {
+    await authenticate({ timezone: 'Europe/Paris' });
+    await playTheApi(mockApi);
+    const deleted: string[] = [];
+    await mockApi([
+      {
+        url: '**/api/v1/workbench/tasks*',
+        method: 'DELETE',
+        handler: async route => {
+          const asked = new URL(route.request().url()).searchParams;
+          deleted.push(`${asked.get('list_id')}/${asked.get('task_id')}`);
+          await route.fulfill({ status: 204, body: '' });
+        },
+      },
+    ]);
+    await page.goto(A_LIST);
+    await waitForHydration(page, 'main');
+    const plumber = page.getByRole('link', { name: /Call the plumber/ });
+    await expect(plumber).toBeVisible();
+
+    // The « ⋮ »: what the task's detail bar does, without opening it.
+    await page.getByRole('button', { name: 'Actions — Call the plumber' }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText(['Mark as done', 'Delete', 'Ask LIA']);
+    await keepShot(page, 'tasks-row-menu-390.png');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+
+    // A slide to the left asks first; a no keeps the task where it was.
+    const surface = plumber.locator('xpath=ancestor::*[@data-swipe-surface][1]');
+    await slideFinger(page, surface, -220);
+    const question = page.getByRole('alertdialog');
+    await expect(question).toContainText('Delete “Call the plumber”?');
+    await question.getByRole('button', { name: 'Cancel' }).click();
+    await expect(plumber).toBeVisible();
+    expect(deleted).toEqual([]);
+
+    // A slide to the right, then a yes: the provider is asked, the task leaves the list.
+    await slideFinger(page, surface, 220);
+    await question.getByRole('button', { name: 'Delete' }).click();
+    await expect(plumber).toHaveCount(0);
+    expect(deleted).toEqual(['l1/t3']);
+    // The click a slide ends on opened nothing.
+    expect(new URL(page.url()).searchParams.get('task')).toBeNull();
   });
 });
 

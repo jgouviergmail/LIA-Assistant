@@ -23,6 +23,7 @@ from typing import Final
 from fastapi import Response
 
 from src.core.constants import (
+    DOWNLOAD_POLICY,
     WORKBENCH_READING_CELL_MAX_CHARS,
     WORKBENCH_READING_MAX_COLUMNS,
     WORKBENCH_READING_MAX_ROWS,
@@ -48,7 +49,6 @@ from src.domains.connectors.clients.office_files import (
     read_slides_text,
     read_workbook,
 )
-from src.domains.workbench.downloads import DOWNLOAD_POLICY
 from src.domains.workbench.errors import NOT_SUPPORTED_BY_PROVIDER, refuse
 
 #: What a page draws; an SVG is a document that runs where it is opened, HEIC no browser reads.

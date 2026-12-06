@@ -31,7 +31,6 @@ import homeProof from '../../../../public/screenshots/manifest.json';
 import applicationProof from '../../../../public/screenshots/proof/manifest.json';
 import extendedProof from '../../../../public/screenshots/proof/extended-manifest.json';
 import monitoringProof from '../../../../public/screenshots/proof/grafana-manifest.json';
-import worldProof from '../../../../public/screenshots/proof/world-manifest.json';
 
 /** Thumbnails are the only per-slide named controls: one per view. */
 function thumbnailNames(): string[] {
@@ -56,7 +55,8 @@ function expectStageVariants(image: HTMLElement, file: string, revision: string)
 describe('ScreenshotsSection', () => {
   it('shows a static variant on the stage and the revisioned original in full screen', async () => {
     const user = userEvent.setup();
-    render(<ScreenshotsSection view="dossier" />);
+    render(<ScreenshotsSection />);
+    await user.click(screen.getByRole('button', { name: 'landing.screenshots.proof.dossier' }));
     const src = `/screenshots/proof/dossier.png?v=${applicationProof.revision}`;
     const image = screen.getByRole('img', { name: 'landing.screenshots.proof.dossier' });
     expectStageVariants(image, 'dossier', applicationProof.revision);
@@ -146,9 +146,12 @@ describe('ScreenshotsSection', () => {
     expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', src);
   });
 
-  it('shows the same current Tools capture in its chapter and workflow gallery', () => {
-    const chapter = render(<ScreenshotsSection view="tools" />);
+  it('shows the current Tools capture in the workflow gallery', async () => {
+    const user = userEvent.setup();
+    render(<ScreenshotsSection />);
+    expect(thumbnailNames()).toContain('landing.screenshots.proof.tools');
 
+    await user.click(screen.getByRole('button', { name: 'landing.screenshots.proof.tools' }));
     expectStageVariants(
       screen.getByRole('img', { name: 'landing.screenshots.proof.tools' }),
       'tools',
@@ -158,26 +161,6 @@ describe('ScreenshotsSection', () => {
       width: 1440,
       height: 1100,
     });
-    chapter.unmount();
-
-    render(<ScreenshotsSection />);
-    expect(thumbnailNames()).toContain('landing.screenshots.proof.tools');
-  });
-
-  it('opens the fictional World session capture at its original revision in full screen', async () => {
-    const user = userEvent.setup();
-    render(<ScreenshotsSection view="world" />);
-    const src = `/screenshots/proof/lia-world.jpg?v=${worldProof.revision}`;
-    expectStageVariants(
-      screen.getByRole('img', { name: 'landing.screenshots.proof.world' }),
-      'lia-world',
-      worldProof.revision
-    );
-    expect(worldProof.images[0]).toMatchObject({ width: 1600, height: 1050 });
-    await user.click(screen.getByRole('button', { name: 'common.expand_image' }));
-    expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute('src', src);
-    await user.keyboard('{Escape}');
-    expect(screen.getByRole('button', { name: 'common.expand_image' })).toHaveFocus();
   });
 
   it('reaches the last application view by keyboard and keeps its campaign revision in full screen', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Search, X } from '@/lib/icons';
 import { useTranslation } from '@/i18n/client';
 import { type Language } from '@/i18n/settings';
@@ -8,6 +8,7 @@ import { normalizeSearchText } from '@/lib/utils';
 import { highlightText, stripHtml } from '@/lib/faq-search';
 import { splitAnswerGroups } from '@/lib/faq-answer-groups';
 import { FAQ_SECTION_ICONS, PUBLIC_FAQ_SECTIONS } from './faq-sections';
+import { useFaqSearchDraft } from './faq-search-draft';
 
 /**
  * Public landing FAQ (signed-out visitors) — speaks the landing's visual
@@ -87,8 +88,64 @@ function AnswerBody({ answer, searchQuery }: { answer: string; searchQuery: stri
   );
 }
 
+/**
+ * The FAQ's search field, in the landing's look: it keeps what is typed, so that a keystroke
+ * draws it and not the FAQ (`useFaqSearchDraft`); the FAQ is searched on Enter. What the search
+ * found is said under it (`children`).
+ */
+function PublicFAQSearchField({
+  label,
+  clearLabel,
+  onSearch,
+  children,
+}: {
+  label: string;
+  clearLabel: string;
+  onSearch: (query: string) => void;
+  children?: ReactNode;
+}) {
+  const { draft, change, submit } = useFaqSearchDraft(onSearch);
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <form role="search" aria-label={label} onSubmit={submit}>
+      {/* The field's own box: its glyphs stay centred on it while the count shows under it. */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <input
+          ref={field}
+          type="text"
+          value={draft}
+          onChange={event => change(event.target.value)}
+          enterKeyHint="search"
+          placeholder={label}
+          aria-label={label}
+          className="flex h-11 w-full rounded-xl border border-input bg-card pl-10 pr-10 py-2 text-base shadow-sm transition-all duration-200 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary hover:border-primary/50 md:text-sm"
+        />
+        {draft && (
+          <button
+            type="button"
+            // The × leaves with the words it cleared: the keyboard goes back to the field.
+            onClick={() => {
+              change('');
+              field.current?.focus();
+            }}
+            title={clearLabel}
+            aria-label={clearLabel}
+            className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-muted hover:bg-muted-foreground/20 flex items-center justify-center transition-colors"
+          >
+            <X className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {children}
+    </form>
+  );
+}
+
 export function PublicFAQContent({ lng }: PublicFAQContentProps) {
   const { t } = useTranslation(lng);
+  // What was searched; what is typed is the field's own (owner, 2026-12-05: the whole FAQ drawn
+  // at every keystroke made the typing lag).
   const [searchQuery, setSearchQuery] = useState('');
 
   const faqData = useMemo(() => {
@@ -133,26 +190,13 @@ export function PublicFAQContent({ lng }: PublicFAQContentProps) {
 
   return (
     <div className="space-y-8">
-      {/* Search */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          placeholder={t('faq.search.placeholder')}
-          aria-label={t('faq.search.placeholder')}
-          className="flex h-11 w-full rounded-xl border border-input bg-card pl-10 pr-10 py-2 text-base shadow-sm transition-all duration-200 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-primary hover:border-primary/50 md:text-sm"
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            title={t('faq.search.clear')}
-            className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-muted hover:bg-muted-foreground/20 flex items-center justify-center transition-colors"
-          >
-            <X className="h-3 w-3 text-muted-foreground" />
-          </button>
-        )}
+      {/* Search, on Enter (the search key of a phone's keyboard); an emptied field leaves the
+          search at once. */}
+      <PublicFAQSearchField
+        label={t('faq.search.placeholder')}
+        clearLabel={t('faq.search.clear')}
+        onSearch={setSearchQuery}
+      >
         {isSearching && (
           <p className="mt-2 text-sm text-muted-foreground">
             {resultsCount > 0
@@ -160,7 +204,7 @@ export function PublicFAQContent({ lng }: PublicFAQContentProps) {
               : t('faq.search.no_results', { query: searchQuery })}
           </p>
         )}
-      </div>
+      </PublicFAQSearchField>
 
       {/* Section anchor rail — the page's overview at a glance */}
       {!isSearching && (

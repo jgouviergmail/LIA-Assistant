@@ -6,19 +6,23 @@ import { CatalogDisclosure } from './CatalogDisclosure';
 import { FeatureCatalog, type Translate } from './FeatureCatalog';
 import type { ChapterConfig } from './chapters-data';
 
-/** A benefit-led chapter, with a shared product scene and two optional reading depths. */
+/** Benefit tiles per row from `lg`: a chapter's benefits share one row. */
+const BENEFIT_COLUMNS: Readonly<Record<ChapterConfig['benefits'], string>> = {
+  3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-4',
+};
+
+/** A benefit-led chapter, with its infographic and two optional reading depths. */
 export function ChapterSection({
   t,
   chapter,
-  reverse,
   visual,
   catalogExtra,
   ghost,
 }: {
   t: Translate;
   chapter: ChapterConfig;
-  /** Visual column on the left (text right) for rhythm on desktop. */
-  reverse: boolean;
+  /** The chapter's infographic, as wide as the section. */
   visual: React.ReactNode;
   /** Extra catalog content (e.g. the detailed security blocks under c4). */
   catalogExtra?: React.ReactNode;
@@ -41,12 +45,11 @@ export function ChapterSection({
     >
       {ghost}
       <div className="mx-auto max-w-6xl gutter-page">
-        {/* The title runs the full width above both columns (owner,
-            2026-11-15). Then one reading and keyboard order: introduction,
-            proof, explanation. The desktop proof spans both text rows to
-            retain the alternating columns. A max-content first row prevents a
-            taller proof from opening an artificial gap before its benefits. */}
-        <FadeInOnScroll>
+        {/* One column, one reading and keyboard order (owner, 2026-12-05): the title and its
+            introduction centred on the whole width, as every big title of the page; the
+            infographic under them, as wide, its words drawn in it; then the benefits on one row
+            and the explanation. */}
+        <FadeInOnScroll className="text-center">
           <p className={cn('text-xs font-medium', tone.text)}>
             {t('landing.chapters.eyebrow')} {chapter.num}
           </p>
@@ -56,36 +59,20 @@ export function ChapterSection({
           >
             {k('title')}
           </h2>
+          <p className="mt-4 leading-7 text-muted-foreground">{k('sub')}</p>
         </FadeInOnScroll>
-        <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_1.1fr] lg:grid-rows-[max-content_1fr] lg:gap-x-12">
-          <FadeInOnScroll
-            className={cn('min-w-0 lg:row-start-1', reverse ? 'lg:col-start-2' : 'lg:col-start-1')}
-          >
-            <p className="leading-7 text-muted-foreground">{k('sub')}</p>
-          </FadeInOnScroll>
+        <div className="mt-8 space-y-8">
+          <FadeInOnScroll className="min-w-0">{visual}</FadeInOnScroll>
 
-          <FadeInOnScroll
-            className={cn(
-              'min-w-0 lg:row-span-2 lg:row-start-1 lg:self-center',
-              reverse ? 'lg:col-start-1' : 'lg:col-start-2'
-            )}
-          >
-            {visual}
-          </FadeInOnScroll>
-
-          <FadeInOnScroll
-            className={cn(
-              'min-w-0 lg:row-start-2 lg:self-start',
-              reverse ? 'lg:col-start-2' : 'lg:col-start-1'
-            )}
-          >
+          <FadeInOnScroll className="min-w-0">
             {/* One tile per benefit (owner, 2026-11-15: « plus lisible »), the
-                chapter's tone on a short bar; an odd last tile takes the row. */}
-            <ul className="grid gap-3 sm:grid-cols-2">
+                chapter's tone on a short bar; all on one row from `lg`, an odd
+                last tile taking the row of two on a tablet. */}
+            <ul className={cn('grid gap-3 sm:grid-cols-2', BENEFIT_COLUMNS[chapter.benefits])}>
               {benefitIndexes.map(i => (
                 <li
                   key={i}
-                  className="rounded-2xl border border-border bg-background p-4 text-sm leading-relaxed sm:last:odd:col-span-2"
+                  className="rounded-2xl border border-border bg-background p-4 text-sm leading-relaxed sm:last:odd:col-span-2 lg:last:odd:col-span-1"
                 >
                   <span
                     aria-hidden="true"

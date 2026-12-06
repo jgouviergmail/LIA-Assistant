@@ -65,9 +65,7 @@ export async function ChangelogSection({ lng }: { lng: string }) {
             >
               {t('landing.changelog.title')}
             </h2>
-            <p className="leading-7 text-muted-foreground">
-              {t('landing.changelog.subtitle')}
-            </p>
+            <p className="leading-7 text-muted-foreground">{t('landing.changelog.subtitle')}</p>
           </div>
         </FadeInOnScroll>
 

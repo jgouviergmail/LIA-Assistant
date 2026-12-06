@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 
+import { SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import { act, renderWithProviders, screen, waitFor } from '@/__tests__/test-utils';
 import { handOff, setHandoffOwner } from '@/lib/workbench/handoff';
 import type { Reminder } from '@/hooks/useReminders';
@@ -283,6 +284,26 @@ describe('deleting', () => {
     renderWithProviders(<RemindersSettings lng="fr" />);
 
     await user.click(screen.getByRole('button', { name: 'common.delete' }));
+    expect(deleteReminder).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'common.delete', hidden: false }));
+    await waitFor(() => expect(deleteReminder).toHaveBeenCalledWith('r1'));
+  });
+
+  it.each([
+    ['left', -160],
+    ['right', 160],
+  ])('asks the same question of a reminder a finger slides %s (2026-12-05)', async (_way, by) => {
+    const user = userEvent.setup();
+    const deleteReminder = vi.fn().mockResolvedValue(undefined);
+    useReminders.mockReturnValue(hook({ reminders: [reminder()], total: 1, deleteReminder }));
+    renderWithProviders(<RemindersSettings lng="fr" />);
+    const surface = screen
+      .getByText('prendre les vitamines')
+      .closest('[data-swipe-surface]') as HTMLElement;
+
+    slideFinger(surface, SLIDE_START.x + by);
+    expect(await screen.findByText('reminders.delete_title')).toBeInTheDocument();
     expect(deleteReminder).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'common.delete', hidden: false }));

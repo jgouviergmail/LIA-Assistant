@@ -8,12 +8,14 @@
  * centred on the time like every mark of the line. On a phone a bill's sender takes the line
  * under the head, the amount keeping the place beside the icon. The day the mail asks something
  * by opens what to remember, in up to six lines. The bills and the noise follow under their own
- * heading.
+ * heading. A finger slides a card aside, either way, to put its mail in the trash (owner,
+ * 2026-12-05): the delete its « ⋮ » holds, still there for the keyboard (`ui/swipe-row`).
  */
 import { useId, useState } from 'react';
 
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { RowActions } from '@/components/ui/row-actions';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { focusKeyProps } from '@/hooks/useFocusKeeper';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -83,11 +85,14 @@ function Card({ row, context }: { row: MailAnalysisRow; context: RowContext }) {
   // 320 px, « −1 234.56 € »). From `sm` they stand side by side.
   const billed = Boolean(row.bill?.amount);
   return (
-    <li
+    <SwipeRow
       {...focusKeyProps('mail', row.id)}
-      className={cn(
-        'flex flex-col gap-1.5 border-b px-3.5 py-3 last:border-b-0',
-        row.answered_at && 'bg-background'
+      // Not while its last act is on its way: the slide would ask the same mail again.
+      onSwipe={context.busy ? null : context.onDelete}
+      className="border-b last:border-b-0"
+      surfaceClassName={cn(
+        'flex flex-col gap-1.5 px-3.5 py-3',
+        row.answered_at ? 'bg-background' : 'bg-card'
       )}
     >
       <div
@@ -119,7 +124,7 @@ function Card({ row, context }: { row: MailAnalysisRow; context: RowContext }) {
       <SenderContext row={row} lng={context.lng} />
       <RowSummary row={row} context={context} lines={6} deadline />
       <RowProposals row={row} lng={context.lng} gestures={context.gestures} />
-    </li>
+    </SwipeRow>
   );
 }
 

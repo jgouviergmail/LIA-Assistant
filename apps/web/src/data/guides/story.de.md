@@ -4,7 +4,7 @@
 
 **Version**: 3.0
 **Datum**: 2026-11-14
-**Anwendung**: LIA v6.2.0
+**Anwendung**: LIA v6.2.1
 **Lizenz**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Fast der gesamte Code wurde von einer KI geschrieben. Meine Arbeit bestand darin
 | Indikator | Wert |
 | --- | --- |
 | Code, geschrieben von einer KI, die geführt, in einen Rahmen eingebunden und kontrolliert wurde | **≈ 100 %** |
-| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.471.973** |
-| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **104.740** |
+| Quellcodezeilen (ohne Tests), verteilt auf rund siebzig Backend-Domänenpakete | **1.476.414** |
+| Inventarisierte automatisierte Tests, in Suiten passend zu Commit und Release | **104.901** |
 | Dokumentierte Architekturentscheidungen (ADR) | **400** |
-| In regelmäßigem Rhythmus gelieferte Versionen | **301** |
+| In regelmäßigem Rhythmus gelieferte Versionen | **302** |
 | Sprachen, mit automatisch geprüfter Parität | **6** |
 | Technisches Audit über 24 Bereiche | **7,9/10** |
 

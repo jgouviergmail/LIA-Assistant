@@ -1373,6 +1373,18 @@ aired`), and only those are remembered — an analysis that aired counts as its 
     files it whole as heard — a programme the listener chose to leave is not offered again in a
     later session. A listener skipping faster than the station writes hears its music meanwhile.
 
+47. **The dashboard card's command is its waves** (2026-12-05, owner request: « remove the
+    Start the radio button and make the waves on the left clickable »). The card holds no button
+    in words any more: its picture IS the command (`RadioDashboardCard.StationWaves`), named
+    « Start the radio » off air and « Stop the radio » on air, pressed while on air, refusing a
+    press while the station signs off — the header's own command (`useRadioCommand`), so the
+    click that starts it still starts the music (the autoplay rule). A play mark sits at the
+    picture's corner off air, a stop mark on air, and the waves move on air only, the header's
+    pulse made visible (`motion-safe`: nothing moves under reduced motion). Evidence:
+    `RadioDashboardCard.test.tsx` (the start and stop presses, the focus kept across the change,
+    the refusals while signing off), `e2e/smoke/dashboard-home-layout.spec.ts` (one button in
+    the card, a touch target, before the station's name).
+
 ## Consequences
 
 - A listener starts the radio — under the name they gave it — from the header, the logo

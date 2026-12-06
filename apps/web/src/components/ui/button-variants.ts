@@ -4,6 +4,14 @@ import { cva } from 'class-variance-authority';
 export const DARK_ICON_BUTTON_HOVER_CLASS =
   'dark:hover:bg-[color-mix(in_srgb,var(--color-card)_75%,black)]';
 
+/**
+ * A square toggle that stays down while it is on, filled so the eye sees it: `aria-pressed` alone
+ * says it to a reader only. Read from the attribute, so the look cannot drift from the state.
+ */
+export const PRESSED_FILL_CLASS =
+  'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground ' +
+  'aria-pressed:hover:bg-primary/90';
+
 /** Mark an active icon control without washing out the colored glyph in dark mode. */
 export const ACTIVE_ICON_BUTTON_CLASS =
   'border-primary bg-primary/10 hover:bg-primary/15 ' +

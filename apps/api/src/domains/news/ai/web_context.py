@@ -23,11 +23,9 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 
 from src.core.constants import (
-    BRAVE_SEARCH_MAX_QUERY_CHARS,
-    BRAVE_SEARCH_MAX_QUERY_WORDS,
     NEWS_AI_WEB_EXCERPT_MAX_CHARS,
     NEWS_AI_WEB_RESULTS_ASKED,
     NEWS_AI_WEB_SEARCH_SECONDS,
@@ -35,15 +33,14 @@ from src.core.constants import (
     NEWS_AI_WEB_SOURCES_PER_ANGLE,
     NEWS_AI_WEB_TITLE_MAX_CHARS,
 )
-from src.core.exceptions import AuthorizationError
 from src.core.i18n_news_research import NEWS_RESEARCH_ANGLES, NewsResearchAngle, research_words
-from src.domains.connectors.clients.brave_search_client import BraveSearchClient
 from src.domains.connectors.clients.normalizers.html_text import html_to_text
-from src.domains.connectors.instance_search import WebLink, search_instance
-from src.domains.connectors.models import ConnectorType
-from src.domains.connectors.service import ConnectorService
-from src.domains.feature_switches.guard import require_capability_fresh
-from src.domains.feature_switches.registry import PlatformCapability
+from src.domains.connectors.instance_search import WebLink
+from src.domains.connectors.public_search import (
+    bounded_query,
+    offered_public_search,
+    search_public_web,
+)
 from src.domains.news.ai.evidence import site_of
 from src.domains.news.ai.schemas import (
     NewsAssistSnapshot,
@@ -54,7 +51,6 @@ from src.domains.news.ai.schemas import (
 from src.domains.news.consultations import NEWS_MANUAL_SURFACE
 from src.domains.shared.consultation_sink import consultation_collector
 from src.domains.shared.consultation_surfaces import record_surface_consultations
-from src.infrastructure.database.session import get_db_context
 from src.infrastructure.web_content.html import NewsBlock
 
 logger = structlog.get_logger(__name__)
@@ -78,26 +74,6 @@ class NewsWebReading:
     duration_ms: int = 0
 
 
-class _BraveItem(BaseModel):
-    """Only the link data consumed from the native client."""
-
-    title: str = Field(description="Provider title")
-    url: str = Field(description="Provider address")
-    description: str = Field(default="", description="Provider snippet")
-
-
-class _BraveWeb(BaseModel):
-    """Native web-result envelope."""
-
-    results: list[_BraveItem] = Field(default_factory=list, description="Provider links")
-
-
-class _BraveAnswer(BaseModel):
-    """Native result with an optional web section."""
-
-    web: _BraveWeb | None = Field(default=None, description="Absent when no links were found")
-
-
 def search_query(title: str, angle_words: str = "") -> str | None:
     """The article's own title as a search, within the bounds every search service takes.
 
@@ -109,49 +85,21 @@ def search_query(title: str, angle_words: str = "") -> str | None:
     Returns:
         The words to search, or None when the title holds none.
     """
-    tail = angle_words.split()
-    words = title.split()[: max(BRAVE_SEARCH_MAX_QUERY_WORDS - len(tail), 0)]
-    suffix = (" " + " ".join(tail)) if tail else ""
-    head = " ".join(words)[: max(BRAVE_SEARCH_MAX_QUERY_CHARS - len(suffix), 0)].strip()
-    return head + suffix if head else None
+    return bounded_query(title, angle_words)
 
 
 async def _offer(owner: UUID) -> tuple[NewsWebProvider | None, str | None]:
-    """Which search serves this person, and their key: metadata only, in a session of its own."""
-    async with get_db_context() as db:
-        try:
-            await require_capability_fresh(db, PlatformCapability.WEB_SEARCH)
-        except AuthorizationError:
-            return None, None
-        service = ConnectorService(db)
-        if await service.is_connector_active(owner, ConnectorType.BRAVE_SEARCH):
-            credentials = await service.get_api_key_credentials(owner, ConnectorType.BRAVE_SEARCH)
-            if credentials is not None:
-                return "brave", credentials.api_key
-        if await service.is_connector_active(owner, ConnectorType.SEARXNG):
-            return "searxng", None
-    return None, None
+    """Which search serves this person, and their key (the shared door, ``public_search``)."""
+    return await offered_public_search(owner)
 
 
 async def _links(
     owner: UUID, language: str, query: str, provider: NewsWebProvider, key: str | None
 ) -> list[WebLink]:
-    """One search through the native clients, which own their transport policy."""
-    if provider == "searxng":
-        return await search_instance(
-            query, user_id=owner, language=language, count=NEWS_AI_WEB_RESULTS_ASKED
-        )
-    if key is None:
-        raise ValueError("news_web_search_credentials_unavailable")
-    client = BraveSearchClient(api_key=key, user_id=owner, language=language)
-    try:
-        answer = _BraveAnswer.model_validate(
-            await client.search_or_raise(query, count=NEWS_AI_WEB_RESULTS_ASKED)
-        )
-        results = answer.web.results if answer.web else []
-        return [WebLink(item.title, item.url, item.description, "") for item in results]
-    finally:
-        await client.close()
+    """One search through the shared door, which owns the native clients."""
+    return await search_public_web(
+        owner, language, query, provider, key, count=NEWS_AI_WEB_RESULTS_ASKED
+    )
 
 
 async def offered_search(owner: UUID) -> tuple[NewsWebProvider | None, str | None]:

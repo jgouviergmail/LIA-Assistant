@@ -788,6 +788,9 @@
   "/news/query": {
    "POST": []
   },
+  "/news/read-all": {
+   "POST": []
+  },
   "/news/saved": {
    "POST": [
     "news"

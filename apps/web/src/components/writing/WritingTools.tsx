@@ -202,7 +202,19 @@ export function WritingToolSlot({
           </Button>
         </div>
       )}
-      {children}
+      {mobile && name === 'format' ? (
+        // Two lines of commands, the rest a scroll away: between the panel and the keyboard the
+        // text stays in sight (owner, 2026-12-05: « que format n'affiche que deux lignes et que
+        // cela soit scrollable »). The room above and below keeps a focus ring whole.
+        <div
+          data-format-lines=""
+          className="max-h-[6.25rem] overflow-y-auto overscroll-contain py-0.5"
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }

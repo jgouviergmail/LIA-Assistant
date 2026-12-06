@@ -132,6 +132,10 @@ class Person(BaseModel):
     name: str = Field(description="Their name.")
     role: str | None = Field(default=None, description="The character they play, for the cast.")
     profile_path: str | None = Field(default=None, description="TMDB image path of their photo.")
+    tmdb_id: int | None = Field(
+        default=None,
+        description="TMDB's id of the person: what reads their career (« Why watch it »).",
+    )
 
 
 class FilmDetail(BaseModel):
@@ -397,8 +401,14 @@ def people_from(
         if name is None or (job is not None and entry.get("job") != job):
             continue
         role = _text(entry.get(role_key), MEDIA_CINEMA_TEXT_MAX_CHARS) if role_key else None
+        person_id = entry.get("id")
         people.append(
-            Person(name=name, role=role, profile_path=image_path(entry.get("profile_path")))
+            Person(
+                name=name,
+                role=role,
+                profile_path=image_path(entry.get("profile_path")),
+                tmdb_id=person_id if type(person_id) is int and person_id > 0 else None,
+            )
         )
         if len(people) >= limit:
             break

@@ -16,6 +16,8 @@ const CHECK_JOB = 'c1a1b0de-0000-4000-8000-000000000002';
 const FIRST = 'In November 2026, consumer prices rose by 2.1% over one year in France.';
 const SECOND = 'The minister announced a second measurement campaign for the spring of 2027.';
 const PASSAGE = 'In November 2026, consumer prices rise by 2.1% over one year.';
+const THIRD = 'Thousands of households have already cut their heating this winter.';
+const HOUSEHOLDS = 'In 2026, 1.2 million households reduced their heating.';
 const claims: NewsFactClaim[] = [
   {
     id: 1,
@@ -36,6 +38,16 @@ const claims: NewsFactClaim[] = [
     domains: ['news'],
     sources: ['ap', 'reuters'],
     queries: ['second measurement campaign 2027'],
+  },
+  {
+    id: 3,
+    statement: THIRD,
+    kind: 'figure',
+    block: 'b1',
+    quote: 'thousands of households',
+    domains: ['statistics'],
+    sources: ['insee', 'eurostat'],
+    queries: ['households heating 2026'],
   },
 ];
 const base = { ...assistView, answer: null, sources: [] };
@@ -75,6 +87,15 @@ const checked: NewsAssistView = {
           read: 'page',
           blocks: [{ id: 'p1', kind: 'paragraph', text: PASSAGE }],
         },
+        {
+          id: 3,
+          claim: 3,
+          source: 'insee',
+          url: 'https://www.insee.fr/en/statistiques/2',
+          title: 'Household energy, 2026',
+          read: 'page',
+          blocks: [{ id: 'p1', kind: 'paragraph', text: HOUSEHOLDS }],
+        },
       ],
       gaps: [
         { claim: 1, source: 'eurostat', reason: 'no_result' },
@@ -82,6 +103,15 @@ const checked: NewsAssistView = {
         { claim: 2, source: 'reuters', reason: 'search_failed' },
       ],
     },
+    // What the claims act flagged beside its claims (owner's method, 2026-12-05).
+    signals: [
+      {
+        kind: 'opinion',
+        block: 'b2',
+        quote: 'a welcome and long-awaited decision',
+        why: 'The minister’s appreciation, reported as such.',
+      },
+    ],
   },
   fact_check: {
     language: 'en',
@@ -120,6 +150,29 @@ const checked: NewsAssistView = {
         confidence_stated: 'medium',
         confidence_reason: 'No source returned a passage.',
         unverified: 'No dispatch mentions the announcement.',
+      },
+      {
+        claim: 3,
+        verdict: 'mostly_false',
+        stated: 'mostly_false',
+        lowered: null,
+        evidence: [
+          {
+            document: 3,
+            block: 'p1',
+            quote: HOUSEHOLDS,
+            fact: '1.2 million households reduced their heating.',
+            value: '1.2 million',
+            date: '2026',
+          },
+        ],
+        withdrawn: 0,
+        context: null,
+        confidence: 'medium',
+        confidence_stated: 'medium',
+        confidence_reason: 'One primary source.',
+        unverified: null,
+        correction: 'According to Insee, 1.2 million households reduced their heating in 2026.',
       },
     ],
   },
@@ -199,6 +252,32 @@ for (const width of [320, 1280]) {
     await expect(second.getByText('No evidence kept.', { exact: true })).toBeVisible();
     await expect(second.getByText('Reuters: the search failed', { exact: true })).toBeVisible();
     await expect(panel.getByText('4 searches in your reference sources')).toBeVisible();
+
+    // The owner's method (2026-12-05): the check opens on its summary, a verdict short of
+    // « confirmed » gives the accurate information, and what the article states without
+    // showing it stands apart, by kind, with its words and why.
+    await expect(
+      panel.getByRole('list', { name: 'The check at a glance' }).getByRole('listitem')
+    ).toHaveText([
+      '1 verified fact',
+      '1 to correct',
+      '1 unverifiable',
+      '1 passage to read with care',
+    ]);
+    const third = panel.getByRole('listitem', { name: 'Claim 3' });
+    await expect(third.getByText('The accurate information', { exact: true })).toBeVisible();
+    await expect(
+      third.getByText(/1\.2 million households reduced their heating in 2026/)
+    ).toBeVisible();
+    await expect(first.getByText('The accurate information', { exact: true })).toHaveCount(0);
+    const flagged = panel.getByRole('region', {
+      name: 'What the article states without showing it',
+    });
+    const opinions = flagged.getByRole('group', { name: 'Opinions and judgements' });
+    await expect(opinions.getByText('a welcome and long-awaited decision')).toBeVisible();
+    await expect(
+      opinions.getByText('The minister’s appreciation, reported as such.')
+    ).toBeVisible();
     await expect(panel.getByText(/0\.002/)).toBeVisible();
 
     expect(

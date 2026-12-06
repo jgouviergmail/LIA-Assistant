@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { ArrowRight, Plug, Sparkles } from '@/lib/icons';
+import { Plug, Sparkles } from '@/lib/icons';
 import dynamic from 'next/dynamic';
 import { DashboardLink as Link } from './DashboardNavigation';
 import { useTranslation } from 'react-i18next';
@@ -105,11 +105,12 @@ export function HeroLiaCard({
             </div>
           </div>
           <div className="flex w-full shrink-0 gap-2 lg:w-48 lg:flex-col">
+            {/* One word beside « Services », and no arrow: the two buttons read as one pair
+                (owner, 2026-12-05). */}
             <Button asChild className="h-auto min-h-11 flex-auto whitespace-normal px-3 py-2">
               <Link href={`/${lng}/dashboard/chat`}>
                 <Sparkles aria-hidden="true" />
                 {t('dashboard.actions.open_chat')}
-                <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
             <Button asChild className="h-auto min-h-11 flex-auto whitespace-normal px-3 py-2">

@@ -111,12 +111,13 @@ for (const width of [390, 1280]) {
     const first = page.getByRole('article', { name: labelled[0].title ?? '' });
     await expect(first).toBeVisible();
 
-    // A fourth view, between the subjects and what was kept; none runs past the window.
-    const views = page.getByRole('tablist', { name: 'News views' });
-    await expect(views.getByRole('tab')).toHaveText([
+    // A fourth view, right after the latest (owner, 2026-12-05: the categories before the
+    // subjects), drawn as the cinema's modes; none runs past the window.
+    const views = page.getByRole('group', { name: 'News views' });
+    await expect(views.getByRole('button')).toHaveText([
       'Latest',
-      'My topics',
       'My categories',
+      'My topics',
       'Saved',
     ]);
     expect(await overflowing(page)).toEqual([]);
@@ -134,7 +135,21 @@ for (const width of [390, 1280]) {
 
     // What curation set aside is counted exactly, and one press away. On a plain feed the
     // article not filed yet is in the list: nothing says it is left out.
-    await expect(page.getByText('2 advertisements set aside from this selection.')).toBeVisible();
+    // ONE button at the end of the count's line, « Show 2 ads » (owner, 2026-12-05), its
+    // sentence as its tooltip.
+    const showAds = page.getByRole('button', { name: 'Show 2 ads' });
+    await expect(showAds).toHaveAttribute(
+      'title',
+      '2 advertisements set aside from this selection.'
+    );
+    const [countLine, adsBox] = await Promise.all([
+      page.getByText(/^\d+ articles · \d+ unread$/).boundingBox(),
+      showAds.boundingBox(),
+    ]);
+    expect(
+      Math.abs(countLine!.y + countLine!.height / 2 - (adsBox!.y + adsBox!.height / 2))
+    ).toBeLessThan(6);
+    expect(adsBox!.x).toBeGreaterThan(countLine!.x + countLine!.width);
     await expect(page.getByText(/not filed yet/)).toHaveCount(0);
     await keepShot(page, `news-categories-${width}.png`, { fullPage: true });
 
@@ -143,7 +158,7 @@ for (const width of [390, 1280]) {
     await page.goto('/en/dashboard/news?read=unread&category=politics');
     await expect.poll(() => queries.at(-1)).toMatchObject({ categories: ['politics'] });
     await expect(page.getByRole('article').first()).toBeVisible();
-    await views.getByRole('tab', { name: 'My categories' }).click();
+    await views.getByRole('button', { name: 'My categories' }).click();
     await expect(page).toHaveURL(/\/news\?view=categories$/);
     await expect
       .poll(() => queries.at(-1))
@@ -164,7 +179,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('button', { name: /^Filters/ }).click();
 
     // A category is a filter of the address, taken away by a press.
-    await views.getByRole('tab', { name: 'Latest' }).click();
+    await views.getByRole('button', { name: 'Latest' }).click();
     await page.getByRole('button', { name: /^Filters/ }).click();
     await expect(group.getByRole('button')).toHaveCount(14);
     await group.getByRole('button', { name: 'Politics' }).click();
@@ -178,12 +193,12 @@ for (const width of [390, 1280]) {
     await expect(page).not.toHaveURL(/category=/);
 
     // The advertising set aside is shown when asked, and says what it is.
-    await page.getByRole('button', { name: 'Show them' }).click();
+    await page.getByRole('button', { name: 'Show 2 ads' }).click();
     await expect(page).toHaveURL(/aside=1/);
     await expect.poll(() => queries.at(-1)).toMatchObject({ set_aside: true });
     const shown = page.getByRole('article', { name: advert.title ?? '' });
     await expect(shown.getByText('Advertising', { exact: true })).toBeVisible();
-    await expect(page.getByText(/advertisements? set aside from this selection/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Show \d+ ads?$/ })).toHaveCount(0);
     expect(await overflowing(page)).toEqual([]);
     expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
     await keepShot(page, `news-set-aside-${width}.png`, { fullPage: true });
@@ -218,7 +233,9 @@ for (const [lng, width] of [
     ]);
     await page.goto(`/${lng}/dashboard/news`);
     await expect(page.getByRole('article').first()).toBeVisible();
-    const tabs = page.getByRole('tablist').getByRole('tab');
+    // The views' group, whatever its name in this language: the segmented row of the head.
+    const viewsGroup = page.locator('main [role="group"][data-cells]').first();
+    const tabs = viewsGroup.getByRole('button');
     await expect(tabs).toHaveCount(4);
     // No view's name is cut, and none runs past the window.
     const cut = await tabs.evaluateAll(nodes =>
@@ -230,7 +247,7 @@ for (const [lng, width] of [
     const boxes = await Promise.all([
       page.getByRole('heading', { level: 1 }).boundingBox(),
       page.locator('main a[href*="section=news"]').first().boundingBox(),
-      page.getByRole('tablist').boundingBox(),
+      viewsGroup.boundingBox(),
     ]);
     const [title, settings, list] = boxes.map(box => box!);
     expect(Math.abs(title.y + title.height / 2 - (settings.y + settings.height / 2))).toBeLessThan(
@@ -287,7 +304,7 @@ test('News categories are not offered where the instance files no article', asyn
   ]);
   await page.goto('/en/dashboard/news');
   await expect(page.getByRole('article', { name: feedItems[0].title ?? '' })).toBeVisible();
-  await expect(page.getByRole('tablist', { name: 'News views' }).getByRole('tab')).toHaveText([
+  await expect(page.getByRole('group', { name: 'News views' }).getByRole('button')).toHaveText([
     'Latest',
     'My topics',
     'Saved',

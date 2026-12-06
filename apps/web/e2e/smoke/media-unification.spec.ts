@@ -257,7 +257,8 @@ test('Cinema title search is explicit, announces its scope and cut, and restores
   await expect(page.getByRole('button', { name: TITLE, exact: true })).toHaveCount(0);
   await expect(page.locator('[data-focus-key="filters:button"]:visible')).toHaveCount(0);
   await page.getByRole('button', { name: 'Close search results' }).click();
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
+  // No search button any more (Enter asks): the keyboard goes back to « Filters ».
+  await expect(page.locator('[data-focus-key="filters:button"]:visible')).toBeFocused();
   await expect(page.getByRole('button', { name: TITLE, exact: true })).toBeVisible();
   expect(reads.filter(url => url.pathname.endsWith('/search'))).toHaveLength(1);
 });
@@ -305,7 +306,8 @@ test('Cinema retires previous title matches while loading and ignores a closed s
   await expect.poll(() => reads.filter(url => url.pathname.endsWith('/search')).length).toBe(2);
   await expect(page.getByRole('button', { name: 'Moon', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close search results' }).click();
-  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeFocused();
+  // No search button any more (Enter asks): the keyboard goes back to « Filters ».
+  await expect(page.locator('[data-focus-key="filters:button"]:visible')).toBeFocused();
   if (!release) throw new Error('Pending search gate missing');
   release();
   await expect.poll(() => answered).toBe(true);

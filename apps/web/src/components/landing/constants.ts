@@ -137,6 +137,10 @@
  *   over the 471 of v1.29.0 (instance ceiling, administrable capabilities and
  *   demonstrator envelope, ADR-216/217/218; 466 at v1.27.7).
  * - tests: SUM of both suites, rounded DOWN (the landing renders it as "N+").
+ *   Measured for v6.2.1: backend 78,544 in 5,090 files
+ *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-05)
+ *   + frontend 26,357 in 1,923 files (vitest, 2026-12-05)
+ *   = 104,901; rounded strictly down to 104,900.
  *   Measured for v6.2.0: backend 78,477 in 5,087 files
  *   (pytest tests --collect-only -q --no-cov, Windows/Python 3.14, 2026-12-05)
  *   + frontend 26,263 in 1,917 files (vitest list, 2026-12-05)
@@ -503,9 +507,9 @@ export const LANDING_STATS = {
   voiceLanguages: 99,
   metrics: 690,
   uiLanguages: 6,
-  tests: 104700,
+  tests: 104900,
   adrs: 400,
-  releases: 301,
+  releases: 302,
   auditScore: '7.9/10',
   auditAreas: 24,
 } as const;

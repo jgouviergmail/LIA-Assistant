@@ -498,3 +498,31 @@ it('reads no sending status while the instance offers SMS but not their sending'
   expect(get.mock.calls.map(([path]) => path)).not.toContain('/sms/sending');
   expect(screen.queryByRole('button', { name: en.sms.send.new_action })).toBeNull();
 });
+
+it.each(['en', 'fr'] as const)(
+  'groups the archive from the heading, right of « Refresh names », never beside the search, in %s (owner, 2026-12-05)',
+  async language => {
+    const copy = language === 'fr' ? fr : en;
+    await open(language);
+
+    const views = screen.getByRole('group', { name: copy.sms.views });
+    const [byDay, bySender] = within(views).getAllByRole('button');
+    expect(byDay).toHaveAccessibleName(copy.sms.by_day);
+    expect(bySender).toHaveAccessibleName(copy.sms.by_sender);
+    expect(byDay).toHaveAttribute('aria-pressed', 'true');
+    expect(bySender).toHaveAttribute('aria-pressed', 'false');
+    // Right of the re-reads: « Refresh names » comes before them in the reading order.
+    const names = screen.getByRole('button', { name: copy.sms.refresh_names });
+    expect(names.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The search keeps its words and dates alone.
+    const search = screen.getByRole('searchbox', { name: copy.sms.search }).closest('section');
+    expect(search && within(search).queryAllByRole('button', { name: copy.sms.by_day })).toEqual(
+      []
+    );
+
+    fireEvent.click(bySender);
+    expect(bySender).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(readPaths()).toContain('/sms/senders'));
+    expect(fold(copy.sms.archive)).toHaveAttribute('open');
+  }
+);

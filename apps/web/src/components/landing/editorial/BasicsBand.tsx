@@ -20,14 +20,14 @@ export async function BasicsBand({ lng }: { lng: string }) {
       className="landing-section scroll-mt-24 border-y border-border/60 bg-card py-16"
     >
       <div className="mx-auto max-w-6xl gutter-page">
-        <FadeInOnScroll>
+        {/* Centred, as every big title of the page and its subtitle (owner, 2026-12-05); the
+            chips follow them on the axis. */}
+        <FadeInOnScroll className="text-center">
           <h2 id="basics-title" className="text-2xl font-bold tracking-tight">
             {t('landing.basics.title')}
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t('landing.basics.sub')}
-          </p>
-          <ul className="mt-6 flex list-none flex-wrap gap-2">
+          <p className="mt-2 text-sm text-muted-foreground">{t('landing.basics.sub')}</p>
+          <ul className="mt-6 flex list-none flex-wrap justify-center gap-2">
             {BASICS_CHIPS.map(({ emoji, key }) => (
               <li
                 key={key}

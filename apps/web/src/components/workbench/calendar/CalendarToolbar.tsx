@@ -3,11 +3,12 @@
 /**
  * CalendarToolbar — what moves the calendar's view (ADR-369, mock-up « Agenda »).
  *
- * Today, a step back and forward as far as the view reaches, what is shown, then
- * the calendars (below `lg`) and the views. A phone stacks them: today starts the first
- * line and what is shown ends it, the search takes all the room the calendars leave it,
- * and the views stand in the middle of theirs. On a computer the search stands in the
- * middle of the bar: what moves the view and the views take equal room on either side
+ * Today, a step back and forward as far as the view reaches, what is shown, then the search
+ * and the views. A phone stacks them: today starts the first line and what is shown ends it,
+ * the search takes all the room the views leave it on the second, the views at its right
+ * (owner, 2026-12-05; rather than a search under 5rem, they take a line of their own); the
+ * calendars are a square of the header row (`CalendarListMenu`). On a computer the search
+ * stands in the middle of the bar: what moves the view and the views take equal room on either side
  * of it, each never less than it needs. Every control of the bar shares one height,
  * 32 px (owner rule 2026-11-26: neighbouring controls of the agenda share their height).
  * A phone's day view, which draws no day
@@ -24,9 +25,6 @@ import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
 import { longDay, monthLabel, rangeLabel } from '@/lib/workbench/calendar/format';
 import { CALENDAR_VIEWS, type CalendarView } from '@/lib/workbench/calendar/preferences';
-import type { WorkbenchCalendar } from '@/lib/workbench/types';
-
-import { CalendarListMenu } from './CalendarList';
 import { CalendarSearchBox, type CalendarSearching } from './CalendarSearch';
 import { stepDay, type CalendarAddress } from './useCalendarScreen';
 
@@ -49,10 +47,6 @@ export interface CalendarToolbarProps {
   today: string;
   todayRef: RefObject<HTMLButtonElement | null>;
   address: CalendarAddress;
-  calendars: readonly WorkbenchCalendar[];
-  hidden: ReadonlySet<string>;
-  onToggle: (calendarId: string) => void;
-  onManage?: () => void;
   searching: CalendarSearching;
   /** The place's weather by date, when one was read. */
   weather?: CalendarWeather | null;
@@ -63,10 +57,6 @@ export function CalendarToolbar({
   today,
   todayRef,
   address,
-  calendars,
-  hidden,
-  onToggle,
-  onManage,
   searching,
   weather,
 }: CalendarToolbarProps) {
@@ -115,17 +105,10 @@ export function CalendarToolbar({
         </div>
       </div>
       <span className="flex flex-wrap items-center justify-center gap-2 max-sm:w-full sm:ml-auto lg:contents">
-        <span className="flex items-center gap-2 max-sm:w-full lg:shrink-0">
+        <span className="flex items-center gap-2 max-sm:min-w-[5rem] max-sm:flex-1 lg:shrink-0">
           <CalendarSearchBox lng={lng} searching={searching} />
-          <CalendarListMenu
-            lng={lng}
-            calendars={calendars}
-            hidden={hidden}
-            onToggle={onToggle}
-            onManage={onManage}
-          />
         </span>
-        <span className="flex justify-end lg:min-w-max lg:flex-1 lg:basis-0">
+        <span className="flex shrink-0 justify-end lg:min-w-max lg:flex-1 lg:basis-0">
           <span
             role="group"
             aria-label={t('workbench.calendar.view_label')}
@@ -138,7 +121,7 @@ export function CalendarToolbar({
                 size="sm"
                 aria-pressed={address.view === view}
                 onClick={() => address.move({ view })}
-                className="h-full px-2.5 aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                className="h-full px-2.5 max-sm:px-2 aria-pressed:bg-primary/10 aria-pressed:text-primary"
               >
                 {t(`workbench.calendar.views.${view}`)}
               </Button>

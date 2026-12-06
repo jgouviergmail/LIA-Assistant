@@ -12,11 +12,14 @@ from pydantic import ValidationError
 
 from src.core.config import settings
 from src.core.constants import (
+    NEWS_AI_QUOTE_MAX_CHARS,
     NEWS_ARTICLE_SLOT,
     NEWS_FACT_CLAIMS_CHECKED_MAX,
     NEWS_FACT_CLAIMS_LISTED_MAX,
     NEWS_FACT_PASSAGES_PER_PAGE,
     NEWS_FACT_SEARCHES_MAX,
+    NEWS_FACT_SIGNAL_WHY_MAX_CHARS,
+    NEWS_FACT_SIGNALS_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MAX,
     NEWS_FACT_SOURCES_PER_CLAIM_MIN,
 )
@@ -53,6 +56,7 @@ from src.domains.news.factcheck.schemas import (
     NewsFactEvidenceDraft,
     NewsFactInputs,
     NewsFactResearch,
+    NewsFactSignalDraft,
     NewsFactVerdictDraft,
 )
 from src.domains.news.factcheck.settlement import admit_claims, settle_fact_check
@@ -110,7 +114,7 @@ def document(
         id=number,
         claim=for_claim,
         source=source,
-        url=f"https://{FACT_SOURCES[source].host}/page-{number}",
+        url=f"https://{FACT_SOURCES[source].site}/page-{number}",
         title="Indice des prix à la consommation",
         read=read,
         blocks=(
@@ -184,9 +188,11 @@ def test_a_source_holds_its_own_pages_and_no_other() -> None:
     assert not insee.holds("https://insee.fr.example.org/x")
     assert not insee.holds("https://example.org/insee.fr")
     # A source declared by a path prefix holds that part of its host alone.
-    assert eurostat.host == "ec.europa.eu"
+    assert eurostat.site == "ec.europa.eu/eurostat"
     assert eurostat.holds("https://ec.europa.eu/eurostat/web/products/1")
     assert not eurostat.holds("https://ec.europa.eu/commission/presscorner/1")
+    # A path that only begins with the same letters is another part of the host.
+    assert not eurostat.holds("https://ec.europa.eu/eurostatistics/1")
     assert not eurostat.holds("not an address")
 
 
@@ -715,3 +721,114 @@ def test_claims_belong_to_a_fact_check_alone_and_a_fact_check_names_its_first_ac
         command_id=uuid4(), action=NewsAssistKind.FACT_CHECK, refs=(ref,), claims_job_id=uuid4()
     )
     assert check.scope == "body"
+
+
+# --- What else the article says, and what is corrected (owner's method, 2026-12-05) ------
+
+
+def test_a_flagged_statement_is_kept_with_the_article_s_words_and_a_listed_kind() -> None:
+    answer = NewsClaimsAnswer(
+        language="fr",
+        claims=[draft()],
+        signals=[
+            # Kept: its words are in the block it names, typography aside.
+            NewsFactSignalDraft(
+                kind="opinion",
+                block="b2",
+                quote="Le ministre juge ce résultat encourageant",
+                why="Une appréciation du ministre, rapportée comme telle.",
+            ),
+            # Kept, its reason cut on a word to its bound.
+            NewsFactSignalDraft(
+                kind="loaded_wording",
+                block="title",
+                quote="L'inflation ralentit",
+                why="mot " * NEWS_FACT_SIGNAL_WHY_MAX_CHARS,
+            ),
+            # Set aside: a kind off the list.
+            NewsFactSignalDraft(kind="rumour", block="b2", quote="Le ministre", why="Une rumeur."),
+            # Set aside: words the article does not hold.
+            NewsFactSignalDraft(
+                kind="unsupported", block="b1", quote="selon des experts", why="Sans source."
+            ),
+        ],
+    )
+
+    result = admit_claims(answer, ARTICLE, language="fr")
+
+    assert [signal.kind for signal in result.signals] == ["opinion", "loaded_wording"]
+    # The article's own spelling: its typographic apostrophe.
+    assert result.signals[1].quote == "L’inflation ralentit"
+    assert len(result.signals[1].why) <= NEWS_FACT_SIGNAL_WHY_MAX_CHARS
+    assert result.signals_withdrawn == 2
+    # The claims are untouched by what is flagged beside them.
+    assert len(result.claims) == 1
+
+
+def test_a_flagged_quote_is_held_to_the_bound_its_prompt_publishes() -> None:
+    words = " ".join(["mot"] * NEWS_AI_QUOTE_MAX_CHARS)
+    long_block = NewsBlock("long", "paragraph", words)
+    answer = NewsClaimsAnswer(
+        language="fr",
+        claims=[draft()],
+        signals=[
+            NewsFactSignalDraft(kind="imprecision", block="long", quote=words, why="Trop vague.")
+        ],
+    )
+
+    [signal] = admit_claims(answer, (*ARTICLE, long_block), language="fr").signals
+
+    # Cut on a word, its ellipsis saying so: the article's words, never more than published.
+    assert len(signal.quote) <= NEWS_AI_QUOTE_MAX_CHARS
+    assert signal.quote.endswith("…") and words.startswith(signal.quote.removesuffix("…"))
+
+
+def test_a_kind_spelled_otherwise_is_read_as_listed_and_the_cut_is_counted() -> None:
+    spelled = NewsFactSignalDraft(
+        kind=" Loaded-Wording ", block="title", quote="L'inflation ralentit", why="Un mot choisi."
+    )
+    many = [
+        NewsFactSignalDraft(
+            kind="OPINION",
+            block="b2",
+            quote="Le ministre juge ce résultat encourageant",
+            why=f"Appréciation {index}.",
+        )
+        for index in range(NEWS_FACT_SIGNALS_MAX + 1)
+    ]
+    answer = NewsClaimsAnswer(language="fr", claims=[draft()], signals=[spelled, *many])
+
+    result = admit_claims(answer, ARTICLE, language="fr")
+
+    # Capitals, spaces and hyphens are a spelling, mechanically repaired (ADR-184).
+    assert [signal.kind for signal in result.signals[:2]] == ["loaded_wording", "opinion"]
+    assert len(result.signals) == NEWS_FACT_SIGNALS_MAX
+    # The most telling first: what lies beyond the bound is counted, never silently dropped.
+    assert result.signals_cut == 2
+    assert result.signals_withdrawn == 0
+
+
+def test_a_correction_is_kept_when_kept_passages_settle_something_to_correct() -> None:
+    wrong = verdict("false", 2, 3).model_copy(
+        update={"correction": "Selon l’Insee, la hausse est de 2,1 % sur un an, non de 3 %."}
+    )
+    confirmed = verdict("confirmed", 2).model_copy(update={"correction": "Rien à corriger."})
+    (corrected,), (kept,) = (
+        settled([wrong], inputs(document(2, "insee"), document(3, "eurostat"))),
+        settled([confirmed], inputs(document(2, "insee"))),
+    )
+
+    assert corrected.verdict == "false"
+    assert corrected.correction == "Selon l’Insee, la hausse est de 2,1 % sur un an, non de 3 %."
+    # A confirmed fact has nothing to correct.
+    assert kept.correction is None
+
+
+def test_a_correction_with_no_passage_left_is_dropped() -> None:
+    invented = verdict("false", 2, quote="une phrase que la page ne contient pas").model_copy(
+        update={"correction": "La vraie valeur serait 4 %."}
+    )
+
+    (kept,) = settled([invented], inputs(document(2, "insee")))
+
+    assert kept.verdict == "unverifiable" and kept.correction is None

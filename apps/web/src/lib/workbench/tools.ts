@@ -67,8 +67,24 @@ export const WORKBENCH_SIDE_BY_SIDE = '(min-width: 1280px)';
 /** The `sm` breakpoint: below it a screen is read as a phone. */
 export const WORKBENCH_BEYOND_PHONE = '(min-width: 640px)';
 
+/**
+ * Below `sm`: a phone. The complement of `WORKBENCH_BEYOND_PHONE`, asked where the phone draws a
+ * shape of its own (a mail's row), so that a screen nobody measured (the server's first render,
+ * a test) draws the common one.
+ */
+export const WORKBENCH_PHONE = '(max-width: 639.98px)';
+
 /** A square button of a tool's header row, whichever tool draws it. */
 export const WORKBENCH_HEADER_ICON = 'size-10 shrink-0';
+
+/**
+ * A header button that is a square until `xl`, its words beside its icon from there (« Refresh »):
+ * the button's box; its words wear `WORKBENCH_HEADER_WORDS`.
+ */
+export const WORKBENCH_HEADER_WORDED_ICON = 'min-h-10 min-w-10 px-0 xl:px-3';
+
+/** The words of a `WORKBENCH_HEADER_WORDED_ICON`: for the ear always, for the eye from `xl`. */
+export const WORKBENCH_HEADER_WORDS = 'sr-only xl:not-sr-only';
 
 /** The act a tool leads with: last on the header row, as tall as the buttons beside it. */
 export const WORKBENCH_HEADER_PRIMARY = 'ml-auto min-h-10';

@@ -153,6 +153,11 @@ describe('ComparisonExplorer', () => {
           .map(node => node.textContent)
       );
     expect(said).toEqual([[words.status.yes], [words.status.no]]);
+    // In full words for the eye too (owner, 2026-11-15), never kept for a screen reader alone.
+    const shown = within(itemOf(criteriaOf(words, 'Meta Muse'), words.rows.family.label))
+      .getAllByText(text => statusWords.has(text))
+      .map(node => node.closest('.sr-only'));
+    expect(shown).toEqual([null, null]);
   });
 
   it('marks each contender with its own product icon, decoratively', async () => {

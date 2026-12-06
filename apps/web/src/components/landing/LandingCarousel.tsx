@@ -506,10 +506,7 @@ export function LandingCarousel({
 
       {/* Caption — and the carousel's live region. It takes the section's
           width, like every text of the home page (owner, 2026-11-15). */}
-      <p
-        aria-live="polite"
-        className="mt-5 text-center text-sm font-medium text-muted-foreground"
-      >
+      <p aria-live="polite" className="mt-5 text-center text-sm font-medium text-muted-foreground">
         {active.caption}
       </p>
 

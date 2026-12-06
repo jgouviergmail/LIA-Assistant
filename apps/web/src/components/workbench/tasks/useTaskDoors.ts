@@ -11,7 +11,7 @@ import type { WorkbenchTaskActs } from '@/hooks/useWorkbenchTaskActs';
 import type { WorkbenchTasksState } from '@/hooks/useWorkbenchTasks';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
-import type { WorkbenchTask, WorkbenchTaskList } from '@/lib/workbench/types';
+import type { ViewTask, WorkbenchTask, WorkbenchTaskList } from '@/lib/workbench/types';
 
 import type { TaskSelection } from './useTaskSelection';
 
@@ -28,6 +28,13 @@ export interface TaskDoorsOptions {
   act: (run: () => Promise<unknown>) => Promise<void>;
   onListGone: () => void;
   onTaskGone: () => void;
+  /** Whether a task is the one open: its row's delete closes it. */
+  isOpen: (task: WorkbenchTask | ViewTask) => boolean;
+  /**
+   * A row's delete took a task the view beside may show: it reads again. Awaited, so a slid row
+   * leaves with the read that takes it away, never comes back for a moment before it.
+   */
+  onRowGone: () => Promise<unknown>;
 }
 
 export interface TaskDoors {
@@ -35,6 +42,10 @@ export interface TaskDoors {
   clearDone: () => Promise<void>;
   removeSelected: () => Promise<void>;
   moveOpen: (task: WorkbenchTask, destination: string) => Promise<void>;
+  /** A list's row deleted (its « ⋮ », its slide), asked first as the detail asks. */
+  removeTask: (task: WorkbenchTask) => Promise<void>;
+  /** A view's row deleted, in its own list, asked first. */
+  removeViewTask: (task: ViewTask) => Promise<void>;
 }
 
 export function useTaskDoors({
@@ -48,8 +59,32 @@ export function useTaskDoors({
   act,
   onListGone,
   onTaskGone,
+  isOpen,
+  onRowGone,
 }: TaskDoorsOptions): TaskDoors {
   const { t } = useTranslation(lng);
+  /** A row's delete: the question the detail asks, then the act; the open task closes. */
+  const removeRow = async <T extends WorkbenchTask | ViewTask>(
+    task: T,
+    run: (task: T) => Promise<void>
+  ) => {
+    const confirmed = await confirm({
+      title: t('workbench.tasks.delete_task_title', {
+        title: task.title || t('workbench.tasks.untitled'),
+      }),
+      description: t('workbench.tasks.delete_task_description'),
+      confirmLabel: t('common.delete'),
+    });
+    if (!confirmed) return;
+    try {
+      await act(() => run(task));
+    } catch {
+      // Said by `act`; the row stays.
+      return;
+    }
+    if (isOpen(task)) onTaskGone();
+    else await onRowGone().catch(() => undefined);
+  };
   return {
     deleteList: async () => {
       if (!openList) return;
@@ -102,5 +137,7 @@ export function useTaskDoors({
         tell(error);
       }
     },
+    removeTask: task => removeRow(task, state.removeTask),
+    removeViewTask: task => removeRow(task, state.removeViewTask),
   };
 }

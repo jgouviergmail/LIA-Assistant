@@ -6,7 +6,13 @@ import { TimelineDayGroup } from '@/components/ui/timeline-group';
 import { projectSmsDays } from '@/lib/sms/timeline';
 import { cn } from '@/lib/utils';
 import { smsStateKey } from '@/lib/sms/sending';
-import { SmsEraseButton, smsDayEraseScope } from './SmsErasure';
+import { SwipeRow } from '@/components/ui/swipe-row';
+import {
+  SmsEraseButton,
+  smsDayEraseScope,
+  useSmsErasureOffered,
+  useSmsMessageSlide,
+} from './SmsErasure';
 import { SmsReplyAction } from './SmsReplyAction';
 import { SmsSentActions } from './SmsSentActions';
 import type { SmsLine } from '@/types/sms';
@@ -15,6 +21,11 @@ import type { Language } from '@/i18n/settings';
 /** A sent SMS is handed over while it is `queued` or `sending`: no erasure takes it then. */
 const IN_FLIGHT = new Set(['queued', 'sending']);
 
+/** Whether a message may be erased now: its button and its slide alike. */
+function isErasable(message: SmsLine): boolean {
+  return !(message.state && IN_FLIGHT.has(message.state));
+}
+
 export function SmsMessageCard({
   message,
   lng,
@@ -22,6 +33,7 @@ export function SmsMessageCard({
   className,
   title,
   replyDoor = true,
+  slides = false,
 }: {
   /** Received or sent; a sent one says where its hand-off stands and what it offers. */
   message: SmsLine;
@@ -37,12 +49,16 @@ export function SmsMessageCard({
   title?: ReactNode;
   /** False where the host carries the answer itself (the message a notification opens). */
   replyDoor?: boolean;
+  /**
+   * Its row slides to erase it: on a phone the erase button leaves the eye (owner, 2026-12-05),
+   * never the keyboard nor a screen reader, and shows itself where the keyboard reaches it.
+   */
+  slides?: boolean;
 }) {
   const { t } = useTranslation();
   const headingId = useId();
   const sent = message.direction === 'out';
   const stateKey = smsStateKey(message);
-  const erasable = !(message.state && IN_FLIGHT.has(message.state));
   return (
     <article className={cn('min-w-0 space-y-2 p-4 sm:p-5', className)} aria-labelledby={headingId}>
       {title ? (
@@ -97,14 +113,7 @@ export function SmsMessageCard({
         {!sent && !title && replyDoor && (
           <SmsReplyAction message={message} lng={lng} className="-my-1.5 shrink-0" />
         )}
-        {erasable && (
-          <SmsEraseButton
-            kind="message"
-            target={message.display_name}
-            scope={() => ({ message_ids: [message.id] })}
-            className="-my-1.5 shrink-0"
-          />
-        )}
+        <MessageErase message={message} slides={slides} />
       </div>
       {/* A host that titles its rows (a relationship's section) wraps the card in a link:
           no control inside it. */}
@@ -112,6 +121,53 @@ export function SmsMessageCard({
     </article>
   );
 }
+
+/**
+ * A message's erase, while it may be erased: on a phone, where its row slides to erase it, the
+ * button leaves the eye (owner, 2026-12-05), never the keyboard nor a screen reader, and shows
+ * itself where the keyboard reaches it.
+ */
+function MessageErase({ message, slides }: { message: SmsLine; slides: boolean }) {
+  if (!isErasable(message)) return null;
+  return (
+    <SmsEraseButton
+      kind="message"
+      target={message.display_name}
+      scope={() => ({ message_ids: [message.id] })}
+      className={cn('-my-1.5 shrink-0', slides && 'max-sm:sr-only max-sm:focus-within:not-sr-only')}
+    />
+  );
+}
+/**
+ * A message of a list: a finger slides it aside, either way, to erase it as its button does
+ * (owner, 2026-12-05). Over the ground of its day, so what slides hides the act's colour.
+ */
+function SmsMessageRow({
+  message,
+  lng,
+  timezone,
+  surface = 'card',
+}: {
+  message: SmsLine;
+  lng: Language;
+  timezone: string;
+  surface?: 'card' | 'background';
+}) {
+  const erasable = isErasable(message);
+  const slide = useSmsMessageSlide(message.id, erasable);
+  // Held whether or not an erasure is on its way, so the button does not flicker back meanwhile.
+  const slides = useSmsErasureOffered() && erasable;
+  return (
+    <SwipeRow
+      as="div"
+      onSwipe={slide}
+      surfaceClassName={surface === 'card' ? 'bg-card' : 'bg-background'}
+    >
+      <SmsMessageCard message={message} lng={lng} timezone={timezone} slides={slides} />
+    </SwipeRow>
+  );
+}
+
 export function SmsMessageList({
   messages,
   lng,
@@ -151,7 +207,13 @@ export function SmsMessageList({
         >
           <div className="divide-y divide-border">
             {group.messages.map(message => (
-              <SmsMessageCard key={message.id} message={message} lng={lng} timezone={timezone} />
+              <SmsMessageRow
+                key={message.id}
+                message={message}
+                lng={lng}
+                timezone={timezone}
+                surface={surface}
+              />
             ))}
           </div>
         </TimelineDayGroup>

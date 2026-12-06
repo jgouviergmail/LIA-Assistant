@@ -4,7 +4,7 @@
 
 The Home page opens on **your day**, from top to bottom:
 • the **date** as its title, in your time zone — it changes at midnight
-• a welcome card with **LIA's living face** (the small portrait switches to the other avatar in one click), a greeting LIA writes for you with its cost, and **Open Chat** and **Services**
+• a welcome card with **LIA's living face** (the small portrait switches to the other avatar in one click), a greeting LIA writes for you with its cost, and **Conversation** and **Services**
 • the **radio**, when your instance offers it
 • a few hints you can dismiss — the getting-started checklist, installing the app
 • **My shortcuts**: Help, Capabilities, LIA World (when your instance offers it), Registers, Settings

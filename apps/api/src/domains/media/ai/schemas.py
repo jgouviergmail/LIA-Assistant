@@ -20,6 +20,7 @@ from src.core.constants import (
     MEDIA_TV_NAME_MAX_CHARS,
 )
 from src.core.llm_usage import LLMUsage
+from src.domains.media.ai.why_people import CareerWork
 from src.domains.media.cinema_origins import CinemaOrigin
 from src.domains.media.schemas import (
     CinemaFilmResponse,
@@ -230,10 +231,61 @@ class WorkRequest(AIRequest):
         return self
 
 
-class WhyAnswer(BaseModel):
-    """Why a work may be worth the person's time."""
+class WhyCited(BaseModel):
+    """One thing a specialised page says of the work, held to its own words."""
 
-    brief: str = Field(description="Two or three sentences from the facts the page shows.")
+    text: str = Field(description="What the page says, in the reader's language.")
+    page: int = Field(description="The number of its page among ``sources``.")
+    quote: str = Field(description="The page's own words it rests on, as the page spells them.")
+
+
+class WhySource(BaseModel):
+    """A page of a specialised site the brief cites."""
+
+    number: int = Field(description="What the brief cites it by.")
+    site: str = Field(description="The site's name, as a reader knows it.")
+    kind: Literal["critic", "aggregator", "reference"] = Field(description="What its pages are.")
+    url: str = Field(description="The page's address, opened outside LIA.")
+    title: str = Field(description="The page's title.")
+    read: Literal["page", "excerpt"] = Field(
+        description="Whether the page itself was read, or only what a search showed of it."
+    )
+
+
+class WhyCareer(BaseModel):
+    """A director's (or a series creator's) other works, as TMDB lists them."""
+
+    tmdb_id: int = Field(description="TMDB's id of the person: their page's address.")
+    name: str = Field(description="Their name.")
+    role: Literal["director", "creator"] = Field(description="What they were to the work.")
+    works: list[CareerWork] = Field(
+        default_factory=list, description="Their most noted other works, the latest first."
+    )
+    works_total: int = Field(default=0, description="Every other work they directed or created.")
+
+
+class WhyAnswer(BaseModel):
+    """Why a work may be worth the person's time (owner request 2026-12-05: compiled, never a
+    paraphrase of the synopsis)."""
+
+    brief: str = Field(description="Why it is worth watching, beyond its synopsis.")
+    reception: list[WhyCited] = Field(
+        default_factory=list, description="What critics and viewers say of it, cited."
+    )
+    anecdotes: list[WhyCited] = Field(
+        default_factory=list, description="Anecdotes of its making, cited."
+    )
+    career: str = Field(default="", description="Its director's career, written from the facts.")
+    careers: list[WhyCareer] = Field(
+        default_factory=list, description="Its directors' other works, from TMDB."
+    )
+    tips: list[str] = Field(default_factory=list, description="How to make the most of it.")
+    sources: list[WhySource] = Field(
+        default_factory=list, description="The pages the brief cites, by number."
+    )
+    research: Literal["used", "empty", "unavailable", "disabled"] | None = Field(
+        default=None, description="What became of the research of the specialised sites."
+    )
 
 
 class WhyResponse(_Costed):

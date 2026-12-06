@@ -12,10 +12,33 @@ export type SmsEraseScope =
   | { from_ts: string; to_ts: string };
 interface SmsErasureActions {
   busy: boolean;
-  request: (scope: SmsEraseScope) => void;
+  /** One message is erased at once, and settles when it was; a group is reviewed first. */
+  request: (scope: SmsEraseScope) => void | Promise<unknown>;
 }
 const SmsErasureContext = createContext<SmsErasureActions | undefined>(undefined);
 export const SmsErasureProvider = SmsErasureContext.Provider;
+
+/** Whether the page erases a message from its row (its button, its slide). */
+export function useSmsErasureOffered(): boolean {
+  return useContext(SmsErasureContext) !== undefined;
+}
+
+/**
+ * How a message's row erases it when a finger slides it aside (owner, 2026-12-05): the act of its
+ * erase button, where the page offers one, none elsewhere or while an erasure is on its way.
+ *
+ * @param messageId - The message the row shows.
+ * @param erasable - Whether its button is offered (a sent SMS being handed over is not).
+ * @returns The act, or null: the row does not slide.
+ */
+export function useSmsMessageSlide(
+  messageId: string,
+  erasable: boolean
+): (() => void | Promise<unknown>) | null {
+  const actions = useContext(SmsErasureContext);
+  if (!actions || !erasable || actions.busy) return null;
+  return () => actions.request({ message_ids: [messageId] });
+}
 
 /** Only personal settings supplies the existing server-scoped mutation flow. */
 export function SmsEraseButton({
@@ -77,7 +100,7 @@ export function SmsEraseButton({
             }
             returnTargets.current = targets;
             setInvalid(false);
-            actions.request(selected);
+            void actions.request(selected);
           } catch {
             setInvalid(true);
           }

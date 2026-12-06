@@ -9,7 +9,7 @@
  * that could not be read is said, and so is a cut (ADR-185). With no calendar shown
  * nothing is asked: there is nowhere to look, which is no failure.
  */
-import { Search, X } from '@/lib/icons';
+import { X } from '@/lib/icons';
 import Link from 'next/link';
 import { useState, type FormEvent, type ReactNode } from 'react';
 
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useWorkbenchItem, type WorkbenchItemState } from '@/hooks/useWorkbenchItem';
 import { useTranslation } from '@/i18n/client';
 import type { Language } from '@/i18n/settings';
@@ -67,17 +68,10 @@ export function CalendarSearchBox({
           onChange={event => setTyped(event.target.value)}
           aria-label={t('workbench.calendar.search_label')}
           placeholder={t('workbench.calendar.search_label')}
+          enterKeyHint="search"
           className="h-8 w-full"
         />
       </div>
-      <Button
-        type="submit"
-        variant="outline"
-        size="icon-sm"
-        aria-label={t('workbench.calendar.search_go')}
-      >
-        <Search className="h-4 w-4" aria-hidden="true" />
-      </Button>
       {searching.words && (
         <Button
           type="button"
@@ -101,6 +95,8 @@ interface SearchShownProps {
   zone: string;
   hrefOf: (event: CalendarEvent) => string;
   linkRef: (key: string, link: HTMLAnchorElement | null) => void;
+  /** A slide of a found event's row, either way, asks its delete (owner, 2026-12-05). */
+  onSwipe?: (event: CalendarEvent) => Promise<unknown>;
 }
 
 /** What a search found while there are words, else the view. */
@@ -120,6 +116,7 @@ function CalendarSearchResults({
   nowhere,
   hrefOf,
   linkRef,
+  onSwipe,
 }: SearchShownProps & { found: WorkbenchItemState<CalendarSearchAnswer>; nowhere: boolean }) {
   const { t } = useTranslation(lng);
   const answer = found.item;
@@ -158,7 +155,11 @@ function CalendarSearchResults({
       ) : (
         <ul aria-label={t('workbench.calendar.search_results')} className="divide-y">
           {answer.events.map(event => (
-            <li key={`${event.calendar_id}:${event.id}`}>
+            <SwipeRow
+              key={`${event.calendar_id}:${event.id}`}
+              onSwipe={onSwipe ? () => onSwipe(event) : null}
+              surfaceClassName="bg-card"
+            >
               <Link
                 ref={link => linkRef(event.id, link)}
                 href={hrefOf(event)}
@@ -172,7 +173,7 @@ function CalendarSearchResults({
                   {eventWhen(event, zone, lng, t('workbench.calendar.all_day'))}
                 </span>
               </Link>
-            </li>
+            </SwipeRow>
           ))}
         </ul>
       )}

@@ -12,10 +12,10 @@ source, and a comparison tool, a lead or an index establishes nothing by itself.
 
 from dataclasses import dataclass
 from enum import StrEnum
-from urllib.parse import urlsplit
 
 from src.core.constants import NEWS_FACT_SOURCES_PER_CLAIM_MIN
 from src.core.prompt_store import parse_prompt_sections, read_prompt_file
+from src.infrastructure.web_content.urls import declared_site_holds
 
 
 class FactDomain(StrEnum):
@@ -64,22 +64,9 @@ class FactSource:
     name: str
     usage: str
 
-    @property
-    def host(self) -> str:
-        """The site's host, without its path prefix."""
-        return self.site.split("/", 1)[0]
-
     def holds(self, address: str) -> bool:
-        """Whether a page's address belongs to this source: its host, under its path prefix."""
-        try:
-            parts = urlsplit(address)
-        except ValueError:
-            return False
-        host = (parts.hostname or "").removeprefix("www.")
-        if host != self.host and not host.endswith(f".{self.host}"):
-            return False
-        _, _, prefix = self.site.partition("/")
-        return not prefix or parts.path.lstrip("/").startswith(prefix)
+        """Whether a page's address belongs to this source (``declared_site_holds``)."""
+        return declared_site_holds(self.site, address)
 
 
 def _read_sources() -> dict[str, FactSource]:

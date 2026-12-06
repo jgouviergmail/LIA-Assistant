@@ -60,12 +60,16 @@ for (const theme of THEMES) {
         'the landing must expose its optional explanations'
       ).toBeGreaterThan(0);
 
-      // The proposal uses tinted paper: its values must remain in the scan,
-      // rather than making a contrast regression disappear by hiding the card.
-      const proposal = page.locator('.lia-card.lia-draft').first();
-      await expect(proposal).toBeVisible();
-      for (const label of ['Correspondant', 'Téléphone', 'Objectif']) {
-        await expect(proposal.getByText(label, { exact: true })).toBeVisible();
+      // The chapters wear their infographics (ADR-330 amendment 2026-12-05; the home chapter's
+      // proposal card left with its scene): every one stays in the scan, named for the ear.
+      const infographics = page.locator('section[id] img[src*="/landing/chapters/"]');
+      expect(await infographics.count(), 'the chapters must wear their infographics').toBeGreaterThan(
+        0
+      );
+      for (const alt of await infographics.evaluateAll(images =>
+        images.map(image => image.getAttribute('alt') ?? '')
+      )) {
+        expect(alt.trim().length, 'an infographic is named').toBeGreaterThan(0);
       }
 
       const { blocking, summary } = await scanPage(page, testInfo, `/landing-${theme}`);

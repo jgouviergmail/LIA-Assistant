@@ -6,8 +6,10 @@
  * opens what to remember, since no words of the category stand on the card any more.
  */
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { act } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ROW_WIDTH, SLIDE_START, slideFinger } from '@/__tests__/finger-slide';
 import { mailAnalysisRowFixture } from '@/__tests__/fixtures/mail-analysis';
 import { renderWithProviders, screen, within } from '@/__tests__/test-utils';
 import type { MailAnalysisRow, MailBill, MailCategory } from '@/types/mail-analysis';
@@ -223,5 +225,42 @@ describe('AnalysisCards — a bill’s amount', () => {
     );
 
     expect(screen.queryByText(/34\.99/)).toBeNull();
+  });
+});
+
+describe('AnalysisCards — a slide either way puts the mail in the trash (owner, 2026-12-05)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function slid(context: RowContext, x: number) {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ width: ROW_WIDTH, height: 120 })
+    );
+    cards([mailAnalysisRowFixture({ id: 'u', sender_name: 'Claire Martin' })], [], context);
+    const surface = card('Claire Martin')?.querySelector('[data-swipe-surface]');
+    if (!surface) throw new Error('the card does not slide');
+    slideFinger(surface, x);
+  }
+
+  it.each([
+    ['left', SLIDE_START.x - 120],
+    ['right', SLIDE_START.x + 120],
+  ])('runs the delete its « ⋮ » holds when slid %s', async (_way, x) => {
+    const context = { ...contextOf(), onDelete: vi.fn(() => Promise.resolve()) };
+
+    slid(context, x);
+
+    await act(async () => undefined);
+    expect(context.onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not slide while its last act is on its way', async () => {
+    const context = { ...contextOf(), busy: true, onDelete: vi.fn() };
+
+    slid(context, SLIDE_START.x - 120);
+
+    await act(async () => undefined);
+    expect(context.onDelete).not.toHaveBeenCalled();
   });
 });

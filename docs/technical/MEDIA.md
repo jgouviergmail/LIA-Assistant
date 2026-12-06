@@ -41,7 +41,7 @@ choice is held to (ADR-184), and ONE door reads them for the settings, the sweep
 | The alert's lead, in hours | From the sweep's step, in whole hours (`alert_lead_hours_min`), to `MEDIA_AIRING_ALERT_LEAD_HOURS_MAX`; a lead set before an operator widened the step is held to the step. | `airing_alerts.told_until` |
 | The alert's hours (a pair; the window may wrap midnight) | Two different hours, sent together: one alone names no window. | `airing_alerts.within_hours` |
 | How long before a broadcast « Remind me » rings | 0 (as it starts) to `MEDIA_REMINDER_LEAD_MINUTES_MAX`. | the page's reminder |
-| Preferred TV genres, preferred cinema genres | The guide's genres; TMDB's genre ids, at most `MEDIA_FAVORITE_CINEMA_GENRES_MAX`. | « My genres », one press on each tab's page, under its search bar |
+| Preferred TV genres, preferred cinema genres | The guide's genres; TMDB's genre ids, at most `MEDIA_FAVORITE_CINEMA_GENRES_MAX`. | « My genres », one press on each tab's page, the heart between its search and « Filters » |
 | Stream view, work kind, favourite platforms and typed genres | The declared view, platform and `(kind, genre_id)` vocabularies; bounds published by the settings response. An empty platform preference means all platforms. | Stream's initial view, filters and the shared tonight selection. A preference does not declare a subscription. |
 
 A short lead and closed hours would lose a film of the night (half past midnight, two hours ahead,
@@ -209,11 +209,12 @@ not the reader's. A reminder is the person's native reminder (its wall time foll
   list), nothing scrolls sideways, the filters fold behind one button with what is applied shown
   under the bar (`components/ui/filter-panel.tsx`, shared with News since 2026-12-01 and
   re-exported by `MediaFilters.tsx`), every broadcast of a list is ONE card of the same shape
-  whatever its moment (« on air » is said on its picture), and a detail is a sheet on a phone, a
-  dialog from `sm`. The cinema is narrowed by genres and by ONE origin (a native list: countries
+  whatever its moment (« on air » is said on its picture), and a detail is the centred dialog at
+  every width (a sheet rising from a phone's bottom until 2026-12-05, ADR-401 amendment (d)).
+  The query bar keeps the search and its acts on ONE line (amendment (c)). The cinema is narrowed by genres and by ONE origin (a native list: countries
   named by the engine in the reader's language, then the parts of the world).
   A label never wraps and is never cut, whatever the person's font, text size or language: the
-  ROW gives way (2026-11-28). A mode switcher (`Segmented.tsx`) holds cells never narrower than
+  ROW gives way (2026-11-28). A mode switcher (`components/ui/segmented.tsx`, shared with News since 2026-12-05) holds cells never narrower than
   their labels, in pairs, the second pair taking the next row when the row cannot hold them all;
   an evening's two parts leave the day's side rather than tighten; the cinema's selection list
   (`FittedSelect.tsx`) reserves its CHOSEN label, measured by the browser on an invisible twin,
@@ -228,7 +229,7 @@ not the reader's. A reminder is the person's native reminder (its wall time foll
   framing, and a shared detail heading/trailer action. Catalogue filters are folded;
   Stream's saved list counts only its type filter. A return to browsing keeps the selected
   catalogue view and filters. Dated offer groups precede the longer Stream synopsis and
-  credits. Closing title-search results returns focus to Search; completing a TV reminder
+  credits. A title search is asked by Enter, with no button of its own (2026-12-05); closing its results returns focus to « Filters »; « Why watch it » compiles what specialised sites say of a work and its makers' careers on TMDB, each point held to its page (ADR-401 amendment 2026-12-05 (b)); completing a TV reminder
   returns it to the calendar action within the dialog, through the shared focus keeper.
   The three sections share `MediaQueryBar` and `MediaQueryControls`: modes, selection where
   applicable, then search, AI and filters. Cinema and Stream use the same explicit title-search

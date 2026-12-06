@@ -62,8 +62,9 @@ logger = structlog.get_logger(__name__)
 MediaSlot = Literal["media_curator", "media_translation"]
 
 #: What a click read, as the consultation register names it (surface ``media_ai``): tonight's
-#: evening, the TV guide, TMDB's films, TMDB's series.
-type MediaAISection = Literal["tonight", "guide", "film", "series"]
+#: evening, the TV guide, TMDB's films, TMDB's series, and what « Why watch it » researched —
+#: the public search that served (the person's Brave key or the instance's) and the pages read.
+type MediaAISection = Literal["tonight", "guide", "film", "series", "brave", "searxng", "page"]
 
 #: The register's surface of what a click read (``domains/shared/consultation_surfaces``).
 MEDIA_AI_SURFACE = "media_ai"
@@ -74,6 +75,7 @@ class _Read:
     """What a click has read so far, filed only if a model is asked about it."""
 
     sections: dict[MediaAISection, None] = field(default_factory=dict)
+    failed: dict[MediaAISection, None] = field(default_factory=dict)
     duration_ms: int = 0
 
 
@@ -218,6 +220,39 @@ class MediaAIClick:
         self._read.sections = {**self._read.sections, **dict.fromkeys(sections)}
         return value
 
+    def note(
+        self,
+        *,
+        opened: tuple[MediaAISection, ...],
+        failed: tuple[MediaAISection, ...] = (),
+        duration_ms: int = 0,
+    ) -> None:
+        """Note what a read the click ran itself consulted, and what it could not.
+
+        Args:
+            opened: What it consulted (a search, the pages it asked for).
+            failed: What of it could not be read: filed as failed, never as « nothing ».
+            duration_ms: How long it took.
+        """
+        self._read.sections = {**self._read.sections, **dict.fromkeys(opened)}
+        self._read.failed = {**self._read.failed, **dict.fromkeys(failed)}
+        self._read.duration_ms += duration_ms
+
+    async def held[T: BaseModel](self, kept: Kept[T]) -> Answered[T] | None:
+        """The answer already kept, served before anything is read for a new one.
+
+        Args:
+            kept: Where an answer to the same question is kept.
+
+        Returns:
+            It, costing nothing now; None when nothing is kept.
+        """
+        value = await _read_kept(kept)
+        if value is None:
+            return None
+        self.settle(MediaAIOutcome.HELD)
+        return Answered(value, None, held=True)
+
     def settle(self, outcome: MediaAIOutcome) -> None:
         """Settle the outcome; the first one stands (a ceiling stays a ceiling once refused)."""
         if self.outcome is MediaAIOutcome.ABANDONED:
@@ -253,10 +288,9 @@ class MediaAIClick:
             BaseAPIException: A ceiling closed (no model asked), or a refusal of the work.
         """
         if kept is not None:
-            held = await _read_kept(kept)
+            held = await self.held(kept)
             if held is not None:
-                self.settle(MediaAIOutcome.HELD)
-                return Answered(held, None, held=True)
+                return held
         try:
             await enforce_usage_limit(user_id, layer=MEDIA_AI_TASK_TYPE)
             # The structured door asks the ceilings again: a race spent the last of the day.
@@ -291,6 +325,7 @@ async def _file_read(read: _Read, *, user_id: UUID, run_id: str) -> None:
             user_id=user_id,
             run_id=run_id,
             opened=tuple(read.sections),
+            failed=tuple(read.failed),
             duration_ms=read.duration_ms,
         )
 

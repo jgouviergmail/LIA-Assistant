@@ -4,7 +4,7 @@
 
 **Versión**: 3.0
 **Fecha**: 2026-11-14
-**Aplicación**: LIA v6.2.0
+**Aplicación**: LIA v6.2.1
 **Licencia**: AGPL-3.0 (Open Source)
 
 ---
@@ -18,10 +18,10 @@ Casi todo el código lo escribió una IA. Mi trabajo consistió en dirigirla: un
 | Indicador | Valor |
 | --- | --- |
 | Código escrito por una IA, dirigida, encuadrada y controlada | **≈ 100 %** |
-| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.471.973** |
-| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **104.740** |
+| Líneas de código fuente (sin tests), repartidas en unos setenta paquetes de dominio backend | **1.476.414** |
+| Pruebas automatizadas inventariadas, en suites adaptadas al commit y a la entrega | **104.901** |
 | Decisiones de arquitectura documentadas (ADR) | **400** |
-| Versiones entregadas a ritmo regular | **301** |
+| Versiones entregadas a ritmo regular | **302** |
 | Idiomas, con una paridad verificada automáticamente | **6** |
 | Auditoría técnica sobre 24 perímetros | **7,9/10** |
 

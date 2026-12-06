@@ -1,0 +1,238 @@
+{
+  "generator": "apps/web/scripts/build-chapter-illustrations.mjs",
+  "widths": [640, 1024, 1600],
+  "webp": {
+    "quality": 82,
+    "effort": 6
+  },
+  "sources": {
+    "fr": {
+      "tools": {
+        "sha256": "0444360d0c0a971de9556bd6f07e7f03d16effc6c7d0f4a8c9518973063fbdb7"
+      },
+      "act": {
+        "sha256": "7ae412b21b6fa032ec147af927f0cfe5f9083ac903260cc16a52307fa87633be"
+      },
+      "know": {
+        "sha256": "07da8414b38f56fc8ba1338532cdc46b257d72e3c65166b6ab9244f09cbbd7b5"
+      },
+      "anticipate": {
+        "sha256": "dcb9c9ec3852efb7fe1a0443afb05d7099b5b41129bf9412d040f9bf5a843c40"
+      },
+      "control": {
+        "sha256": "0f01c7f0498f0b77fd27bb4427b206495f9c67c5423d1a2c3f82aa4fc991b15b"
+      },
+      "grow": {
+        "sha256": "642c24634c76b9e9e7ef41161e0c385e65da75a9199ca49c22d5a019e7c5d783"
+      },
+      "connect": {
+        "sha256": "e908b7f1eac7190d521b39ba23815d2a13a92a9c996fd20a781dc5e44fabb88e"
+      },
+      "inform": {
+        "sha256": "73f129e392985ac41bba2060bb46c613ce74938b907baa78dc3afa45e7a44d90"
+      },
+      "document": {
+        "sha256": "719c41521f124336caa951bf070e3a5734d7b707735df969a15829696032e31c"
+      },
+      "practice": {
+        "sha256": "d6a7ee967129b8e2410aa662644b7dd6160165d0ac10d968c1e1a82436764dd0"
+      },
+      "world": {
+        "sha256": "8bcd2bf55bdf4cbf105839735031f70949781a22c9103f98fcec5dd778c96a42"
+      },
+      "arguments": {
+        "sha256": "b1d55ab8dc1d625e0b91e05878748ac186619aee824c49ce0b002c58757cc1c4"
+      }
+    },
+    "en": {
+      "tools": {
+        "sha256": "6b065ebb71eccd0b96eb09b0a13296a4e5c511a5baeddcc06dfcba61e1a1f8a6"
+      },
+      "act": {
+        "sha256": "a4f23e2048e498bd9cb4c6e1f49baff7b6b62acb12ab779f7588e0e9fb2ca88b"
+      },
+      "know": {
+        "sha256": "90fff2245aaa2d2dd66e43583fb11fddc7384b62bafb7749ec846f9dfd3866b4"
+      },
+      "anticipate": {
+        "sha256": "e62ff105aafe144f24a2aed3ada19243c781f7052011ac018b0e9d9f307a6391"
+      },
+      "control": {
+        "sha256": "860cdc553fc5833241216d7a58d24c6ae45e540e5f3fb4ae31c05e9b7ef8c901"
+      },
+      "grow": {
+        "sha256": "116fe1884147419b3c3ef85fe727393cb392bc3b49a97a3aa506fedea75d63c1"
+      },
+      "connect": {
+        "sha256": "6d215a303045b2434ded3dc339de29c6b5bd2063c40d9181542912d7b8c8897f"
+      },
+      "inform": {
+        "sha256": "3eeef4f705f39249361ecc242a85b26c027dee5bbb6d8f41130b8215f316077e"
+      },
+      "document": {
+        "sha256": "101c81c016d1f561535af8dc7b71a9f9eb45494527c6476fc3997479e3672326"
+      },
+      "practice": {
+        "sha256": "b274ddd650c97133b2ce8f0014898e06e1b30491dd5cb0cc4217f2d60650f559"
+      },
+      "world": {
+        "sha256": "b3909e8c1b502c5107b7c46485cc8cb6db3b7b35eef9372665da8c7c1722bf9f"
+      },
+      "arguments": {
+        "sha256": "36e3188eee96fe9209c46b5be5b2e559e60aac46665d95295e850f655108db13"
+      }
+    },
+    "de": {
+      "tools": {
+        "sha256": "3b0acfd31dec9b06887d16f2aff7a09c4bdceebeef24d709204cf8791c89abc6"
+      },
+      "act": {
+        "sha256": "e11be85a2989590644f69bc9fb1b5286707272e4906e67b7318d649d418ab6ec"
+      },
+      "know": {
+        "sha256": "b2645842f4b8be18116d3c65d6ec3d47ba7a765232951c70fcb6995e33a867e9"
+      },
+      "anticipate": {
+        "sha256": "b90cc36b2e67cc7546a20a1d2adcd4af4c2dc1f3d49cf68bcbb557c9e1cd117b"
+      },
+      "control": {
+        "sha256": "b075f877adeb4f01b9f9c0135d7093e6212924171df1aff11a8761ed697acaf7"
+      },
+      "grow": {
+        "sha256": "47eb351c3467a198501b4817dd8f70d530191e0571cb804b3f400de8a9c74744"
+      },
+      "connect": {
+        "sha256": "0080a9fcd1836e768f46aa6a1246630b9f1d177cb17c97a7348e117e59c74fdf"
+      },
+      "inform": {
+        "sha256": "616f8af9abdb42f133ba2fd950f764d2cc882456cd9084d79e3793b632780277"
+      },
+      "document": {
+        "sha256": "a3db92c0a6fd6441da978d8ddd17c29ebc14ba3f71ecdf30ea3dbdad11532991"
+      },
+      "practice": {
+        "sha256": "b54532cf75c681f824baa32a15f1134ae39080c344570aec5c8b55e30a4a5510"
+      },
+      "world": {
+        "sha256": "3ed449ab47b65815c790cd88745d41fc038e22884234c638943815612e988d83"
+      },
+      "arguments": {
+        "sha256": "95114256f102b9565637b7025a86af01a9f09052e14418f9b989db7a6a233ab2"
+      }
+    },
+    "es": {
+      "tools": {
+        "sha256": "7cae7dbcb1c2870f1fea1ae9d676c15800dff639e21e817afaa9d420303fb0d0"
+      },
+      "act": {
+        "sha256": "87f07c0f8b2172356ea8f711d2b214031a96dabe11cbbb752f15562c46d2402d"
+      },
+      "know": {
+        "sha256": "aec4cd8b6088a1d6c5d32c9896e554f8740a026f4a1a74b9c2f874a3d8e4e123"
+      },
+      "anticipate": {
+        "sha256": "32b1349c96d6c70f4bdc72ab60477f1ebdd3b26de474fd1ccbc9a2117443e8af"
+      },
+      "control": {
+        "sha256": "29bd1019294ac0150108843f695aad50c74be4b682ab0af1a3f920839948da87"
+      },
+      "grow": {
+        "sha256": "8bd16ff3728b0074fda35d931ff5e6df3d4bcad0257a3e884d9dc10a2b260906"
+      },
+      "connect": {
+        "sha256": "d88f4a541ba581114cbab6389d8cf2e9e1f83c0900755d270a4b206751d37aff"
+      },
+      "inform": {
+        "sha256": "d46b5635133521b849a938b68d543df04251c87654a1ce1b56e10819ec0e8b5f"
+      },
+      "document": {
+        "sha256": "7651812e99f3b547d2d170a58734a3434d5d08fc3095581ae7775e5d13c264d0"
+      },
+      "practice": {
+        "sha256": "842b855487fc0985c3d549194a2a620bda8a95cbb501cc4558f1d0433ad308f4"
+      },
+      "world": {
+        "sha256": "c6f31f945dd4af037d597d25df6b722dbbedf324f5e4d9d0ef769de5be812463"
+      },
+      "arguments": {
+        "sha256": "17113080c46bb671864b8dc71dee393ddb500cf9808e89b83e4abe45d158041f"
+      }
+    },
+    "it": {
+      "tools": {
+        "sha256": "86d3bf097148fc82da278de827608df4da48efa79f715dbc49fd34c0ed49e400"
+      },
+      "act": {
+        "sha256": "0e17fa6b948cff34763ce4bc03c2a9266de678fdab9d895815f8cd0aa066f3e3"
+      },
+      "know": {
+        "sha256": "3c528b1aad86b38f7aab0d37ae4980e9de7f531f1ab2dd531073dd4a80cf2b3f"
+      },
+      "anticipate": {
+        "sha256": "8e1725eab8a0179fe8a6eb01867d651e103fe9c480745ffdf709a51a7da4007a"
+      },
+      "control": {
+        "sha256": "f441597424682365a2f41d8fad3b3afc0f126f077a98d4da26928ebc6e76db9f"
+      },
+      "grow": {
+        "sha256": "e95c63b3e86a2a466e5898eab51c9df5fc936a4a378fa6e90d71a6aeeba788f4"
+      },
+      "connect": {
+        "sha256": "e3e1f5c3cb3cd824cb627a789a4e3d78d42d6818e6299193ea879099393f946b"
+      },
+      "inform": {
+        "sha256": "91d03e339b49349f6f1922c30a3cfbf6fc89d4c5dafcbbdeff8edbc760a88a79"
+      },
+      "document": {
+        "sha256": "8d0266febc70f0dcd9dfbecc156061810eea2bd34bd842a9bd20acf5da0e1349"
+      },
+      "practice": {
+        "sha256": "dfdb12e528a549b2c78beaed7c50148a15c5f5e73c8de8e7f2d8f2e1e6fd67e0"
+      },
+      "world": {
+        "sha256": "9aca9b9805802e64cb3e278f40d0a69ce7db58316726b2033efb1c99a3e865f2"
+      },
+      "arguments": {
+        "sha256": "adbdf9eb29d025526da71a3040b8b646b0d9f9a2ad26174c4eb07bd92133e38c"
+      }
+    },
+    "zh": {
+      "tools": {
+        "sha256": "d8c7263b51801fd61db9b519a0df717ddc520082ad2eddeeb86052e5efd69269"
+      },
+      "act": {
+        "sha256": "a4c6eb4d62dc365e2e353b0cb965a7a9c825a793b89c95ab09bdc2deeb74ecbc"
+      },
+      "know": {
+        "sha256": "d4ba0cb41f6be25635ad0c03459685b08b91a82248bc6cb85db3902a56dd9c2a"
+      },
+      "anticipate": {
+        "sha256": "0fd238cc80b9f9884954b666248fb1c2a60a855d4d481a71c0e875805c675b94"
+      },
+      "control": {
+        "sha256": "1f98131280ec0f7ea40bcd8d1b69b37f0d03771061f4ee8fb01508b66f9cf1df"
+      },
+      "grow": {
+        "sha256": "9d7773940e335bb54f008886505b42c704f9a120ee5ebab36e515f8465ddcb24"
+      },
+      "connect": {
+        "sha256": "b02d26bd49d349cc6ea47f9963a6448fb479b8140946a332790f77c6f622725b"
+      },
+      "inform": {
+        "sha256": "74168d82f8cc6b8cb1b855cceb6046b4520dc7928a2cf4939b4fd1c0cf86ab75"
+      },
+      "document": {
+        "sha256": "1a9599ed3b429b3d6c6749d7ce5c47c02cfc48632a225fd587cfb60db1fba0fe"
+      },
+      "practice": {
+        "sha256": "3f630f21b4158f2b552e69fc12343097b7f31695284013a0d7a94abb7b338bf0"
+      },
+      "world": {
+        "sha256": "4d400bcc4aa6555e95b67100d85b5cfb3b597b8aeacecc43c4954d0cac837e52"
+      },
+      "arguments": {
+        "sha256": "71da98d9d429dfa74abb3ef45d90162b232dab466e6368442fbe677d3e82db56"
+      }
+    }
+  }
+}

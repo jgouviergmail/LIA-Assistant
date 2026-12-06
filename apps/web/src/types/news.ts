@@ -265,6 +265,11 @@ export interface NewsStateView {
   hidden: boolean;
 }
 
+/** What « mark all read » changed: the exact count, zero when everything was read already. */
+export interface NewsReadAll {
+  marked: number;
+}
+
 /** What a person asks explicitly; a digest is also written on a schedule (the feed's brief). */
 export type NewsAssistAction =
   | 'summarize'
@@ -309,10 +314,27 @@ export interface NewsFactClaim {
   sources: string[];
   queries: string[];
 }
+/**
+ * What the article says that is no checked fact (owner's method, 2026-12-05): an opinion, an
+ * assertion with nothing to back it, a loaded wording, an attempt to sway, an imprecision —
+ * with the article's own words and why it is flagged. Never a verdict on its truth.
+ */
+export interface NewsFactSignal {
+  kind: 'opinion' | 'unsupported' | 'loaded_wording' | 'influence' | 'imprecision';
+  block: string;
+  quote: string;
+  why: string;
+}
 /** What a fact-check's first act admitted, with exact counts of what a check verifies. */
 export interface NewsClaimsResult {
   language: string;
   claims: NewsFactClaim[];
+  /** What the article says that is no fact to check; absent on a list made before them. */
+  signals?: NewsFactSignal[];
+  /** Signals the server set aside: words not in the article, a kind off the list. */
+  signals_withdrawn?: number;
+  /** Signals left out beyond the bound: the most telling are shown, the rest counted. */
+  signals_cut?: number;
   /** How many claims one check verifies at most: the bound `unchecked` is counted against. */
   checked_max: number;
   listed: number;
@@ -347,6 +369,10 @@ export interface NewsFactInputs {
   claims_job: string;
   claims: NewsFactClaim[];
   research: NewsFactResearch;
+  /** What the first act flagged beside its claims, shown with the verdicts. */
+  signals?: NewsFactSignal[];
+  /** What the first act left out beyond the bound, said again beside the verdicts. */
+  signals_cut?: number;
 }
 export interface NewsFactEvidence {
   document: number;
@@ -373,6 +399,8 @@ export interface NewsFactVerdict {
   confidence_stated: NewsFactConfidence | null;
   confidence_reason: string | null;
   unverified: string | null;
+  /** The exact information as the kept passages state it, when there is one to give. */
+  correction?: string | null;
 }
 export interface NewsFactCheckResult {
   language: string;
@@ -389,15 +417,34 @@ export interface NewsAIQuote {
   block: string;
   quote: string;
 }
+/**
+ * The dimensions an explanation's context is told by (the owner's method, 2026-12-05); the
+ * server spells every one as listed, anything else as `other`.
+ */
+export const NEWS_CONTEXT_DIMENSIONS = [
+  'historical',
+  'political',
+  'geopolitical',
+  'economic',
+  'social',
+  'technological',
+  'scientific',
+  'legal',
+  'environmental',
+  'cultural',
+  'other',
+] as const;
+export type NewsContextDimension = (typeof NEWS_CONTEXT_DIMENSIONS)[number];
 export interface NewsAIPoint {
   /**
    * What a point is: what a source reports, what it means, what a comparison found, and —
-   * in an explanation alone — what the web says around it (context) and what may follow
-   * (outlook).
+   * in an explanation alone — what the web says around it (context), the article decoded for
+   * the expert (decoding, 2026-12-05) and what may follow (outlook).
    */
   kind:
     | 'reported'
     | 'explanation'
+    | 'decoding'
     | 'agreement'
     | 'difference'
     | 'omission'
@@ -405,15 +452,21 @@ export interface NewsAIPoint {
     | 'outlook';
   text: string;
   quotes: NewsAIQuote[];
+  /** For a point of context: the dimension it tells; absent on an answer written before. */
+  dimension?: string | null;
 }
 /**
  * What the model adds from itself to an explanation: the background it knows (`knowledge`),
- * an evolution it foresees (`scenario`). Never a sourced point: it quotes nothing, and a
- * screen always says whose words these are.
+ * its reading between the lines (`between_lines`), a possible consequence (`impact`), an
+ * evolution it foresees (`scenario`), what to follow (`to_watch`) and its own view
+ * (`expert_view`). Never a sourced point: it quotes nothing, and a screen always says whose
+ * words these are.
  */
 export interface NewsAIInsight {
-  kind: 'knowledge' | 'scenario';
+  kind: 'knowledge' | 'between_lines' | 'impact' | 'scenario' | 'to_watch' | 'expert_view';
   text: string;
+  /** For knowledge of the background: the dimension it tells. */
+  dimension?: string | null;
 }
 export interface NewsAIAnswer {
   language: string;
@@ -452,7 +505,7 @@ export interface NewsWebSource {
   title: string;
   blocks: NewsBlock[];
   /** What the search that found it was made for; absent on a page read before the angles. */
-  angle?: 'coverage' | 'background' | 'outlook';
+  angle?: 'coverage' | 'background' | 'analysis' | 'outlook';
 }
 /** What an explanation's public search became: said, never read as « nothing to say ». */
 export interface NewsWebContext {

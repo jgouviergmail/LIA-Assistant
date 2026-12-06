@@ -397,9 +397,9 @@
     },
     "f.media": {
       "name": "Media",
-      "role": "La guida TV del tuo paese e i film in sala, nella tua lingua: stasera, la griglia, un programma intero, un film e il suo trailer. Ricevere un promemoria, aggiungerlo al calendario, tenerlo nella tua lista; LIA ti avvisa quando un film della tua lista va in onda in TV. La terza scheda, Stream, riunisce film e serie sulle piattaforme di streaming per il paese scelto.",
+      "role": "La guida TV del tuo paese e i film in sala, nella tua lingua: stasera, la griglia, un programma intero, un film e il suo trailer. Ricevere un promemoria, aggiungerlo al calendario, tenerlo nella tua lista; LIA ti avvisa quando un film della tua lista va in onda in TV. La terza scheda, Stream, riunisce film e serie sulle piattaforme di streaming per il paese scelto. Su richiesta, LIA dice perché guardare un’opera a partire da ciò che ne dicono i siti specializzati, ogni punto citando la sua pagina.",
       "goal": "Scegliere cosa guardare in TV, al cinema o su una piattaforma in base a fatti datati e fonti indicate.",
-      "src": "2b0fda1843f7"
+      "src": "50a2714f176e"
     },
     "f.nativeavatar": {
       "name": "Compagni nativi animati",

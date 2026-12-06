@@ -15,6 +15,13 @@
  * item out as a row of three columns under a decorative header; below, the
  * groups stack, each opened by its contender's mark and name. Nothing is
  * rendered twice for two layouts.
+ *
+ * Lighter to read (owner, 2026-12-05: « moins lourd et complexe à la
+ * lecture »), every word still shown: the challengers are pills, the duel's
+ * cards flat; the criteria share ONE frame, split by hairlines, instead of a
+ * box per criterion and per contender; a status is an icon of its colour,
+ * its word said to a screen reader; the punchline is plain text and the facts
+ * a smaller line each.
  */
 
 import { useId, useState } from 'react';
@@ -101,14 +108,16 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
 
   return (
     <div className="space-y-8">
-      <div role="group" aria-labelledby={challengersLabelId}>
+      <div role="group" aria-labelledby={challengersLabelId} className="text-center">
         <p
           id={challengersLabelId}
           className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
         >
           {t(`${COMPARISON}.view_label`)}
         </p>
-        <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        {/* One line at every width: three equal tiles on a phone (at 320 px the pills ask 360 px
+            of a 288-px row), the pills from `sm`. */}
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:justify-center">
           {COMPETITOR_IDS.map(id => (
             <ChallengerTile key={id} id={id} active={rival === id} onSelect={() => setRival(id)} />
           ))}
@@ -119,7 +128,7 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
         key={rival}
         role="group"
         aria-label={t(`${COMPARISON}.contenders_label`)}
-        className="animate-fade-in-up grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-5"
+        className="animate-fade-in-up grid items-stretch gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4"
       >
         <ContenderCard id="lia" />
         <VersusMedallion />
@@ -146,17 +155,11 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
         </div>
         <ol
           aria-label={t(`${COMPARISON}.caption`, { name: CONTENDER_NAMES[rival] })}
-          className="space-y-3 lg:mt-3"
+          className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-background/80 lg:mt-2"
         >
           {CRITERIA.map(criterion => (
-            <li
-              key={criterion.id}
-              className={cn(
-                'rounded-2xl border border-border/70 bg-background/80 p-4 shadow-sm lg:p-0 lg:shadow-none',
-                COLUMNS
-              )}
-            >
-              <h3 className="text-base font-semibold text-foreground lg:p-5">
+            <li key={criterion.id} className={cn('px-4 py-4 lg:p-0', COLUMNS)}>
+              <h3 className="text-sm font-semibold text-foreground lg:px-5 lg:py-4">
                 <CriterionLabel criterion={criterion} />
               </h3>
               {duel.map(id => (
@@ -165,18 +168,19 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
                   role="group"
                   aria-label={CONTENDER_NAMES[id]}
                   className={cn(
-                    'mt-3 min-w-0 rounded-xl border p-3 lg:mt-0 lg:rounded-none lg:border-0 lg:p-5',
-                    // An opaque tint from `lg`: the attention canvas must not draw through LIA's column.
+                    'mt-3 min-w-0 lg:mt-0 lg:px-5 lg:py-4',
+                    // LIA's side is marked by a hairline of its colour, and from `lg` by an
+                    // opaque tint: the attention canvas must not draw through its column.
                     id === 'lia'
-                      ? 'border-primary/40 bg-primary/5 lg:bg-[color-mix(in_srgb,var(--color-primary)_7%,var(--color-background))]'
-                      : 'border-border/60'
+                      ? 'border-l-2 border-primary/50 pl-3 lg:border-l-0 lg:bg-[color-mix(in_srgb,var(--color-primary)_5%,var(--color-background))]'
+                      : 'border-l-2 border-border/60 pl-3 lg:border-l-0'
                   )}
                 >
                   <p
                     aria-hidden="true"
                     className={cn(
-                      'mb-2 text-sm font-semibold lg:hidden',
-                      id === 'lia' ? 'text-primary' : 'text-foreground'
+                      'mb-1.5 text-xs font-semibold lg:hidden',
+                      id === 'lia' ? 'text-primary' : 'text-muted-foreground'
                     )}
                   >
                     <ContenderName id={id} />
@@ -197,7 +201,12 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {COMPARISON_SOURCES.map(source => (
             <li key={source.key}>
-              <a href={source.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASSNAME}>
+              <a
+                href={source.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={LINK_CLASSNAME}
+              >
                 {t(`${COMPARISON}.sources.${source.key}`)}
               </a>
             </li>
@@ -219,7 +228,10 @@ export function ComparisonExplorer({ readOn }: { readOn: string }) {
   );
 }
 
-/** A challenger's tile: its mark and short name; the chosen one lights up. */
+/**
+ * A challenger's pill: its mark and short name; the chosen one is filled. On a phone a tile of
+ * its third of the row, the mark above the name.
+ */
 function ChallengerTile({
   id,
   active,
@@ -229,40 +241,20 @@ function ChallengerTile({
   active: boolean;
   onSelect: () => void;
 }) {
-  const { t } = useTranslation();
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={onSelect}
       className={cn(
-        'group relative flex min-h-11 min-w-0 flex-col items-center gap-2 overflow-hidden rounded-2xl border px-2 pt-3 pb-4 text-center transition-[background-color,border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:gap-3 sm:px-4 sm:text-left',
+        'flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl border px-1 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-0 sm:text-sm',
         active
-          ? 'border-primary/50 bg-primary/10 shadow-[0_10px_32px_-12px_var(--color-primary)]'
-          : 'border-border/70 bg-background/80 hover:border-primary/40 hover:bg-primary/5'
+          ? 'border-primary/50 bg-primary/10 text-primary'
+          : 'border-border/70 bg-background/80 text-foreground hover:border-primary/40 hover:bg-primary/5'
       )}
     >
-      <ContenderMark id={id} size="md" />
-      <span className="min-w-0">
-        <span
-          className={cn(
-            'block text-sm font-semibold sm:text-base',
-            active ? 'text-primary' : 'text-foreground'
-          )}
-        >
-          {CONTENDER_SHORT_NAMES[id]}
-        </span>
-        <span aria-hidden="true" className="hidden text-xs text-muted-foreground md:block">
-          {t(`${COMPARISON}.contenders.${id}.role`)}
-        </span>
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'absolute inset-x-3 bottom-0 h-1 rounded-full transition-opacity [background:var(--cosmos-grad)]',
-          active ? 'opacity-100' : 'opacity-0'
-        )}
-      />
+      <ContenderMark id={id} size="sm" />
+      {CONTENDER_SHORT_NAMES[id]}
     </button>
   );
 }
@@ -271,7 +263,7 @@ function ChallengerTile({
 function VersusMedallion() {
   return (
     <div aria-hidden="true" className="flex items-center justify-center">
-      <span className="flex size-12 items-center justify-center rounded-full text-sm font-extrabold tracking-wider text-white shadow-[0_8px_30px_-6px_var(--color-primary)] [background:var(--cosmos-grad)] md:size-16 md:text-base">
+      <span className="flex size-10 items-center justify-center rounded-full text-xs font-extrabold tracking-wider text-white [background:var(--cosmos-grad)] md:size-12 md:text-sm">
         VS
       </span>
     </div>
@@ -309,7 +301,7 @@ function ContenderCard({ id }: { id: ContenderId }) {
     <article
       aria-label={CONTENDER_NAMES[id]}
       className={cn(
-        'flex flex-col gap-3 rounded-2xl border p-5 shadow-sm',
+        'flex flex-col gap-2 rounded-2xl border p-4',
         id === 'lia' ? 'border-primary/50 bg-primary/10' : 'border-border/70 bg-background/80'
       )}
     >
@@ -324,10 +316,12 @@ function ContenderCard({ id }: { id: ContenderId }) {
           >
             {CONTENDER_NAMES[id]}
           </p>
-          <p className="text-sm text-muted-foreground">{t(`${COMPARISON}.contenders.${id}.role`)}</p>
+          <p className="text-sm text-muted-foreground">
+            {t(`${COMPARISON}.contenders.${id}.role`)}
+          </p>
         </div>
       </div>
-      <p className="text-sm italic leading-6 text-foreground/90">
+      <p className="text-sm italic leading-6 text-muted-foreground">
         {t(`${COMPARISON}.contenders.${id}.quote`)}
       </p>
       <p
@@ -344,27 +338,35 @@ function ContenderCard({ id }: { id: ContenderId }) {
 }
 
 /** One cell, said whole: its status in words, its head line, its punchline, its facts. */
-function ComparisonCell({ criterion, contender }: { criterion: Criterion; contender: ContenderId }) {
+function ComparisonCell({
+  criterion,
+  contender,
+}: {
+  criterion: Criterion;
+  contender: ContenderId;
+}) {
   const { t } = useTranslation();
   const keys = cellKeys(criterion.id, contender);
   const status = criterion.status[contender];
   const StatusIcon = STATUSES[status].icon;
   return (
-    <div className="flex flex-col gap-2">
-      <span
-        className={cn(
-          'inline-flex w-fit items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold',
-          STATUSES[status].tone
-        )}
-      >
-        <StatusIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        {t(`${COMPARISON}.status.${status}`)}
-      </span>
-      <p className="text-base font-semibold leading-snug text-foreground">{t(keys.head)}</p>
-      <p className="rounded-lg border-l-2 border-primary/50 bg-primary/5 px-3 py-2 text-sm italic leading-6 text-foreground/90">
-        {t(keys.punch)}
+    <div className="flex flex-col gap-1.5">
+      <p className="flex items-start gap-2 text-sm font-semibold leading-snug text-foreground">
+        {/* The status in full words, its colour and its icon beside them (owner, 2026-11-15),
+            on the head's line rather than one of its own (2026-12-05: a lighter reading). */}
+        <span
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-xs',
+            STATUSES[status].tone
+          )}
+        >
+          <StatusIcon className="size-3 shrink-0" aria-hidden="true" />
+          {t(`${COMPARISON}.status.${status}`)}
+        </span>
+        <span>{t(keys.head)}</span>
       </p>
-      <ul className="list-disc space-y-1 pl-4 text-sm leading-6 text-muted-foreground">
+      <p className="text-sm italic leading-6 text-muted-foreground">{t(keys.punch)}</p>
+      <ul className="list-disc space-y-0.5 pl-4 text-xs leading-5 text-muted-foreground">
         {keys.bullets.map(key => (
           <li key={key}>{t(key)}</li>
         ))}

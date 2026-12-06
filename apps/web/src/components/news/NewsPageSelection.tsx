@@ -105,54 +105,60 @@ function FeedCount({ page, saved, lng }: { page: NewsPageData; saved: boolean; l
 }
 
 /**
- * What the selection leaves out, said beside its count: the readable articles no category can
- * match yet (under a category selection alone: elsewhere they are in the list), and the
- * advertising set aside, with the way to see it.
+ * The advertising the account's curation set aside, and the way to see it: ONE button, « Show 17
+ * ads », at the end of the count's line (owner, 2026-12-05); the sentence it replaced is its
+ * tooltip.
  */
-function FeedAsides({
+function SetAsideShow({
+  page,
+  lng,
+  onSetAside,
+}: {
+  page: NewsPageData;
+  lng: Language;
+  onSetAside: () => void;
+}) {
+  const { t } = useTranslation();
+  if (page.set_aside === 0) return null;
+  const words = { count: page.set_aside, total: formatNumber(page.set_aside, lng) };
+  return (
+    <Button
+      {...focusKeyProps('news-page', 'set-aside')}
+      variant="outline"
+      size="sm"
+      title={t('news.feed.set_aside', words)}
+      onClick={onSetAside}
+      className="ml-auto"
+    >
+      {t('news.feed.set_aside_show', words)}
+    </Button>
+  );
+}
+
+/**
+ * What the selection leaves out, said under its count: the readable articles no category can
+ * match yet (under a category selection alone: elsewhere they are in the list).
+ */
+function FeedUnlabelled({
   page,
   byCategory,
   lng,
-  onSetAside,
 }: {
   page: NewsPageData;
   /** Whether the selection reads categories: only then does « not filed yet » leave one out. */
   byCategory: boolean;
   lng: Language;
-  onSetAside: () => void;
 }) {
   const { t } = useTranslation();
   const unlabelled = byCategory ? page.unlabelled : 0;
-  if (unlabelled === 0 && page.set_aside === 0) return null;
+  if (unlabelled === 0) return null;
   return (
-    <div className="space-y-1 text-sm text-muted-foreground">
-      {unlabelled > 0 ? (
-        <p>
-          {t('news.feed.unlabelled', {
-            count: unlabelled,
-            total: formatNumber(unlabelled, lng),
-          })}
-        </p>
-      ) : null}
-      {page.set_aside > 0 ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span>
-            {t('news.feed.set_aside', {
-              count: page.set_aside,
-              total: formatNumber(page.set_aside, lng),
-            })}
-          </span>
-          <Button
-            {...focusKeyProps('news-page', 'set-aside')}
-            variant="outline"
-            size="sm"
-            onClick={onSetAside}
-          >
-            {t('news.feed.set_aside_show')}
-          </Button>
-        </p>
-      ) : null}
-    </div>
+    <p className="text-sm text-muted-foreground">
+      {t('news.feed.unlabelled', {
+        count: unlabelled,
+        total: formatNumber(unlabelled, lng),
+      })}
+    </p>
   );
 }
 
@@ -375,7 +381,13 @@ function FeedArticles({
   const visit = useNewsVisit();
   return (
     <>
-      {page.total > 0 ? <FeedCount page={page} saved={saved} lng={lng} /> : null}
+      {/* The count at the line's start, the advertising set aside at its end. */}
+      {page.total > 0 || page.set_aside > 0 ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {page.total > 0 ? <FeedCount page={page} saved={saved} lng={lng} /> : null}
+          <SetAsideShow page={page} lng={lng} onSetAside={onSetAside} />
+        </div>
+      ) : null}
       {/* « Sum up » reads these articles and is this selection's act; it is drawn on the
           bar's line, between the search and the filters (owner, 2026-12-02). */}
       {page.total > 0 && pointLimit !== undefined ? (
@@ -387,11 +399,10 @@ function FeedArticles({
           />
         </NewsBarAct>
       ) : null}
-      <FeedAsides
+      <FeedUnlabelled
         page={page}
         byCategory={Boolean(query.categories?.length || query.my_categories)}
         lng={lng}
-        onSetAside={onSetAside}
       />
       <NewsPointPanel act={point} lng={lng} allowed={aiAllowed} />
       <NewsFeed

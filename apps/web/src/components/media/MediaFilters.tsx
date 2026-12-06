@@ -2,17 +2,18 @@
 
 /**
  * The Media section's filters: the application's filter bar (`ui/filter-panel`, born here
- * and shared since 2026-12-01), plus the one chip that is Media's own — « My genres » — and
- * the line it stands on, outside the panel.
+ * and shared since 2026-12-01), plus the one control that is Media's own — « My genres ».
  */
 
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FilterChip, chipVariants } from '@/components/ui/filter-chip';
+import { Button } from '@/components/ui/button';
+import { PRESSED_FILL_CLASS } from '@/components/ui/button-variants';
+import { FILTERS_BUTTON_FOCUS } from '@/components/ui/filter-panel';
 import { languageOf } from '@/i18n/settings';
 import { Heart } from '@/lib/icons';
 import { settingsSectionHref } from '@/lib/settings-sections';
+import { cn } from '@/lib/utils';
 
 export {
   AppliedFilters,
@@ -24,35 +25,34 @@ export {
   type AppliedFilter,
 } from '@/components/ui/filter-panel';
 
+/**
+ * Where the keyboard goes when what it held leaves a panel of titles: « Filters », else the view
+ * the panel shows (its pressed mode) — never the search field, where typing would begin.
+ *
+ * @param region - The panel.
+ */
+export function panelFocusFallbacks(region: HTMLElement | null): (HTMLElement | null)[] {
+  return [
+    region?.querySelector<HTMLElement>(FILTERS_BUTTON_FOCUS) ?? null,
+    region?.querySelector<HTMLElement>('[role="group"] button[aria-pressed="true"]') ?? null,
+  ];
+}
+
 /** Whether two lists hold the same values, whatever their order. */
 function sameValues<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every(value => right.includes(value));
 }
 
 /**
- * The line under the search bar: what is one press away (« My genres »), then what narrows
- * the list. « My genres » stands on the page, never inside the folded panel (owner,
- * 2026-12-02): a person's own taste is the filter they reach for first.
- *
- * @param quick - The one-press choices, when the list on screen can take them.
- * @param children - The applied filters, which draw nothing when none is applied.
- */
-export function QuickFilters({ quick, children }: { quick: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {quick}
-      {children}
-    </div>
-  );
-}
-
-/**
  * « My genres »: the genres the person prefers (Settings › Media), applied in one press.
  *
- * Pressed while exactly they are applied; a second press takes them away. A person who chose
- * none yet is shown where to choose them, never a filter that would filter nothing.
+ * A square on the search's line, between the search and « Filters » (owner, 2026-12-05): a
+ * person's own taste is the filter they reach for first, and it never folds into the panel.
+ * Pressed while exactly they are applied, filled so the eye sees it; a second press takes them
+ * away. A person who chose none yet is shown where to choose them, never a filter that would
+ * filter nothing.
  */
-export function MyGenresChip<T>({
+export function MyGenresButton<T>({
   preferred,
   applied,
   onApply,
@@ -64,24 +64,33 @@ export function MyGenresChip<T>({
 }) {
   const { t, i18n } = useTranslation();
   if (preferred.length === 0) {
+    const label = t('media.filters.my_genres_choose');
     return (
-      <Link
-        href={settingsSectionHref(languageOf(i18n.language), 'media')}
-        className={chipVariants({ size: 'compact', state: 'none' })}
-      >
-        <Heart aria-hidden="true" />
-        {t('media.filters.my_genres_choose')}
-      </Link>
+      <Button asChild variant="outline" size="icon" className="shrink-0">
+        <Link
+          href={settingsSectionHref(languageOf(i18n.language), 'media')}
+          aria-label={label}
+          title={label}
+        >
+          <Heart aria-hidden="true" />
+        </Link>
+      </Button>
     );
   }
   const active = sameValues(preferred, applied);
+  const label = t('media.filters.my_genres');
   return (
-    <FilterChip
-      size="compact"
-      icon={Heart}
-      active={active}
-      label={t('media.filters.my_genres')}
-      onToggle={() => onApply(active ? [] : [...preferred])}
-    />
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={() => onApply(active ? [] : [...preferred])}
+      className={cn('shrink-0', PRESSED_FILL_CLASS)}
+    >
+      <Heart className={cn(active && 'fill-current')} aria-hidden="true" />
+    </Button>
   );
 }
